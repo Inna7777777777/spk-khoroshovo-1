@@ -32,9 +32,11 @@ function amountKopecks(amount: Prisma.Decimal): string {
   return amount.mul(100).toDecimalPlaces(0).toFixed(0);
 }
 const cleanQrValue = (value: string, max = 180) => value.replace(/[|;=\r\n]/g, ' ').trim().slice(0, max);
-export function buildGostQrString(amount: Prisma.Decimal, purpose: string, payerName = ''): string {
+export function buildGostQrString(amount: Prisma.Decimal, purposeKind: ReceiptPurpose, plotNumber: string, payerName = ''): string {
   const bank = bankDetails();
-  if (!purpose.trim()) throw new Error('PAYMENT_PURPOSE_REQUIRED');
+  if (!plotNumber?.trim()) throw new Error('PLOT_NUMBER_REQUIRED');
+  if (!Object.prototype.hasOwnProperty.call(purposeLabel, purposeKind)) throw new Error('INVALID_RECEIPT_PURPOSE');
+  const purpose = `${purposeLabel[purposeKind]} (участок №${plotNumber.trim()})`;
   const fields = [
     'ST00012',
     `Name=${cleanQrValue(bank.payeeName, 100)}`,
@@ -71,14 +73,14 @@ export function configureAcquiringProvider(provider: AcquiringProvider) { acquir
 export async function hasDirectMosenergoContract(db: PrismaClient, plotId: string) {
   const plot = await db.plot.findUnique({ where: { id: plotId }, include: { meters: true } });
   if (!plot) throw new Error('PLOT_NOT_FOUND');
-  const meterMarker = /^(?:DIRECT[_ -]?MOSENERGO|MOSENERGO|МОСЭНЕРГО)/i;
+  const meterMarker = /^(?:DIRECT[_ -]?(?:MOSENERGO(?:SBYT)?|MOSENERGOSBYT)|MOSENERGO(?:SBYT)?|МОСЭНЕРГОСБЫТ|МОСЭНЕРГО)/i;
   if (plot.meters.some((meter) => meterMarker.test(meter.serialNo.trim()))) return true;
-  const contractMarker = /(DIRECT[_ -]?MOSENERGO|MOSENERGO[_ -]?DIRECT|МОСЭНЕРГО[_ -]?ПРЯМОЙ|ПРЯМОЙ[_ -]?ДОГОВОР)/i;
+  const contractMarker = /(DIRECT[_ -]?(?:MOSENERGO(?:SBYT)?|MOSENERGOSBYT)|(?:MOSENERGO|MOSENERGOSBYT)[_ -]?DIRECT|МОСЭНЕРГОСБЫТ|МОСЭНЕРГО[_ -]?ПРЯМОЙ|ПРЯМОЙ[_ -]?ДОГОВОР)/i;
   const docs = await db.document.findMany({ where: { category: 'CONTRACT' }, select: { title: true, searchText: true } });
   const plotTokens = [plot.plotNumber, plot.cadastralNumber].filter((value): value is string => Boolean(value));
   return docs.some((doc) => {
     const text = `${doc.title} ${doc.searchText}`;
-    const explicitlyDirect = contractMarker.test(text) || (/мосэнерго/i.test(text) && /(договор|прям|индивидуал|самостоятельн)/i.test(text));
+    const utilityContract = /(?:мосэнергосбыт|мосэнерго|mosenergosbyt|mosenergo)/i.test(text) && /(?:договор|contract|прям|индивидуал|лицевой\s+сч[её]т)/i.test(text);\n    const explicitlyDirect = contractMarker.test(text) || utilityContract;
     return explicitlyDirect && plotTokens.some((token) => text.includes(token));
   });
 }
@@ -110,7 +112,7 @@ export async function createPaymentReceipt(db: PrismaClient, actor: Authenticate
   const existing = await db.payment.findUnique({ where: { idempotencyKey: input.idempotencyKey } });
   if (existing) {
     if (!existing.amountRub.equals(amount) || existing.method !== input.method) throw new Error('IDEMPOTENCY_KEY_CONFLICT');
-    return { status: 'EXISTING' as const, payment: existing, qrString: input.method === 'GOST_QR_RECEIPT' ? buildGostQrString(existing.amountRub, purpose, input.payerName ?? '') : null, providerUrl: null, purpose };
+    return { status: 'EXISTING' as const, payment: existing, qrString: input.method === 'GOST_QR_RECEIPT' ? buildGostQrString(existing.amountRub, input.purposeKind, plot.plotNumber, input.payerName ?? '') : null, providerUrl: null, purpose };
   }
   let providerIntent: AcquiringIntent | undefined;
   if (input.method !== 'GOST_QR_RECEIPT') {
@@ -126,7 +128,7 @@ export async function createPaymentReceipt(db: PrismaClient, actor: Authenticate
   await appendAuditLog(db, { actorId: actor.userId, action: 'PAYMENT_RECEIPT_CREATED', entity: 'Payment', entityId: payment.id, meta: { method: input.method, amountRub: amount.toFixed(2), amountKopecks: cents, plotNumber: plot.plotNumber, chargeId: charge.id, purpose }, ip });
   return {
     status: 'CREATED' as const, payment,
-    qrString: input.method === 'GOST_QR_RECEIPT' ? buildGostQrString(amount, purpose, input.payerName ?? '') : null,
+    qrString: input.method === 'GOST_QR_RECEIPT' ? buildGostQrString(amount, input.purposeKind, plot.plotNumber, input.payerName ?? '') : null,
     providerUrl: providerIntent?.redirectUrl ?? null,
     bank: input.method === 'GOST_QR_RECEIPT' ? bankDetails() : null,
     purpose, fiscalReceipt: null,
