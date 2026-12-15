@@ -105,6 +105,7 @@ export async function completeEsiaLogin(db: PrismaClient, input: { code: string;
     await appendAuditLog(db, { action: 'ESIA_LOGIN_REJECTED', entity: 'EsiaAuth', meta: { reason: 'STATE_INVALID_OR_EXPIRED' }, ip: input.ip });
     throw new Error('ESIA_STATE_INVALID');
   }
+  await appendAuditLog(db, { action: 'ESIA_ACCOUNT_LINK_ATTEMPT', entity: 'EsiaAuth', meta: { subjectReceived: true }, ip: input.ip });
   try {
     const issuer = required(cfg.issuer, 'ESIA_ISSUER_URL'); const clientId = required(cfg.clientId, 'ESIA_CLIENT_ID');
     const metadata = await getJson(new URL('/.well-known/openid-configuration', issuer.endsWith('/') ? issuer : issuer + '/').toString());
