@@ -42,6 +42,8 @@ function Login({onLogin}:{onLogin:(s:Session)=>void}) {
   <Space direction="vertical" size={4} style={{width:'100%',marginBottom:22}}><Avatar size={54} style={{background:'#1E4D2B'}}>Х1</Avatar><Title level={3} style={{margin:'12px 0 0'}}>СПК «Хорошово-1»</Title><Text type="secondary">Официальный портал кооператива</Text></Space>
   {error&&<Alert type="error" message={error} showIcon style={{marginBottom:16}}/>}
   <Form layout="vertical" onFinish={submit}><Form.Item name="phone" label="Телефон" rules={[{required:true,message:'Укажи телефон'}]}><Input autoComplete="username" placeholder="+7…"/></Form.Item><Form.Item name="password" label="Пароль" rules={[{required:true,message:'Укажи пароль'}]}><Input.Password autoComplete="current-password"/></Form.Item><Button type="primary" htmlType="submit" block loading={busy}>Войти</Button></Form>
+  <Button block style={{marginTop:10}} disabled={!esia.data?.esiaEnabled} onClick={()=>window.location.assign('/api/auth/esia/start')}>Войти через Госуслуги</Button>
+  {!esia.data?.esiaEnabled&&<Text type="secondary" style={{display:'block',fontSize:12,marginTop:8}}>Вход через ЕСИА станет доступен после регистрации организации и подключения интеграции.</Text>}
   <Paragraph type="secondary" style={{fontSize:12,margin:'16px 0 0'}}>Авторизация и проверка полномочий выполняются сервером. Сессионные данные передаются через защищённую cookie.</Paragraph>
  </Card></div>;
 }
