@@ -1,21 +1,27 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { appendAuditLog } from '@spk/audit';
 import type { PrismaClient } from '@spk/db';
+import { sendMaxAgendaNotification } from './max-notifier.js';
 
-export type MessengerChannel = 'max' | 'vk' | 'telegram' | 'whatsapp';
-export type MessengerSendResult = { status: 'SENT' | 'NOT_CONFIGURED' | 'NOT_LINKED' | 'FAILED'; channel: MessengerChannel; reason?: string };
-export type WebhookHeaders = Record<string, string | string[] | undefined>;
+export type ExternalMessengerChannel = 'max' | 'vk' | 'telegram' | 'whatsapp';
+export type MessengerStatus = 'SENT' | 'NOT_CONFIGURED' | 'NOT_LINKED' | 'FAILED';
+export interface MessengerSendResult {
+  channel: ExternalMessengerChannel;
+  status: MessengerStatus;
+  reason?: string;
+}
+export type MessengerWebhookHeaders = Record<string, string | string[] | undefined>;
 
 export interface MessengerAdapter {
-  channel: MessengerChannel;
+  channel: Exclude<ExternalMessengerChannel, 'max'>;
   isEnabled(): boolean;
   send(recipientExternalId: string, text: string, idempotencyKey: string): Promise<MessengerSendResult>;
-  verifyWebhook(headers: WebhookHeaders, rawBody: string | Buffer): boolean;
+  verifyWebhook(headers: MessengerWebhookHeaders, rawBody: string | Buffer): boolean;
 }
 
 export interface VoluntaryMessengerLink {
   userId: string;
-  channel: MessengerChannel;
+  channel: Exclude<ExternalMessengerChannel, 'max'>;
   recipientExternalId: string;
   consentedAt: Date;
   revokedAt: Date | null;
@@ -23,13 +29,15 @@ export interface VoluntaryMessengerLink {
 }
 
 /**
- * Deployment-provided durable store. It must persist opt-in links, enforce
- * one-time challenge consumption and never derive a recipient from a phone number.
+ * Supply a durable store at application startup. Challenges must be random,
+ * short-lived, single-use, and bound to the requesting SPK user and channel.
+ * consumeBindingChallenge must atomically consume a valid challenge.
  */
 export interface MessengerLinkStore {
-  findActiveLink(userId: string, channel: MessengerChannel): Promise<VoluntaryMessengerLink | null>;
-  findUserByExternalRecipient(channel: MessengerChannel, recipientExternalId: string): Promise<string | null>;
-  consumeOptInEvent(channel: MessengerChannel, rawBody: string | Buffer): Promise<{ userId: string; recipientExternalId: string; consentedAt: Date } | null>;
+  createBindingChallenge(userId: string, channel: Exclude<ExternalMessengerChannel, 'max'>): Promise<{ payload: string; expiresAt: Date }>;
+  consumeBindingChallenge(channel: Exclude<ExternalMessengerChannel, 'max'>, payload: string, recipientExternalId: string): Promise<{ userId: string; consentedAt: Date } | null>;
+  findActiveLink(userId: string, channel: Exclude<ExternalMessengerChannel, 'max'>): Promise<VoluntaryMessengerLink | null>;
+  revokeLink(channel: Exclude<ExternalMessengerChannel, 'max'>, recipientExternalId: string, revokedAt: Date): Promise<{ userId: string } | null>;
 }
 
 let runtime: { db: PrismaClient; store: MessengerLinkStore } | null = null;
@@ -37,101 +45,100 @@ export function configureMessengerRuntime(db: PrismaClient, store: MessengerLink
   runtime = { db, store };
 }
 
-function header(headers: WebhookHeaders, name: string): string | undefined {
+const externalChannels = ['vk', 'telegram', 'whatsapp'] as const;
+type ExternalChannel = typeof externalChannels[number];
+const isEnabled = (flag: string) => process.env[flag] === 'true';
+
+function getHeader(headers: MessengerWebhookHeaders, name: string): string | undefined {
   const value = headers[name.toLowerCase()] ?? headers[name];
   return Array.isArray(value) ? value[0] : value;
 }
-function constantTimeEqual(expected: string | undefined, supplied: string | undefined): boolean {
+function safeEqual(expected: string | undefined, supplied: string | undefined): boolean {
   if (!expected || !supplied) return false;
   const a = Buffer.from(expected, 'utf8');
   const b = Buffer.from(supplied, 'utf8');
   return a.length === b.length && timingSafeEqual(a, b);
 }
-function hmacValid(secret: string | undefined, rawBody: string | Buffer, signature: string | undefined): boolean {
+function verifyHmac(secret: string | undefined, rawBody: string | Buffer, signature: string | undefined): boolean {
   if (!secret || !signature || !signature.startsWith('sha256=')) return false;
   const expected = Buffer.from('sha256=' + createHmac('sha256', secret).update(rawBody).digest('hex'));
   const actual = Buffer.from(signature);
   return expected.length === actual.length && timingSafeEqual(expected, actual);
 }
-function enabled(flag: string): boolean { return process.env[flag] === 'true'; }
-function cleanHttpsUrl(value: string | undefined, errorCode: string): URL | null {
-  if (!value) return null;
-  const url = new URL(value);
-  if (url.protocol !== 'https:' || url.username || url.password || url.search || url.hash) throw new Error(errorCode);
+function jsonBody(rawBody: string | Buffer): Record<string, any> | null {
+  try {
+    const value = JSON.parse(Buffer.isBuffer(rawBody) ? rawBody.toString('utf8') : rawBody);
+    return value && typeof value === 'object' && !Array.isArray(value) ? value : null;
+  } catch { return null; }
+}
+function httpsBase(raw: string | undefined, code: string): URL | null {
+  if (!raw) return null;
+  const url = new URL(raw);
+  if (url.protocol !== 'https:' || url.username || url.password || url.search || url.hash) throw new Error(code);
   return url;
 }
-async function post(url: URL, headers: Record<string, string>, body: unknown, idempotencyKey: string): Promise<void> {
-  const response = await fetch(url, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'Idempotency-Key': idempotencyKey, ...headers },
-    body: JSON.stringify(body),
-    signal: AbortSignal.timeout(10000),
+async function recordAudit(input: {
+  channel: ExternalMessengerChannel; action: string; userId?: string; recipientExternalId?: string;
+  idempotencyKey?: string; reason?: string; consentedAt?: Date;
+}) {
+  if (!runtime) return;
+  await appendAuditLog(runtime.db, {
+    ...(input.userId ? { actorId: input.userId } : {}),
+    action: input.action,
+    entity: 'User',
+    ...(input.userId ? { entityId: input.userId } : {}),
+    meta: {
+      channel: input.channel,
+      ...(input.recipientExternalId ? { recipientExternalId: input.recipientExternalId } : {}),
+      ...(input.idempotencyKey ? { idempotencyKey: input.idempotencyKey } : {}),
+      ...(input.reason ? { reason: input.reason } : {}),
+      ...(input.consentedAt ? { consentedAt: input.consentedAt.toISOString() } : {}),
+    },
   });
-  if (!response.ok) throw new Error('PROVIDER_REJECTED:' + response.status);
 }
 
-function createMaxAdapter(): MessengerAdapter {
-  return {
-    channel: 'max',
-    isEnabled: () => enabled('MAX_BOT_ENABLED'),
-    verifyWebhook: (headers) => constantTimeEqual(process.env.MAX_WEBHOOK_SECRET, header(headers, 'x-max-bot-api-secret')),
-    async send(recipientExternalId, text, idempotencyKey) {
-      if (!this.isEnabled()) return { status: 'NOT_CONFIGURED', channel: 'max' };
-      const token = process.env.MAX_BOT_TOKEN?.trim();
-      const base = cleanHttpsUrl(process.env.MAX_API_BASE_URL?.trim(), 'MAX_API_BASE_URL_MUST_BE_CLEAN_HTTPS');
-      if (!token || !base) return { status: 'NOT_CONFIGURED', channel: 'max' };
-      const url = new URL('/messages', base);
-      url.searchParams.set('chat_id', recipientExternalId);
-      await post(url, { Authorization: token }, { text }, idempotencyKey);
-      return { status: 'SENT', channel: 'max' };
-    },
-  };
-}
 function createVkAdapter(): MessengerAdapter {
   return {
     channel: 'vk',
-    isEnabled: () => enabled('VK_BOT_ENABLED'),
+    isEnabled: () => isEnabled('VK_BOT_ENABLED'),
     verifyWebhook: (_headers, rawBody) => {
-      const secret = process.env.VK_CALLBACK_SECRET;
-      if (!secret) return false;
-      try {
-        const parsed = JSON.parse(Buffer.isBuffer(rawBody) ? rawBody.toString('utf8') : rawBody) as { secret?: unknown };
-        return typeof parsed.secret === 'string' && constantTimeEqual(secret, parsed.secret);
-      } catch { return false; }
+      const body = jsonBody(rawBody);
+      return safeEqual(process.env.VK_CALLBACK_SECRET, typeof body?.secret === 'string' ? body.secret : undefined);
     },
     async send(recipientExternalId, text, idempotencyKey) {
-      if (!this.isEnabled()) return { status: 'NOT_CONFIGURED', channel: 'vk' };
+      if (!this.isEnabled()) return { channel: 'vk', status: 'NOT_CONFIGURED' };
       const token = process.env.VK_GROUP_TOKEN?.trim();
       const version = process.env.VK_API_VERSION?.trim();
-      if (!token || !version) return { status: 'NOT_CONFIGURED', channel: 'vk' };
+      if (!token || !version) return { channel: 'vk', status: 'NOT_CONFIGURED' };
       const url = new URL('https://api.vk.com/method/messages.send');
       url.searchParams.set('v', version);
-      const randomId = Number.parseInt(createHmac('sha256', idempotencyKey).digest('hex').slice(0, 7), 16);
+      const randomId = Number.parseInt(createHmac('sha256', 'vk-random-id').update(idempotencyKey).digest('hex').slice(0, 7), 16);
       const response = await fetch(url, {
         method: 'POST',
-        headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json', 'Idempotency-Key': idempotencyKey },
+        headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
         body: JSON.stringify({ user_id: recipientExternalId, random_id: randomId, message: text }),
         signal: AbortSignal.timeout(10000),
       });
       if (!response.ok) throw new Error('VK_API_REJECTED:' + response.status);
       const payload = await response.json() as { error?: { error_msg?: string } };
       if (payload.error) throw new Error('VK_API_ERROR:' + (payload.error.error_msg ?? 'UNKNOWN'));
-      return { status: 'SENT', channel: 'vk' };
+      return { channel: 'vk', status: 'SENT' };
     },
   };
 }
+
 function createTelegramAdapter(): MessengerAdapter {
   return {
     channel: 'telegram',
-    isEnabled: () => enabled('TELEGRAM_BOT_ENABLED'),
-    verifyWebhook: (headers, _rawBody) => constantTimeEqual(process.env.TELEGRAM_WEBHOOK_SECRET, header(headers, 'x-telegram-bot-api-secret-token')),
+    isEnabled: () => isEnabled('TELEGRAM_BOT_ENABLED'),
+    verifyWebhook: (headers) => safeEqual(process.env.TELEGRAM_WEBHOOK_SECRET, getHeader(headers, 'x-telegram-bot-api-secret-token')),
     async send(recipientExternalId, text, idempotencyKey) {
-      if (!this.isEnabled()) return { status: 'NOT_CONFIGURED', channel: 'telegram' };
+      if (!this.isEnabled()) return { channel: 'telegram', status: 'NOT_CONFIGURED' };
       const token = process.env.TELEGRAM_BOT_TOKEN?.trim();
-      const base = process.env.TELEGRAM_API_BASE_URL?.trim();
-      if (!token || !base) return { status: 'NOT_CONFIGURED', channel: 'telegram' };
-      const baseUrl = new URL(base.endsWith('/') ? base : base + '/');
-      const url = new URL('bot' + encodeURIComponent(token) + '/sendMessage', baseUrl);
+      const rawBase = process.env.TELEGRAM_API_BASE_URL?.trim();
+      if (!token || !rawBase) return { channel: 'telegram', status: 'NOT_CONFIGURED' };
+      const base = new URL(rawBase.endsWith('/') ? rawBase : rawBase + '/');
+      const url = new URL('bot' + encodeURIComponent(token) + '/sendMessage', base);
       const response = await fetch(url, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'Idempotency-Key': idempotencyKey },
@@ -139,121 +146,211 @@ function createTelegramAdapter(): MessengerAdapter {
         signal: AbortSignal.timeout(10000),
       });
       if (!response.ok) throw new Error('TELEGRAM_API_REJECTED:' + response.status);
-      const result = await response.json() as { ok?: boolean; description?: string };
-      if (result.ok !== true) throw new Error('TELEGRAM_API_ERROR:' + (result.description ?? 'UNKNOWN'));
-      return { status: 'SENT', channel: 'telegram' };
+      const payload = await response.json() as { ok?: boolean; description?: string };
+      if (!payload.ok) throw new Error('TELEGRAM_API_ERROR:' + (payload.description ?? 'UNKNOWN'));
+      return { channel: 'telegram', status: 'SENT' };
     },
   };
 }
+
 function createWhatsAppAdapter(): MessengerAdapter {
   return {
     channel: 'whatsapp',
-    isEnabled: () => enabled('WHATSAPP_ENABLED'),
-    verifyWebhook: (headers, rawBody) => hmacValid(process.env.WHATSAPP_APP_SECRET, rawBody, header(headers, 'x-hub-signature-256')),
+    isEnabled: () => isEnabled('WHATSAPP_ENABLED'),
+    verifyWebhook: (headers, rawBody) => verifyHmac(
+      process.env.WHATSAPP_APP_SECRET, rawBody, getHeader(headers, 'x-hub-signature-256'),
+    ),
     async send(recipientExternalId, text, idempotencyKey) {
-      if (!this.isEnabled()) return { status: 'NOT_CONFIGURED', channel: 'whatsapp' };
+      if (!this.isEnabled()) return { channel: 'whatsapp', status: 'NOT_CONFIGURED' };
       const token = process.env.WHATSAPP_ACCESS_TOKEN?.trim();
       const phoneNumberId = process.env.WHATSAPP_PHONE_NUMBER_ID?.trim();
-      const base = cleanHttpsUrl(process.env.WHATSAPP_API_BASE_URL?.trim(), 'WHATSAPP_API_BASE_URL_MUST_BE_CLEAN_HTTPS');
-      if (!token || !phoneNumberId || !base) return { status: 'NOT_CONFIGURED', channel: 'whatsapp' };
-      const baseUrl = new URL(base.toString().endsWith('/') ? base.toString() : base.toString() + '/');
-      const url = new URL(encodeURIComponent(phoneNumberId) + '/messages', baseUrl);
-      await post(url, { Authorization: 'Bearer ' + token }, { messaging_product: 'whatsapp', recipient_type: 'individual', to: recipientExternalId, type: 'text', text: { body: text } }, idempotencyKey);
-      return { status: 'SENT', channel: 'whatsapp' };
+      const base = httpsBase(process.env.WHATSAPP_API_BASE_URL?.trim(), 'WHATSAPP_API_BASE_URL_MUST_BE_CLEAN_HTTPS');
+      if (!token || !phoneNumberId || !base) return { channel: 'whatsapp', status: 'NOT_CONFIGURED' };
+      const apiBase = new URL(base.toString().endsWith('/') ? base.toString() : base.toString() + '/');
+      const url = new URL(encodeURIComponent(phoneNumberId) + '/messages', apiBase);
+      const response = await fetch(url, {
+        method: 'POST',
+        headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          messaging_product: 'whatsapp', recipient_type: 'individual', to: recipientExternalId,
+          type: 'text', text: { body: text },
+        }),
+        signal: AbortSignal.timeout(10000),
+      });
+      if (!response.ok) throw new Error('WHATSAPP_API_REJECTED:' + response.status);
+      return { channel: 'whatsapp', status: 'SENT' };
     },
   };
 }
 
-export function getVkConfirmationResponse(): string | null {
-  return enabled('VK_BOT_ENABLED') ? process.env.VK_CONFIRMATION_CODE ?? null : null;
-}
-
-/** WhatsApp's GET webhook subscription challenge uses hub.verify_token, not HMAC. */
-export function verifyWhatsAppWebhookChallenge(mode: string | undefined, token: string | undefined): boolean {
-  return enabled('WHATSAPP_ENABLED') && mode === 'subscribe' &&
-    constantTimeEqual(process.env.WHATSAPP_WEBHOOK_VERIFY_TOKEN, token);
-}
-
-export const messengerAdapters: Record<MessengerChannel, MessengerAdapter> = {
-  max: createMaxAdapter(),
+export const messengerAdapters: Record<ExternalChannel, MessengerAdapter> = {
   vk: createVkAdapter(),
   telegram: createTelegramAdapter(),
   whatsapp: createWhatsAppAdapter(),
 };
 
-export async function recordMessengerWebhook(
-  channel: MessengerChannel,
-  headers: WebhookHeaders,
-  rawBody: string | Buffer,
+export async function createMessengerBindingChallenge(
+  userId: string, channel: ExternalChannel,
+): Promise<{ status: 'CHALLENGE_CREATED'; payload: string; expiresAt: string }> {
+  if (!messengerAdapters[channel].isEnabled()) throw new Error('NOT_CONFIGURED');
+  if (!runtime) throw new Error('MESSENGER_LINK_STORE_NOT_CONFIGURED');
+  const challenge = await runtime.store.createBindingChallenge(userId, channel);
+  if (!challenge.payload || challenge.payload.length > 512 || !(challenge.expiresAt instanceof Date) ||
+      !Number.isFinite(challenge.expiresAt.getTime()) || challenge.expiresAt.getTime() <= Date.now()) {
+    throw new Error('MESSENGER_CHALLENGE_INVALID');
+  }
+  await recordAudit({ channel, userId, action: 'MESSENGER_BINDING_CHALLENGE_CREATED' });
+  return { status: 'CHALLENGE_CREATED', payload: challenge.payload, expiresAt: challenge.expiresAt.toISOString() };
+}
+
+/** WhatsApp GET subscription verification is separate from POST HMAC verification. */
+export function verifyWhatsAppWebhookChallenge(mode: string | undefined, token: string | undefined): boolean {
+  return isEnabled('WHATSAPP_ENABLED') && mode === 'subscribe' &&
+    safeEqual(process.env.WHATSAPP_WEBHOOK_VERIFY_TOKEN, token);
+}
+export function getVkConfirmationResponse(): string | null {
+  return isEnabled('VK_BOT_ENABLED') ? process.env.VK_CONFIRMATION_CODE ?? null : null;
+}
+
+function extractStartEvent(channel: ExternalChannel, rawBody: string | Buffer): { payload: string; recipientExternalId: string } | null {
+  const body = jsonBody(rawBody);
+  if (!body) return null;
+  if (channel === 'vk' && body.type === 'message_new') {
+    const message = body.object?.message ?? body.object;
+    const payload = message?.payload;
+    let challenge: string | undefined;
+    if (typeof payload === 'string') {
+      try { const parsed = JSON.parse(payload); challenge = parsed.start ?? parsed.payload ?? parsed.challenge; } catch { challenge = payload; }
+    } else if (payload && typeof payload === 'object') challenge = payload.start ?? payload.payload ?? payload.challenge;
+    const peer = message?.peer_id ?? message?.from_id;
+    return typeof challenge === 'string' && (typeof peer === 'string' || typeof peer === 'number')
+      ? { payload: challenge, recipientExternalId: String(peer) } : null;
+  }
+  if (channel === 'telegram') {
+    const message = body.message;
+    const text = message?.text;
+    const match = typeof text === 'string' ? text.match(/^\/start(?:@\w+)?\s+([A-Za-z0-9_-]{1,512})$/) : null;
+    const chatId = message?.chat?.id;
+    return match && (typeof chatId === 'string' || typeof chatId === 'number')
+      ? { payload: match[1], recipientExternalId: String(chatId) } : null;
+  }
+  if (channel === 'whatsapp') {
+    const message = body.entry?.[0]?.changes?.[0]?.value?.messages?.[0];
+    const text = message?.text?.body;
+    const match = typeof text === 'string' ? text.trim().match(/^([A-Za-z0-9_-]{1,512})$/) : null;
+    const from = message?.from;
+    return match && (typeof from === 'string' || typeof from === 'number')
+      ? { payload: match[1], recipientExternalId: String(from) } : null;
+  }
+  return null;
+}
+
+function extractStopEvent(channel: ExternalChannel, rawBody: string | Buffer): string | null {
+  const body = jsonBody(rawBody);
+  if (!body) return null;
+  if (channel === 'telegram') {
+    const message = body.message;
+    const chatId = message?.chat?.id;
+    return typeof message?.text === 'string' && /^\/stop(?:@\w+)?$/i.test(message.text) &&
+      (typeof chatId === 'string' || typeof chatId === 'number') ? String(chatId) : null;
+  }
+  if (channel === 'whatsapp') {
+    const message = body.entry?.[0]?.changes?.[0]?.value?.messages?.[0];
+    return typeof message?.text?.body === 'string' && /^stop$/i.test(message.text.body.trim()) &&
+      typeof message.from === 'string' ? message.from : null;
+  }
+  return null;
+}
+
+export async function handleMessengerWebhook(
+  channel: ExternalChannel, headers: MessengerWebhookHeaders, rawBody: string | Buffer,
 ): Promise<{ status: 'PROCESSED' | 'IGNORED' | 'NOT_CONFIGURED' | 'INVALID_SIGNATURE' }> {
-  if (!messengerAdapters[channel].isEnabled()) return { status: 'NOT_CONFIGURED' };
-  if (!messengerAdapters[channel].verifyWebhook(headers, rawBody)) {
-    if (runtime) await appendAuditLog(runtime.db, { action: 'MESSENGER_WEBHOOK_REJECTED', entity: 'User', entityId: channel, meta: { channel, reason: 'INVALID_SIGNATURE' } });
+  const adapter = messengerAdapters[channel];
+  if (!adapter.isEnabled()) return { status: 'NOT_CONFIGURED' };
+  if (!adapter.verifyWebhook(headers, rawBody)) {
+    await recordAudit({ channel, action: 'MESSENGER_WEBHOOK_REJECTED', reason: 'INVALID_SIGNATURE' });
     return { status: 'INVALID_SIGNATURE' };
   }
   if (!runtime) throw new Error('MESSENGER_LINK_STORE_NOT_CONFIGURED');
-  const optIn = await runtime.store.consumeOptInEvent(channel, rawBody);
-  if (!optIn) return { status: 'IGNORED' };
-  if (!optIn.recipientExternalId || !(optIn.consentedAt instanceof Date) || !Number.isFinite(optIn.consentedAt.getTime())) {
-    throw new Error('MESSENGER_OPT_IN_EVENT_INVALID');
+  const start = extractStartEvent(channel, rawBody);
+  if (start) {
+    const binding = await runtime.store.consumeBindingChallenge(channel, start.payload, start.recipientExternalId);
+    if (!binding) return { status: 'IGNORED' };
+    await recordAudit({
+      channel, userId: binding.userId, recipientExternalId: start.recipientExternalId,
+      consentedAt: binding.consentedAt, action: 'MESSENGER_ACCOUNT_LINKED',
+    });
+    return { status: 'PROCESSED' };
   }
-  await appendAuditLog(runtime.db, {
-    actorId: optIn.userId,
-    action: 'MESSENGER_ACCOUNT_LINKED',
-    entity: 'User',
-    entityId: optIn.userId,
-    meta: { channel, recipientExternalId: optIn.recipientExternalId, consentedAt: optIn.consentedAt.toISOString(), initiatedByUser: true },
-  });
-  return { status: 'PROCESSED' };
+  const stoppedRecipient = extractStopEvent(channel, rawBody);
+  if (stoppedRecipient) {
+    const revoked = await runtime.store.revokeLink(channel, stoppedRecipient, new Date());
+    if (revoked) {
+      await recordAudit({
+        channel, userId: revoked.userId, recipientExternalId: stoppedRecipient,
+        action: 'MESSENGER_ACCOUNT_LINK_REVOKED', reason: 'USER_STOPPED',
+      });
+      return { status: 'PROCESSED' };
+    }
+  }
+  return { status: 'IGNORED' };
 }
 
-export async function fanOutMessengerNotices(input: {
+async function sendExternal(
+  userId: string, channel: ExternalChannel, text: string, idempotencyKey: string,
+): Promise<MessengerSendResult> {
+  const adapter = messengerAdapters[channel];
+  if (!adapter.isEnabled()) return { channel, status: 'NOT_CONFIGURED' };
+  if (!runtime) return { channel, status: 'NOT_CONFIGURED', reason: 'LINK_STORE_NOT_CONFIGURED' };
+  try {
+    const link = await runtime.store.findActiveLink(userId, channel);
+    if (!link || link.channel !== channel || !link.recipientExternalId || link.initiatedByUser !== true ||
+        !(link.consentedAt instanceof Date) || !Number.isFinite(link.consentedAt.getTime()) || link.revokedAt) {
+      await recordAudit({ channel, userId, action: 'MESSENGER_NOTICE_REFUSED', reason: 'NO_ACTIVE_VOLUNTARY_LINK' });
+      return { channel, status: 'NOT_LINKED' };
+    }
+    const result = await adapter.send(link.recipientExternalId, text, idempotencyKey);
+    if (result.status === 'SENT') {
+      await recordAudit({
+        channel, userId, recipientExternalId: link.recipientExternalId, idempotencyKey,
+        consentedAt: link.consentedAt, action: 'MESSENGER_NOTICE_SENT',
+      });
+    }
+    return result;
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : 'MESSENGER_SEND_FAILED';
+    await recordAudit({ channel, userId, idempotencyKey, action: 'MESSENGER_NOTICE_FAILED', reason });
+    return { channel, status: 'FAILED', reason };
+  }
+}
+
+export async function fanOutExternalMessengers(input: {
+  db: PrismaClient;
   userId: string;
+  meetingId: string;
+  subject: string;
   text: string;
   idempotencyKey: string;
-  channels?: MessengerChannel[];
+  channels?: ExternalMessengerChannel[];
 }): Promise<MessengerSendResult[]> {
-  if (!runtime) return (input.channels ?? ['max', 'vk', 'telegram', 'whatsapp']).map(channel => ({ status: 'NOT_CONFIGURED', channel, reason: 'LINK_STORE_NOT_CONFIGURED' }));
   const channels = input.channels ?? ['max', 'vk', 'telegram', 'whatsapp'];
-  const attempts = channels.map(async (channel): Promise<MessengerSendResult> => {
-    const adapter = messengerAdapters[channel];
-    if (!adapter.isEnabled()) return { status: 'NOT_CONFIGURED', channel };
-    try {
-      const link = await runtime!.store.findActiveLink(input.userId, channel);
-      if (!link || link.channel !== channel || !link.recipientExternalId || link.initiatedByUser !== true ||
-          !(link.consentedAt instanceof Date) || !Number.isFinite(link.consentedAt.getTime()) || link.revokedAt) {
-        await appendAuditLog(runtime!.db, {
-          actorId: input.userId,
-          action: 'MESSENGER_NOTICE_REFUSED',
-          entity: 'User',
-          entityId: input.userId,
-          meta: { channel, idempotencyKey: input.idempotencyKey, reason: 'NO_ACTIVE_VOLUNTARY_LINK' },
+  const tasks = channels.map(async (channel): Promise<MessengerSendResult> => {
+    if (channel === 'max') {
+      try {
+        const result = await sendMaxAgendaNotification(input.db, {
+          userId: input.userId, meetingId: input.meetingId, subject: input.subject,
+          text: input.text, idempotencyKey: input.idempotencyKey + ':max',
         });
-        return { status: 'NOT_LINKED', channel };
+        return { channel: 'max', status: result.status === 'SENT' ? 'SENT' : 'NOT_CONFIGURED' };
+      } catch (error) {
+        const reason = error instanceof Error ? error.message : 'MAX_SEND_FAILED';
+        return { channel: 'max', status: 'FAILED', reason };
       }
-      const result = await adapter.send(link.recipientExternalId, input.text, input.idempotencyKey + ':' + channel);
-      await appendAuditLog(runtime!.db, {
-        actorId: input.userId,
-        action: result.status === 'SENT' ? 'MESSENGER_NOTICE_SENT' : 'MESSENGER_NOTICE_NOT_CONFIGURED',
-        entity: 'User',
-        entityId: input.userId,
-        meta: { channel, idempotencyKey: input.idempotencyKey, status: result.status },
-      });
-      return result;
-    } catch (error) {
-      const reason = error instanceof Error ? error.message : 'MESSENGER_SEND_FAILED';
-      await appendAuditLog(runtime!.db, {
-        actorId: input.userId,
-        action: 'MESSENGER_NOTICE_FAILED',
-        entity: 'User',
-        entityId: input.userId,
-        meta: { channel, idempotencyKey: input.idempotencyKey, reason },
-      });
-      return { status: 'FAILED', channel, reason };
     }
+    return sendExternal(input.userId, channel, input.subject + '\n\n' + input.text, input.idempotencyKey + ':' + channel);
   });
-  const settled = await Promise.allSettled(attempts);
+  const settled = await Promise.allSettled(tasks);
   return settled.map((item, index) => item.status === 'fulfilled'
     ? item.value
-    : { status: 'FAILED', channel: channels[index]!, reason: item.reason instanceof Error ? item.reason.message : 'MESSENGER_SEND_FAILED' });
+    : { channel: channels[index], status: 'FAILED', reason: item.reason instanceof Error ? item.reason.message : 'MESSENGER_SEND_FAILED' });
 }
