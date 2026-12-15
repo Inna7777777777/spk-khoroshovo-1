@@ -63,6 +63,7 @@ export async function replyToAppeal(db: PrismaClient, actor: AuthenticatedActor,
   thread.entries.push({ id: crypto.randomUUID(), authorId: actor.userId, body: text, createdAt: new Date().toISOString() });
   const updated = await db.ticket.update({ where: { id: ticketId }, data: { body: encode(thread), status: actor.userId === ticket.authorId ? ticket.status : 'ANSWERED' } });
   await appendAuditLog(db, { actorId: actor.userId, action: 'APPEAL_REPLIED', entity: 'Ticket', entityId: ticketId, ip });
+  if (updated.status !== ticket.status) await appendAuditLog(db, { actorId: actor.userId, action: 'APPEAL_STATUS_CHANGED', entity: 'Ticket', entityId: ticketId, meta: { from: ticket.status, to: updated.status, reason: 'STAFF_REPLY' }, ip });
   return { id: updated.id, status: updated.status, entries: thread.entries };
 }
 export async function setAppealStatus(db: PrismaClient, actor: AuthenticatedActor, ticketId: string, status: AppealStatus, ip?: string) {
