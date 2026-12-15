@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import type { ReactNode } from 'react';
 import { Alert, App as AntApp, Avatar, Button, Card, Col, Empty, Form, Input, Layout, List, Menu, Row, Space, Spin, Statistic, Table, Tag, Typography } from 'antd';
 import type { MenuProps } from 'antd';
 import { AppstoreOutlined, CalendarOutlined, CommentOutlined, DashboardOutlined, FileTextOutlined, LogoutOutlined, MessageOutlined, SafetyCertificateOutlined, TeamOutlined, UserOutlined, WalletOutlined } from '@ant-design/icons';
@@ -11,7 +12,7 @@ type Plot = { id: string; plotNumber: string; areaSotka?: string|number; status:
 type EventItem = { id: string; title: string; kind: string; startsAt: string; description?: string|null };
 type MessageItem = { id: string; body: string; createdAt: string; author?: { fullName?: string } };
 type DocItem = { id: string; title: string; category: string };
-const nav: {key:NavKey;label:string;icon:React.ReactNode}[] = [
+const nav: {key:NavKey;label:string;icon:ReactNode}[] = [
  {key:'overview',label:'Обзор',icon:<DashboardOutlined/>},{key:'member',label:'Кабинет садовода',icon:<UserOutlined/>},
  {key:'chair',label:'Кабинет председателя',icon:<SafetyCertificateOutlined/>},{key:'board',label:'Правление',icon:<TeamOutlined/>},
  {key:'accounting',label:'Бухгалтерия',icon:<WalletOutlined/>},{key:'audit',label:'Ревизионная комиссия',icon:<FileTextOutlined/>},
@@ -34,7 +35,7 @@ function useResource<T>(path:string) {
  useEffect(()=>{let live=true;setLoading(true);setError('');api<T>(path).then(v=>{if(live)setData(v);}).catch(e=>{if(live)setError(e instanceof Error?e.message:'Ошибка загрузки');}).finally(()=>{if(live)setLoading(false);});return()=>{live=false;};},[path]);
  return {data,loading,error};
 }
-function Resource<T extends {id:string}>({path,title,render}:{path:string;title:string;render:(items:T[])=>React.ReactNode}) {
+function Resource<T extends {id:string}>({path,title,render}:{path:string;title:string;render:(items:T[])=>ReactNode}) {
  const r=useResource<T[]>(path);if(r.loading)return <Spin/>;if(r.error)return <Alert type="info" showIcon message="Данные пока недоступны" description={r.error}/>;
  return <Card title={title}>{r.data?.length?render(r.data):<Empty description="Записей пока нет"/>}</Card>;
 }
