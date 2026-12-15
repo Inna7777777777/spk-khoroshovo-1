@@ -1,0 +1,16 @@
+:root { color: #20352b; background: #f4f7f4; font-synthesis: none; }
+* { box-sizing: border-box; }
+body { margin: 0; min-width: 320px; }
+.portal-shell { min-height: 100vh; }
+.portal-brand { display: flex; align-items: center; gap: 12px; padding: 22px 18px; color: #fff; }
+.portal-mark { display: grid; width: 42px; height: 42px; place-items: center; border: 1px solid #8eb49b; border-radius: 13px; font-weight: 800; letter-spacing: -1px; }
+.portal-brand-title { color: #fff; font-weight: 700; line-height: 1.2; }
+.portal-brand-subtitle { color: #b8cfc0; font-size: 11px; margin-top: 4px; }
+.portal-header { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 0 26px; background: #fff; border-bottom: 1px solid #e6ece7; }
+.portal-content { padding: 26px; }
+.portal-page-title { margin: 0 0 4px !important; }
+.portal-muted { color: #738278; }
+.portal-stat-card { height: 100%; }
+.portal-login-wrap { display: grid; min-height: 100vh; place-items: center; padding: 20px; background: radial-gradient(circle at top left, #e4efe6, transparent 55%), #f4f7f4; }
+.portal-login-card { width: min(100%, 420px); }
+@media (max-width: 768px) { .portal-content { padding: 14px; } .portal-header { padding: 0 14px; } }
