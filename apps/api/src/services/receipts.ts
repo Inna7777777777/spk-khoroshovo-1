@@ -15,7 +15,7 @@ export function bankDetails() {
   const bic = requiredEnv('SPK_BANK_BIC');
   const correspondentAccount = requiredEnv('SPK_BANK_CORR_ACCOUNT');
   const settlementAccount = requiredEnv('SPK_BANK_SETTLEMENT_ACCOUNT');
-  if (!/^\\d{9}$/.test(bic) || !/^\\d{20}$/.test(correspondentAccount) || !/^\\d{20}$/.test(settlementAccount)) throw new Error('BANK_DETAILS_INVALID');
+  if (!/^[0-9]{9}$/.test(bic) || !/^[0-9]{20}$/.test(correspondentAccount) || !/^[0-9]{20}$/.test(settlementAccount)) throw new Error('BANK_DETAILS_INVALID');
   return {
     bankName,
     bic,
