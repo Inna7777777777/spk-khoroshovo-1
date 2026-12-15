@@ -23,16 +23,14 @@ function roomNameSafe(value: string) {
   return value;
 }
 
-async function ensureRoom(roomName: string, ip?: string, actorId?: string) {
+async function ensureRoom(db: PrismaClient, roomName: string, ip?: string, actorId?: string) {
   const config = livekitConfig();
   const rooms = new RoomServiceClient(config.httpUrl, config.apiKey, config.apiSecret);
   const existing = await rooms.listRooms([roomName]);
   if (existing.length) return;
   await rooms.createRoom({ name: roomName, emptyTimeout: 300, maxParticipants: 100 });
-  await appendAuditLog(prismaForAudit!, { actorId, action: 'CALL_ROOM_CREATED', entity: 'LiveKitRoom', entityId: roomName, meta: { roomName }, ip });
+  await appendAuditLog(db, { actorId, action: 'CALL_ROOM_CREATED', entity: 'LiveKitRoom', entityId: roomName, meta: { roomName }, ip });
 }
-let prismaForAudit: PrismaClient | null = null;
-
 export async function issueCallAccess(db: PrismaClient, actor: AuthenticatedActor, input: CallRequest, ip?: string): Promise<CallAccess> {
   requirePermission(actor, 'calls:join');
   const config = livekitConfig();
@@ -54,8 +52,7 @@ export async function issueCallAccess(db: PrismaClient, actor: AuthenticatedActo
   } else {
     throw new Error('INVALID_CALL_KIND');
   }
-  prismaForAudit = db;
-  await ensureRoom(roomName, ip, actor.userId);
+  await ensureRoom(db, roomName, ip, actor.userId);
   const token = new AccessToken(config.apiKey, config.apiSecret, { identity: actor.userId, ttl: '20m' });
   token.addGrant({ roomJoin: true, room: roomName, canPublish: true, canSubscribe: true, canPublishData: true, ...(host ? { roomAdmin: true } : {}) });
   if (host && input.kind === 'MEETING') {
