@@ -68,7 +68,6 @@ async function sendSmtpMessage(input: { host: string; port: number; user: string
     await waitSocketEvent(secure, 'secureConnect');
     socket = secure;
   }
-  socket.setTimeout(20000);
   await smtpCommand(socket, `EHLO ${input.host}`, [250]);
   await smtpCommand(socket, 'AUTH LOGIN', [334]);
   await smtpCommand(socket, Buffer.from(input.user, 'utf8').toString('base64'), [334]);
