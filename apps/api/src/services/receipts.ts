@@ -95,6 +95,8 @@ export async function confirmManualPayment(db: PrismaClient, actor: Authenticate
   if (!hasPermission(actor.roles, 'payments:confirm_manual')) throw new Error('FORBIDDEN:payments:confirm_manual');
   const payment = await db.payment.findUnique({ where: { id: paymentId } });
   if (!payment) throw new Error('PAYMENT_NOT_FOUND');
+  if (payment.status !== 'AWAITING_MANUAL_REVIEW') throw new Error('PAYMENT_NOT_AWAITING_MANUAL_REVIEW');
+  if (!input.fiscalReceiptId || !input.fiscalUrl || !input.fiscalUrl.startsWith('https://')) throw new Error('FISCAL_RECEIPT_LINK_REQUIRED');
   const updated = await db.payment.update({ where: { id: paymentId }, data: { status: 'SUCCEEDED', confirmedById: actor.userId, fiscalReceiptId: input.fiscalReceiptId, fiscalUrl: input.fiscalUrl } });
   await appendAuditLog(db, { actorId: actor.userId, action: 'PAYMENT_CONFIRMED', entity: 'Payment', entityId: paymentId, meta: { fiscalReceiptId: input.fiscalReceiptId ?? null, fiscalUrlPresent: Boolean(input.fiscalUrl) }, ip });
   return { ...updated, receiptUrl: updated.fiscalUrl };
