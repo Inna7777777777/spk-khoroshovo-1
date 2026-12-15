@@ -95,7 +95,7 @@ export async function beginEsiaLogin() {
   const url = new URL(metadata.authorization_endpoint);
   url.search = new URLSearchParams({
     response_type: 'code', client_id: clientId, redirect_uri: cfg.redirectUri!,
-    scope: 'openid', state, nonce, code_challenge: challenge, code_challenge_method: 'S256',
+    scope: 'openid phone', state, nonce, code_challenge: challenge, code_challenge_method: 'S256',
   }).toString();
   return { url: url.toString(), state };
 }
@@ -111,7 +111,7 @@ export async function completeEsiaLogin(db: PrismaClient, input: { code: string;
   await appendAuditLog(db, { action: 'ESIA_ACCOUNT_LINK_ATTEMPT', entity: 'EsiaAuth', meta: { subjectReceived: true }, ip: input.ip });
   try {
     const issuer = required(cfg.issuer, 'ESIA_ISSUER_URL'); const clientId = required(cfg.clientId, 'ESIA_CLIENT_ID');
-    const metadata = await getJson(new URL('/.well-known/openid-configuration', issuer.endsWith('/') ? issuer : issuer + '/').toString());
+    const metadata = await getJson(new URL('.well-known/openid-configuration', issuer.endsWith('/') ? issuer : issuer + '/').toString());
     if (metadata.issuer !== issuer || typeof metadata.token_endpoint !== 'string' || typeof metadata.jwks_uri !== 'string') throw new Error('ESIA_DISCOVERY_ISSUER_MISMATCH');
     const tokens = await mtlsPost(metadata.token_endpoint, new URLSearchParams({
       grant_type: 'authorization_code', code: input.code, redirect_uri: required(cfg.redirectUri, 'ESIA_REDIRECT_URI'),
