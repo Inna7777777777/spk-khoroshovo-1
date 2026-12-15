@@ -30,9 +30,9 @@ export function buildGostQrString(amount: Prisma.Decimal, purpose: string, payer
     `BIC=${bank.bic}`,
     `CorrespAcc=${bank.correspondentAccount}`,
     `Sum=${amountKopecks(amount)}`,
-    `Purpose=${purpose.replace(/[|;=\\r\\n]/g, ' ').slice(0, 180)}`,
+    `Purpose=${purpose.replace(/[|;=\r\n]/g, ' ').slice(0, 180)}`,
   ];
-  if (payerName.trim()) fields.push(`PayerName=${payerName.trim().replace(/[|;=\\r\\n]/g, ' ').slice(0, 100)}`);
+  if (payerName.trim()) fields.push(`PayerName=${payerName.trim().replace(/[|;=\r\n]/g, ' ').slice(0, 100)}`);
   return fields.join('|');
 }
 export interface AcquiringIntent {
