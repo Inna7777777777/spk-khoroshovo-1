@@ -1,0 +1,17 @@
+{
+  "name": "spk-khoroshovo1-platform",
+  "private": true,
+  "packageManager": "pnpm@9.15.0",
+  "scripts": {
+    "build": "turbo run build",
+    "dev": "turbo run dev",
+    "lint": "turbo run lint",
+    "db:format": "pnpm --filter @spk/db prisma format",
+    "db:validate": "pnpm --filter @spk/db prisma validate",
+    "db:generate": "pnpm --filter @spk/db prisma generate"
+  },
+  "devDependencies": {
+    "turbo": "^2.3.0",
+    "typescript": "^5.7.0"
+  }
+}
