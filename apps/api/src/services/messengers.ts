@@ -343,10 +343,13 @@ export interface FanOutExternalMessengerInput {
   idempotencyKey: string;
 }
 
-export type FanOutExternalMessengerSend = (
+export type SendMessageFn = (
   channel: ExternalMessengerChannel,
   input: FanOutExternalMessengerInput,
 ) => Promise<MessengerSendResult>;
+
+// Retain the previous exported type name for compatibility.
+export type FanOutExternalMessengerSend = SendMessageFn;
 
 export async function fanOutExternalMessengers(
   input: {
@@ -358,7 +361,7 @@ export async function fanOutExternalMessengers(
     idempotencyKey: string;
     channels?: ExternalMessengerChannel[];
   },
-  send: FanOutExternalMessengerSend = async (channel, context) => {
+  send: SendMessageFn = async (channel, context) => {
     if (channel === 'max') {
       const result = await sendMaxAgendaNotification(context.db, {
         userId: context.userId,
