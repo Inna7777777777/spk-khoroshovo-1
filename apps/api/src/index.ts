@@ -1,27 +1,182 @@
-import Fastify from 'fastify';
+import Fastify, { type FastifyRequest } from 'fastify';
+import { appendAuditLog } from '@spk/audit';
 import { PrismaClient } from '@spk/db';
+import { ROLE_CODES, ROLE_PERMISSIONS, type RoleCode } from '@spk/permissions';
+import type { ChargeCategoryContract } from '@spk/contracts';
+import { authenticateSession, clearSessionCookie, issueSessionToken, setSessionCookie, tryAuthenticateSession, validateLoginPassword } from './middleware/session.js';
+import { requirePermission } from './services/authorization.js';
+import { generatePeriodCharges, accrueVerifiedElectricity, accrueChargePenalty, listCharges } from './services/billing.js';
+import { listCalendarEvents, createCalendarEvent } from './services/calendar.js';
+import { listChannelMessages, createChannelMessage, moderateChannelMessage } from './services/chat.js';
+import { getMemberCabinet, getNonMemberCabinet, getManagementCabinet } from './services/cabinets.js';
+import { listPlots } from './services/plots.js';
 
 const prisma = new PrismaClient();
 const app = Fastify({ logger: true });
+app.decorateRequest('actor', null);
 
 app.get('/health', async () => ({ status: 'ok' }));
 app.get('/ready', async (_request, reply) => {
+  try { await prisma.$queryRaw`SELECT 1`; return { status: 'ready', database: 'connected' }; }
+  catch { return reply.code(503).send({ status: 'not_ready', database: 'unavailable' }); }
+});
+
+const publicPaths = new Set(['/api/auth/login', '/api/auth/logout']);
+app.addHook('preHandler', async (request, reply) => {
+  if (publicPaths.has(request.url.split('?')[0] ?? '')) return;
+  try { request.actor = await authenticateSession(prisma, request); }
+  catch (error) { request.log.warn({ err: error }, 'Session authentication failed'); return reply.code(401).send({ error: 'UNAUTHENTICATED' }); }
+});
+
+function actor(request: FastifyRequest) {
+  if (!request.actor) throw new Error('UNAUTHENTICATED');
+  return request.actor;
+}
+function body<T>(request: FastifyRequest): T {
+  if (!request.body || typeof request.body !== 'object' || Array.isArray(request.body)) throw new Error('INVALID_REQUEST_BODY');
+  return request.body as T;
+}
+function dateValue(value: string | undefined): Date | undefined {
+  if (!value) return undefined;
+  const result = new Date(value);
+  if (Number.isNaN(result.getTime())) throw new Error('INVALID_DATE');
+  return result;
+}
+
+app.post('/api/auth/login', async (request, reply) => {
+  const input = body<{ login?: string; password?: string }>(request);
+  if (!input.login || !input.password) return reply.code(400).send({ error: 'LOGIN_AND_PASSWORD_REQUIRED' });
+  const user = await prisma.user.findFirst({
+    where: { OR: [{ email: input.login }, { phone: input.login }] },
+    select: { id: true, passwordHash: true, roles: { select: { role: true }, orderBy: { assignedAt: 'asc' } } },
+  });
+  if (!user || !user.roles.length || !(await validateLoginPassword(input.password, user.passwordHash))) {
+    return reply.code(401).send({ error: 'INVALID_CREDENTIALS' });
+  }
+  const roles = user.roles.map((item) => item.role);
+  const activeRole = roles[0]!;
+  setSessionCookie(reply, issueSessionToken(user.id, activeRole));
+  await appendAuditLog(prisma, { actorId: user.id, action: 'AUTH_LOGIN', entity: 'User', entityId: user.id, ip: request.ip });
+  return { userId: user.id, assignedRoles: roles, activeRole };
+});
+
+app.post('/api/auth/logout', async (request, reply) => {
+  const current = await tryAuthenticateSession(prisma, request);
+  clearSessionCookie(reply);
+  if (current) await appendAuditLog(prisma, { actorId: current.userId, action: 'AUTH_LOGOUT', entity: 'User', entityId: current.userId, ip: request.ip });
+  return { success: true };
+});
+
+app.get('/api/auth/session', async (request) => {
+  const current = actor(request);
+  return { userId: current.userId, assignedRoles: current.roles, activeRole: current.activeRole };
+});
+
+app.post('/api/auth/active-role', async (request, reply) => {
+  const current = actor(request);
+  const input = body<{ activeRole?: RoleCode }>(request);
+  if (!input.activeRole || !ROLE_CODES.includes(input.activeRole) || !current.roles.includes(input.activeRole)) {
+    return reply.code(403).send({ error: 'ROLE_NOT_ASSIGNED' });
+  }
+  await prisma.user.update({ where: { id: current.userId }, data: { activeRole: input.activeRole } });
+  await appendAuditLog(prisma, { actorId: current.userId, action: 'AUTH_ACTIVE_ROLE_CHANGED', entity: 'User', entityId: current.userId, meta: { activeRole: input.activeRole }, ip: request.ip });
+  setSessionCookie(reply, issueSessionToken(current.userId, input.activeRole));
+  return { userId: current.userId, assignedRoles: current.roles, activeRole: input.activeRole };
+});
+
+app.get('/api/authorization/me', async (request) => {
+  const current = actor(request);
+  return { userId: current.userId, assignedRoles: current.roles, activeRole: current.activeRole, permissions: ROLE_PERMISSIONS[current.activeRole] };
+});
+
+app.get('/api/billing/charges', async (request) => listCharges(prisma, actor(request)));
+app.post('/api/billing/charges/generate', async (request) => {
+  const input = body<{ periodYm: string; categories?: ChargeCategoryContract[] }>(request);
+  return generatePeriodCharges(prisma, actor(request), input);
+});
+app.post('/api/billing/electricity/accrue', async (request) => accrueVerifiedElectricity(prisma, actor(request), body<{ periodYm: string }>(request)));
+app.post('/api/billing/charges/:chargeId/penalty', async (request) => {
+  const { chargeId } = request.params as { chargeId: string };
+  return accrueChargePenalty(prisma, actor(request), chargeId);
+});
+
+app.get('/api/calendar/events', async (request) => {
+  const query = request.query as { from?: string; to?: string };
+  return listCalendarEvents(prisma, actor(request), { from: dateValue(query.from), to: dateValue(query.to) });
+});
+app.post('/api/calendar/events', async (request) => {
+  const input = body<{ title: string; kind: string; startsAt: string; endsAt: string; description?: string | null }>(request);
+  const startsAt = dateValue(input.startsAt); const endsAt = dateValue(input.endsAt);
+  if (!startsAt || !endsAt) throw new Error('INVALID_EVENT_DATES');
+  return createCalendarEvent(prisma, actor(request), { ...input, startsAt, endsAt });
+});
+
+app.get('/api/chat/:channel/messages', async (request) => {
+  const { channel } = request.params as { channel: string };
+  const query = request.query as { take?: string };
+  return listChannelMessages(prisma, actor(request), channel, query.take ? Number(query.take) : 50);
+});
+app.post('/api/chat/:channel/messages', async (request) => {
+  const { channel } = request.params as { channel: string };
+  return createChannelMessage(prisma, actor(request), { ...body<{ body: string; replyToId?: string | null }>(request), channelSlug: channel });
+});
+app.patch('/api/chat/messages/:messageId/pin', async (request) => {
+  const { messageId } = request.params as { messageId: string };
+  const input = body<{ pinned: boolean }>(request);
+  if (typeof input.pinned !== 'boolean') throw new Error('PINNED_BOOLEAN_REQUIRED');
+  return moderateChannelMessage(prisma, actor(request), messageId, input.pinned);
+});
+
+app.get('/api/cabinets/member', async (request) => getMemberCabinet(prisma, actor(request)));
+app.get('/api/cabinets/non-member', async (request) => getNonMemberCabinet(prisma, actor(request)));
+app.get('/api/cabinets/management/:cabinet', async (request, reply) => {
+  const { cabinet } = request.params as { cabinet: string };
+  const access = { chairman: 'cabinet:chairman', board: 'cabinet:board', accountant: 'cabinet:accountant', auditor: 'cabinet:auditor' } as const;
+  if (!(cabinet in access)) return reply.code(404).send({ error: 'CABINET_NOT_FOUND' });
+  return getManagementCabinet(prisma, actor(request), access[cabinet as keyof typeof access]);
+});
+app.get('/api/plots', async (request) => listPlots(prisma, actor(request)));
+
+app.post('/api/meetings/:meetingId/agenda/:agendaItemId/ballots', async (request, reply) => {
+  const current = actor(request);
+  requirePermission(current, 'meetings:vote');
+  const { meetingId, agendaItemId } = request.params as { meetingId: string; agendaItemId: string };
+  const input = body<{ choice: 'FOR' | 'AGAINST' | 'ABSTAIN' }>(request);
+  if (!['FOR', 'AGAINST', 'ABSTAIN'].includes(input.choice)) return reply.code(400).send({ error: 'INVALID_BALLOT_CHOICE' });
   try {
-    await prisma.$queryRaw`SELECT 1`;
-    return { status: 'ready', database: 'connected' };
-  } catch {
-    return reply.code(503).send({ status: 'not_ready', database: 'unavailable' });
+    return await prisma.$transaction(async (tx) => {
+      const agenda = await tx.agendaItem.findFirst({ where: { id: agendaItemId, meetingId }, select: { id: true } });
+      if (!agenda) throw new Error('AGENDA_ITEM_NOT_FOUND');
+      const [snapshot, membership, existing] = await Promise.all([
+        tx.meetingEligibilitySnapshot.findUnique({ where: { meetingId_userId: { meetingId, userId: current.userId } }, select: { canVote: true } }),
+        tx.cooperativeMembership.findFirst({ where: { userId: current.userId, status: 'ACTIVE' }, select: { id: true } }),
+        tx.ballot.findUnique({ where: { agendaItemId_voterId: { agendaItemId, voterId: current.userId } }, select: { id: true } }),
+      ]);
+      if (!snapshot || snapshot.canVote !== true) throw new Error('VOTING_SNAPSHOT_REQUIRED');
+      if (!membership) throw new Error('ACTIVE_MEMBERSHIP_REQUIRED');
+      if (existing) throw new Error('ONE_MEMBER_ONE_VOTE');
+      const ballot = await tx.ballot.create({ data: { agendaItemId, voterId: current.userId, choice: input.choice } });
+      await appendAuditLog(tx, { actorId: current.userId, action: 'MEETING_BALLOT_CAST', entity: 'Ballot', entityId: ballot.id, meta: { meetingId, agendaItemId, choice: input.choice }, ip: request.ip });
+      return ballot;
+    }, { isolationLevel: 'Serializable' });
+  } catch (error) {
+    if (error && typeof error === 'object' && 'code' in error && error.code === 'P2002') return reply.code(409).send({ error: 'ONE_MEMBER_ONE_VOTE' });
+    throw error;
   }
 });
 
-app.addHook('onClose', async () => { await prisma.$disconnect(); });
+app.setErrorHandler((error, request, reply) => {
+  const message = error instanceof Error ? error.message : 'INTERNAL_ERROR';
+  if (message.startsWith('FORBIDDEN:')) return reply.code(403).send({ error: message });
+  if (message === 'UNAUTHENTICATED') return reply.code(401).send({ error: message });
+  if (message.includes('NOT_FOUND')) return reply.code(404).send({ error: message });
+  if (message.includes('REQUIRED') || message.startsWith('INVALID_') || error instanceof RangeError) return reply.code(400).send({ error: message });
+  request.log.error({ err: error }, 'API request failed');
+  return reply.code(500).send({ error: 'INTERNAL_ERROR' });
+});
 
+app.addHook('onClose', async () => { await prisma.$disconnect(); });
 const port = Number(process.env.API_PORT ?? 4000);
 const host = process.env.API_HOST ?? '0.0.0.0';
-try {
-  await app.listen({ port, host });
-} catch (error) {
-  app.log.error(error);
-  await prisma.$disconnect();
-  process.exitCode = 1;
-}
+try { await app.listen({ port, host }); }
+catch (error) { app.log.error(error); await prisma.$disconnect(); process.exitCode = 1; }
