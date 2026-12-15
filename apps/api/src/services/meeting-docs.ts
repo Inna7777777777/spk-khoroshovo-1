@@ -3,9 +3,16 @@ import type { PrismaClient } from '@spk/db';
 import type { AuthenticatedActor } from './authorization.js';
 import { requirePermission } from './authorization.js';
 
+export type AgendaNoticeChannel = 'cabinet' | 'sms' | 'email';
 export interface AgendaNoticeQueue {
-  enqueue(input: { meetingId: string; userId: string; recipient: string; subject: string; body: string; idempotencyKey: string }): Promise<void>;
+  enqueue(input: { channel: AgendaNoticeChannel; meetingId: string; userId: string; recipient: string; subject: string; body: string; idempotencyKey: string }): Promise<void>;
 }
+export interface SmtpDeliveryAdapter {
+  send(input: { host: string; port: number; user: string; password: string; from: string; to: string; subject: string; text: string }): Promise<void>;
+}
+let smtpAdapter: SmtpDeliveryAdapter | null = null;
+export function configureSmtpDelivery(adapter: SmtpDeliveryAdapter) { smtpAdapter = adapter; }
+
 export function validateMeetingNotice(input: { noticeSentAt: Date; startsAt: Date; isExtraordinary: boolean }) {
   const days = (Date.UTC(input.startsAt.getUTCFullYear(), input.startsAt.getUTCMonth(), input.startsAt.getUTCDate()) -
     Date.UTC(input.noticeSentAt.getUTCFullYear(), input.noticeSentAt.getUTCMonth(), input.noticeSentAt.getUTCDate())) / 86_400_000;
@@ -13,25 +20,73 @@ export function validateMeetingNotice(input: { noticeSentAt: Date; startsAt: Dat
   if (input.isExtraordinary ? days < 3 : days < 10 || days > 30) throw new Error(input.isExtraordinary ? 'EXTRAORDINARY_NOTICE_MIN_3_DAYS' : 'ORDINARY_NOTICE_MUST_BE_10_TO_30_DAYS');
   return { noticeDays: days, charterClause: input.isExtraordinary ? '10.8' : '10.4' };
 }
+function configuredChannels(): AgendaNoticeChannel[] {
+  const allowed: AgendaNoticeChannel[] = ['cabinet', 'sms', 'email'];
+  const configured = (process.env.NOTIFY_CHANNELS ?? 'cabinet,sms,email').split(',').map((item) => item.trim().toLowerCase()).filter(Boolean);
+  if (configured.some((item) => !allowed.includes(item as AgendaNoticeChannel))) throw new Error('INVALID_NOTIFY_CHANNELS');
+  return [...new Set(configured as AgendaNoticeChannel[])];
+}
 export async function queueMeetingAgendaNotice(db: PrismaClient, actor: AuthenticatedActor, meetingId: string, queue: AgendaNoticeQueue, ip?: string) {
   requirePermission(actor, 'meetings:manage');
-  const meeting = await db.meeting.findUnique({ where: { id: meetingId }, include: { snapshots: { where: { canVote: true } }, agendaItems: { orderBy: { orderNo: 'asc' } } } });
+  const meeting = await db.meeting.findUnique({ where: { id: meetingId }, include: {
+    snapshots: { where: { canVote: true }, include: { user: { select: { id: true, phone: true, email: true, fullName: true } } } },
+    agendaItems: { orderBy: { orderNo: 'asc' } },
+  } });
   if (!meeting) throw new Error('MEETING_NOT_FOUND');
   const timing = validateMeetingNotice(meeting);
   if (meeting.noticeSentAt > new Date()) throw new Error('MEETING_NOTICE_NOT_YET_DUE');
   const agenda = meeting.agendaItems.map((item) => `${item.orderNo}. ${item.question}`).join('\n');
   const recipients = [...new Map(meeting.snapshots.map((snapshot) => [snapshot.userId, snapshot])).values()];
+  const channels = configuredChannels();
+  const result: Record<AgendaNoticeChannel, { sent: number; failed: number; skipped: number }> = {
+    cabinet: { sent: 0, failed: 0, skipped: 0 }, sms: { sent: 0, failed: 0, skipped: 0 }, email: { sent: 0, failed: 0, skipped: 0 },
+  };
+  const failures: Array<{ userId: string; channel: AgendaNoticeChannel; reason: string }> = [];
   for (const snapshot of recipients) {
-    await queue.enqueue({
-      meetingId, userId: snapshot.userId, recipient: snapshot.userId,
-      subject: `Повестка собрания: ${meeting.title}`,
-      body: `Собрание: ${meeting.title}\nНачало: ${meeting.startsAt.toISOString()}\nПовестка:\n${agenda}`,
-      idempotencyKey: `meeting-agenda:${meetingId}:${snapshot.userId}`,
-    });
+    const subject = `Повестка собрания: ${meeting.title}`;
+    const text = `Собрание: ${meeting.title}\nНачало: ${meeting.startsAt.toISOString()}\nПовестка:\n${agenda}`;
+    for (const channel of channels) {
+      const recipient = channel === 'cabinet' ? snapshot.userId : channel === 'sms' ? snapshot.user.phone : snapshot.user.email;
+      if (!recipient) { result[channel].skipped++; continue; }
+      try {
+        await queue.enqueue({ channel, meetingId, userId: snapshot.userId, recipient, subject, body: text, idempotencyKey: `meeting-agenda:${meetingId}:${snapshot.userId}:${channel}` });
+        result[channel].sent++;
+        await appendAuditLog(db, { actorId: actor.userId, action: 'MEETING_AGENDA_NOTICE_SENT', entity: 'Meeting', entityId: meetingId, meta: { userId: snapshot.userId, channel, recipientMasked: channel === 'sms' ? recipient.slice(-4) : channel === 'email' ? recipient.replace(/^(.).+(@.+)$/, '$1***$2') : 'cabinet' }, ip });
+      } catch (error) {
+        result[channel].failed++;
+        failures.push({ userId: snapshot.userId, channel, reason: error instanceof Error ? error.message : 'DELIVERY_FAILED' });
+        await appendAuditLog(db, { actorId: actor.userId, action: 'MEETING_AGENDA_NOTICE_FAILED', entity: 'Meeting', entityId: meetingId, meta: { userId: snapshot.userId, channel, reason: error instanceof Error ? error.message : 'DELIVERY_FAILED' }, ip });
+      }
+    }
   }
-  await appendAuditLog(db, { actorId: actor.userId, action: 'MEETING_AGENDA_NOTICE_QUEUED', entity: 'Meeting', entityId: meetingId, meta: { recipientCount: recipients.length, noticeDays: timing.noticeDays, charterClause: timing.charterClause }, ip });
-  return { meetingId, queued: recipients.length, ...timing };
+  return { meetingId, recipients: recipients.length, channels: result, failures, ...timing };
 }
+
+export async function deliverAgendaNotice(input: { channel: AgendaNoticeChannel; userId: string; recipient: string; subject: string; body: string; idempotencyKey: string }) {
+  if (input.channel === 'cabinet') {
+    const endpoint = process.env.CABINET_NOTIFY_URL;
+    if (!endpoint) throw new Error('CABINET_NOTIFY_NOT_CONFIGURED');
+    const response = await fetch(endpoint, { method: 'POST', headers: { 'content-type': 'application/json', 'idempotency-key': input.idempotencyKey }, body: JSON.stringify(input), signal: AbortSignal.timeout(10000) });
+    if (!response.ok) throw new Error('CABINET_NOTIFY_REJECTED');
+    return;
+  }
+  if (input.channel === 'sms') {
+    const endpoint = process.env.SMS_PROVIDER_URL;
+    const key = process.env.SMS_API_KEY;
+    if (!endpoint || !key) throw new Error('SMS_PROVIDER_NOT_CONFIGURED');
+    const response = await fetch(endpoint, { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${key}`, 'idempotency-key': input.idempotencyKey }, body: JSON.stringify({ to: input.recipient, text: input.body }), signal: AbortSignal.timeout(10000) });
+    if (!response.ok) throw new Error('SMS_PROVIDER_REJECTED');
+    return;
+  }
+  const host = process.env.SMTP_HOST;
+  const port = Number(process.env.SMTP_PORT || 465);
+  const user = process.env.SMTP_USER;
+  const password = process.env.SMTP_PASS;
+  const from = process.env.SMTP_FROM;
+  if (!host || !Number.isInteger(port) || !user || !password || !from || !smtpAdapter) throw new Error('SMTP_TRANSPORT_NOT_CONFIGURED');
+  await smtpAdapter.send({ host, port, user, password, from, to: input.recipient, subject: input.subject, text: input.body });
+}
+
 export async function generateMeetingProtocolDraft(db: PrismaClient, actor: AuthenticatedActor, meetingId: string) {
   requirePermission(actor, 'protocols:write');
   const meeting = await db.meeting.findUnique({ where: { id: meetingId }, include: {
@@ -51,9 +106,8 @@ export async function generateMeetingProtocolDraft(db: PrismaClient, actor: Auth
     for (const ballot of item.ballots) counts[ballot.choice] += 1;
     return { orderNo: item.orderNo, question: item.question, votes: counts, total: item.ballots.length };
   });
-  const charterDeadline = new Date(meeting.endsAt);
-  charterDeadline.setUTCDate(charterDeadline.getUTCDate() + 14);
-  const protocolDeadline = charterDeadline;
+  const protocolDeadline = new Date(meeting.endsAt);
+  protocolDeadline.setUTCDate(protocolDeadline.getUTCDate() + 14);
   const draft = {
     title: meeting.title, meetingId: meeting.id, form: meeting.form,
     startsAt: meeting.startsAt.toISOString(), endsAt: meeting.endsAt.toISOString(),
