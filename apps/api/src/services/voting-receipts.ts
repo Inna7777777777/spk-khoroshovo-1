@@ -30,7 +30,7 @@ export async function createVotingReceipt(db: PrismaClient, input: { ballotId: s
   return {
     receiptNo: `VR-${input.meetingId}-${ballot.id}`,
     meetingId: input.meetingId,
-    meetingNumber: input.meetingId,
+    meetingNumber: (ballot.agendaItem.meeting.title.match(/№\\s*([A-Za-zА-Яа-я0-9-]+)/)?.[1] ?? input.meetingId),
     question: ballot.agendaItem.question,
     castAt: ballot.castAt.toISOString(),
     decisionSha256: createHash('sha256').update(canonicalRecord, 'utf8').digest('hex'),
