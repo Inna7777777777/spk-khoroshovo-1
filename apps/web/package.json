@@ -16,7 +16,8 @@
     "react-dom": "^18.3.1",
     "@spk/config": "workspace:*",
     "@spk/contracts": "workspace:*",
-    "@spk/permissions": "workspace:*"
+    "@spk/permissions": "workspace:*",
+    "livekit-client": "^2.15.6"
   },
   "devDependencies": {
     "@types/react": "^18.3.12",
