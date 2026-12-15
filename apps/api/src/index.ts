@@ -10,6 +10,8 @@ import { listCalendarEvents, createCalendarEvent } from './services/calendar.js'
 import { listChannelMessages, createChannelMessage, moderateChannelMessage } from './services/chat.js';
 import { getMemberCabinet, getNonMemberCabinet, getManagementCabinet } from './services/cabinets.js';
 import { listPlots } from './services/plots.js';
+import { registerWeatherRoutes } from './services/weather.js';
+import { issueCallAccess, startCallRecording, stopCallRecording } from './services/calls.js';
 
 const prisma = new PrismaClient();
 const app = Fastify({ logger: true });
@@ -136,6 +138,11 @@ app.get('/api/cabinets/management/:cabinet', async (request, reply) => {
   return getManagementCabinet(prisma, actor(request), access[cabinet as keyof typeof access]);
 });
 app.get('/api/plots', async (request) => listPlots(prisma, actor(request)));
+
+registerWeatherRoutes(app);
+app.post('/api/calls/access', async (request) => issueCallAccess(prisma, actor(request), body<{ kind: 'CHAT' | 'MEETING'; channelSlug?: string; meetingId?: string }>(request), request.ip));
+app.post('/api/calls/recordings/start', async (request) => startCallRecording(prisma, actor(request), body<{ meetingId: string; recordingConsent?: boolean }>(request), request.ip));
+app.post('/api/calls/recordings/stop', async (request) => stopCallRecording(prisma, actor(request), body<{ meetingId: string; egressId: string }>(request), request.ip));
 
 app.post('/api/meetings/:meetingId/agenda/:agendaItemId/ballots', async (request, reply) => {
   const current = actor(request);
