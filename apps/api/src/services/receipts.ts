@@ -79,18 +79,26 @@ export async function hasDirectMosenergoContract(db: PrismaClient, plotId: strin
 }
 export async function createPaymentReceipt(db: PrismaClient, actor: AuthenticatedActor, input: {
   amountRub: string; method: 'GOST_QR_RECEIPT'|'CARD'|'SBP'|'SBER_PAY'|'T_PAY'|'MIR_PAY';
-  idempotencyKey: string; plotNumber: string; purposeKind: ReceiptPurpose; payerName?: string;
+  idempotencyKey: string; plotNumber: string; chargeId: string; purposeKind: ReceiptPurpose; payerName?: string;
 }, ip?: string) {
   if (!hasPermission(actor.roles, 'payments:create_own')) throw new Error('FORBIDDEN:payments:create_own');
   if (!/^[A-Za-z0-9:_-]{12,128}$/.test(input.idempotencyKey)) throw new Error('INVALID_IDEMPOTENCY_KEY');
   if (!input.plotNumber?.trim()) throw new Error('PLOT_NUMBER_REQUIRED');
+  if (!input.chargeId?.trim()) throw new Error('CHARGE_ID_REQUIRED');
   if (!Object.prototype.hasOwnProperty.call(purposeLabel, input.purposeKind)) throw new Error('INVALID_RECEIPT_PURPOSE');
   const plot = await db.plot.findUnique({ where: { plotNumber: input.plotNumber.trim() }, select: { id: true, plotNumber: true } });
   if (!plot) throw new Error('PLOT_NOT_FOUND');
   if (input.purposeKind === 'ELECTRICITY' && await hasDirectMosenergoContract(db, plot.id)) {
     return { status: 'DIRECT_MOSENERGO_CONTRACT' as const, payment: null, qrString: null, providerUrl: null };
   }
+  const expectedCategory = input.purposeKind === 'MEMBERSHIP_FEE' ? 'MEMBERSHIP_FEE' : input.purposeKind === 'TARGET_FEE' ? 'ADDITIONAL_FEE' : 'ELECTRICITY';
+  const charge = await db.charge.findUnique({ where: { id: input.chargeId }, include: { allocations: { where: { target: 'PRINCIPAL' } } } });
+  if (!charge || charge.plotId !== plot.id || charge.category !== expectedCategory) throw new Error('CHARGE_DOES_NOT_MATCH_RECEIPT');
+  const allocated = charge.allocations.reduce((sum, allocation) => sum.add(allocation.amountRub), new Prisma.Decimal(0));
+  const outstanding = charge.principalRub.sub(allocated);
+  if (outstanding.lessThanOrEqualTo(0)) throw new Error('CHARGE_ALREADY_PAID');
   const amount = new Prisma.Decimal(input.amountRub);
+  if (!amount.equals(outstanding)) throw new Error('RECEIPT_AMOUNT_MUST_MATCH_CHARGE_BALANCE');
   const cents = amountKopecks(amount);
   const purpose = `${purposeLabel[input.purposeKind]} (участок №${plot.plotNumber})`;
   const existing = await db.payment.findUnique({ where: { idempotencyKey: input.idempotencyKey } });
@@ -109,7 +117,7 @@ export async function createPaymentReceipt(db: PrismaClient, actor: Authenticate
     externalId: providerIntent?.providerPaymentId,
     status: providerIntent ? 'PENDING' : 'AWAITING_MANUAL_REVIEW',
   }});
-  await appendAuditLog(db, { actorId: actor.userId, action: 'PAYMENT_RECEIPT_CREATED', entity: 'Payment', entityId: payment.id, meta: { method: input.method, amountRub: amount.toFixed(2), amountKopecks: cents, plotNumber: plot.plotNumber, purpose }, ip });
+  await appendAuditLog(db, { actorId: actor.userId, action: 'PAYMENT_RECEIPT_CREATED', entity: 'Payment', entityId: payment.id, meta: { method: input.method, amountRub: amount.toFixed(2), amountKopecks: cents, plotNumber: plot.plotNumber, chargeId: charge.id, purpose }, ip });
   return {
     status: 'CREATED' as const, payment,
     qrString: input.method === 'GOST_QR_RECEIPT' ? buildGostQrString(amount, purpose, input.payerName ?? '') : null,
