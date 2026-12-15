@@ -130,7 +130,8 @@ function createTelegramAdapter(): MessengerAdapter {
       const token = process.env.TELEGRAM_BOT_TOKEN?.trim();
       const base = process.env.TELEGRAM_API_BASE_URL?.trim();
       if (!token || !base) return { status: 'NOT_CONFIGURED', channel: 'telegram' };
-      const url = new URL('/bot' + encodeURIComponent(token) + '/sendMessage', base.endsWith('/') ? base : base + '/');
+      const baseUrl = new URL(base.endsWith('/') ? base : base + '/');
+      const url = new URL('bot' + encodeURIComponent(token) + '/sendMessage', baseUrl);
       const response = await fetch(url, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'Idempotency-Key': idempotencyKey },
@@ -155,7 +156,8 @@ function createWhatsAppAdapter(): MessengerAdapter {
       const phoneNumberId = process.env.WHATSAPP_PHONE_NUMBER_ID?.trim();
       const base = cleanHttpsUrl(process.env.WHATSAPP_API_BASE_URL?.trim(), 'WHATSAPP_API_BASE_URL_MUST_BE_CLEAN_HTTPS');
       if (!token || !phoneNumberId || !base) return { status: 'NOT_CONFIGURED', channel: 'whatsapp' };
-      const url = new URL('/' + encodeURIComponent(phoneNumberId) + '/messages', base);
+      const baseUrl = new URL(base.toString().endsWith('/') ? base.toString() : base.toString() + '/');
+      const url = new URL(encodeURIComponent(phoneNumberId) + '/messages', baseUrl);
       await post(url, { Authorization: 'Bearer ' + token }, { messaging_product: 'whatsapp', recipient_type: 'individual', to: recipientExternalId, type: 'text', text: { body: text } }, idempotencyKey);
       return { status: 'SENT', channel: 'whatsapp' };
     },
