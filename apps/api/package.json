@@ -14,7 +14,8 @@
     "@spk/db": "workspace:*",
     "@spk/permissions": "workspace:*",
     "fastify": "^5.2.1",
-    "@spk/contracts": "workspace:*"
+    "@spk/contracts": "workspace:*",
+    "bcryptjs": "^2.4.3"
   },
   "devDependencies": {
     "@types/node": "^22.10.2",
