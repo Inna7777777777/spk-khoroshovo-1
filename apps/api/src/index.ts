@@ -14,6 +14,9 @@ import { registerWeatherRoutes } from './services/weather.js';
 import { issueCallAccess, startCallRecording, stopCallRecording } from './services/calls.js';
 import { beginEsiaLogin, completeEsiaLogin, esiaStatus, recordEsiaAttempt } from './services/esia.js';
 import { createAppeal, listMyAppeals, listAppealsInbox, getAppeal, replyToAppeal, setAppealStatus } from './services/appeals.js';
+import { createPaymentReceipt, confirmManualPayment } from './services/receipts.js';
+import { createVotingReceipt } from './services/voting-receipts.js';
+import { queueMeetingAgendaNotice, generateMeetingProtocolDraft, type AgendaNoticeQueue } from './services/meeting-docs.js';
 
 const prisma = new PrismaClient();
 const app = Fastify({ logger: true });
@@ -194,6 +197,32 @@ app.post('/api/calls/access', async (request) => issueCallAccess(prisma, actor(r
 app.post('/api/calls/recordings/start', async (request) => startCallRecording(prisma, actor(request), body<{ meetingId: string; recordingConsent?: boolean }>(request), request.ip));
 app.post('/api/calls/recordings/stop', async (request) => stopCallRecording(prisma, actor(request), body<{ meetingId: string; egressId: string }>(request), request.ip));
 
+
+app.post('/api/payments/receipts', async (request) => {
+  const input = body<{ amountRub: string; method: 'GOST_QR_RECEIPT'; idempotencyKey: string; purpose: string }>(request);
+  return createPaymentReceipt(prisma, actor(request), input, request.ip);
+});
+app.post('/api/payments/:paymentId/confirm-manual', async (request) => {
+  const { paymentId } = request.params as { paymentId: string };
+  return confirmManualPayment(prisma, actor(request), paymentId, body<{ fiscalReceiptId?: string; fiscalUrl?: string }>(request), request.ip);
+});
+app.get('/api/meetings/:meetingId/protocol-draft', async (request) => {
+  const { meetingId } = request.params as { meetingId: string };
+  return generateMeetingProtocolDraft(prisma, actor(request), meetingId);
+});
+app.post('/api/meetings/:meetingId/agenda-notices/queue', async (request, reply) => {
+  const queueUrl = process.env.AGENDA_NOTICE_QUEUE_URL;
+  if (!queueUrl) return reply.code(503).send({ error: 'AGENDA_NOTICE_QUEUE_NOT_CONFIGURED' });
+  const queue: AgendaNoticeQueue = {
+    async enqueue(item) {
+      const response = await fetch(queueUrl, { method: 'POST', headers: { 'content-type': 'application/json', 'idempotency-key': item.idempotencyKey }, body: JSON.stringify(item), signal: AbortSignal.timeout(10000) });
+      if (!response.ok) throw new Error('AGENDA_NOTICE_QUEUE_REJECTED');
+    },
+  };
+  const { meetingId } = request.params as { meetingId: string };
+  return queueMeetingAgendaNotice(prisma, actor(request), meetingId, queue, request.ip);
+});
+
 app.post('/api/meetings/:meetingId/agenda/:agendaItemId/ballots', async (request, reply) => {
   const current = actor(request);
   requirePermission(current, 'meetings:vote');
@@ -214,7 +243,8 @@ app.post('/api/meetings/:meetingId/agenda/:agendaItemId/ballots', async (request
       if (existing) throw new Error('ONE_MEMBER_ONE_VOTE');
       const ballot = await tx.ballot.create({ data: { agendaItemId, voterId: current.userId, choice: input.choice } });
       await appendAuditLog(tx, { actorId: current.userId, action: 'MEETING_BALLOT_CAST', entity: 'Ballot', entityId: ballot.id, meta: { meetingId, agendaItemId, choice: input.choice }, ip: request.ip });
-      return ballot;
+      const receipt = await createVotingReceipt(tx as unknown as PrismaClient, { ballotId: ballot.id, meetingId, agendaItemId, voterId: current.userId });
+      return { ballot, receipt };
     }, { isolationLevel: 'Serializable' });
   } catch (error) {
     if (error && typeof error === 'object' && 'code' in error && error.code === 'P2002') return reply.code(409).send({ error: 'ONE_MEMBER_ONE_VOTE' });
