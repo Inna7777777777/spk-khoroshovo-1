@@ -2,7 +2,7 @@ import { appendAuditLog } from '@spk/audit';
 import { Prisma, type PrismaClient } from '@spk/db';
 import { hasPermission, type Permission } from '@spk/permissions';
 import type { ChargeCategoryContract as ChargeCategory } from '@spk/contracts';
-import { requirePermission, type AuthenticatedActor } from './authorization.js';
+import { requirePermission, type AuthenticatedActor } from './authorization.js';\nimport { hasDirectMosenergoContract } from './receipts.js';
 
 const ZERO = new Prisma.Decimal('0');
 const ONE_HUNDRED = new Prisma.Decimal('100');
