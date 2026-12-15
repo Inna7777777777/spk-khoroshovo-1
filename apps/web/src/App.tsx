@@ -13,7 +13,7 @@ import type { PlotLegalStatus, SessionContextResponse } from '@spk/contracts';
 const { Header, Sider, Content } = Layout;
 const { Title, Text, Paragraph } = Typography;
 type Session = SessionContextResponse & { user?: { fullName?: string } };
-type NavKey = 'overview'|'member'|'chair'|'board'|'accounting'|'audit'|'calendar'|'billing'|'plots'|'chat'|'documents'|'meetings';
+type NavKey = 'overview'|'member'|'chair'|'board'|'accounting'|'audit'|'calendar'|'billing'|'plots'|'chat'|'documents'|'meetings'|'appeals';
 type Plot = { id: string; plotNumber: string; areaSotka?: string|number; status: PlotLegalStatus; cadastralNumber?: string|null };
 type EventItem = { id: string; title: string; kind: string; startsAt: string; description?: string|null };
 type MessageItem = { id: string; body: string; createdAt: string; author?: { fullName?: string } };
@@ -31,9 +31,11 @@ const nav: NavItem[] = [
  {key:'plots',label:'Участки',icon:<AppstoreOutlined/>,anyPermission:['plots:read_all','plots:read_own']},
  {key:'meetings',label:'Собрания и голосования',icon:<SafetyCertificateOutlined/>,permission:'meetings:read'},
  {key:'chat',label:'Чат',icon:<MessageOutlined/>,permission:'chat:use'},
+ {key:'appeals',label:'Обращения',icon:<CommentOutlined/>,anyPermission:['tickets:create_own','tickets:manage']},
  {key:'documents',label:'Документы',icon:<CommentOutlined/>,permission:'docs:read'}
 ];
 function Login({onLogin}:{onLogin:(s:Session)=>void}) {
+ const esia=useResource<{esiaEnabled:boolean}>('auth/esia/status');
  const [busy,setBusy]=useState(false); const [error,setError]=useState('');
  async function submit(v:{phone:string;password:string}) { setBusy(true);setError('');try{onLogin(await api<Session>('auth/login',{method:'POST',body:JSON.stringify(v)}));}catch(e){setError(e instanceof Error?e.message:'Не удалось войти');}finally{setBusy(false);} }
  return <div className="portal-login-wrap"><Card className="portal-login-card" bordered={false}>
@@ -108,6 +110,29 @@ function Overview() {
  <Card style={{marginTop:16}} title="Реквизиты кооператива"><Paragraph>{SPK_REQUISITES.fullName}</Paragraph><Paragraph>ИНН {SPK_REQUISITES.inn} · КПП {SPK_REQUISITES.kpp} · ОГРН {SPK_REQUISITES.ogrn}</Paragraph><Paragraph>Кадастровый номер массива: {SPK_REQUISITES.parentMassifCadastral} · Телефон: {SPK_REQUISITES.phone}</Paragraph><Text type="secondary">Для {UNVERIFIED_EMPTY_PLOTS_COUNT} участков статус прав не подтверждён. Они отображаются как UNKNOWN / «Требует проверки»; собственники автоматически не назначаются.</Text></Card>
  <Row gutter={[16,16]} style={{marginTop:16}}><Col xs={24} lg={12}><Card title="Новости кооператива"><Paragraph>Здесь публикуются официальные объявления, решения органов управления и важная информация для садоводов.</Paragraph></Card></Col><Col xs={24} lg={12}><Card title="Обратная связь"><Paragraph>Свяжись с правлением через личный кабинет или чат кооператива.</Paragraph><Text type="secondary">Телефон СПК: {SPK_REQUISITES.phone}</Text></Card></Col></Row></>;
 }
+
+type Appeal = { id:string; subject:string; recipient:'CHAIRMAN'|'BOARD'; status:string; createdAt:string; entries:Array<{id:string;authorId:string;body:string;createdAt:string}> };
+function AppealsPage({session}:{session:Session}) {
+ const [recipient,setRecipient]=useState<'CHAIRMAN'|'BOARD'>('CHAIRMAN');
+ const [subject,setSubject]=useState(''); const [message,setMessage]=useState('');
+ const [refresh,setRefresh]=useState(0); const [busy,setBusy]=useState(false); const [error,setError]=useState('');
+ const own=useResource<Appeal[]>('appeals/mine?refresh='+refresh);
+ const staff=useResource<Appeal[]>('appeals/inbox?refresh='+refresh);
+ const canManage=hasPermission(session.assignedRoles,'tickets:manage');
+ async function submit(){setBusy(true);setError('');try{await api('appeals',{method:'POST',body:JSON.stringify({recipient,subject,body:message})});setSubject('');setMessage('');setRefresh(v=>v+1);}catch(e){setError(e instanceof Error?e.message:'Не удалось отправить обращение');}finally{setBusy(false);}}
+ async function answer(id:string){const value=window.prompt('Текст ответа');if(!value?.trim())return;try{await api('appeals/'+id+'/replies',{method:'POST',body:JSON.stringify({body:value})});setRefresh(v=>v+1);}catch(e){setError(e instanceof Error?e.message:'Не удалось отправить ответ');}}
+ return <><Title level={2}>Обращения председателю и в правление</Title>
+ {hasPermission(session.assignedRoles,'tickets:create_own')&&<Card title="Новое обращение" style={{marginBottom:16}}><Space direction="vertical" style={{width:'100%'}}>
+ <Space><Button type={recipient==='CHAIRMAN'?'primary':'default'} onClick={()=>setRecipient('CHAIRMAN')}>Председателю</Button><Button type={recipient==='BOARD'?'primary':'default'} onClick={()=>setRecipient('BOARD')}>В правление</Button></Space>
+ <Input value={subject} onChange={e=>setSubject(e.target.value)} maxLength={180} placeholder="Тема обращения"/>
+ <Input.TextArea value={message} onChange={e=>setMessage(e.target.value)} rows={4} maxLength={20000} placeholder="Текст обращения"/>
+ <Button type="primary" loading={busy} disabled={!subject.trim()||!message.trim()} onClick={submit}>Отправить обращение</Button></Space></Card>}
+ {error&&<Alert type="error" message={error} style={{marginBottom:12}}/>}
+ <Card title="Мои обращения"><List loading={own.loading} dataSource={own.data??[]} locale={{emptyText:'Обращений пока нет'}} renderItem={item=><List.Item><List.Item.Meta title={item.subject} description={<>{<Tag>{item.recipient==='CHAIRMAN'?'Председатель':'Правление'}</Tag>}<Tag>{item.status}</Tag>{item.entries.map(entry=><Paragraph key={entry.id}>{entry.body}</Paragraph>)}</>}/></List.Item>}/></Card>
+ {canManage&&<Card title="Входящие обращения для обработки" style={{marginTop:16}}><List loading={staff.loading} dataSource={staff.data??[]} locale={{emptyText:'Нет доступных входящих обращений'}} renderItem={item=><List.Item actions={[<Button key="reply" onClick={()=>answer(item.id)}>Ответить</Button>]}><List.Item.Meta title={item.subject} description={<><Tag>{item.recipient==='CHAIRMAN'?'Председатель':'Правление'}</Tag><Tag>{item.status}</Tag>{item.entries.map(entry=><Paragraph key={entry.id}>{entry.body}</Paragraph>)}</>}/></List.Item>}/></Card>}
+ </>;
+}
+
 function Plots(){return <><Title level={2}>Реестр участков</Title><Resource<Plot> path="plots" title="Участки кооператива" render={items=><Table rowKey="id" dataSource={items} pagination={{pageSize:10}} columns={[{title:'№ участка',dataIndex:'plotNumber'},{title:'Площадь, соток',dataIndex:'areaSotka'},{title:'Статус права',dataIndex:'status',render:(v:PlotLegalStatus)=><Tag color={v==='UNKNOWN'?'gold':'green'}>{v==='UNKNOWN'?'Требует проверки':v}</Tag>},{title:'Кадастровый номер',dataIndex:'cadastralNumber',render:(v:string|null)=>v??'Не указан'}]}/>} /></>;}
 function CalendarPage(){return <><Title level={2}>Календарь работ и событий</Title><Resource<EventItem> path="calendar/events" title="Календарь СПК" render={items=><List dataSource={items} renderItem={e=><List.Item><List.Item.Meta title={e.title} description={new Date(e.startsAt).toLocaleString('ru-RU')+' · '+(e.description??'')}/></List.Item>}/>} /></>;}
 function ChatPage(){
@@ -118,8 +143,8 @@ function ChatPage(){
 function Meetings(){return <><Title level={2}>Общие собрания</Title><div style={{marginBottom:16}}><CallsPanel/></div><Alert type="info" showIcon message="Проверка права голоса выполняется сервером" description="Сервер использует неизменяемый снимок MeetingEligibilitySnapshot с canVote = true, проверяет активное членство и обеспечивает один голос участника по каждому пункту повестки." style={{marginBottom:16}}/><Resource<{id:string;title:string;startsAt:string;form:string}> path="meetings" title="Собрания" render={items=><List dataSource={items} renderItem={m=><List.Item><List.Item.Meta title={m.title} description={new Date(m.startsAt).toLocaleString('ru-RU')+' · '+m.form}/></List.Item>}/>} /></>;}
 function Documents(){return <><Title level={2}>Документы кооператива</Title><Resource<DocItem> path="documents" title="Реестр документов" render={items=><List dataSource={items} renderItem={d=><List.Item><List.Item.Meta title={d.title} description={d.category}/></List.Item>}/>} /></>;}
 function Generic({title,path}:{title:string;path:string}){return <><Title level={2}>{title}</Title><Resource<{id:string;title?:string;name?:string;status?:string}> path={path} title={title} render={items=><List dataSource={items} renderItem={v=><List.Item>{v.title??v.name??v.id}{v.status?<Tag style={{marginLeft:8}}>{v.status}</Tag>:null}</List.Item>}/>} /></>;}
-function Page({page}:{page:NavKey}) {
- switch(page){case 'overview':return <Overview/>;case 'plots':return <Plots/>;case 'calendar':return <CalendarPage/>;case 'chat':return <ChatPage/>;case 'documents':return <Documents/>;case 'meetings':return <Meetings/>;
+function Page({page,session}:{page:NavKey;session:Session}) {
+ switch(page){case 'overview':return <Overview/>;case 'plots':return <Plots/>;case 'calendar':return <CalendarPage/>;case 'chat':return <ChatPage/>;case 'documents':return <Documents/>;case 'meetings':return <Meetings/>;case 'appeals':return <AppealsPage session={session}/>;
  case 'member':return <Generic title="Кабинет садовода" path="cabinet/member"/>;case 'chair':return <Generic title="Кабинет председателя" path="cabinet/chair"/>;case 'board':return <Generic title="Кабинет правления" path="cabinet/board"/>;case 'accounting':return <Generic title="Кабинет бухгалтера" path="cabinet/accounting"/>;case 'audit':return <Generic title="Кабинет ревизионной комиссии" path="cabinet/audit"/>;case 'billing':return <Generic title="Начисления и оплаты" path="billing/charges"/>;}
 }
 export default function App(){
@@ -133,5 +158,5 @@ export default function App(){
  return <AntApp><Layout className="portal-shell"><Sider collapsible collapsed={collapsed} onCollapse={setCollapsed} breakpoint="lg" theme="dark" width={260}>
   <div className="portal-brand"><div className="portal-mark">Х1</div>{!collapsed&&<div><div className="portal-brand-title">СПК «Хорошово-1»</div><div className="portal-brand-subtitle">Официальный портал</div></div>}</div>
   <Menu theme="dark" mode="inline" selectedKeys={[page]} items={menuItems} onClick={({key})=>setPage(key as NavKey)}/>
- </Sider><Layout><Header className="portal-header"><Text strong>Портал кооператива</Text><Space><Avatar icon={<UserOutlined/>}/><Text>{session.user?.fullName??session.userId}</Text><Button type="text" icon={<LogoutOutlined/>} onClick={logout}>Выйти</Button></Space></Header><Content className="portal-content"><Page page={page}/></Content></Layout></Layout></AntApp>;
+ </Sider><Layout><Header className="portal-header"><Text strong>Портал кооператива</Text><Space><Avatar icon={<UserOutlined/>}/><Text>{session.user?.fullName??session.userId}</Text><Button type="text" icon={<LogoutOutlined/>} onClick={logout}>Выйти</Button></Space></Header><Content className="portal-content"><Page page={page} session={session}/></Content></Layout></Layout></AntApp>;
 }
