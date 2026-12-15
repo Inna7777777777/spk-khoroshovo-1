@@ -28,12 +28,12 @@ export const AUDIT_LOG_IMMUTABILITY_SQL = `
 CREATE OR REPLACE FUNCTION prevent_audit_logs_mutation()
 RETURNS trigger
 LANGUAGE plpgsql
-AS $
+AS $$
 BEGIN
   RAISE EXCEPTION 'audit_logs is append-only: % is forbidden', TG_OP
     USING ERRCODE = '55000';
 END;
-$;
+$$;
 
 DROP TRIGGER IF EXISTS trg_audit_logs_immutable ON "audit_logs";
 DROP TRIGGER IF EXISTS trg_audit_logs_immutable_truncate ON "audit_logs";
