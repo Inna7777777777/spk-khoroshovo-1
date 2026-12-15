@@ -161,7 +161,11 @@ export function hasPermission(roles: readonly RoleCode[], required: Permission):
   return roles.some((role) => ROLE_PERMISSIONS[role].includes(required));
 }
 
-): number {
+export function computeShareDebtRub(params: {
+  state: 'REQUIRED' | 'EXEMPT_FOUNDER' | 'EXEMPT_BOARD' | 'PAID_IN_FULL';
+  targetRub: number;
+  confirmedPaidRub: number;
+}): number {
   if (params.state !== 'REQUIRED') {
     return 0;
   }
