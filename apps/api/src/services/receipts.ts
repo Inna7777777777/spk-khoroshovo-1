@@ -55,7 +55,10 @@ export async function createPaymentReceipt(db: PrismaClient, actor: Authenticate
   const amount = new Prisma.Decimal(input.amountRub);
   const cents = amountKopecks(amount);
   const existing = await db.payment.findUnique({ where: { idempotencyKey: input.idempotencyKey } });
-  if (existing) return { payment: existing, qrString: input.method === 'GOST_QR_RECEIPT' ? buildGostQrString(existing.amountRub, input.purpose) : null, providerUrl: null };
+  if (existing) {
+    if (!existing.amountRub.equals(amount) || existing.method !== input.method) throw new Error('IDEMPOTENCY_KEY_CONFLICT');
+    return { payment: existing, qrString: input.method === 'GOST_QR_RECEIPT' ? buildGostQrString(existing.amountRub, input.purpose) : null, providerUrl: null };
+  }
   let providerIntent: AcquiringIntent | undefined;
   if (input.method !== 'GOST_QR_RECEIPT') {
     const provider = input.provider ?? acquiringProvider;
@@ -82,6 +85,7 @@ export async function applyAcquiringWebhook(db: PrismaClient, provider: Acquirin
   const event = await activeProvider.verifyWebhook(headers, rawBody);
   const payment = await db.payment.findFirst({ where: { externalId: event.providerPaymentId } });
   if (!payment) throw new Error('PAYMENT_NOT_FOUND');
+  if (event.status === 'SUCCEEDED' && (!event.fiscalReceiptId || !event.fiscalUrl || !event.fiscalUrl.startsWith('https://'))) throw new Error('FISCAL_RECEIPT_REQUIRED');
   if (payment.status === event.status && payment.fiscalReceiptId === event.fiscalReceiptId && payment.fiscalUrl === event.fiscalUrl) return payment;
   const updated = await db.payment.update({ where: { id: payment.id }, data: {
     status: event.status,
