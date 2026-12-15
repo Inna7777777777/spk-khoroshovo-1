@@ -59,7 +59,7 @@ jobs:
           set -Eeuo pipefail
           schema_backup="$(mktemp)"
           cp packages/db/prisma/schema.prisma "$schema_backup"
-          pnpm --filter @spk/db exec prisma format --schema packages/db/prisma/schema.prisma
+          pnpm --filter @spk/db exec prisma format --schema prisma/schema.prisma
 
           set +e
           diff -u "$schema_backup" packages/db/prisma/schema.prisma
