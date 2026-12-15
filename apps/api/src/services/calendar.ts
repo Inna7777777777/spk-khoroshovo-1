@@ -1,4 +1,4 @@
-import { PrismaClient } from '@spk/db';
+import type { PrismaClient } from '@spk/db';
 
 export async function listCalendarEvents(db: PrismaClient, range?: { from?: Date; to?: Date }) {
   return db.calendarEvent.findMany({
