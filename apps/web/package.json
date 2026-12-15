@@ -17,7 +17,7 @@
     "@spk/config": "workspace:*",
     "@spk/contracts": "workspace:*",
     "@spk/permissions": "workspace:*",
-    "livekit-client": "^2.15.6"
+    "livekit-client": "^2.20.2"
   },
   "devDependencies": {
     "@types/react": "^18.3.12",
