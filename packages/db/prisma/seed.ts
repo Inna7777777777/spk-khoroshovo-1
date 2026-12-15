@@ -22,6 +22,7 @@ const tariffs: Array<{
   { category: ChargeCategory.MEMBERSHIP_FEE, amountRub: ZERO, baseSotka: new Prisma.Decimal('12.00'), dueDayNextMonth: 10, graceMonths: 2, dailyPenaltyRate: new Prisma.Decimal('0.0010'), maxPenaltyRatio: new Prisma.Decimal('1.00') },
   { category: ChargeCategory.ELECTRICITY, amountRub: ZERO, baseSotka: new Prisma.Decimal('12.00'), dueDayNextMonth: 15, graceMonths: 0, dailyPenaltyRate: ZERO, maxPenaltyRatio: null },
   { category: ChargeCategory.INFRASTRUCTURE_USE, amountRub: ZERO, baseSotka: new Prisma.Decimal('12.00'), dueDayNextMonth: null, graceMonths: 0, dailyPenaltyRate: ZERO, maxPenaltyRatio: null },
+  { category: ChargeCategory.ADDITIONAL_FEE, amountRub: ZERO, baseSotka: new Prisma.Decimal('12.00'), dueDayNextMonth: null, graceMonths: 0, dailyPenaltyRate: ZERO, maxPenaltyRatio: null },
 ];
 
 const allRoles = Object.values(RoleCode);
@@ -51,6 +52,7 @@ async function seedTariffs(): Promise<void> {
 }
 
 async function seedPlots(): Promise<void> {
+  // Номера 1–16 условные; перед боевым запуском заменить их фактическими номерами пустых участков по плану территории. Участки остаются UNVERIFIED: PlotTenure и собственники автоматически не создаются.
   for (let number = 1; number <= 16; number += 1) {
     await prisma.plot.upsert({
       where: { plotNumber: String(number) },
