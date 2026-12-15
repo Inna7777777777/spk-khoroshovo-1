@@ -15,7 +15,8 @@
     "@spk/permissions": "workspace:*",
     "fastify": "^5.2.1",
     "@spk/contracts": "workspace:*",
-    "bcryptjs": "^2.4.3"
+    "bcryptjs": "^2.4.3",
+    "livekit-server-sdk": "^2.15.0"
   },
   "devDependencies": {
     "@types/node": "^22.10.2",
