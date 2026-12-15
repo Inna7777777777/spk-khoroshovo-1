@@ -1,0 +1,108 @@
+name: Database schema and audit immutability
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  postgres-migrations-and-audit-guard:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: spk_ci
+          POSTGRES_USER: spk_ci
+          POSTGRES_PASSWORD: ci-only-temporary-password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U spk_ci -d spk_ci"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://spk_ci:ci-only-temporary-password@localhost:5432/spk_ci?schema=public
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 9.15.0
+
+      - name: Install workspace dependencies
+        run: pnpm install --no-frozen-lockfile
+
+      - name: Check Prisma formatting
+        run: pnpm --filter @spk/db exec prisma format --check --schema prisma/schema.prisma
+
+      - name: Validate Prisma schema
+        run: pnpm --filter @spk/db exec prisma validate --schema prisma/schema.prisma
+
+      - name: Apply all checked-in database migrations
+        run: pnpm --filter @spk/db exec prisma migrate deploy --schema prisma/schema.prisma
+
+      - name: Install PostgreSQL client
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes postgresql-client
+
+      - name: Verify audit log UPDATE, DELETE and TRUNCATE guards
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
+          INSERT INTO "audit_logs" ("id", "action", "entity")
+          VALUES ('ci-audit-immutability-probe', 'CI_PROBE', 'AuditLog');
+
+          DO $$
+          BEGIN
+            BEGIN
+              UPDATE "audit_logs"
+              SET "action" = 'MUTATED'
+              WHERE "id" = 'ci-audit-immutability-probe';
+              RAISE EXCEPTION 'UPDATE unexpectedly succeeded';
+            EXCEPTION WHEN SQLSTATE '55000' THEN
+              IF position('audit_logs is append-only' IN SQLERRM) = 0 THEN
+                RAISE;
+              END IF;
+            END;
+          END
+          $$;
+
+          DO $$
+          BEGIN
+            BEGIN
+              DELETE FROM "audit_logs"
+              WHERE "id" = 'ci-audit-immutability-probe';
+              RAISE EXCEPTION 'DELETE unexpectedly succeeded';
+            EXCEPTION WHEN SQLSTATE '55000' THEN
+              IF position('audit_logs is append-only' IN SQLERRM) = 0 THEN
+                RAISE;
+              END IF;
+            END;
+          END
+          $$;
+
+          DO $$
+          BEGIN
+            BEGIN
+              TRUNCATE TABLE "audit_logs";
+              RAISE EXCEPTION 'TRUNCATE unexpectedly succeeded';
+            EXCEPTION WHEN SQLSTATE '55000' THEN
+              IF position('audit_logs is append-only' IN SQLERRM) = 0 THEN
+                RAISE;
+              END IF;
+            END;
+          END
+          $$;
+          SQL
