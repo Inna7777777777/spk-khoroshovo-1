@@ -1,4 +1,5 @@
-import { appendAuditLog } from '@spk/audit';\nimport { connect as netConnect } from 'node:net';\nimport { connect as tlsConnect } from 'node:tls';\nimport type { Duplex } from 'node:stream';
+import { appendAuditLog } from '@spk/audit';
+import { connect as netConnect } from 'node:net';\nimport { connect as tlsConnect } from 'node:tls';\nimport type { Duplex } from 'node:stream';
 import type { PrismaClient } from '@spk/db';
 import type { AuthenticatedActor } from './authorization.js';
 import { requirePermission } from './authorization.js';
@@ -20,16 +21,16 @@ function smtpResponse(socket: Duplex): Promise<string> {
     const onError = (error: Error) => { cleanup(); reject(error); };
     const onData = (chunk: Buffer | string) => {
       data += chunk.toString();
-      const lines = data.split(/\\r?\\n/).filter(Boolean);
+      const lines = data.split(/\r?\n/).filter(Boolean);
       const last = lines[lines.length - 1] ?? '';
-      if (/^\\d{3} /.test(last)) { cleanup(); resolve(data); }
+      if (/^\d{3} /.test(last)) { cleanup(); resolve(data); }
     };
     socket.on('data', onData);
     socket.once('error', onError);
   });
 }
 async function smtpCommand(socket: Duplex, command: string, expected: number[]) {
-  socket.write(command + '\\r\\n');
+  socket.write(command + '\r\n');
   const response = await smtpResponse(socket);
   const code = Number(response.slice(0, 3));
   if (!expected.includes(code)) throw new Error(`SMTP_REJECTED:${code}`);
@@ -42,8 +43,8 @@ function waitSocketEvent(socket: Duplex, event: 'secureConnect' | 'connect') {
   });
 }
 async function sendSmtpMessage(input: { host: string; port: number; user: string; password: string; from: string; to: string; subject: string; text: string }) {
-  if (!/^[^\\s<>@]+@[^\\s<>@]+\\.[^\\s<>@]+$/.test(input.from) || !/^[^\\s<>@]+@[^\\s<>@]+\\.[^\\s<>@]+$/.test(input.to)) throw new Error('SMTP_EMAIL_ADDRESS_INVALID');
-  if (/[\\r\\n]/.test(input.subject)) throw new Error('SMTP_SUBJECT_INVALID');
+  if (!/^[^\s<>@]+@[^\s<>@]+\.[^\s<>@]+$/.test(input.from) || !/^[^\s<>@]+@[^\s<>@]+\.[^\s<>@]+$/.test(input.to)) throw new Error('SMTP_EMAIL_ADDRESS_INVALID');
+  if (/[\r\n]/.test(input.subject)) throw new Error('SMTP_SUBJECT_INVALID');
   let socket: Duplex;
   if (input.port === 465) {
     const secure = tlsConnect({ host: input.host, port: input.port, servername: input.host });
@@ -72,12 +73,12 @@ async function sendSmtpMessage(input: { host: string; port: number; user: string
   await smtpCommand(socket, `RCPT TO:<${input.to}>`, [250, 251]);
   await smtpCommand(socket, 'DATA', [354]);
   const subject = `=?UTF-8?B?${Buffer.from(input.subject, 'utf8').toString('base64')}?=`;
-  const body = Buffer.from(input.text, 'utf8').toString('base64').match(/.{1,76}/g)?.join('\\r\\n') ?? '';
+  const body = Buffer.from(input.text, 'utf8').toString('base64').match(/.{1,76}/g)?.join('\r\n') ?? '';
   const message = [
     `From: <${input.from}>`, `To: <${input.to}>`, `Subject: ${subject}`,
     'MIME-Version: 1.0', 'Content-Type: text/plain; charset=UTF-8',
-    'Content-Transfer-Encoding: base64', '', body.replace(/^\\./gm, '..'), '.', '',
-  ].join('\\r\\n');
+    'Content-Transfer-Encoding: base64', '', body.replace(/^\./gm, '..'), '.', '',
+  ].join('\r\n');
   await smtpCommand(socket, message, [250]);
   await smtpCommand(socket, 'QUIT', [221]);
   socket.end();
