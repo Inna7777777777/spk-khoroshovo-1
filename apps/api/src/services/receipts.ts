@@ -91,8 +91,9 @@ export async function createPaymentReceipt(db: PrismaClient, actor: Authenticate
   if (!input.plotNumber?.trim()) throw new Error('PLOT_NUMBER_REQUIRED');
   if (!input.chargeId?.trim()) throw new Error('CHARGE_ID_REQUIRED');
   if (!Object.prototype.hasOwnProperty.call(purposeLabel, input.purposeKind)) throw new Error('INVALID_RECEIPT_PURPOSE');
-  const plot = await db.plot.findUnique({ where: { plotNumber: input.plotNumber.trim() }, select: { id: true, plotNumber: true } });
+  const plot = await db.plot.findUnique({ where: { plotNumber: input.plotNumber.trim() }, select: { id: true, plotNumber: true, tenures: { where: { validTo: null }, select: { userId: true } } } });
   if (!plot) throw new Error('PLOT_NOT_FOUND');
+  if (!plot.tenures.some((tenure) => tenure.userId === actor.userId)) throw new Error('PLOT_NOT_OWNED_BY_ACTOR');
   if (input.purposeKind === 'ELECTRICITY' && await hasDirectMosenergoContract(db, plot.id)) {
     return { status: 'DIRECT_MOSENERGO_CONTRACT' as const, payment: null, qrString: null, providerUrl: null };
   }
