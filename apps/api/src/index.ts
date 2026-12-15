@@ -17,6 +17,7 @@ import { createAppeal, listMyAppeals, listAppealsInbox, getAppeal, replyToAppeal
 import { createPaymentReceipt, confirmManualPayment, applyAcquiringWebhook, importRshb1CClientBankExchange } from './services/receipts.js';
 import { createVotingReceipt } from './services/voting-receipts.js';
 import { queueMeetingAgendaNotice, generateMeetingProtocolDraft, deliverAgendaNotice, type AgendaNoticeQueue } from './services/meeting-docs.js';
+import { handleMaxWebhook, createMaxBindingChallenge } from './services/max-notifier.js';
 
 const prisma = new PrismaClient();
 const app = Fastify({ logger: true });
@@ -28,7 +29,7 @@ app.get('/ready', async (_request, reply) => {
   catch { return reply.code(503).send({ status: 'not_ready', database: 'unavailable' }); }
 });
 
-const publicPaths = new Set(['/health', '/ready', '/api/auth/login', '/api/auth/logout', '/api/auth/esia/status', '/api/auth/esia/start', '/api/auth/esia/callback']);
+const publicPaths = new Set(['/health', '/ready', '/api/auth/login', '/api/auth/logout', '/api/auth/esia/status', '/api/auth/esia/start', '/api/auth/esia/callback', '/api/integrations/max/webhook']);
 app.addHook('preHandler', async (request, reply) => {
   if (publicPaths.has(request.url.split('?')[0] ?? '')) return;
   try { request.actor = await authenticateSession(prisma, request); }
@@ -120,6 +121,22 @@ app.post('/api/appeals/:ticketId/replies', async (request) => {
 app.patch('/api/appeals/:ticketId/status', async (request) => {
   const { ticketId } = request.params as { ticketId: string };
   return setAppealStatus(prisma, actor(request), ticketId, body<{ status: 'OPEN' | 'IN_PROGRESS' | 'ANSWERED' | 'CLOSED' }>(request).status, request.ip);
+});
+
+app.post('/api/integrations/max/webhook', async (request, reply) => {
+  const result = await handleMaxWebhook(prisma, request.headers['x-max-bot-api-secret'], request.body);
+  if (result.status === 'MAX_NOT_CONFIGURED') return reply.code(503).send(result);
+  if (result.status === 'INVALID_WEBHOOK_SECRET') return reply.code(401).send(result);
+  return result;
+});
+
+app.post('/api/max/link-challenge', async (request, reply) => {
+  try {
+    return await createMaxBindingChallenge(prisma, actor(request).userId);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'MAX_BINDING_NOT_CONFIGURED';
+    return reply.code(message === 'MAX_NOT_CONFIGURED' ? 503 : 500).send({ error: message });
+  }
 });
 
 app.get('/api/auth/session', async (request) => {
