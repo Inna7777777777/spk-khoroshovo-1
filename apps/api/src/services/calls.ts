@@ -1,4 +1,4 @@
-import { AccessToken, EgressClient, RoomServiceClient } from 'livekit-server-sdk';
+import { AccessToken, EncodedFileOutput, EgressClient, RoomServiceClient } from 'livekit-server-sdk';
 import type { PrismaClient } from '@spk/db';
 import { appendAuditLog } from '@spk/audit';
 import { requirePermission, type AuthenticatedActor } from './authorization.js';
@@ -37,6 +37,7 @@ export async function issueCallAccess(db: PrismaClient, actor: AuthenticatedActo
   let roomName: string;
   let host = false;
   if (input.kind === 'CHAT') {
+    requirePermission(actor, 'chat:use');
     const slug = input.channelSlug ?? 'general';
     if (!/^[a-z0-9_-]{1,80}$/.test(slug)) throw new Error('INVALID_CHAT_CHANNEL');
     const channel = await db.chatChannel.findUnique({ where: { slug }, select: { slug: true, allowedRoles: true } });
@@ -72,7 +73,8 @@ export async function startCallRecording(db: PrismaClient, actor: AuthenticatedA
   const config = livekitConfig();
   const egress = new EgressClient(config.httpUrl, config.apiKey, config.apiSecret);
   const safeId = input.meetingId.replace(/[^a-zA-Z0-9_-]/g, '_');
-  const info = await egress.startRoomCompositeEgress(roomName, { file: { filepath: `/recordings/meeting-${safeId}-${Date.now()}.mp4` } });
+  const fileOutput = new EncodedFileOutput({ filepath: `/recordings/meeting-${safeId}-${Date.now()}.mp4` });
+  const info = await egress.startRoomCompositeEgress(roomName, { file: fileOutput });
   const egressId = (info as { egressId?: string }).egressId;
   if (!egressId) throw new Error('LIVEKIT_EGRESS_ID_MISSING');
   await appendAuditLog(db, { actorId: actor.userId, action: 'CALL_RECORDING_STARTED', entity: 'Meeting', entityId: meeting.id, meta: { roomName, egressId, recordingConsent: true }, ip });
