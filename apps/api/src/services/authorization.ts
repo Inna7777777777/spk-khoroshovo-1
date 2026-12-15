@@ -1,0 +1,23 @@
+import { hasPermission, type Permission, type RoleCode } from '@spk/permissions';
+
+export interface AuthenticatedActor {
+  userId: string;
+  roles: readonly RoleCode[];
+}
+
+export class ServiceAuthorizationError extends Error {
+  constructor(permission: Permission) {
+    super(`FORBIDDEN:${permission}`);
+    this.name = 'ServiceAuthorizationError';
+  }
+}
+
+export function requirePermission(actor: AuthenticatedActor, permission: Permission): void {
+  if (!actor?.userId || !hasPermission(actor.roles, permission)) {
+    throw new ServiceAuthorizationError(permission);
+  }
+}
+
+export function hasAnyPermission(actor: AuthenticatedActor, permissions: readonly Permission[]): boolean {
+  return permissions.some((permission) => hasPermission(actor.roles, permission));
+}
