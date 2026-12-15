@@ -206,6 +206,13 @@ export async function fanOutMessengerNotices(input: {
     const link = await runtime!.store.findActiveLink(input.userId, channel);
     if (!link || link.channel !== channel || !link.recipientExternalId || link.initiatedByUser !== true ||
         !(link.consentedAt instanceof Date) || !Number.isFinite(link.consentedAt.getTime()) || link.revokedAt) {
+      await appendAuditLog(runtime!.db, {
+        actorId: input.userId,
+        action: 'MESSENGER_NOTICE_REFUSED',
+        entity: 'User',
+        entityId: input.userId,
+        meta: { channel, idempotencyKey: input.idempotencyKey, reason: 'NO_ACTIVE_VOLUNTARY_LINK' },
+      });
       return { status: 'NOT_LINKED', channel };
     }
     try {
