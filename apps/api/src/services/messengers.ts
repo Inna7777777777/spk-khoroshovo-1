@@ -230,17 +230,21 @@ function extractStartEvent(channel: ExternalChannel, rawBody: string | Buffer): 
     const message = body.message;
     const text = message?.text;
     const match = typeof text === 'string' ? text.match(/^\/start(?:@\w+)?\s+([A-Za-z0-9_-]{1,512})$/) : null;
+    const challenge = match?.[1];
+    if (!challenge) throw new Error('MESSENGER_START_PAYLOAD_NOT_CONFIGURED');
     const chatId = message?.chat?.id;
-    return match && (typeof chatId === 'string' || typeof chatId === 'number')
-      ? { payload: match[1], recipientExternalId: String(chatId) } : null;
+    return typeof chatId === 'string' || typeof chatId === 'number'
+      ? { payload: challenge, recipientExternalId: String(chatId) } : null;
   }
   if (channel === 'whatsapp') {
     const message = body.entry?.[0]?.changes?.[0]?.value?.messages?.[0];
     const text = message?.text?.body;
     const match = typeof text === 'string' ? text.trim().match(/^([A-Za-z0-9_-]{1,512})$/) : null;
+    const challenge = match?.[1];
+    if (!challenge) throw new Error('MESSENGER_START_PAYLOAD_NOT_CONFIGURED');
     const from = message?.from;
-    return match && (typeof from === 'string' || typeof from === 'number')
-      ? { payload: match[1], recipientExternalId: String(from) } : null;
+    return typeof from === 'string' || typeof from === 'number'
+      ? { payload: challenge, recipientExternalId: String(from) } : null;
   }
   return null;
 }
@@ -356,7 +360,11 @@ export async function fanOutExternalMessengers(input: {
     return sendExternal(input.userId, channel, input.subject + '\n\n' + input.text, input.idempotencyKey + ':' + channel);
   });
   const settled = await Promise.allSettled(tasks);
-  return settled.map((item, index) => item.status === 'fulfilled'
-    ? item.value
-    : { channel: channels[index], status: 'FAILED', reason: item.reason instanceof Error ? item.reason.message : 'MESSENGER_SEND_FAILED' });
+  return settled.map((item, index) => {
+    const channel = channels[index];
+    if (!channel) throw new Error('MESSENGER_CHANNEL_RESULT_MISSING');
+    return item.status === 'fulfilled'
+      ? item.value
+      : { channel, status: 'FAILED', reason: item.reason instanceof Error ? item.reason.message : 'MESSENGER_SEND_FAILED' };
+  });
 }
