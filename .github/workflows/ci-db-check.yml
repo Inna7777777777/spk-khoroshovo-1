@@ -84,7 +84,7 @@ jobs:
         shell: bash
         run: |
           set -Eeuo pipefail
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
+          psql "${DATABASE_URL%%\?*}" -v ON_ERROR_STOP=1 <<'SQL'
           INSERT INTO "audit_logs" ("id", "action", "entity")
           VALUES ('ci-audit-immutability-probe', 'CI_PROBE', 'AuditLog');
 
