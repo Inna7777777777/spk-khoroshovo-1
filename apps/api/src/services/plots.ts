@@ -1,4 +1,4 @@
-import { PrismaClient } from '@spk/db';
+import type { PrismaClient } from '@spk/db';
 
 export async function listPlots(db: PrismaClient) {
   // Never infer ownership from a missing owner record. Unverified plots remain unassigned.
