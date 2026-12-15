@@ -248,6 +248,12 @@ function extractStartEvent(channel: ExternalChannel, rawBody: string | Buffer): 
 function extractStopEvent(channel: ExternalChannel, rawBody: string | Buffer): string | null {
   const body = jsonBody(rawBody);
   if (!body) return null;
+  if (channel === 'vk' && body.type === 'message_new') {
+    const message = body.object?.message ?? body.object;
+    const peer = message?.peer_id ?? message?.from_id;
+    return typeof message?.text === 'string' && /^stop$/i.test(message.text.trim()) &&
+      (typeof peer === 'string' || typeof peer === 'number') ? String(peer) : null;
+  }
   if (channel === 'telegram') {
     const message = body.message;
     const chatId = message?.chat?.id;
