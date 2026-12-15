@@ -1,6 +1,7 @@
 import { appendAuditLog } from '@spk/audit';
 import { connect as netConnect } from 'node:net';
-import { connect as tlsConnect } from 'node:tls';\nimport type { Duplex } from 'node:stream';
+import { connect as tlsConnect } from 'node:tls';
+import type { Duplex } from 'node:stream';
 import type { PrismaClient } from '@spk/db';
 import type { AuthenticatedActor } from './authorization.js';
 import { requirePermission } from './authorization.js';
