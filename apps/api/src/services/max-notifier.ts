@@ -45,12 +45,12 @@ export async function sendMaxAgendaNotification(
   if (!linkStore) throw new Error('MAX_VOLUNTARY_LINK_STORE_NOT_CONFIGURED');
 
   const link = await linkStore.findActiveVoluntaryLink(input.userId);
-  if (!link || !link.chatId || !link.initiatedByUser || !(link.consentedAt instanceof Date) || link.revokedAt) {
+  if (!link || !link.chatId || !link.initiatedByUser || !(link.consentedAt instanceof Date) || !Number.isFinite(link.consentedAt.getTime()) || link.revokedAt) {
     throw new Error('MAX_USER_HAS_NO_ACTIVE_VOLUNTARY_LINK');
   }
 
   const base = new URL(baseUrl);
-  if (base.protocol !== 'https:') throw new Error('MAX_API_BASE_URL_MUST_USE_HTTPS');
+  if (base.protocol !== 'https:' || base.username || base.password || base.search || base.hash) throw new Error('MAX_API_BASE_URL_MUST_BE_CLEAN_HTTPS');
   const endpoint = new URL('/messages', base);
   endpoint.searchParams.set('chat_id', link.chatId);
 
