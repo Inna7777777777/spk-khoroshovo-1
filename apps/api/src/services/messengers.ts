@@ -334,37 +334,57 @@ async function sendExternal(
   }
 }
 
-export async function fanOutExternalMessengers(input: {
-  db: PrismaClient;
-  userId: string;
-  meetingId: string;
-  subject: string;
-  text: string;
-  idempotencyKey: string;
-  channels?: ExternalMessengerChannel[];
-}): Promise<MessengerSendResult[]> {
-  const channels = input.channels ?? ['max', 'vk', 'telegram', 'whatsapp'];
-  const tasks = channels.map(async (channel): Promise<MessengerSendResult> => {
+export type FanOutExternalMessengerInput = Omit<Parameters<typeof fanOutExternalMessengers>[0], 'channels'>;
+
+export type FanOutExternalMessengerSend = (
+  channel: ExternalMessengerChannel,
+  input: FanOutExternalMessengerInput,
+) => Promise<MessengerSendResult>;
+
+export async function fanOutExternalMessengers(
+  input: {
+    db: PrismaClient;
+    userId: string;
+    meetingId: string;
+    subject: string;
+    text: string;
+    idempotencyKey: string;
+    channels?: ExternalMessengerChannel[];
+  },
+  send: FanOutExternalMessengerSend = async (channel, context) => {
     if (channel === 'max') {
-      try {
-        const result = await sendMaxAgendaNotification(input.db, {
-          userId: input.userId, meetingId: input.meetingId, subject: input.subject,
-          text: input.text, idempotencyKey: input.idempotencyKey + ':max',
-        });
-        return { channel: 'max', status: result.status === 'SENT' ? 'SENT' : 'NOT_CONFIGURED' };
-      } catch (error) {
-        const reason = error instanceof Error ? error.message : 'MAX_SEND_FAILED';
-        return { channel: 'max', status: 'FAILED', reason };
-      }
+      const result = await sendMaxAgendaNotification(context.db, {
+        userId: context.userId,
+        meetingId: context.meetingId,
+        subject: context.subject,
+        text: context.text,
+        idempotencyKey: context.idempotencyKey + ':max',
+      });
+      return { channel: 'max', status: result.status === 'SENT' ? 'SENT' : 'NOT_CONFIGURED' };
     }
-    return sendExternal(input.userId, channel, input.subject + '\n\n' + input.text, input.idempotencyKey + ':' + channel);
-  });
-  const settled = await Promise.allSettled(tasks);
-  return settled.map((item, index) => {
-    const channel = channels[index];
-    if (!channel) throw new Error('MESSENGER_CHANNEL_RESULT_MISSING');
-    return item.status === 'fulfilled'
-      ? item.value
-      : { channel, status: 'FAILED', reason: item.reason instanceof Error ? item.reason.message : 'MESSENGER_SEND_FAILED' };
-  });
+    return sendExternal(
+      context.userId,
+      channel,
+      context.subject + '\\n\\n' + context.text,
+      context.idempotencyKey + ':' + channel,
+    );
+  },
+): Promise<MessengerSendResult[]> {
+  // Snapshot before invoking injected transports: a transport may mutate the caller's array.
+  const channels = [...(input.channels ?? ['max', 'vk', 'telegram', 'whatsapp'])];
+
+  return Promise.all(
+    channels.map(async (channel): Promise<MessengerSendResult> => {
+      try {
+        const result = await send(channel, input);
+        return { ...result, channel };
+      } catch (error) {
+        return {
+          channel,
+          status: 'FAILED',
+          reason: error instanceof Error ? error.message : 'MESSENGER_SEND_FAILED',
+        };
+      }
+    }),
+  );
 }
