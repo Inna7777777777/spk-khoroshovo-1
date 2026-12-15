@@ -2,7 +2,8 @@ import { PrismaClient, Prisma, RoleCode, PlotStatus, ChargeCategory } from '@pri
 import { hash } from 'bcryptjs';
 
 const prisma = new PrismaClient();
-// Stable technical baseline date: the protocol reference identifies the 2016 decision, but the exact effective day is not encoded in the supplied schema.\nconst EFFECTIVE_FROM = new Date('2016-01-01T00:00:00.000Z');
+// Stable technical baseline date: the protocol reference identifies the 2016 decision, but the exact effective day is not encoded in the supplied schema.
+const EFFECTIVE_FROM = new Date('2016-01-01T00:00:00.000Z');
 const PROTOCOL = 'Устав СПК «Хорошово-1», Протокол № 2016-1';
 const ASSEMBLY_DECISION_NOTE = PROTOCOL + '; сумма не закреплена Уставом — заполнить решением общего собрания';
 const ZERO = new Prisma.Decimal('0.00');
