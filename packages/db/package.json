@@ -9,7 +9,7 @@
   "scripts": {
     "prisma": "prisma",
     "seed": "prisma db seed",
-    "lint": "tsc --noEmit --target ES2022 --module NodeNext --moduleResolution NodeNext --strict --esModuleInterop --skipLibCheck prisma/seed.ts"
+    "lint": "tsc --noEmit -p tsconfig.json"
   },
   "dependencies": {
     "@prisma/client": "^6.1.0",
