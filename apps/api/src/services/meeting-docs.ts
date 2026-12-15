@@ -148,7 +148,7 @@ export async function deliverAgendaNotice(db: PrismaClient, input: { channel: Ag
   if (input.channel === 'messengers') {
     const results = await fanOutMessengerNotices({
       userId: input.userId,
-      text: input.subject + '\\n\\n' + input.body,
+      text: input.subject + '\n\n' + input.body,
       idempotencyKey: input.idempotencyKey,
     });
     return { messengerResults: results };
