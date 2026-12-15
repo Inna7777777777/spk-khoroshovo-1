@@ -5,10 +5,11 @@ import type { Duplex } from 'node:stream';
 import type { PrismaClient } from '@spk/db';
 import type { AuthenticatedActor } from './authorization.js';
 import { requirePermission } from './authorization.js';
+import { isMaxBotEnabled, sendMaxAgendaNotification } from './max-notifier.js';
 
-export type AgendaNoticeChannel = 'cabinet' | 'sms' | 'email';
+export type AgendaNoticeChannel = 'cabinet' | 'sms' | 'email' | 'max';
 export interface AgendaNoticeQueue {
-  enqueue(input: { channel: AgendaNoticeChannel; meetingId: string; userId: string; recipient: string; subject: string; body: string; idempotencyKey: string }): Promise<void>;
+  enqueue(input: { channel: AgendaNoticeChannel; channels: AgendaNoticeChannel[]; meetingId: string; userId: string; recipient: string; subject: string; body: string; idempotencyKey: string }): Promise<void>;
 }
 export interface SmtpDeliveryAdapter {
   send(input: { host: string; port: number; user: string; password: string; from: string; to: string; subject: string; text: string }): Promise<void>;
@@ -95,11 +96,11 @@ export function validateMeetingNotice(input: { noticeSentAt: Date; startsAt: Dat
   return { noticeDays: days, charterClause: input.isExtraordinary ? '10.8' : '10.4' };
 }
 function configuredChannels(): AgendaNoticeChannel[] {
-  const allowed: AgendaNoticeChannel[] = ['cabinet', 'sms', 'email'];
-  const configured = (process.env.NOTIFY_CHANNELS ?? 'cabinet,sms,email').split(',').map((item) => item.trim().toLowerCase()).filter(Boolean);
-  if (configured.some((item) => !allowed.includes(item as AgendaNoticeChannel))) throw new Error('INVALID_NOTIFY_CHANNELS');
-  return [...new Set(configured as AgendaNoticeChannel[])];
+  const channels: AgendaNoticeChannel[] = ['cabinet', 'sms', 'email'];
+  if (isMaxBotEnabled()) channels.push('max');
+  return channels;
 }
+
 export async function queueMeetingAgendaNotice(db: PrismaClient, actor: AuthenticatedActor, meetingId: string, queue: AgendaNoticeQueue, ip?: string) {
   requirePermission(actor, 'meetings:manage');
   const meeting = await db.meeting.findUnique({ where: { id: meetingId }, include: {
@@ -113,19 +114,19 @@ export async function queueMeetingAgendaNotice(db: PrismaClient, actor: Authenti
   const recipients = [...new Map(meeting.snapshots.map((snapshot) => [snapshot.userId, snapshot])).values()];
   const channels = configuredChannels();
   const result: Record<AgendaNoticeChannel, { sent: number; failed: number; skipped: number }> = {
-    cabinet: { sent: 0, failed: 0, skipped: 0 }, sms: { sent: 0, failed: 0, skipped: 0 }, email: { sent: 0, failed: 0, skipped: 0 },
+    cabinet: { sent: 0, failed: 0, skipped: 0 }, sms: { sent: 0, failed: 0, skipped: 0 }, email: { sent: 0, failed: 0, skipped: 0 }, max: { sent: 0, failed: 0, skipped: 0 },
   };
   const failures: Array<{ userId: string; channel: AgendaNoticeChannel; reason: string }> = [];
   for (const snapshot of recipients) {
     const subject = `Повестка собрания: ${meeting.title}`;
     const text = `Собрание: ${meeting.title}\nНачало: ${meeting.startsAt.toISOString()}\nПовестка:\n${agenda}`;
     for (const channel of channels) {
-      const recipient = channel === 'cabinet' ? snapshot.userId : channel === 'sms' ? snapshot.user.phone : snapshot.user.email;
+      const recipient = channel === 'cabinet' || channel === 'max' ? snapshot.userId : channel === 'sms' ? snapshot.user.phone : snapshot.user.email;
       if (!recipient) { result[channel].skipped++; continue; }
       try {
-        await queue.enqueue({ channel, meetingId, userId: snapshot.userId, recipient, subject, body: text, idempotencyKey: `meeting-agenda:${meetingId}:${snapshot.userId}:${channel}` });
+        await queue.enqueue({ channel, channels, meetingId, userId: snapshot.userId, recipient, subject, body: text, idempotencyKey: `meeting-agenda:${meetingId}:${snapshot.userId}:${channel}` });
         result[channel].sent++;
-        await appendAuditLog(db, { actorId: actor.userId, action: 'MEETING_AGENDA_NOTICE_SENT', entity: 'Meeting', entityId: meetingId, meta: { userId: snapshot.userId, channel, recipientMasked: channel === 'sms' ? recipient.slice(-4) : channel === 'email' ? recipient.replace(/^(.).+(@.+)$/, '$1***$2') : 'cabinet' }, ip });
+        await appendAuditLog(db, { actorId: actor.userId, action: 'MEETING_AGENDA_NOTICE_SENT', entity: 'Meeting', entityId: meetingId, meta: { userId: snapshot.userId, channel, recipientMasked: channel === 'sms' ? recipient.slice(-4) : channel === 'email' ? recipient.replace(/^(.).+(@.+)$/, '$1***$2') : channel === 'max' ? 'voluntary-link' : 'cabinet' }, ip });
       } catch (error) {
         result[channel].failed++;
         failures.push({ userId: snapshot.userId, channel, reason: error instanceof Error ? error.message : 'DELIVERY_FAILED' });
@@ -136,12 +137,16 @@ export async function queueMeetingAgendaNotice(db: PrismaClient, actor: Authenti
   return { meetingId, recipients: recipients.length, channels: result, failures, ...timing };
 }
 
-export async function deliverAgendaNotice(input: { channel: AgendaNoticeChannel; userId: string; recipient: string; subject: string; body: string; idempotencyKey: string }) {
+export async function deliverAgendaNotice(db: PrismaClient, input: { channel: AgendaNoticeChannel; channels: AgendaNoticeChannel[]; userId: string; meetingId: string; recipient: string; subject: string; body: string; idempotencyKey: string }) {
   if (input.channel === 'cabinet') {
     const endpoint = process.env.CABINET_NOTIFY_URL;
     if (!endpoint) throw new Error('CABINET_NOTIFY_NOT_CONFIGURED');
     const response = await fetch(endpoint, { method: 'POST', headers: { 'content-type': 'application/json', 'idempotency-key': input.idempotencyKey }, body: JSON.stringify(input), signal: AbortSignal.timeout(10000) });
     if (!response.ok) throw new Error('CABINET_NOTIFY_REJECTED');
+    return;
+  }
+  if (input.channel === 'max') {
+    await sendMaxAgendaNotification(db, { userId: input.userId, meetingId: input.meetingId, subject: input.subject, text: input.body, idempotencyKey: input.idempotencyKey });
     return;
   }
   if (input.channel === 'sms') {
