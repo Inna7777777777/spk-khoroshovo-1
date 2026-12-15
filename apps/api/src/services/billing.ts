@@ -109,7 +109,8 @@ export async function generatePeriodCharges(db: PrismaClient, actor: Authenticat
           throw new Error('MEMBERSHIP_TARIFF_CHARTER_CONFIGURATION_INVALID');
         }
         if (category === 'RESERVE_FUND' && tariff.category !== 'RESERVE_FUND') throw new Error('RESERVE_FUND_TARIFF_REQUIRED');
-        const dueDay = tariff.dueDayNextMonth ?? (category === 'MEMBERSHIP_FEE' ? 10 : 10);
+        const dueDay = tariff.dueDayNextMonth ?? 10;
+        if (category === 'MEMBERSHIP_FEE' && dueDay !== 10) throw new Error('MEMBERSHIP_DUE_DAY_MUST_BE_10');
         const existing = await tx.charge.findFirst({ where: { plotId: plot.id, category, periodYm: input.periodYm }, select: { id: true } });
         if (existing) continue;
         const principalRub = calculateTariffAmount(tariff.amountRub, plot.areaSotka, tariff.baseSotka);
@@ -126,6 +127,7 @@ export async function accrueVerifiedElectricity(db: PrismaClient, actor: Authent
   requirePermission(actor, 'billing:write');
   const tariff = await db.tariffVersion.findFirst({ where: { category: 'ELECTRICITY', effectiveFrom: { lte: new Date(input.periodYm + '-01T00:00:00.000Z') }, OR: [{ effectiveTo: null }, { effectiveTo: { gte: new Date(input.periodYm + '-01T00:00:00.000Z') } }] }, orderBy: { effectiveFrom: 'desc' } });
   if (!tariff) throw new Error('ELECTRICITY_TARIFF_NOT_FOUND');
+  if ((tariff.dueDayNextMonth ?? 15) !== 15) throw new Error('ELECTRICITY_DUE_DAY_MUST_BE_15');
   return db.$transaction(async (tx) => {
     const readings = await tx.meterReading.findMany({ where: { periodYm: input.periodYm, verified: true }, include: { meter: { include: { plot: { include: { tenures: { where: { validTo: null } } } } } } } });
     const created = [];
