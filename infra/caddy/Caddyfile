@@ -1,0 +1,13 @@
+{
+	email {$ACME_EMAIL}
+}
+
+{$APP_DOMAIN} {
+	encode zstd gzip
+	reverse_proxy {$WEB_UPSTREAM}
+}
+
+{$API_DOMAIN} {
+	encode zstd gzip
+	reverse_proxy {$API_UPSTREAM}
+}
