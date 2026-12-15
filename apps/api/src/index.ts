@@ -202,7 +202,11 @@ app.post('/api/payments/receipts', async (request) => {
   const input = body<{ amountRub: string; method: 'GOST_QR_RECEIPT'|'CARD'|'SBP'|'SBER_PAY'|'T_PAY'|'MIR_PAY'; idempotencyKey: string; plotNumber: string; purposeKind: 'MEMBERSHIP_FEE'|'TARGET_FEE'|'ELECTRICITY'; payerName?: string }>(request);
   return createPaymentReceipt(prisma, actor(request), input, request.ip);
 });
-app.post('/api/payments/bank-statement/rshb/import', async (request) => {\n  const input = body<{ fileText: string }>(request);\n  if (typeof input.fileText !== 'string' || !input.fileText.trim()) throw new Error('BANK_STATEMENT_REQUIRED');\n  return importRshb1CClientBankExchange(prisma, actor(request), input.fileText, request.ip);\n});\napp.post('/api/payments/provider/webhook', async (request, reply) => {
+app.post('/api/payments/bank-statement/rshb/import', async (request) => {\n  const input = body<{ fileText: string }>(request);
+  if (typeof input.fileText !== 'string' || !input.fileText.trim()) throw new Error('BANK_STATEMENT_REQUIRED');
+  return importRshb1CClientBankExchange(prisma, actor(request), input.fileText, request.ip);
+});
+app.post('/api/payments/provider/webhook', async (request, reply) => {
   if (typeof request.body !== 'string') return reply.code(400).send({ error: 'RAW_WEBHOOK_BODY_REQUIRED' });
   try { return await applyAcquiringWebhook(prisma, null, request.headers, request.body, request.ip); }
   catch (error) {
