@@ -1,4 +1,4 @@
-import { PrismaClient } from '@spk/db';
+import type { PrismaClient } from '@spk/db';
 
 export async function listChannelMessages(db: PrismaClient, channelSlug = 'general', take = 50) {
   const channel = await db.chatChannel.findUnique({ where: { slug: channelSlug }, select: { id: true } });
