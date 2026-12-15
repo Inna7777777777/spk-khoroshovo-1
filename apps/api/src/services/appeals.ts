@@ -1,6 +1,6 @@
-import type { PrismaClient, RoleCode } from '@spk/db';
+import type { PrismaClient } from '@spk/db';
 import { appendAuditLog } from '@spk/audit';
-import { hasPermission } from '@spk/permissions';
+import { hasPermission, type RoleCode } from '@spk/permissions';
 import type { AuthenticatedActor } from './authorization.js';
 
 export type AppealRecipient = 'CHAIRMAN' | 'BOARD';
