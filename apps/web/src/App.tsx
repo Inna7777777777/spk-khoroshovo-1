@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
+import { Room, RoomEvent } from 'livekit-client';
 import { Alert, App as AntApp, Avatar, Button, Card, Col, Empty, Form, Input, Layout, List, Menu, Row, Space, Spin, Statistic, Table, Tag, Typography } from 'antd';
 import type { MenuProps } from 'antd';
 import { AppstoreOutlined, CalendarOutlined, CommentOutlined, DashboardOutlined, FileTextOutlined, LogoutOutlined, MessageOutlined, SafetyCertificateOutlined, TeamOutlined, UserOutlined, WalletOutlined } from '@ant-design/icons';
@@ -50,9 +51,58 @@ function useResource<T>(path:string) {
 function Resource<T extends {id:string}>({path,title,render}:{path:string;title:string;render:(items:T[])=>ReactNode}) {
  const r=useResource<T[]>(path);if(r.loading)return <Spin/>;if(r.error)return <Alert type="info" showIcon message="Данные пока недоступны" description={r.error}/>;return <Card title={title}>{r.data?.length?render(r.data):<Empty description="Записей пока нет"/>}</Card>;
 }
+
+type WeatherData = { current:{temperatureC:number;windSpeedKmh:number;precipitationMm:number}; daily:Array<{date:string;minC:number;maxC:number;precipitationMm:number;snowfallCm:number;maxWindKmh:number}>; flags:{frost:boolean;strongWind:boolean;snowOrRain:boolean;snowfall:boolean;rain:boolean} };
+function WeatherWidget(){
+ const r=useResource<WeatherData>('weather');
+ if(r.loading)return <Card title="Погода · Хорошово-1"><Spin size="small"/></Card>;
+ if(r.error)return <Card title="Погода · Хорошово-1"><Alert type="info" showIcon message="Прогноз недоступен" description={r.error}/></Card>;
+ const w=r.data!;
+ return <Card title="Погода · Хорошово-1" size="small">
+  <Row gutter={12}><Col><Statistic title="Сейчас" value={w.current.temperatureC} suffix="°C"/></Col><Col><Statistic title="Ветер" value={w.current.windSpeedKmh} suffix="км/ч"/></Col><Col><Statistic title="Осадки" value={w.current.precipitationMm} suffix="мм"/></Col></Row>
+  <Space wrap style={{marginTop:10}}>{w.flags.frost&&<Tag color="blue">Заморозки</Tag>}{w.flags.strongWind&&<Tag color="orange">Сильный ветер</Tag>}{w.flags.snowfall&&<Tag color="blue">Снег</Tag>}{w.flags.rain&&<Tag color="cyan">Дождь</Tag>}{!w.flags.frost&&!w.flags.strongWind&&!w.flags.snowOrRain&&<Tag color="green">Опасных флагов нет</Tag>}</Space>
+  <List size="small" dataSource={w.daily} renderItem={d=><List.Item><Space style={{width:'100%',justifyContent:'space-between'}}><Text>{new Date(d.date+'T12:00:00').toLocaleDateString('ru-RU',{weekday:'short',day:'numeric',month:'short'})}</Text><Text>{d.minC}…{d.maxC}°C</Text><Text type="secondary">Ветер {d.maxWindKmh} · осадки {d.precipitationMm} мм</Text></Space></List.Item>}/>
+ </Card>;
+}
+function CallsPanel(){
+ const [kind,setKind]=useState<'CHAT'|'MEETING'>('CHAT');
+ const [meetingId,setMeetingId]=useState('');
+ const [connected,setConnected]=useState(false);
+ const [busy,setBusy]=useState(false);
+ const [error,setError]=useState('');
+ const [room,setRoom]=useState<Room|null>(null);
+ const mediaRef=useRef<HTMLDivElement>(null);
+ async function connect(){
+  setBusy(true);setError('');
+  try{
+   const access=await api<{serverUrl:string;token:string}>('calls/access',{method:'POST',body:JSON.stringify({kind,channelSlug:'general',...(kind==='MEETING'?{meetingId:meetingId.trim()}:{})})});
+   const next=new Room();
+   next.on(RoomEvent.TrackSubscribed,(track)=>{mediaRef.current?.appendChild(track.attach());});
+   next.on(RoomEvent.TrackUnsubscribed,(track)=>track.detach().forEach(element=>element.remove()));
+   next.on(RoomEvent.Disconnected,()=>setConnected(false));
+   await next.connect(access.serverUrl,access.token);
+   await next.localParticipant.setMicrophoneEnabled(true);
+   await next.localParticipant.setCameraEnabled(true);
+   setRoom(next);setConnected(true);
+  }catch(e){setError(e instanceof Error?e.message:'Не удалось подключиться');}
+  finally{setBusy(false);}
+ }
+ function disconnect(){room?.disconnect();setRoom(null);setConnected(false);if(mediaRef.current)mediaRef.current.replaceChildren();}
+ useEffect(()=>()=>{room?.disconnect();},[room]);
+ return <Card title="Аудио- и видеозвонки" size="small"><Space direction="vertical" style={{width:'100%'}}>
+  <Space><Button size="small" type={kind==='CHAT'?'primary':'default'} onClick={()=>setKind('CHAT')}>Общение</Button><Button size="small" type={kind==='MEETING'?'primary':'default'} onClick={()=>setKind('MEETING')}>Собрание</Button></Space>
+  {kind==='MEETING'&&<Input value={meetingId} onChange={e=>setMeetingId(e.target.value)} placeholder="ID собрания"/>}
+  <Space><Button type="primary" loading={busy} disabled={connected||(kind==='MEETING'&&!meetingId.trim())} onClick={connect}>Подключиться</Button><Button disabled={!connected} onClick={disconnect}>Отключиться</Button><Tag color={connected?'green':'default'}>{connected?'На связи':'Не подключено'}</Tag></Space>
+  <div ref={mediaRef} className="call-media"/>
+  {error&&<Alert type="error" showIcon message={error}/>}
+  <Text type="secondary">Доступ к общению проверяется по каналу general, к собранию — по calls:join. Подключение не предоставляет права голоса.</Text>
+ </Space></Card>;
+}
+
 function Overview() {
  const r=useResource<{members?:number;plots?:number;upcomingEvents?:number;unpaidCharges?:string|number}>('portal/summary');
  return <><Title level={2} className="portal-page-title">Добро пожаловать в СПК «Хорошово-1»</Title><Paragraph className="portal-muted">Официальный портал кооператива · новости, документы, календарь и сервисы садоводов</Paragraph>
+ <Row gutter={[16,16]} style={{marginBottom:16}}><Col xs={24} xl={12}><WeatherWidget/></Col><Col xs={24} xl={12}><CallsPanel/></Col></Row>
  {r.error&&<Alert type="info" message="Сводка появится после подключения серверного API" description={r.error} showIcon style={{marginBottom:16}}/>}
  <Row gutter={[16,16]}>{[['Члены кооператива',r.data?.members],['Зарегистрированные участки',r.data?.plots],['Ближайшие события',r.data?.upcomingEvents],['Неоплаченные начисления, ₽',r.data?.unpaidCharges]].map(([label,value])=><Col xs={24} sm={12} xl={6} key={String(label)}><Card className="portal-stat-card"><Statistic title={String(label)} value={value??'—'}/></Card></Col>)}</Row>
  <Card style={{marginTop:16}} title="Реквизиты кооператива"><Paragraph>{SPK_REQUISITES.fullName}</Paragraph><Paragraph>ИНН {SPK_REQUISITES.inn} · КПП {SPK_REQUISITES.kpp} · ОГРН {SPK_REQUISITES.ogrn}</Paragraph><Paragraph>Кадастровый номер массива: {SPK_REQUISITES.parentMassifCadastral} · Телефон: {SPK_REQUISITES.phone}</Paragraph><Text type="secondary">Для {UNVERIFIED_EMPTY_PLOTS_COUNT} участков статус прав не подтверждён. Они отображаются как UNKNOWN / «Требует проверки»; собственники автоматически не назначаются.</Text></Card>
@@ -65,7 +115,7 @@ function ChatPage(){
  async function send(){const message=body.trim();if(!message)return;try{await api('chat/messages',{method:'POST',body:JSON.stringify({body:message})});setBody('');setRefresh(v=>v+1);}catch{/* Resource error remains visible; server owns authorization. */}}
  return <><Title level={2}>Чат кооператива</Title><Card><List dataSource={r.data??[]} loading={r.loading} locale={{emptyText:'Сообщений пока нет'}} renderItem={m=><List.Item><List.Item.Meta title={m.author?.fullName??'Участник'} description={m.body}/><Text type="secondary">{new Date(m.createdAt).toLocaleString('ru-RU')}</Text></List.Item>}/><Space.Compact style={{width:'100%',marginTop:16}}><Input value={body} onChange={e=>setBody(e.target.value)} onPressEnter={send} placeholder="Написать сообщение"/><Button type="primary" onClick={send} disabled={!body.trim()}>Отправить</Button></Space.Compact>{r.error&&<Alert type="info" message={r.error} style={{marginTop:12}}/>}</Card></>;
 }
-function Meetings(){return <><Title level={2}>Общие собрания</Title><Alert type="info" showIcon message="Проверка права голоса выполняется сервером" description="Сервер использует неизменяемый снимок MeetingEligibilitySnapshot с canVote = true, проверяет активное членство и обеспечивает один голос участника по каждому пункту повестки." style={{marginBottom:16}}/><Resource<{id:string;title:string;startsAt:string;form:string}> path="meetings" title="Собрания" render={items=><List dataSource={items} renderItem={m=><List.Item><List.Item.Meta title={m.title} description={new Date(m.startsAt).toLocaleString('ru-RU')+' · '+m.form}/></List.Item>}/>} /></>;}
+function Meetings(){return <><Title level={2}>Общие собрания</Title><div style={{marginBottom:16}}><CallsPanel/></div><Alert type="info" showIcon message="Проверка права голоса выполняется сервером" description="Сервер использует неизменяемый снимок MeetingEligibilitySnapshot с canVote = true, проверяет активное членство и обеспечивает один голос участника по каждому пункту повестки." style={{marginBottom:16}}/><Resource<{id:string;title:string;startsAt:string;form:string}> path="meetings" title="Собрания" render={items=><List dataSource={items} renderItem={m=><List.Item><List.Item.Meta title={m.title} description={new Date(m.startsAt).toLocaleString('ru-RU')+' · '+m.form}/></List.Item>}/>} /></>;}
 function Documents(){return <><Title level={2}>Документы кооператива</Title><Resource<DocItem> path="documents" title="Реестр документов" render={items=><List dataSource={items} renderItem={d=><List.Item><List.Item.Meta title={d.title} description={d.category}/></List.Item>}/>} /></>;}
 function Generic({title,path}:{title:string;path:string}){return <><Title level={2}>{title}</Title><Resource<{id:string;title?:string;name?:string;status?:string}> path={path} title={title} render={items=><List dataSource={items} renderItem={v=><List.Item>{v.title??v.name??v.id}{v.status?<Tag style={{marginLeft:8}}>{v.status}</Tag>:null}</List.Item>}/>} /></>;}
 function Page({page}:{page:NavKey}) {
