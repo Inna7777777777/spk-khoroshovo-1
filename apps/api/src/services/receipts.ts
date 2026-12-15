@@ -80,7 +80,8 @@ export async function hasDirectMosenergoContract(db: PrismaClient, plotId: strin
   const plotTokens = [plot.plotNumber, plot.cadastralNumber].filter((value): value is string => Boolean(value));
   return docs.some((doc) => {
     const text = `${doc.title} ${doc.searchText}`;
-    const utilityContract = /(?:мосэнергосбыт|мосэнерго|mosenergosbyt|mosenergo)/i.test(text) && /(?:договор|contract|прям|индивидуал|лицевой\s+сч[её]т)/i.test(text);\n    const explicitlyDirect = contractMarker.test(text) || utilityContract;
+    const utilityContract = /(?:мосэнергосбыт|мосэнерго|mosenergosbyt|mosenergo)/i.test(text) && /(?:договор|contract|прям|индивидуал|лицевой\s+сч[её]т)/i.test(text);
+    const explicitlyDirect = contractMarker.test(text) || utilityContract;
     return explicitlyDirect && plotTokens.some((token) => text.includes(token));
   });
 }
