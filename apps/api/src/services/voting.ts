@@ -1,6 +1,6 @@
 import { appendAuditLog } from '@spk/audit';
+import { evaluateVoteEligibility } from '@spk/auth';
 import { PrismaClient } from '@spk/db';
-import type { VoteChoice } from '@prisma/client';
 
 export class BallotRejectedError extends Error {
   constructor(public readonly reason: string) { super(reason); }
@@ -10,7 +10,7 @@ export async function castBallot(db: PrismaClient, input: {
   meetingId: string;
   agendaItemId: string;
   voterId: string;
-  choice: VoteChoice;
+  choice: 'FOR' | 'AGAINST' | 'ABSTAIN';
 }) {
   return db.$transaction(async (tx) => {
     const agendaItem = await tx.agendaItem.findFirst({
@@ -38,10 +38,16 @@ export async function castBallot(db: PrismaClient, input: {
       }),
     ]);
 
-    if (snapshot?.canVote !== true) throw new BallotRejectedError('ELIGIBILITY_SNAPSHOT_REQUIRED');
-    if (!membership || membership.entryObligationsCleared !== true) {
-      throw new BallotRejectedError('ACTIVE_MEMBERSHIP_AND_ENTRY_OBLIGATIONS_REQUIRED');
-    }
+    const eligibility = evaluateVoteEligibility(
+      { roles: ['GARDENER_MEMBER'] },
+      {
+        membershipStatus: membership ? 'ACTIVE' : null,
+        entryObligationsCleared: membership?.entryObligationsCleared === true,
+        snapshotCanVote: snapshot?.canVote ?? null,
+        alreadyVotedOnItem: Boolean(existing),
+      },
+    );
+    if (!eligibility.allowed) throw new BallotRejectedError(eligibility.reason);
     if (!assignedRole) throw new BallotRejectedError('GARDENER_MEMBER_ROLE_REQUIRED');
     if (existing) throw new BallotRejectedError('ONE_MEMBER_ONE_VOTE');
 
