@@ -334,7 +334,14 @@ async function sendExternal(
   }
 }
 
-export type FanOutExternalMessengerInput = Omit<Parameters<typeof fanOutExternalMessengers>[0], 'channels'>;
+export interface FanOutExternalMessengerInput {
+  db: PrismaClient;
+  userId: string;
+  meetingId: string;
+  subject: string;
+  text: string;
+  idempotencyKey: string;
+}
 
 export type FanOutExternalMessengerSend = (
   channel: ExternalMessengerChannel,
