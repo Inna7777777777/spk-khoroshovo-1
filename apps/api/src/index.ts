@@ -75,9 +75,10 @@ app.post('/api/auth/logout', async (request, reply) => {
 app.get('/api/auth/esia/status', async () => esiaStatus());
 app.get('/api/auth/esia/start', async (request, reply) => {
   try {
-    const url = await beginEsiaLogin();
+    const result = await beginEsiaLogin();
+    reply.header('Set-Cookie', `esia_state=${encodeURIComponent(result.state)}; Path=/api/auth/esia; Max-Age=600; HttpOnly; Secure; SameSite=Lax`);
     await recordEsiaAttempt(prisma, 'ESIA_LOGIN_STARTED', request.ip);
-    return reply.redirect(url);
+    return reply.redirect(result.url);
   } catch (error) {
     if (error instanceof Error && error.message === 'ESIA_NOT_CONFIGURED') return reply.code(503).send({ error: 'ESIA_NOT_CONFIGURED' });
     throw error;
@@ -85,7 +86,9 @@ app.get('/api/auth/esia/start', async (request, reply) => {
 });
 app.get('/api/auth/esia/callback', async (request, reply) => {
   const query = request.query as { code?: string; state?: string; error?: string };
-  if (query.error || !query.code || !query.state) {
+  const stateCookie = (request.headers.cookie ?? '').split(';').map((part) => part.trim()).find((part) => part.startsWith('esia_state='))?.slice('esia_state='.length);
+  reply.header('Set-Cookie', 'esia_state=; Path=/api/auth/esia; Max-Age=0; HttpOnly; Secure; SameSite=Lax');
+  if (query.error || !query.code || !query.state || !stateCookie || decodeURIComponent(stateCookie) !== query.state) {
     await recordEsiaAttempt(prisma, 'ESIA_LOGIN_REJECTED', request.ip);
     return reply.code(400).send({ error: 'ESIA_AUTHORIZATION_FAILED' });
   }
