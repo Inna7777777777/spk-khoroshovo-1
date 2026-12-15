@@ -36,7 +36,6 @@ export const PERMISSIONS = [
   'billing:penalties',
   'payments:create_own',
   'payments:confirm_manual',
-  'shares:confirm_payment',
   'receipts:fiscalize',
   'export:1c',
   'export:kontur_tax',
@@ -102,7 +101,6 @@ export const ROLE_PERMISSIONS: Record<RoleCode, readonly Permission[]> = {
     'billing:write',
     'billing:penalties',
     'payments:confirm_manual',
-    'shares:confirm_payment',
     'receipts:fiscalize',
     'export:1c',
     'export:kontur_tax',
@@ -163,11 +161,7 @@ export function hasPermission(roles: readonly RoleCode[], required: Permission):
   return roles.some((role) => ROLE_PERMISSIONS[role].includes(required));
 }
 
-export function computeShareDebtRub(params: {
-  state: 'REQUIRED' | 'EXEMPT_FOUNDER' | 'EXEMPT_BOARD' | 'PAID_IN_FULL';
-  targetRub: number;
-  confirmedPaidRub: number;
-}): number {
+): number {
   if (params.state !== 'REQUIRED') {
     return 0;
   }
