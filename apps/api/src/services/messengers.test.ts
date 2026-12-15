@@ -1,12 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import {
-  fanOutExternalMessengers,
-  type ExternalMessengerChannel,
-  type FanOutExternalMessengerInput,
-  type FanOutExternalMessengerSend,
-  type MessengerSendResult,
-} from './messengers.js';
+// @ts-expect-error tsx resolves extensionless source imports; NodeNext requires an explicit runtime extension.
+import { fanOutExternalMessengers, type ExternalMessengerChannel, type FanOutExternalMessengerInput, type SendMessageFn, type MessengerSendResult } from './messengers';
 
 function createDeferred<T>() {
   let resolve!: (value: T) => void;
@@ -28,7 +23,7 @@ const baseInput: FanOutExternalMessengerInput = {
 describe('fanOutExternalMessengers', () => {
   it('returns an empty array and does not send for an empty channel list', async () => {
     let calls = 0;
-    const send: FanOutExternalMessengerSend = async () => {
+    const send: SendMessageFn = async () => {
       calls += 1;
       return { channel: 'telegram', status: 'SENT' };
     };
@@ -44,7 +39,7 @@ describe('fanOutExternalMessengers', () => {
 
   it('passes the correct channel and context and sends once per channel', async () => {
     const calls: Array<{ channel: ExternalMessengerChannel; input: FanOutExternalMessengerInput }> = [];
-    const send: FanOutExternalMessengerSend = async (channel, input) => {
+    const send: SendMessageFn = async (channel, input) => {
       calls.push({ channel, input });
       return { channel, status: 'SENT' };
     };
@@ -73,7 +68,7 @@ describe('fanOutExternalMessengers', () => {
       telegram: createDeferred<MessengerSendResult>(),
       whatsapp: createDeferred<MessengerSendResult>(),
     };
-    const send: FanOutExternalMessengerSend = (channel) =>
+    const send: SendMessageFn = (channel) =>
       channel === 'telegram' ? deferreds.telegram.promise : deferreds.whatsapp.promise;
 
     const resultPromise = fanOutExternalMessengers(
@@ -91,7 +86,7 @@ describe('fanOutExternalMessengers', () => {
   });
 
   it('normalizes a transport result containing a different channel', async () => {
-    const send: FanOutExternalMessengerSend = async () => ({
+    const send: SendMessageFn = async () => ({
       channel: 'whatsapp',
       status: 'SENT',
     });
@@ -106,7 +101,7 @@ describe('fanOutExternalMessengers', () => {
 
   it('localizes Error and non-Error rejections to their channels', async () => {
     let call = 0;
-    const send: FanOutExternalMessengerSend = async (channel) => {
+    const send: SendMessageFn = async (channel) => {
       call += 1;
       if (call === 1) throw new Error('RATE_LIMIT');
       if (call === 2) throw 'unexpected failure';
@@ -126,7 +121,7 @@ describe('fanOutExternalMessengers', () => {
   });
 
   it('handles a synchronous exception from the send function', async () => {
-    const send: FanOutExternalMessengerSend = () => {
+    const send: SendMessageFn = () => {
       throw new Error('SYNC_FAILURE');
     };
 
@@ -140,19 +135,25 @@ describe('fanOutExternalMessengers', () => {
     ]);
   });
 
-  it('is not affected when the caller mutates the channels array during sending', async () => {
+  it('is not affected when the caller mutates channels while sends are pending', async () => {
     const channels: ExternalMessengerChannel[] = ['telegram', 'whatsapp'];
-    const send: FanOutExternalMessengerSend = async (channel) => {
-      channels.length = 0;
-      return { channel, status: 'SENT' };
+    const deferred = createDeferred<MessengerSendResult>();
+    const started: ExternalMessengerChannel[] = [];
+    const send: SendMessageFn = (channel) => {
+      started.push(channel);
+      return deferred.promise;
     };
 
-    const results = await fanOutExternalMessengers(
+    const resultsPromise = fanOutExternalMessengers(
       { ...baseInput, channels },
       send,
     );
 
-    assert.deepEqual(results, [
+    assert.deepEqual(started, ['telegram', 'whatsapp']);
+    channels.splice(0, channels.length, 'vk');
+    deferred.resolve({ channel: 'telegram', status: 'SENT' });
+
+    assert.deepEqual(await resultsPromise, [
       { channel: 'telegram', status: 'SENT' },
       { channel: 'whatsapp', status: 'SENT' },
     ]);
