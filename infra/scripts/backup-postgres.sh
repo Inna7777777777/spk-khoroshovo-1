@@ -6,6 +6,9 @@ ENV_FILE="${ENV_FILE:-$ROOT_DIR/.env}"
 COMPOSE_FILE="${COMPOSE_FILE:-$ROOT_DIR/infra/docker-compose.yml}"
 SERVICE="${POSTGRES_SERVICE:-postgres}"
 BACKUP_DIR="${BACKUP_DIR:-$ROOT_DIR/backups/postgres}"
+if [[ -z "${BACKUP_RETENTION_DAYS:-}" ]]; then
+  BACKUP_RETENTION_DAYS="$(sed -n 's/^BACKUP_RETENTION_DAYS=//p' "$ENV_FILE" | tail -n 1)"
+fi
 RETENTION_DAYS="${BACKUP_RETENTION_DAYS:-30}"
 
 if [[ ! -f "$ENV_FILE" ]]; then
