@@ -93,13 +93,13 @@ export async function createPaymentReceipt(db: PrismaClient, actor: Authenticate
   if (!Object.prototype.hasOwnProperty.call(purposeLabel, input.purposeKind)) throw new Error('INVALID_RECEIPT_PURPOSE');
   const plot = await db.plot.findUnique({ where: { plotNumber: input.plotNumber.trim() }, select: { id: true, plotNumber: true, tenures: { where: { validTo: null }, select: { userId: true } } } });
   if (!plot) throw new Error('PLOT_NOT_FOUND');
-  if (!plot.tenures.some((tenure) => tenure.userId === actor.userId)) throw new Error('PLOT_NOT_OWNED_BY_ACTOR');
+  if (!plot.tenures.some((tenure) => tenure.userId === actor.userId)) throw new Error('FORBIDDEN:PLOT_NOT_OWNED_BY_ACTOR');
   if (input.purposeKind === 'ELECTRICITY' && await hasDirectMosenergoContract(db, plot.id)) {
     return { status: 'DIRECT_MOSENERGO_CONTRACT' as const, payment: null, qrString: null, providerUrl: null };
   }
   const expectedCategory = input.purposeKind === 'MEMBERSHIP_FEE' ? 'MEMBERSHIP_FEE' : input.purposeKind === 'TARGET_FEE' ? 'ADDITIONAL_FEE' : 'ELECTRICITY';
   const charge = await db.charge.findUnique({ where: { id: input.chargeId }, include: { allocations: { where: { target: 'PRINCIPAL' } } } });
-  if (!charge || charge.plotId !== plot.id || charge.category !== expectedCategory) throw new Error('CHARGE_DOES_NOT_MATCH_RECEIPT');
+  if (!charge || charge.plotId !== plot.id || charge.category !== expectedCategory) throw new Error('INVALID_CHARGE_REFERENCE');
   const allocated = charge.allocations.reduce((sum, allocation) => sum.add(allocation.amountRub), new Prisma.Decimal(0));
   const outstanding = charge.principalRub.sub(allocated);
   if (outstanding.lessThanOrEqualTo(0)) throw new Error('CHARGE_ALREADY_PAID');
