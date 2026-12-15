@@ -50,8 +50,10 @@ export async function generateMeetingProtocolDraft(db: PrismaClient, actor: Auth
     for (const ballot of item.ballots) counts[ballot.choice] += 1;
     return { orderNo: item.orderNo, question: item.question, votes: counts, total: item.ballots.length };
   });
-  const protocolDeadline = new Date(meeting.endsAt);
-  protocolDeadline.setUTCDate(protocolDeadline.getUTCDate() + 14);
+  const charterDeadline = new Date(meeting.endsAt);
+  charterDeadline.setUTCDate(charterDeadline.getUTCDate() + 14);
+  const protocolDeadline = meeting.protocolDueAt;
+  if (protocolDeadline.getTime() !== charterDeadline.getTime()) throw new Error('MEETING_PROTOCOL_DEADLINE_MISMATCH');
   const draft = {
     title: meeting.title, meetingId: meeting.id, form: meeting.form,
     startsAt: meeting.startsAt.toISOString(), endsAt: meeting.endsAt.toISOString(),
