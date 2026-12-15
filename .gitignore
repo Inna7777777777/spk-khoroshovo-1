@@ -1,0 +1,22 @@
+# Local credentials and environment files
+.env
+.env.*
+!.env.example
+
+# Private keys and certificates
+*.pem
+*.key
+
+# Local databases, backups and generated artifacts
+*.sqlite
+*.sqlite3
+*.dump
+*.backup
+*.sql.gz
+backups/
+node_modules/
+**/node_modules/
+dist/
+**/dist/
+coverage/
+.vite/
