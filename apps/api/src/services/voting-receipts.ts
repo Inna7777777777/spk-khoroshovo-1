@@ -14,7 +14,7 @@ export async function createVotingReceipt(db: PrismaClient, input: { ballotId: s
     db.meetingEligibilitySnapshot.findUnique({ where: { meetingId_userId: { meetingId: input.meetingId, userId: input.voterId } } }),
     db.cooperativeMembership.findFirst({ where: { userId: input.voterId, status: 'ACTIVE' } }),
   ]);
-  if (!snapshot?.canVote) throw new Error('VOTING_SNAPSHOT_REQUIRED');
+  if (snapshot?.canVote !== true) throw new Error('VOTING_SNAPSHOT_REQUIRED');
   if (!membership) throw new Error('ACTIVE_MEMBERSHIP_REQUIRED');
   const record = {
     agendaItemId: ballot.agendaItemId,
