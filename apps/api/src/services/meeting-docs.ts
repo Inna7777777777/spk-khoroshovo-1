@@ -5,9 +5,9 @@ import type { Duplex } from 'node:stream';
 import type { PrismaClient } from '@spk/db';
 import type { AuthenticatedActor } from './authorization.js';
 import { requirePermission } from './authorization.js';
-import { isMaxBotEnabled, sendMaxAgendaNotification } from './max-notifier.js';
+import { fanOutMessengerNotices, messengerAdapters } from './messengers.js';
 
-export type AgendaNoticeChannel = 'cabinet' | 'sms' | 'email' | 'max';
+export type AgendaNoticeChannel = 'cabinet' | 'sms' | 'email' | 'messengers';
 export interface AgendaNoticeQueue {
   enqueue(input: { channel: AgendaNoticeChannel; channels: AgendaNoticeChannel[]; meetingId: string; userId: string; recipient: string; subject: string; body: string; idempotencyKey: string }): Promise<void>;
 }
@@ -97,7 +97,7 @@ export function validateMeetingNotice(input: { noticeSentAt: Date; startsAt: Dat
 }
 function configuredChannels(): AgendaNoticeChannel[] {
   const channels: AgendaNoticeChannel[] = ['cabinet', 'sms', 'email'];
-  if (isMaxBotEnabled()) channels.push('max');
+  if (Object.values(messengerAdapters).some((adapter) => adapter.isEnabled())) channels.push('messengers');
   return channels;
 }
 
@@ -114,19 +114,19 @@ export async function queueMeetingAgendaNotice(db: PrismaClient, actor: Authenti
   const recipients = [...new Map(meeting.snapshots.map((snapshot) => [snapshot.userId, snapshot])).values()];
   const channels = configuredChannels();
   const result: Record<AgendaNoticeChannel, { sent: number; failed: number; skipped: number }> = {
-    cabinet: { sent: 0, failed: 0, skipped: 0 }, sms: { sent: 0, failed: 0, skipped: 0 }, email: { sent: 0, failed: 0, skipped: 0 }, max: { sent: 0, failed: 0, skipped: 0 },
+    cabinet: { sent: 0, failed: 0, skipped: 0 }, sms: { sent: 0, failed: 0, skipped: 0 }, email: { sent: 0, failed: 0, skipped: 0 }, messengers: { sent: 0, failed: 0, skipped: 0 },
   };
   const failures: Array<{ userId: string; channel: AgendaNoticeChannel; reason: string }> = [];
   for (const snapshot of recipients) {
     const subject = `Повестка собрания: ${meeting.title}`;
     const text = `Собрание: ${meeting.title}\nНачало: ${meeting.startsAt.toISOString()}\nПовестка:\n${agenda}`;
     for (const channel of channels) {
-      const recipient = channel === 'cabinet' || channel === 'max' ? snapshot.userId : channel === 'sms' ? snapshot.user.phone : snapshot.user.email;
+      const recipient = channel === 'cabinet' || channel === 'messengers' ? snapshot.userId : channel === 'sms' ? snapshot.user.phone : snapshot.user.email;
       if (!recipient) { result[channel].skipped++; continue; }
       try {
         await queue.enqueue({ channel, channels, meetingId, userId: snapshot.userId, recipient, subject, body: text, idempotencyKey: `meeting-agenda:${meetingId}:${snapshot.userId}:${channel}` });
         result[channel].sent++;
-        await appendAuditLog(db, { actorId: actor.userId, action: 'MEETING_AGENDA_NOTICE_SENT', entity: 'Meeting', entityId: meetingId, meta: { userId: snapshot.userId, channel, recipientMasked: channel === 'sms' ? recipient.slice(-4) : channel === 'email' ? recipient.replace(/^(.).+(@.+)$/, '$1***$2') : channel === 'max' ? 'voluntary-link' : 'cabinet' }, ip });
+        await appendAuditLog(db, { actorId: actor.userId, action: 'MEETING_AGENDA_NOTICE_SENT', entity: 'Meeting', entityId: meetingId, meta: { userId: snapshot.userId, channel, recipientMasked: channel === 'sms' ? recipient.slice(-4) : channel === 'email' ? recipient.replace(/^(.).+(@.+)$/, '$1***$2') : channel === 'messengers' ? 'voluntary-links' : 'cabinet' }, ip });
       } catch (error) {
         result[channel].failed++;
         failures.push({ userId: snapshot.userId, channel, reason: error instanceof Error ? error.message : 'DELIVERY_FAILED' });
@@ -145,9 +145,13 @@ export async function deliverAgendaNotice(db: PrismaClient, input: { channel: Ag
     if (!response.ok) throw new Error('CABINET_NOTIFY_REJECTED');
     return;
   }
-  if (input.channel === 'max') {
-    await sendMaxAgendaNotification(db, { userId: input.userId, meetingId: input.meetingId, subject: input.subject, text: input.body, idempotencyKey: input.idempotencyKey });
-    return;
+  if (input.channel === 'messengers') {
+    const results = await fanOutMessengerNotices({
+      userId: input.userId,
+      text: input.subject + '\\n\\n' + input.body,
+      idempotencyKey: input.idempotencyKey,
+    });
+    return { messengerResults: results };
   }
   if (input.channel === 'sms') {
     const endpoint = process.env.SMS_PROVIDER_URL;
