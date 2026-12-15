@@ -20,3 +20,6 @@ body { margin: 0; min-width: 320px; background: #F4EFE3; }
 .ant-btn-primary { background: #1E4D2B; }
 .ant-btn-primary:hover { background: #B64B24 !important; }
 @media (max-width: 768px) { .portal-content { padding: 14px; } .portal-header { padding: 0 14px; } }
+
+.call-media { display:flex; flex-wrap:wrap; gap:8px; min-height:0; }
+.call-media video { width:min(100%,320px); max-height:220px; border-radius:8px; background:#18251c; }
