@@ -41,7 +41,8 @@ export async function generateMeetingProtocolDraft(db: PrismaClient, actor: Auth
   if (!meeting) throw new Error('MEETING_NOT_FOUND');
   const eligible = meeting.snapshots.filter((item) => item.canVote);
   const board = meeting.snapshots.filter((item) => item.isBoardMember);
-  const attendedVoters = new Set(meeting.agendaItems.flatMap((item) => item.ballots.map((ballot) => ballot.voterId)));
+  const eligibleIds = new Set(eligible.map((item) => item.userId));
+  const attendedVoters = new Set(meeting.agendaItems.flatMap((item) => item.ballots.map((ballot) => ballot.voterId)).filter((userId) => eligibleIds.has(userId)));
   const attendedBoard = new Set(board.filter((item) => attendedVoters.has(item.userId)).map((item) => item.userId));
   const voterQuorum = eligible.length > 0 && attendedVoters.size / eligible.length > 0.5;
   const boardQuorum = board.length > 0 && attendedBoard.size / board.length >= 0.5;
@@ -52,13 +53,12 @@ export async function generateMeetingProtocolDraft(db: PrismaClient, actor: Auth
   });
   const charterDeadline = new Date(meeting.endsAt);
   charterDeadline.setUTCDate(charterDeadline.getUTCDate() + 14);
-  const protocolDeadline = meeting.protocolDueAt;
-  if (protocolDeadline.getTime() !== charterDeadline.getTime()) throw new Error('MEETING_PROTOCOL_DEADLINE_MISMATCH');
+  const protocolDeadline = charterDeadline;
   const draft = {
     title: meeting.title, meetingId: meeting.id, form: meeting.form,
     startsAt: meeting.startsAt.toISOString(), endsAt: meeting.endsAt.toISOString(),
     quorum: { eligibleVoters: eligible.length, participatingVoters: attendedVoters.size, voterQuorum, boardMembers: board.length, participatingBoardMembers: attendedBoard.size, boardQuorum, valid: voterQuorum && boardQuorum, charterClause: '10.2' },
-    agendaResults, protocolDeadline: protocolDeadline.toISOString(), charterDeadlineClause: '10.6',
+    agendaResults, protocolDeadline: protocolDeadline.toISOString(), storedProtocolDueAt: meeting.protocolDueAt.toISOString(), charterDeadlineClause: '10.6',
     signatures: { chairman: { fullName: '', basis: 'Председатель СПК', signedAt: null }, secretary: { fullName: '', basis: 'Секретарь собрания', signedAt: null } },
     status: 'DRAFT',
   };
