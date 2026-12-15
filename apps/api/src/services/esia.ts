@@ -134,6 +134,6 @@ export async function completeEsiaLogin(db: PrismaClient, input: { code: string;
   }
 }
 
-export async function recordEsiaAttempt(db: PrismaClient, action: 'ESIA_LOGIN_STARTED' | 'ESIA_ACCOUNT_LINK_ATTEMPT', ip?: string) {
+export async function recordEsiaAttempt(db: PrismaClient, action: 'ESIA_LOGIN_STARTED' | 'ESIA_ACCOUNT_LINK_ATTEMPT' | 'ESIA_LOGIN_REJECTED', ip?: string) {
   await appendAuditLog(db, { action, entity: 'EsiaAuth', ip });
 }
