@@ -94,7 +94,7 @@ export async function beginEsiaLogin() {
     response_type: 'code', client_id: clientId, redirect_uri: cfg.redirectUri!,
     scope: 'openid', state, nonce, code_challenge: challenge, code_challenge_method: 'S256',
   }).toString();
-  return url.toString();
+  return { url: url.toString(), state };
 }
 
 export async function completeEsiaLogin(db: PrismaClient, input: { code: string; state: string; ip?: string }) {
