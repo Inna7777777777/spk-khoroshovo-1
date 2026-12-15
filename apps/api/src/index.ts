@@ -21,7 +21,7 @@ app.get('/ready', async (_request, reply) => {
   catch { return reply.code(503).send({ status: 'not_ready', database: 'unavailable' }); }
 });
 
-const publicPaths = new Set(['/api/auth/login', '/api/auth/logout']);
+const publicPaths = new Set(['/health', '/ready', '/api/auth/login', '/api/auth/logout']);
 app.addHook('preHandler', async (request, reply) => {
   if (publicPaths.has(request.url.split('?')[0] ?? '')) return;
   try { request.actor = await authenticateSession(prisma, request); }
