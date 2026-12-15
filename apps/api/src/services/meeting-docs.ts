@@ -1,4 +1,4 @@
-import { appendAuditLog } from '@spk/audit';
+import { appendAuditLog } from '@spk/audit';\nimport { connect as netConnect } from 'node:net';\nimport { connect as tlsConnect } from 'node:tls';\nimport type { Duplex } from 'node:stream';
 import type { PrismaClient } from '@spk/db';
 import type { AuthenticatedActor } from './authorization.js';
 import { requirePermission } from './authorization.js';
@@ -12,6 +12,76 @@ export interface SmtpDeliveryAdapter {
 }
 let smtpAdapter: SmtpDeliveryAdapter | null = null;
 export function configureSmtpDelivery(adapter: SmtpDeliveryAdapter) { smtpAdapter = adapter; }
+
+function smtpResponse(socket: Duplex): Promise<string> {
+  return new Promise((resolve, reject) => {
+    let data = '';
+    const cleanup = () => { socket.off('data', onData); socket.off('error', onError); };
+    const onError = (error: Error) => { cleanup(); reject(error); };
+    const onData = (chunk: Buffer | string) => {
+      data += chunk.toString();
+      const lines = data.split(/\\r?\\n/).filter(Boolean);
+      const last = lines[lines.length - 1] ?? '';
+      if (/^\\d{3} /.test(last)) { cleanup(); resolve(data); }
+    };
+    socket.on('data', onData);
+    socket.once('error', onError);
+  });
+}
+async function smtpCommand(socket: Duplex, command: string, expected: number[]) {
+  socket.write(command + '\\r\\n');
+  const response = await smtpResponse(socket);
+  const code = Number(response.slice(0, 3));
+  if (!expected.includes(code)) throw new Error(`SMTP_REJECTED:${code}`);
+  return response;
+}
+function waitSocketEvent(socket: Duplex, event: 'secureConnect' | 'connect') {
+  return new Promise<void>((resolve, reject) => {
+    socket.once(event, () => resolve());
+    socket.once('error', reject);
+  });
+}
+async function sendSmtpMessage(input: { host: string; port: number; user: string; password: string; from: string; to: string; subject: string; text: string }) {
+  if (!/^[^\\s<>@]+@[^\\s<>@]+\\.[^\\s<>@]+$/.test(input.from) || !/^[^\\s<>@]+@[^\\s<>@]+\\.[^\\s<>@]+$/.test(input.to)) throw new Error('SMTP_EMAIL_ADDRESS_INVALID');
+  if (/[\\r\\n]/.test(input.subject)) throw new Error('SMTP_SUBJECT_INVALID');
+  let socket: Duplex;
+  if (input.port === 465) {
+    const secure = tlsConnect({ host: input.host, port: input.port, servername: input.host });
+    await waitSocketEvent(secure, 'secureConnect');
+    socket = secure;
+  } else {
+    const plain = netConnect({ host: input.host, port: input.port });
+    await waitSocketEvent(plain, 'connect');
+    socket = plain;
+    const greeting = await smtpResponse(socket);
+    if (!greeting.startsWith('220')) throw new Error('SMTP_GREETING_REJECTED');
+    await smtpCommand(socket, `EHLO ${input.host}`, [250]);
+    await smtpCommand(socket, 'STARTTLS', [220]);
+    const secure = tlsConnect({ socket: plain as import('node:net').Socket, servername: input.host });
+    await waitSocketEvent(secure, 'secureConnect');
+    socket = secure;
+  }
+  socket.setTimeout(20000);
+  const greeting = await smtpResponse(socket);
+  if (!greeting.startsWith('220')) throw new Error('SMTP_GREETING_REJECTED');
+  await smtpCommand(socket, `EHLO ${input.host}`, [250]);
+  await smtpCommand(socket, 'AUTH LOGIN', [334]);
+  await smtpCommand(socket, Buffer.from(input.user, 'utf8').toString('base64'), [334]);
+  await smtpCommand(socket, Buffer.from(input.password, 'utf8').toString('base64'), [235]);
+  await smtpCommand(socket, `MAIL FROM:<${input.from}>`, [250]);
+  await smtpCommand(socket, `RCPT TO:<${input.to}>`, [250, 251]);
+  await smtpCommand(socket, 'DATA', [354]);
+  const subject = `=?UTF-8?B?${Buffer.from(input.subject, 'utf8').toString('base64')}?=`;
+  const body = Buffer.from(input.text, 'utf8').toString('base64').match(/.{1,76}/g)?.join('\\r\\n') ?? '';
+  const message = [
+    `From: <${input.from}>`, `To: <${input.to}>`, `Subject: ${subject}`,
+    'MIME-Version: 1.0', 'Content-Type: text/plain; charset=UTF-8',
+    'Content-Transfer-Encoding: base64', '', body.replace(/^\\./gm, '..'), '.', '',
+  ].join('\\r\\n');
+  await smtpCommand(socket, message, [250]);
+  await smtpCommand(socket, 'QUIT', [221]);
+  socket.end();
+}
 
 export function validateMeetingNotice(input: { noticeSentAt: Date; startsAt: Date; isExtraordinary: boolean }) {
   const days = (Date.UTC(input.startsAt.getUTCFullYear(), input.startsAt.getUTCMonth(), input.startsAt.getUTCDate()) -
@@ -83,8 +153,10 @@ export async function deliverAgendaNotice(input: { channel: AgendaNoticeChannel;
   const user = process.env.SMTP_USER;
   const password = process.env.SMTP_PASS;
   const from = process.env.SMTP_FROM;
-  if (!host || !Number.isInteger(port) || !user || !password || !from || !smtpAdapter) throw new Error('SMTP_TRANSPORT_NOT_CONFIGURED');
-  await smtpAdapter.send({ host, port, user, password, from, to: input.recipient, subject: input.subject, text: input.body });
+  if (!host || !Number.isInteger(port) || port < 1 || port > 65535 || !user || !password || !from) throw new Error('SMTP_TRANSPORT_NOT_CONFIGURED');
+  const message = { host, port, user, password, from, to: input.recipient, subject: input.subject, text: input.body };
+  if (smtpAdapter) await smtpAdapter.send(message);
+  else await sendSmtpMessage(message);
 }
 
 export async function generateMeetingProtocolDraft(db: PrismaClient, actor: AuthenticatedActor, meetingId: string) {
