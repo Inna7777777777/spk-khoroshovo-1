@@ -11,11 +11,16 @@ const requiredEnv = (key: string) => {
   return value;
 };
 export function bankDetails() {
+  const bankName = requiredEnv('SPK_BANK_NAME');
+  const bic = requiredEnv('SPK_BANK_BIC');
+  const correspondentAccount = requiredEnv('SPK_BANK_CORR_ACCOUNT');
+  const settlementAccount = requiredEnv('SPK_BANK_SETTLEMENT_ACCOUNT');
+  if (!/^\\d{9}$/.test(bic) || !/^\\d{20}$/.test(correspondentAccount) || !/^\\d{20}$/.test(settlementAccount)) throw new Error('BANK_DETAILS_INVALID');
   return {
-    bankName: requiredEnv('SPK_BANK_NAME'),
-    bic: requiredEnv('SPK_BANK_BIC'),
-    correspondentAccount: requiredEnv('SPK_BANK_CORR_ACCOUNT'),
-    settlementAccount: requiredEnv('SPK_BANK_SETTLEMENT_ACCOUNT'),
+    bankName,
+    bic,
+    correspondentAccount,
+    settlementAccount,
     payeeName: SPK_REQUISITES.fullName,
     inn: SPK_REQUISITES.inn,
     kpp: SPK_REQUISITES.kpp,
