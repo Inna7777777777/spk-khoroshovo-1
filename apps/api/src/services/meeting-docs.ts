@@ -1,5 +1,6 @@
 import { appendAuditLog } from '@spk/audit';
-import { connect as netConnect } from 'node:net';\nimport { connect as tlsConnect } from 'node:tls';\nimport type { Duplex } from 'node:stream';
+import { connect as netConnect } from 'node:net';
+import { connect as tlsConnect } from 'node:tls';\nimport type { Duplex } from 'node:stream';
 import type { PrismaClient } from '@spk/db';
 import type { AuthenticatedActor } from './authorization.js';
 import { requirePermission } from './authorization.js';
@@ -75,12 +76,12 @@ async function sendSmtpMessage(input: { host: string; port: number; user: string
   await smtpCommand(socket, `RCPT TO:<${input.to}>`, [250, 251]);
   await smtpCommand(socket, 'DATA', [354]);
   const subject = `=?UTF-8?B?${Buffer.from(input.subject, 'utf8').toString('base64')}?=`;
-  const body = Buffer.from(input.text, 'utf8').toString('base64').match(/.{1,76}/g)?.join('\\r\\n') ?? '';
+  const body = Buffer.from(input.text, 'utf8').toString('base64').match(/.{1,76}/g)?.join('\r\n') ?? '';
   const message = [
     `From: <${input.from}>`, `To: <${input.to}>`, `Subject: ${subject}`,
     'MIME-Version: 1.0', 'Content-Type: text/plain; charset=UTF-8',
     'Content-Transfer-Encoding: base64', '', body, '.', '',
-  ].join('\\r\\n');
+  ].join('\r\n');
   await smtpCommand(socket, message, [250]);
   await smtpCommand(socket, 'QUIT', [221]);
   socket.end();
