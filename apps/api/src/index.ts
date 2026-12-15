@@ -174,10 +174,10 @@ app.post('/api/meetings/:meetingId/agenda/:agendaItemId/ballots', async (request
 
 app.setErrorHandler((error, request, reply) => {
   const message = error instanceof Error ? error.message : 'INTERNAL_ERROR';
-  if (message.startsWith('FORBIDDEN:')) return reply.code(403).send({ error: message });
+  if (message.startsWith('FORBIDDEN:') || message.includes('FORBIDDEN')) return reply.code(403).send({ error: message });
   if (message === 'UNAUTHENTICATED') return reply.code(401).send({ error: message });
   if (message.includes('NOT_FOUND')) return reply.code(404).send({ error: message });
-  if (message.includes('REQUIRED') || message.startsWith('INVALID_') || error instanceof RangeError) return reply.code(400).send({ error: message });
+  if (message.includes('REQUIRED') || message.startsWith('INVALID_') || message === 'MEETING_LIVEKIT_ROOM_NOT_CONFIGURED' || error instanceof RangeError) return reply.code(400).send({ error: message });
   request.log.error({ err: error }, 'API request failed');
   return reply.code(500).send({ error: 'INTERNAL_ERROR' });
 });
