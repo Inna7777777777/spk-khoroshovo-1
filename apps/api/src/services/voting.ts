@@ -1,6 +1,6 @@
 import { appendAuditLog } from '@spk/audit';
 import { evaluateVoteEligibility } from '@spk/auth';
-import { PrismaClient } from '@spk/db';
+import type { PrismaClient } from '@spk/db';
 
 export class BallotRejectedError extends Error {
   constructor(public readonly reason: string) { super(reason); }
