@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto';
 import { appendAuditLog } from '@spk/audit';
 import { Prisma, type PrismaClient } from '@spk/db';
 import { hasPermission } from '@spk/permissions';
@@ -73,7 +72,7 @@ export async function createPaymentReceipt(db: PrismaClient, actor: Authenticate
     payment,
     qrString: input.method === 'GOST_QR_RECEIPT' ? buildGostQrString(amount, input.purpose) : null,
     providerUrl: providerIntent?.redirectUrl ?? null,
-    bank: bankDetails(),
+    bank: input.method === 'GOST_QR_RECEIPT' ? bankDetails() : null,
     fiscalReceipt: null,
   };
 }
@@ -83,6 +82,7 @@ export async function applyAcquiringWebhook(db: PrismaClient, provider: Acquirin
   const event = await activeProvider.verifyWebhook(headers, rawBody);
   const payment = await db.payment.findFirst({ where: { externalId: event.providerPaymentId } });
   if (!payment) throw new Error('PAYMENT_NOT_FOUND');
+  if (payment.status === event.status && payment.fiscalReceiptId === event.fiscalReceiptId && payment.fiscalUrl === event.fiscalUrl) return payment;
   const updated = await db.payment.update({ where: { id: payment.id }, data: {
     status: event.status,
     fiscalReceiptId: event.fiscalReceiptId,
