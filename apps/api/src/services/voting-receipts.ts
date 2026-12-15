@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import type { PrismaClient } from '@spk/db';
 
 function canonical(value: Record<string, string>) {
-  return Object.keys(value).sort().map((key) => `${JSON.stringify(key)}:${JSON.stringify(value[key])}`).join(',');
+  return '{' + Object.keys(value).sort().map((key) => `${JSON.stringify(key)}:${JSON.stringify(value[key])}`).join(',') + '}';
 }
 export async function createVotingReceipt(db: PrismaClient, input: { ballotId: string; meetingId: string; agendaItemId: string; voterId: string }) {
   const ballot = await db.ballot.findFirst({
