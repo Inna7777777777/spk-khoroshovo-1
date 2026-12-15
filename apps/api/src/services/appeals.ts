@@ -73,3 +73,13 @@ export async function setAppealStatus(db: PrismaClient, actor: AuthenticatedActo
   await appendAuditLog(db, { actorId: actor.userId, action: 'APPEAL_STATUS_CHANGED', entity: 'Ticket', entityId: ticketId, meta: { from: ticket.status, to: status }, ip });
   return { id: updated.id, status: updated.status };
 }
+
+export async function listAppealsInbox(db: PrismaClient, actor: AuthenticatedActor) {
+  if (!hasPermission(actor.roles, 'tickets:manage')) throw new Error('FORBIDDEN:tickets:manage');
+  const tickets = await db.ticket.findMany({ orderBy: { createdAt: 'desc' } });
+  return tickets.filter((ticket) => ticket.body.startsWith(PREFIX)).flatMap((ticket) => {
+    const thread = decode(ticket);
+    if (!canRead(actor, thread.recipient, ticket.authorId)) return [];
+    return [{ id: ticket.id, subject: ticket.subject.split(':').slice(1).join(':'), recipient: thread.recipient, status: ticket.status, entries: thread.entries, createdAt: ticket.createdAt }];
+  });
+}
