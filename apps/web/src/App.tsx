@@ -4,6 +4,7 @@ import { Alert, App as AntApp, Avatar, Button, Card, Col, Empty, Form, Input, La
 import type { MenuProps } from 'antd';
 import { AppstoreOutlined, CalendarOutlined, CommentOutlined, DashboardOutlined, FileTextOutlined, LogoutOutlined, MessageOutlined, SafetyCertificateOutlined, TeamOutlined, UserOutlined, WalletOutlined } from '@ant-design/icons';
 import { api } from './lib/api';
+import { SPK_REQUISITES, UNVERIFIED_EMPTY_PLOTS_COUNT } from '@spk/config';
 const { Header, Sider, Content } = Layout;
 const { Title, Text, Paragraph } = Typography;
 type Session = { user: { id: string; fullName: string; phone?: string }; roles?: string[] };
@@ -44,7 +45,7 @@ function Overview() {
  return <><Title level={2} className="portal-page-title">Обзор кооператива</Title><Paragraph className="portal-muted">СПК «Хорошово-1» · официальный информационный портал</Paragraph>
  {r.error&&<Alert type="info" message="Сводка появится после подключения серверного API" description={r.error} showIcon style={{marginBottom:16}}/>}
  <Row gutter={[16,16]}>{[['Члены кооператива',r.data?.members],['Зарегистрированные участки',r.data?.plots],['Ближайшие события',r.data?.upcomingEvents],['Неоплаченные начисления, ₽',r.data?.unpaidCharges]].map(([label,value])=><Col xs={24} sm={12} xl={6} key={String(label)}><Card className="portal-stat-card"><Statistic title={String(label)} value={value??'—'}/></Card></Col>)}</Row>
- <Card style={{marginTop:16}} title="Информация СПК"><Paragraph>Здесь публикуются официальные сообщения, решения органов управления, документы, календарь работ и сведения об инфраструктуре кооператива.</Paragraph><Text type="secondary">Права на участки отображаются только после документальной проверки. Неподтверждённым участкам не назначается владелец автоматически.</Text></Card></>;
+ <Card style={{marginTop:16}} title="Информация и реквизиты СПК"><Paragraph>{SPK_REQUISITES.fullName}</Paragraph><Paragraph>ИНН {SPK_REQUISITES.inn} · КПП {SPK_REQUISITES.kpp} · ОГРН {SPK_REQUISITES.ogrn}</Paragraph><Paragraph>Кадастровый номер массива: {SPK_REQUISITES.parentMassifCadastral} · Телефон: {SPK_REQUISITES.phone}</Paragraph><Text type="secondary">Для {UNVERIFIED_EMPTY_PLOTS_COUNT} участков правовой статус пока не подтверждён. Права отображаются только после документальной проверки; автоматическое назначение владельца не выполняется.</Text></Card></>;
 }
 function Plots(){return <><Title level={2}>Реестр участков</Title><Resource<Plot> path="plots" title="Участки" render={items=><Table rowKey="id" dataSource={items} pagination={{pageSize:10}} columns={[{title:'№ участка',dataIndex:'plotNumber'},{title:'Площадь, соток',dataIndex:'areaSotka'},{title:'Статус',dataIndex:'status',render:(v:string)=><Tag color={v==='UNVERIFIED'?'default':'green'}>{v}</Tag>},{title:'Кадастровый номер',dataIndex:'cadastralNumber',render:(v:string|null)=>v??'Не указан'}]}/>} /></>;}
 function CalendarPage(){return <><Title level={2}>Календарь СПК</Title><Resource<EventItem> path="calendar/events" title="События и работы" render={items=><List dataSource={items} renderItem={e=><List.Item><List.Item.Meta title={e.title} description={new Date(e.startsAt).toLocaleString('ru-RU')+' · '+(e.description??'')}/></List.Item>}/>} /></>;}
