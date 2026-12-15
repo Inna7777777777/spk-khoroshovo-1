@@ -21,6 +21,16 @@ enum LandRightKind {
   OWNERSHIP
   LEASE
   USER_WITHOUT_RIGHT
+  UNKNOWN
+}
+
+enum PlotStatus {
+  UNVERIFIED
+  AVAILABLE
+  ASSIGNED
+  RESERVED
+  DISPUTED
+  INACTIVE
 }
 
 enum MemberRecordStatus {
@@ -132,10 +142,12 @@ model User {
   boardTerms   BoardTerm[]
   exemptions   ExemptionRule[]
   ballots      Ballot[]
+  snapshots    MeetingEligibilitySnapshot[]
   messages     ChatMessage[]
   tickets      Ticket[]
   docVersions  DocumentVersion[]
   auditLogs    AuditLog[]
+  plotStatusChanges PlotStatusHistory[] @relation("PlotStatusChangedBy")
 }
 
 model UserRole {
@@ -157,9 +169,25 @@ model Plot {
   areaSotka        Decimal      @default(12.00) @db.Decimal(8, 2)
   boundaryGeoJson  Json?
   developmentDueAt DateTime?
+  status           PlotStatus   @default(UNVERIFIED)
   tenures          PlotTenure[]
   meters           Meter[]
   charges          Charge[]
+  statusHistory    PlotStatusHistory[]
+}
+
+model PlotStatusHistory {
+  id          String     @id @default(cuid())
+  plotId      String
+  fromStatus  PlotStatus?
+  toStatus    PlotStatus
+  reason      String
+  changedAt   DateTime   @default(now())
+  changedById String?
+  plot        Plot       @relation(fields: [plotId], references: [id], onDelete: Restrict)
+  changedBy   User?      @relation("PlotStatusChangedBy", fields: [changedById], references: [id], onDelete: Restrict)
+
+  @@index([plotId, changedAt])
 }
 
 model PlotTenure {
@@ -371,6 +399,7 @@ model MeetingEligibilitySnapshot {
   reasonCode    String
   frozenAt      DateTime @default(now())
   meeting       Meeting  @relation(fields: [meetingId], references: [id], onDelete: Restrict)
+  user          User     @relation(fields: [userId], references: [id], onDelete: Restrict)
 
   @@unique([meetingId, userId])
 }
@@ -459,15 +488,15 @@ model Ticket {
 }
 
 model AuditLog {
-  id        String   @id @default(cuid())
-  actorId   String?
-  action    String
-  entity    String
-  entityId  String?
-  metaJson  Json?
-  ip        String?
-  createdAt DateTime @default(now())
-  actor     User?    @relation(fields: [actorId], references: [id], onDelete: Restrict)
+  id              String       @id @default(cuid())
+  actorId         String?
+  action          String
+  entity          String
+  entityId        String?
+  metaJson        Json?
+  ip              String?
+  createdAt       DateTime     @default(now())
+  actor           User?        @relation(fields: [actorId], references: [id], onDelete: Restrict)
 
   @@map("audit_logs")
 }
