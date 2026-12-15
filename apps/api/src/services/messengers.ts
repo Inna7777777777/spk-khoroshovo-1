@@ -372,7 +372,7 @@ export async function fanOutExternalMessengers(
     return sendExternal(
       context.userId,
       channel,
-      context.subject + '\\n\\n' + context.text,
+      context.subject + '\n\n' + context.text,
       context.idempotencyKey + ':' + channel,
     );
   },
