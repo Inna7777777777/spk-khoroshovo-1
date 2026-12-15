@@ -127,376 +127,376 @@ enum DocCategory {
 }
 
 model User {
-  id           String                  @id @default(cuid())
-  email        String?                 @unique
-  phone        String                  @unique
-  fullName     String
-  passwordHash String
-  totpSecret   String?
-  totpEnabled  Boolean                 @default(false)
-  activeRole   RoleCode                @default(GARDENER_MEMBER)
-  createdAt    DateTime                @default(now())
-  roles        UserRole[]
-  tenures      PlotTenure[]
-  memberships  CooperativeMembership[]
-  boardTerms   BoardTerm[]
-  exemptions   ExemptionRule[]
-  ballots      Ballot[]
-  snapshots    MeetingEligibilitySnapshot[]
-  messages     ChatMessage[]
-  tickets      Ticket[]
-  docVersions  DocumentVersion[]
-  auditLogs    AuditLog[]
-  plotStatusChanges PlotStatusHistory[] @relation("PlotStatusChangedBy")
+  id                 String                        @id @default(cuid())
+  email              String?                       @unique
+  phone              String                        @unique
+  fullName           String                      
+  passwordHash       String                      
+  totpSecret         String?                     
+  totpEnabled        Boolean                       @default(false)
+  activeRole         RoleCode                      @default(GARDENER_MEMBER)
+  createdAt          DateTime                      @default(now())
+  roles              UserRole[]                  
+  tenures            PlotTenure[]                
+  memberships        CooperativeMembership[]     
+  boardTerms         BoardTerm[]                 
+  exemptions         ExemptionRule[]             
+  ballots            Ballot[]                    
+  snapshots          MeetingEligibilitySnapshot[]
+  messages           ChatMessage[]               
+  tickets            Ticket[]                    
+  docVersions        DocumentVersion[]           
+  auditLogs          AuditLog[]                  
+  plotStatusChanges  PlotStatusHistory[]           @relation("PlotStatusChangedBy")
 }
 
 model UserRole {
-  id         String   @id @default(cuid())
-  userId     String
-  role       RoleCode
-  assignedAt DateTime @default(now())
-  user       User     @relation(fields: [userId], references: [id], onDelete: Restrict)
+  id          String    @id @default(cuid())
+  userId      String  
+  role        RoleCode
+  assignedAt  DateTime  @default(now())
+  user        User      @relation(fields: [userId], references: [id], onDelete: Restrict)
 
   @@unique([userId, role])
 }
 
 model Plot {
-  id               String       @id @default(cuid())
-  plotNumber       String       @unique
-  street           String?
-  cadastralNumber  String?      @unique
-  parentMassifCad  String       @default("50:34:0010510:677")
-  areaSotka        Decimal      @default(12.00) @db.Decimal(8, 2)
-  boundaryGeoJson  Json?
-  developmentDueAt DateTime?
-  status           PlotStatus   @default(UNVERIFIED)
-  tenures          PlotTenure[]
-  meters           Meter[]
-  charges          Charge[]
-  statusHistory    PlotStatusHistory[]
+  id                String               @id @default(cuid())
+  plotNumber        String               @unique
+  street            String?            
+  cadastralNumber   String?              @unique
+  parentMassifCad   String               @default("50:34:0010510:677")
+  areaSotka         Decimal              @default(12.00) @db.Decimal(8, 2)
+  boundaryGeoJson   Json?              
+  developmentDueAt  DateTime?          
+  status            PlotStatus           @default(UNVERIFIED)
+  tenures           PlotTenure[]       
+  meters            Meter[]            
+  charges           Charge[]           
+  statusHistory     PlotStatusHistory[]
 }
 
 model PlotStatusHistory {
-  id          String     @id @default(cuid())
-  plotId      String
-  fromStatus  PlotStatus?
-  toStatus    PlotStatus
-  reason      String
-  changedAt   DateTime   @default(now())
-  changedById String?
-  plot        Plot       @relation(fields: [plotId], references: [id], onDelete: Restrict)
-  changedBy   User?      @relation("PlotStatusChangedBy", fields: [changedById], references: [id], onDelete: Restrict)
+  id           String       @id @default(cuid())
+  plotId       String     
+  fromStatus   PlotStatus?
+  toStatus     PlotStatus 
+  reason       String     
+  changedAt    DateTime     @default(now())
+  changedById  String?    
+  plot         Plot         @relation(fields: [plotId], references: [id], onDelete: Restrict)
+  changedBy    User?        @relation("PlotStatusChangedBy", fields: [changedById], references: [id], onDelete: Restrict)
 
   @@index([plotId, changedAt])
 }
 
 model PlotTenure {
-  id        String        @id @default(cuid())
-  plotId    String
-  userId    String
-  rightKind LandRightKind
-  docRef    String?
-  validFrom DateTime
-  validTo   DateTime?
-  plot      Plot          @relation(fields: [plotId], references: [id], onDelete: Restrict)
-  user      User          @relation(fields: [userId], references: [id], onDelete: Restrict)
+  id         String         @id @default(cuid())
+  plotId     String       
+  userId     String       
+  rightKind  LandRightKind
+  docRef     String?      
+  validFrom  DateTime     
+  validTo    DateTime?    
+  plot       Plot           @relation(fields: [plotId], references: [id], onDelete: Restrict)
+  user       User           @relation(fields: [userId], references: [id], onDelete: Restrict)
 
   @@index([plotId, validFrom, validTo])
 }
 
 model CooperativeMembership {
-  id                      String             @id @default(cuid())
-  userId                  String
-  status                  MemberRecordStatus
-  isFounder               Boolean            @default(false)
-  entryObligationsCleared Boolean            @default(true)
-  joinedAt                DateTime
-  endedAt                 DateTime?
-  protocolRef             String?
-  memberBookNo            String?
-  memberBookDueAt         DateTime?
-  user                    User               @relation(fields: [userId], references: [id], onDelete: Restrict)
+  id                       String              @id @default(cuid())
+  userId                   String            
+  status                   MemberRecordStatus
+  isFounder                Boolean             @default(false)
+  entryObligationsCleared  Boolean             @default(true)
+  joinedAt                 DateTime          
+  endedAt                  DateTime?         
+  protocolRef              String?           
+  memberBookNo             String?           
+  memberBookDueAt          DateTime?         
+  user                     User                @relation(fields: [userId], references: [id], onDelete: Restrict)
 }
 
 model BoardTerm {
-  id         String    @id @default(cuid())
-  userId     String
-  isChairman Boolean   @default(false)
-  electedAt  DateTime
-  termEndsAt DateTime
-  endedAt    DateTime?
-  user       User      @relation(fields: [userId], references: [id], onDelete: Restrict)
+  id          String     @id @default(cuid())
+  userId      String   
+  isChairman  Boolean    @default(false)
+  electedAt   DateTime 
+  termEndsAt  DateTime 
+  endedAt     DateTime?
+  user        User       @relation(fields: [userId], references: [id], onDelete: Restrict)
 }
 
 model ExemptionRule {
-  id         String           @id @default(cuid())
-  userId     String
-  basis      ExemptionBasis
-  categories ChargeCategory[]
-  validFrom  DateTime
-  validTo    DateTime?
-  proofDoc   String?
-  user       User             @relation(fields: [userId], references: [id], onDelete: Restrict)
+  id          String            @id @default(cuid())
+  userId      String          
+  basis       ExemptionBasis  
+  categories  ChargeCategory[]
+  validFrom   DateTime        
+  validTo     DateTime?       
+  proofDoc    String?         
+  user        User              @relation(fields: [userId], references: [id], onDelete: Restrict)
 }
 
 model TariffVersion {
-  id               String         @id @default(cuid())
-  category         ChargeCategory
-  effectiveFrom    DateTime
-  effectiveTo      DateTime?
-  protocolRef      String
-  amountRub        Decimal        @db.Decimal(12, 2)
-  baseSotka        Decimal        @default(12.00) @db.Decimal(8, 2)
-  dueDayNextMonth  Int?
-  graceMonths      Int            @default(0)
-  dailyPenaltyRate Decimal        @default(0) @db.Decimal(6, 4)
-  maxPenaltyDays   Int?
-  maxPenaltyRatio  Decimal?       @db.Decimal(5, 2)
-  charges          Charge[]
+  id                String          @id @default(cuid())
+  category          ChargeCategory
+  effectiveFrom     DateTime      
+  effectiveTo       DateTime?     
+  protocolRef       String        
+  amountRub         Decimal         @db.Decimal(12, 2)
+  baseSotka         Decimal         @default(12.00) @db.Decimal(8, 2)
+  dueDayNextMonth   Int?          
+  graceMonths       Int             @default(0)
+  dailyPenaltyRate  Decimal         @default(0) @db.Decimal(6, 4)
+  maxPenaltyDays    Int?          
+  maxPenaltyRatio   Decimal?        @db.Decimal(5, 2)
+  charges           Charge[]      
 
   @@index([category, effectiveFrom])
 }
 
 model Meter {
-  id       String         @id @default(cuid())
-  plotId   String
-  type     String         @default("ELECTRICITY")
-  serialNo String
-  plot     Plot           @relation(fields: [plotId], references: [id], onDelete: Restrict)
-  readings MeterReading[]
+  id        String          @id @default(cuid())
+  plotId    String        
+  type      String          @default("ELECTRICITY")
+  serialNo  String        
+  plot      Plot            @relation(fields: [plotId], references: [id], onDelete: Restrict)
+  readings  MeterReading[]
 }
 
 model MeterReading {
-  id         String   @id @default(cuid())
-  meterId    String
-  periodYm   String
-  value      Decimal  @db.Decimal(12, 3)
-  photoS3Key String?
-  verified   Boolean  @default(false)
-  createdAt  DateTime @default(now())
-  meter      Meter    @relation(fields: [meterId], references: [id], onDelete: Restrict)
+  id          String    @id @default(cuid())
+  meterId     String  
+  periodYm    String  
+  value       Decimal   @db.Decimal(12, 3)
+  photoS3Key  String? 
+  verified    Boolean   @default(false)
+  createdAt   DateTime  @default(now())
+  meter       Meter     @relation(fields: [meterId], references: [id], onDelete: Restrict)
 
   @@unique([meterId, periodYm])
 }
 
 model Charge {
-  id              String                  @id @default(cuid())
-  plotId          String
-  tariffVersionId String
-  category        ChargeCategory
-  basisRef        String
-  periodYm        String
-  principalRub    Decimal                 @db.Decimal(12, 2)
-  dueDate         DateTime
-  createdAt       DateTime                @default(now())
-  plot            Plot                    @relation(fields: [plotId], references: [id], onDelete: Restrict)
-  tariffVersion   TariffVersion           @relation(fields: [tariffVersionId], references: [id], onDelete: Restrict)
-  penalties       PenaltyCalculationLog[]
-  allocations     PaymentAllocation[]
+  id               String                   @id @default(cuid())
+  plotId           String                 
+  tariffVersionId  String                 
+  category         ChargeCategory         
+  basisRef         String                 
+  periodYm         String                 
+  principalRub     Decimal                  @db.Decimal(12, 2)
+  dueDate          DateTime               
+  createdAt        DateTime                 @default(now())
+  plot             Plot                     @relation(fields: [plotId], references: [id], onDelete: Restrict)
+  tariffVersion    TariffVersion            @relation(fields: [tariffVersionId], references: [id], onDelete: Restrict)
+  penalties        PenaltyCalculationLog[]
+  allocations      PaymentAllocation[]    
 
   @@index([plotId, periodYm, category])
 }
 
 model PenaltyCalculationLog {
-  id           String   @id @default(cuid())
-  chargeId     String
-  calculatedAt DateTime @default(now())
-  overdueDays  Int
-  baseRub      Decimal  @db.Decimal(12, 2)
-  dailyRate    Decimal  @db.Decimal(6, 4)
-  accruedRub   Decimal  @db.Decimal(12, 2)
-  formulaNote  String
-  charge       Charge   @relation(fields: [chargeId], references: [id], onDelete: Restrict)
+  id            String    @id @default(cuid())
+  chargeId      String  
+  calculatedAt  DateTime  @default(now())
+  overdueDays   Int     
+  baseRub       Decimal   @db.Decimal(12, 2)
+  dailyRate     Decimal   @db.Decimal(6, 4)
+  accruedRub    Decimal   @db.Decimal(12, 2)
+  formulaNote   String  
+  charge        Charge    @relation(fields: [chargeId], references: [id], onDelete: Restrict)
 }
 
 model Payment {
-  id              String              @id @default(cuid())
-  idempotencyKey  String              @unique
-  method          PaymentMethod
-  status          PaymentStatus       @default(PENDING)
-  amountRub       Decimal             @db.Decimal(12, 2)
-  externalId      String?
-  proofS3Key      String?
-  fiscalReceiptId String?
-  fiscalUrl       String?
-  confirmedById   String?
-  createdAt       DateTime            @default(now())
-  allocations     PaymentAllocation[]
-  ledgerEntries   LedgerEntry[]
+  id               String               @id @default(cuid())
+  idempotencyKey   String               @unique
+  method           PaymentMethod      
+  status           PaymentStatus        @default(PENDING)
+  amountRub        Decimal              @db.Decimal(12, 2)
+  externalId       String?            
+  proofS3Key       String?            
+  fiscalReceiptId  String?            
+  fiscalUrl        String?            
+  confirmedById    String?            
+  createdAt        DateTime             @default(now())
+  allocations      PaymentAllocation[]
+  ledgerEntries    LedgerEntry[]      
 }
 
 model PaymentAllocation {
-  id          String           @id @default(cuid())
-  paymentId   String
-  chargeId    String
-  target      AllocationTarget
-  amountRub   Decimal          @db.Decimal(12, 2)
-  allocatedAt DateTime         @default(now())
-  payment     Payment          @relation(fields: [paymentId], references: [id], onDelete: Restrict)
-  charge      Charge           @relation(fields: [chargeId], references: [id], onDelete: Restrict)
+  id           String            @id @default(cuid())
+  paymentId    String          
+  chargeId     String          
+  target       AllocationTarget
+  amountRub    Decimal           @db.Decimal(12, 2)
+  allocatedAt  DateTime          @default(now())
+  payment      Payment           @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+  charge       Charge            @relation(fields: [chargeId], references: [id], onDelete: Restrict)
 }
 
 model LedgerEntry {
-  id              String       @id @default(cuid())
-  entryDate       DateTime
-  documentRef     String
-  description     String
-  paymentId       String?
-  reversesEntryId String?      @unique
-  createdById     String
-  createdAt       DateTime     @default(now())
-  payment         Payment?     @relation(fields: [paymentId], references: [id], onDelete: Restrict)
-  reversesEntry   LedgerEntry? @relation("LedgerReversal", fields: [reversesEntryId], references: [id], onDelete: Restrict)
-  reversedBy      LedgerEntry? @relation("LedgerReversal")
-  lines           LedgerLine[]
+  id               String        @id @default(cuid())
+  entryDate        DateTime    
+  documentRef      String      
+  description      String      
+  paymentId        String?     
+  reversesEntryId  String?       @unique
+  createdById      String      
+  createdAt        DateTime      @default(now())
+  payment          Payment?      @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+  reversesEntry    LedgerEntry?  @relation("LedgerReversal", fields: [reversesEntryId], references: [id], onDelete: Restrict)
+  reversedBy       LedgerEntry?  @relation("LedgerReversal")
+  lines            LedgerLine[]
 }
 
 model LedgerLine {
-  id          String      @id @default(cuid())
-  entryId     String
-  accountCode String
-  debitRub    Decimal     @default(0.00) @db.Decimal(12, 2)
-  creditRub   Decimal     @default(0.00) @db.Decimal(12, 2)
-  plotId      String?
-  entry       LedgerEntry @relation(fields: [entryId], references: [id], onDelete: Restrict)
+  id           String       @id @default(cuid())
+  entryId      String     
+  accountCode  String     
+  debitRub     Decimal      @default(0.00) @db.Decimal(12, 2)
+  creditRub    Decimal      @default(0.00) @db.Decimal(12, 2)
+  plotId       String?    
+  entry        LedgerEntry  @relation(fields: [entryId], references: [id], onDelete: Restrict)
 }
 
 model IntegrationBatch {
-  id             String              @id @default(cuid())
-  adapter        ExportAdapterKind
-  status         BatchWorkflowStatus @default(DRAFT)
-  periodFrom     DateTime
-  periodTo       DateTime
-  payloadS3Key   String?
-  sha256Hex      String?
-  validationLog  Json?
-  externalRef    String?
-  signedByUserId String?
-  createdAt      DateTime            @default(now())
+  id              String               @id @default(cuid())
+  adapter         ExportAdapterKind  
+  status          BatchWorkflowStatus  @default(DRAFT)
+  periodFrom      DateTime           
+  periodTo        DateTime           
+  payloadS3Key    String?            
+  sha256Hex       String?            
+  validationLog   Json?              
+  externalRef     String?            
+  signedByUserId  String?            
+  createdAt       DateTime             @default(now())
 }
 
 model Meeting {
-  id              String                       @id @default(cuid())
-  title           String
-  form            MeetingForm
-  isExtraordinary Boolean                      @default(false)
-  noticeSentAt    DateTime
-  startsAt        DateTime
-  endsAt          DateTime
-  protocolDueAt   DateTime
-  protocolS3Key   String?
-  livekitRoom     String?
-  snapshots       MeetingEligibilitySnapshot[]
-  agendaItems     AgendaItem[]
+  id               String                        @id @default(cuid())
+  title            String                      
+  form             MeetingForm                 
+  isExtraordinary  Boolean                       @default(false)
+  noticeSentAt     DateTime                    
+  startsAt         DateTime                    
+  endsAt           DateTime                    
+  protocolDueAt    DateTime                    
+  protocolS3Key    String?                     
+  livekitRoom      String?                     
+  snapshots        MeetingEligibilitySnapshot[]
+  agendaItems      AgendaItem[]                
 }
 
 model MeetingEligibilitySnapshot {
-  id            String   @id @default(cuid())
-  meetingId     String
-  userId        String
-  canVote       Boolean
-  isBoardMember Boolean
-  reasonCode    String
-  frozenAt      DateTime @default(now())
-  meeting       Meeting  @relation(fields: [meetingId], references: [id], onDelete: Restrict)
-  user          User     @relation(fields: [userId], references: [id], onDelete: Restrict)
+  id             String    @id @default(cuid())
+  meetingId      String  
+  userId         String  
+  canVote        Boolean 
+  isBoardMember  Boolean 
+  reasonCode     String  
+  frozenAt       DateTime  @default(now())
+  meeting        Meeting   @relation(fields: [meetingId], references: [id], onDelete: Restrict)
+  user           User      @relation(fields: [userId], references: [id], onDelete: Restrict)
 
   @@unique([meetingId, userId])
 }
 
 model AgendaItem {
-  id        String   @id @default(cuid())
-  meetingId String
-  orderNo   Int
-  question  String
-  meeting   Meeting  @relation(fields: [meetingId], references: [id], onDelete: Restrict)
-  ballots   Ballot[]
+  id         String    @id @default(cuid())
+  meetingId  String  
+  orderNo    Int     
+  question   String  
+  meeting    Meeting   @relation(fields: [meetingId], references: [id], onDelete: Restrict)
+  ballots    Ballot[]
 }
 
 model Ballot {
-  id           String     @id @default(cuid())
-  agendaItemId String
-  voterId      String
-  choice       VoteChoice
-  castAt       DateTime   @default(now())
-  agendaItem   AgendaItem @relation(fields: [agendaItemId], references: [id], onDelete: Restrict)
-  voter        User       @relation(fields: [voterId], references: [id], onDelete: Restrict)
+  id            String      @id @default(cuid())
+  agendaItemId  String    
+  voterId       String    
+  choice        VoteChoice
+  castAt        DateTime    @default(now())
+  agendaItem    AgendaItem  @relation(fields: [agendaItemId], references: [id], onDelete: Restrict)
+  voter         User        @relation(fields: [voterId], references: [id], onDelete: Restrict)
 
   @@unique([agendaItemId, voterId])
 }
 
 model Document {
-  id           String            @id @default(cuid())
-  title        String
-  category     DocCategory
-  visibleRoles RoleCode[]
-  searchText   String
-  versions     DocumentVersion[]
+  id            String             @id @default(cuid())
+  title         String           
+  category      DocCategory      
+  visibleRoles  RoleCode[]       
+  searchText    String           
+  versions      DocumentVersion[]
 }
 
 model DocumentVersion {
-  id           String   @id @default(cuid())
-  documentId   String
-  versionNo    Int
-  s3Key        String
-  uploadedById String
-  createdAt    DateTime @default(now())
-  document     Document @relation(fields: [documentId], references: [id], onDelete: Restrict)
-  uploadedBy   User     @relation(fields: [uploadedById], references: [id], onDelete: Restrict)
+  id            String    @id @default(cuid())
+  documentId    String  
+  versionNo     Int     
+  s3Key         String  
+  uploadedById  String  
+  createdAt     DateTime  @default(now())
+  document      Document  @relation(fields: [documentId], references: [id], onDelete: Restrict)
+  uploadedBy    User      @relation(fields: [uploadedById], references: [id], onDelete: Restrict)
 
   @@unique([documentId, versionNo])
 }
 
 model CalendarEvent {
-  id          String   @id @default(cuid())
-  title       String
-  kind        String
-  startsAt    DateTime
-  endsAt      DateTime
-  description String?
+  id           String    @id @default(cuid())
+  title        String  
+  kind         String  
+  startsAt     DateTime
+  endsAt       DateTime
+  description  String? 
 }
 
 model ChatChannel {
-  id           String        @id @default(cuid())
-  slug         String        @unique
-  title        String
-  allowedRoles RoleCode[]
-  messages     ChatMessage[]
+  id            String         @id @default(cuid())
+  slug          String         @unique
+  title         String       
+  allowedRoles  RoleCode[]   
+  messages      ChatMessage[]
 }
 
 model ChatMessage {
-  id         String      @id @default(cuid())
-  channelId  String
-  authorId   String
-  body       String
-  replyToId  String?
-  attachment String?
-  pinned     Boolean     @default(false)
-  createdAt  DateTime    @default(now())
-  channel    ChatChannel @relation(fields: [channelId], references: [id], onDelete: Restrict)
-  author     User        @relation(fields: [authorId], references: [id], onDelete: Restrict)
+  id          String       @id @default(cuid())
+  channelId   String     
+  authorId    String     
+  body        String     
+  replyToId   String?    
+  attachment  String?    
+  pinned      Boolean      @default(false)
+  createdAt   DateTime     @default(now())
+  channel     ChatChannel  @relation(fields: [channelId], references: [id], onDelete: Restrict)
+  author      User         @relation(fields: [authorId], references: [id], onDelete: Restrict)
 }
 
 model Ticket {
-  id        String   @id @default(cuid())
-  authorId  String
-  subject   String
-  body      String
-  status    String   @default("OPEN")
-  createdAt DateTime @default(now())
-  author    User     @relation(fields: [authorId], references: [id], onDelete: Restrict)
+  id         String    @id @default(cuid())
+  authorId   String  
+  subject    String  
+  body       String  
+  status     String    @default("OPEN")
+  createdAt  DateTime  @default(now())
+  author     User      @relation(fields: [authorId], references: [id], onDelete: Restrict)
 }
 
 model AuditLog {
-  id              String       @id @default(cuid())
-  actorId         String?
-  action          String
-  entity          String
-  entityId        String?
-  metaJson        Json?
-  ip              String?
-  createdAt       DateTime     @default(now())
-  actor           User?        @relation(fields: [actorId], references: [id], onDelete: Restrict)
+  id         String    @id @default(cuid())
+  actorId    String? 
+  action     String  
+  entity     String  
+  entityId   String? 
+  metaJson   Json?   
+  ip         String? 
+  createdAt  DateTime  @default(now())
+  actor      User?     @relation(fields: [actorId], references: [id], onDelete: Restrict)
 
   @@map("audit_logs")
 }
