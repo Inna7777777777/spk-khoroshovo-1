@@ -241,7 +241,7 @@ app.get('/api/meetings/:meetingId/protocol-draft', async (request) => {
   return generateMeetingProtocolDraft(prisma, actor(request), meetingId);
 });
 app.post('/api/meetings/:meetingId/agenda-notices/queue', async (request) => {
-  const queue: AgendaNoticeQueue = { enqueue: (item) => deliverAgendaNotice(prisma, item) };
+  const queue: AgendaNoticeQueue = { enqueue: async (item) => { await deliverAgendaNotice(prisma, item); } };
   const { meetingId } = request.params as { meetingId: string };
   return queueMeetingAgendaNotice(prisma, actor(request), meetingId, queue, request.ip);
 });
