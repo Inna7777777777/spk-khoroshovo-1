@@ -1,0 +1,124 @@
+import { createHmac, timingSafeEqual } from 'node:crypto';
+import type { FastifyReply, FastifyRequest } from 'fastify';
+import { ROLE_CODES, type RoleCode } from '@spk/permissions';
+import { SESSION_COOKIE_NAME, buildSessionCookieOptions } from '@spk/auth';
+import type { PrismaClient } from '@spk/db';
+import type { AuthenticatedActor } from '../services/authorization.js';
+
+const SESSION_TTL_SECONDS = 60 * 60 * 8;
+
+export interface SessionActor extends AuthenticatedActor {
+  activeRole: RoleCode;
+}
+
+interface SessionClaims {
+  sub: string;
+  activeRole: RoleCode;
+  iat: number;
+  exp: number;
+}
+
+declare module 'fastify' {
+  interface FastifyRequest {
+    actor: SessionActor | null;
+  }
+}
+
+function jwtSecret(): string {
+  const secret = process.env.JWT_SECRET;
+  if (!secret || Buffer.byteLength(secret, 'utf8') < 32) {
+    throw new Error('JWT_SECRET_MISSING_OR_TOO_SHORT');
+  }
+  return secret;
+}
+
+function sign(input: string): Buffer {
+  return createHmac('sha256', jwtSecret()).update(input).digest();
+}
+
+function encode(value: unknown): string {
+  return Buffer.from(JSON.stringify(value)).toString('base64url');
+}
+
+function safeEqual(left: Buffer, right: Buffer): boolean {
+  return left.length === right.length && timingSafeEqual(left, right);
+}
+
+export function issueSessionToken(userId: string, activeRole: RoleCode, now = Math.floor(Date.now() / 1000)): string {
+  const header = encode({ alg: 'HS256', typ: 'JWT' });
+  const payload = encode({ sub: userId, activeRole, iat: now, exp: now + SESSION_TTL_SECONDS } satisfies SessionClaims);
+  const unsigned = header + '.' + payload;
+  return unsigned + '.' + sign(unsigned).toString('base64url');
+}
+
+function parseCookie(request: FastifyRequest): string | null {
+  const cookieHeader = request.headers.cookie;
+  if (!cookieHeader) return null;
+  for (const part of cookieHeader.split(';')) {
+    const separator = part.indexOf('=');
+    if (separator < 0) continue;
+    if (part.slice(0, separator).trim() === SESSION_COOKIE_NAME) {
+      return decodeURIComponent(part.slice(separator + 1).trim());
+    }
+  }
+  return null;
+}
+
+function verifySessionToken(token: string): SessionClaims {
+  const parts = token.split('.');
+  if (parts.length !== 3) throw new Error('INVALID_SESSION_TOKEN');
+  const [headerPart, payloadPart, signaturePart] = parts as [string, string, string];
+  const header = JSON.parse(Buffer.from(headerPart, 'base64url').toString('utf8')) as { alg?: string; typ?: string };
+  if (header.alg !== 'HS256' || header.typ !== 'JWT') throw new Error('INVALID_SESSION_ALGORITHM');
+  const expected = sign(headerPart + '.' + payloadPart);
+  const actual = Buffer.from(signaturePart, 'base64url');
+  if (!safeEqual(expected, actual)) throw new Error('INVALID_SESSION_SIGNATURE');
+  const claims = JSON.parse(Buffer.from(payloadPart, 'base64url').toString('utf8')) as Partial<SessionClaims>;
+  const now = Math.floor(Date.now() / 1000);
+  if (typeof claims.sub !== 'string' || !claims.sub ||
+      typeof claims.iat !== 'number' || typeof claims.exp !== 'number' ||
+      !Number.isInteger(claims.iat) || !Number.isInteger(claims.exp) ||
+      claims.exp <= now || claims.iat > now + 60 || claims.exp <= claims.iat ||
+      typeof claims.activeRole !== 'string' ||
+      !ROLE_CODES.includes(claims.activeRole as RoleCode)) {
+    throw new Error('EXPIRED_OR_INVALID_SESSION_CLAIMS');
+  }
+  return claims as SessionClaims;
+}
+
+export function setSessionCookie(reply: FastifyReply, token: string): void {
+  const options = buildSessionCookieOptions(SESSION_TTL_SECONDS);
+  reply.header('Set-Cookie',
+    `${SESSION_COOKIE_NAME}=${encodeURIComponent(token)}; Path=${options.path}; Max-Age=${options.maxAge}; HttpOnly; Secure; SameSite=Lax`);
+}
+
+export function clearSessionCookie(reply: FastifyReply): void {
+  reply.header('Set-Cookie', `${SESSION_COOKIE_NAME}=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Lax`);
+}
+
+export async function authenticateSession(db: PrismaClient, request: FastifyRequest): Promise<SessionActor> {
+  const token = parseCookie(request);
+  if (!token) throw new Error('UNAUTHENTICATED');
+  const claims = verifySessionToken(token);
+  const user = await db.user.findUnique({
+    where: { id: claims.sub },
+    select: { id: true, activeRole: true, roles: { select: { role: true }, orderBy: { assignedAt: 'asc' } } },
+  });
+  if (!user || user.roles.length === 0) throw new Error('UNAUTHENTICATED');
+  const assignedRoles = user.roles.map((item) => item.role);
+  const activeRole = assignedRoles.includes(claims.activeRole) ? claims.activeRole : assignedRoles[0]!;
+  if (user.activeRole !== activeRole) {
+    await db.user.update({ where: { id: user.id }, data: { activeRole } });
+  }
+  return { userId: user.id, roles: assignedRoles, activeRole };
+}
+
+export async function tryAuthenticateSession(db: PrismaClient, request: FastifyRequest): Promise<SessionActor | null> {
+  try { return await authenticateSession(db, request); } catch { return null; }
+}
+
+export function validateLoginPassword(password: string, passwordHash: string): Promise<boolean> {
+  // Password hashes are bcrypt; unsupported or malformed hashes fail closed.
+  if (!/^\$2[aby]\$\d{2}\$/.test(passwordHash)) return Promise.resolve(false);
+  return import('bcryptjs').then(({ compare }) => compare(password, passwordHash));
+}
