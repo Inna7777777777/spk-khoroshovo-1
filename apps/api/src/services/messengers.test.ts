@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-// @ts-expect-error tsx resolves extensionless source imports; NodeNext requires an explicit runtime extension.
-import { fanOutExternalMessengers, type ExternalMessengerChannel, type FanOutExternalMessengerInput, type SendMessageFn, type MessengerSendResult } from './messengers';
+import { fanOutExternalMessengers, type ExternalMessengerChannel, type FanOutExternalMessengerInput, type SendMessageFn, type MessengerSendResult } from './messengers.js';
 
 function createDeferred<T>() {
   let resolve!: (value: T) => void;
