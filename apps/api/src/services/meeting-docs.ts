@@ -48,14 +48,18 @@ async function sendSmtpMessage(input: { host: string; port: number; user: string
   let socket: Duplex;
   if (input.port === 465) {
     const secure = tlsConnect({ host: input.host, port: input.port, servername: input.host });
+    const greetingPromise = smtpResponse(secure);
     await waitSocketEvent(secure, 'secureConnect');
     socket = secure;
+    const greeting = await greetingPromise;
+    if (!greeting.startsWith('220')) throw new Error('SMTP_GREETING_REJECTED');
   } else {
     const plain = netConnect({ host: input.host, port: input.port });
+    const greetingPromise = smtpResponse(plain);
     await waitSocketEvent(plain, 'connect');
-    socket = plain;
-    const greeting = await smtpResponse(socket);
+    const greeting = await greetingPromise;
     if (!greeting.startsWith('220')) throw new Error('SMTP_GREETING_REJECTED');
+    socket = plain;
     await smtpCommand(socket, `EHLO ${input.host}`, [250]);
     await smtpCommand(socket, 'STARTTLS', [220]);
     const secure = tlsConnect({ socket: plain as import('node:net').Socket, servername: input.host });
@@ -63,8 +67,6 @@ async function sendSmtpMessage(input: { host: string; port: number; user: string
     socket = secure;
   }
   socket.setTimeout(20000);
-  const greeting = await smtpResponse(socket);
-  if (!greeting.startsWith('220')) throw new Error('SMTP_GREETING_REJECTED');
   await smtpCommand(socket, `EHLO ${input.host}`, [250]);
   await smtpCommand(socket, 'AUTH LOGIN', [334]);
   await smtpCommand(socket, Buffer.from(input.user, 'utf8').toString('base64'), [334]);
@@ -73,12 +75,12 @@ async function sendSmtpMessage(input: { host: string; port: number; user: string
   await smtpCommand(socket, `RCPT TO:<${input.to}>`, [250, 251]);
   await smtpCommand(socket, 'DATA', [354]);
   const subject = `=?UTF-8?B?${Buffer.from(input.subject, 'utf8').toString('base64')}?=`;
-  const body = Buffer.from(input.text, 'utf8').toString('base64').match(/.{1,76}/g)?.join('\r\n') ?? '';
+  const body = Buffer.from(input.text, 'utf8').toString('base64').match(/.{1,76}/g)?.join('\\r\\n') ?? '';
   const message = [
     `From: <${input.from}>`, `To: <${input.to}>`, `Subject: ${subject}`,
     'MIME-Version: 1.0', 'Content-Type: text/plain; charset=UTF-8',
-    'Content-Transfer-Encoding: base64', '', body.replace(/^\./gm, '..'), '.', '',
-  ].join('\r\n');
+    'Content-Transfer-Encoding: base64', '', body, '.', '',
+  ].join('\\r\\n');
   await smtpCommand(socket, message, [250]);
   await smtpCommand(socket, 'QUIT', [221]);
   socket.end();
