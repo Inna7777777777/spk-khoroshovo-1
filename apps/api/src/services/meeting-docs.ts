@@ -188,7 +188,7 @@ export async function generateMeetingProtocolDraft(db: PrismaClient, actor: Auth
   const draft = {
     title: meeting.title, meetingId: meeting.id, form: meeting.form,
     startsAt: meeting.startsAt.toISOString(), endsAt: meeting.endsAt.toISOString(),
-    quorum: { eligibleVoters: eligible.length, participatingVoters: attendedVoters.size, voterQuorum, boardMembers: board.length, participatingBoardMembers: attendedBoard.size, boardQuorum, valid: voterQuorum && boardQuorum ? true : null, evidence: 'BALLOTS_ONLY_PROXY_NOT_SIGN_IN_REGISTER', charterClause: '10.2' },
+    quorum: { eligibleVoters: eligible.length, participatingVoters: attendedVoters.size, voterQuorum, boardMembers: board.length, participatingBoardMembers: attendedBoard.size, boardQuorum, valid: null, thresholdsDemonstratedByBallots: voterQuorum && boardQuorum, evidence: 'BALLOTS_ONLY_PROXY_NOT_SIGN_IN_REGISTER', charterClause: '10.2' },
     agendaResults, protocolDeadline: protocolDeadline.toISOString(), storedProtocolDueAt: meeting.protocolDueAt.toISOString(), charterDeadlineClause: '10.6',
     signatures: { chairman: { fullName: '', basis: 'Председатель СПК', signedAt: null }, secretary: { fullName: '', basis: 'Секретарь собрания', signedAt: null } },
     status: 'DRAFT',
