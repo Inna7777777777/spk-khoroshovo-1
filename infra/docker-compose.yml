@@ -1,0 +1,144 @@
+name: spk-khoroshovo1
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    env_file:
+      - ../.env
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:?...}
+      POSTGRES_USER: ${POSTGRES_USER:?...}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?...}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks: [backend]
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    env_file:
+      - ../.env
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?...}
+    command: ["sh", "-ec", "exec redis-server --appendonly yes --requirepass \"$$REDIS_PASSWORD\""]
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -a \"$$REDIS_PASSWORD\" ping | grep -q PONG"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks: [backend]
+
+  minio:
+    image: minio/minio:RELEASE.2025-02-07T23-21-09Z
+    restart: unless-stopped
+    env_file:
+      - ../.env
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:?...}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?...}
+    command: server /data --console-address ":9001"
+    volumes:
+      - minio_data:/data
+    ports:
+      - "127.0.0.1:9000:9000"
+      - "127.0.0.1:9001:9001"
+    networks: [backend]
+
+  livekit:
+    image: livekit/livekit-server:v1.8.4
+    restart: unless-stopped
+    env_file:
+      - ../.env
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?...}
+      LIVEKIT_API_KEY: ${LIVEKIT_API_KEY:?...}
+      LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET:?...}
+    depends_on:
+      redis:
+        condition: service_healthy
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        umask 077
+        printf 'port: 7880\nlog_level: info\nredis:\n  address: redis:6379\n  password: %s\nkeys:\n  %s: %s\nrtc:\n  tcp_port: 7881\n  port_range_start: 50000\n  port_range_end: 50100\n  use_external_ip: true\n' "$$REDIS_PASSWORD" "$$LIVEKIT_API_KEY" "$$LIVEKIT_API_SECRET" > /tmp/livekit.yaml
+        exec livekit-server --config /tmp/livekit.yaml
+    ports:
+      - "7880:7880/tcp"
+      - "7881:7881/tcp"
+      - "50000-50100:50000-50100/udp"
+    networks: [backend]
+
+  coturn:
+    image: coturn/coturn:4.6.3
+    restart: unless-stopped
+    env_file:
+      - ../.env
+    environment:
+      APP_DOMAIN: ${APP_DOMAIN:?...}
+      TURN_SECRET: ${TURN_SECRET:?...}
+      TURN_EXTERNAL_IP: ${TURN_EXTERNAL_IP:?...}
+    command:
+      - -n
+      - --log-file=stdout
+      - --fingerprint
+      - --use-auth-secret
+      - --static-auth-secret=$$TURN_SECRET
+      - --realm=$$APP_DOMAIN
+      - --external-ip=$$TURN_EXTERNAL_IP
+      - --listening-port=3478
+      - --min-port=49160
+      - --max-port=49200
+      - --no-cli
+      - --no-tls
+      - --no-dtls
+    ports:
+      - "3478:3478/tcp"
+      - "3478:3478/udp"
+      - "49160-49200:49160-49200/udp"
+    networks: [backend]
+
+  caddy:
+    image: caddy:2.9-alpine
+    restart: unless-stopped
+    env_file:
+      - ../.env
+    environment:
+      APP_DOMAIN: ${APP_DOMAIN:?...}
+      API_DOMAIN: ${API_DOMAIN:?...}
+      ACME_EMAIL: ${ACME_EMAIL:?...}
+      WEB_UPSTREAM: ${WEB_UPSTREAM:?...}
+      API_UPSTREAM: ${API_UPSTREAM:?...}
+    depends_on:
+      - postgres
+      - redis
+      - minio
+      - livekit
+      - coturn
+    ports:
+      - "80:80/tcp"
+      - "443:443/tcp"
+      - "443:443/udp"
+    volumes:
+      - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    networks: [backend]
+
+networks:
+  backend:
+    driver: bridge
+
+volumes:
+  postgres_data:
+  redis_data:
+  minio_data:
+  caddy_data:
+  caddy_config:
