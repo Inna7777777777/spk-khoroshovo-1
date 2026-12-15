@@ -69,7 +69,9 @@ export async function hasDirectMosenergoContract(db: PrismaClient, plotId: strin
   if (plot.meters.some((meter) => marker.test(meter.serialNo))) return true;
   const docs = await db.document.findMany({ where: { category: 'CONTRACT' }, select: { title: true, searchText: true } });
   const plotTokens = [plot.plotNumber, plot.cadastralNumber].filter((value): value is string => Boolean(value));
-  return docs.some((doc) => {\n    const text = `${doc.title} ${doc.searchText}`;\n    const explicitlyDirect = contractMarker.test(text) || (/мосэнерго/i.test(text) && /(договор|прям|индивидуал|самостоятельн)/i.test(text));\n    return explicitlyDirect && plotTokens.some((token) => text.includes(token));\n  });
+  return docs.some((doc) => {\n    const text = `${doc.title} ${doc.searchText}`;
+    const explicitlyDirect = contractMarker.test(text) || (/мосэнерго/i.test(text) && /(договор|прям|индивидуал|самостоятельн)/i.test(text));
+    return explicitlyDirect && plotTokens.some((token) => text.includes(token));\n  });
 }
 
 export async function createPaymentReceipt(db: PrismaClient, actor: AuthenticatedActor, input: {
@@ -78,7 +80,8 @@ export async function createPaymentReceipt(db: PrismaClient, actor: Authenticate
 }, ip?: string) {
   if (!hasPermission(actor.roles, 'payments:create_own')) throw new Error('FORBIDDEN:payments:create_own');
   if (!/^[A-Za-z0-9:_-]{12,128}$/.test(input.idempotencyKey)) throw new Error('INVALID_IDEMPOTENCY_KEY');
-  if (!input.plotNumber?.trim()) throw new Error('PLOT_NUMBER_REQUIRED');\n  if (!Object.prototype.hasOwnProperty.call(purposeLabel, input.purposeKind)) throw new Error('INVALID_RECEIPT_PURPOSE');
+  if (!input.plotNumber?.trim()) throw new Error('PLOT_NUMBER_REQUIRED');
+  if (!Object.prototype.hasOwnProperty.call(purposeLabel, input.purposeKind)) throw new Error('INVALID_RECEIPT_PURPOSE');
   const plot = await db.plot.findUnique({ where: { plotNumber: input.plotNumber.trim() }, select: { id: true, plotNumber: true } });
   if (!plot) throw new Error('PLOT_NOT_FOUND');
   if (input.purposeKind === 'ELECTRICITY' && await hasDirectMosenergoContract(db, plot.id)) {
