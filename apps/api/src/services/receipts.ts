@@ -1,4 +1,5 @@
 import { appendAuditLog } from '@spk/audit';
+import { SPK_REQUISITES } from '@spk/config';
 import { Prisma, type PrismaClient } from '@spk/db';
 import { hasPermission } from '@spk/permissions';
 import type { AuthenticatedActor } from './authorization.js';
@@ -14,71 +15,104 @@ export function bankDetails() {
     bic: requiredEnv('SPK_BANK_BIC'),
     correspondentAccount: requiredEnv('SPK_BANK_CORR_ACCOUNT'),
     settlementAccount: requiredEnv('SPK_BANK_SETTLEMENT_ACCOUNT'),
+    payeeName: SPK_REQUISITES.fullName,
+    inn: SPK_REQUISITES.inn,
+    kpp: SPK_REQUISITES.kpp,
+    ogrn: SPK_REQUISITES.ogrn,
   };
 }
 function amountKopecks(amount: Prisma.Decimal): string {
-  if (!amount.isFinite() || amount.lessThanOrEqualTo(0)) throw new Error('INVALID_PAYMENT_AMOUNT');
-  return amount.mul(100).toDecimalPlaces(0, Prisma.Decimal.ROUND_HALF_UP).toFixed(0);
+  if (!amount.isFinite() || amount.lessThanOrEqualTo(0) || amount.decimalPlaces() > 2) throw new Error('INVALID_PAYMENT_AMOUNT');
+  return amount.mul(100).toDecimalPlaces(0).toFixed(0);
 }
+const cleanQrValue = (value: string, max = 180) => value.replace(/[|;=\r\n]/g, ' ').trim().slice(0, max);
 export function buildGostQrString(amount: Prisma.Decimal, purpose: string, payerName = ''): string {
   const bank = bankDetails();
+  if (!purpose.trim()) throw new Error('PAYMENT_PURPOSE_REQUIRED');
   const fields = [
     'ST00012',
-    'Name=СПК Хорошово-1',
+    `Name=${cleanQrValue(bank.payeeName, 100)}`,
     `PersonalAcc=${bank.settlementAccount}`,
-    `BankName=${bank.bankName}`,
+    `BankName=${cleanQrValue(bank.bankName, 100)}`,
     `BIC=${bank.bic}`,
     `CorrespAcc=${bank.correspondentAccount}`,
+    `PayeeINN=${bank.inn}`,
+    `KPP=${bank.kpp}`,
     `Sum=${amountKopecks(amount)}`,
-    `Purpose=${purpose.replace(/[|;=\r\n]/g, ' ').slice(0, 180)}`,
+    `Purpose=${cleanQrValue(purpose)}`,
   ];
-  if (payerName.trim()) fields.push(`PayerName=${payerName.trim().replace(/[|;=\r\n]/g, ' ').slice(0, 100)}`);
+  if (payerName.trim()) fields.push(`PayerName=${cleanQrValue(payerName, 100)}`);
   return fields.join('|');
 }
+
+export type ReceiptPurpose = 'MEMBERSHIP_FEE' | 'TARGET_FEE' | 'ELECTRICITY';
+const purposeLabel: Record<ReceiptPurpose, string> = {
+  MEMBERSHIP_FEE: 'Членские взносы',
+  TARGET_FEE: 'Целевой взнос',
+  ELECTRICITY: 'Электричество',
+};
 export interface AcquiringIntent {
   providerPaymentId: string;
   redirectUrl: string;
-  raw?: Record<string, unknown>;
 }
 export interface AcquiringProvider {
   createIntent(input: { idempotencyKey: string; amount: string; currency: 'RUB'; method: 'CARD'|'SBP'|'SBER_PAY'|'T_PAY'|'MIR_PAY'; description: string }): Promise<AcquiringIntent>;
-  verifyWebhook(headers: Record<string, string | string[] | undefined>, rawBody: string): Promise<{ providerPaymentId: string; status: 'SUCCEEDED'|'FAILED'|'REFUNDED'; fiscalReceiptId?: string; fiscalUrl?: string }>;
+  verifyWebhook(headers: Record<string, string | string[] | undefined>, rawBody: string): Promise<{ providerPaymentId: string; status: 'SUCCEEDED'|'FAILED'|'REFUNDED'; fiscalReceiptId?: string; fiscalUrl?: string; eventId?: string }>;
 }
 let acquiringProvider: AcquiringProvider | null = null;
 export function configureAcquiringProvider(provider: AcquiringProvider) { acquiringProvider = provider; }
+
+export async function hasDirectMosenergoContract(db: PrismaClient, plotId: string) {
+  const plot = await db.plot.findUnique({ where: { id: plotId }, include: { meters: true } });
+  if (!plot) throw new Error('PLOT_NOT_FOUND');
+  const marker = /(DIRECT[_ -]?MOSENERGO|MOSENERGO[_ -]?DIRECT|МОСЭНЕРГО[_ -]?ПРЯМОЙ|ПРЯМОЙ[_ -]?ДОГОВОР)/i;
+  if (plot.meters.some((meter) => marker.test(meter.serialNo))) return true;
+  const docs = await db.document.findMany({ where: { category: 'CONTRACT' }, select: { title: true, searchText: true } });
+  const plotTokens = [plot.plotNumber, plot.cadastralNumber].filter((value): value is string => Boolean(value));
+  return docs.some((doc) => marker.test(`${doc.title} ${doc.searchText}`) && plotTokens.some((token) => (doc.title + ' ' + doc.searchText).includes(token)));
+}
+
 export async function createPaymentReceipt(db: PrismaClient, actor: AuthenticatedActor, input: {
   amountRub: string; method: 'GOST_QR_RECEIPT'|'CARD'|'SBP'|'SBER_PAY'|'T_PAY'|'MIR_PAY';
-  idempotencyKey: string; purpose: string; provider?: AcquiringProvider;
+  idempotencyKey: string; plotNumber: string; purposeKind: ReceiptPurpose; payerName?: string;
 }, ip?: string) {
   if (!hasPermission(actor.roles, 'payments:create_own')) throw new Error('FORBIDDEN:payments:create_own');
   if (!/^[A-Za-z0-9:_-]{12,128}$/.test(input.idempotencyKey)) throw new Error('INVALID_IDEMPOTENCY_KEY');
+  if (!input.plotNumber?.trim()) throw new Error('PLOT_NUMBER_REQUIRED');
+  const plot = await db.plot.findUnique({ where: { plotNumber: input.plotNumber.trim() }, select: { id: true, plotNumber: true } });
+  if (!plot) throw new Error('PLOT_NOT_FOUND');
+  if (input.purposeKind === 'ELECTRICITY' && await hasDirectMosenergoContract(db, plot.id)) {
+    return { status: 'DIRECT_MOSENERGO_CONTRACT' as const, payment: null, qrString: null, providerUrl: null };
+  }
   const amount = new Prisma.Decimal(input.amountRub);
   const cents = amountKopecks(amount);
+  const purpose = `${purposeLabel[input.purposeKind]} (участок №${plot.plotNumber})`;
   const existing = await db.payment.findUnique({ where: { idempotencyKey: input.idempotencyKey } });
   if (existing) {
     if (!existing.amountRub.equals(amount) || existing.method !== input.method) throw new Error('IDEMPOTENCY_KEY_CONFLICT');
-    return { payment: existing, qrString: input.method === 'GOST_QR_RECEIPT' ? buildGostQrString(existing.amountRub, input.purpose) : null, providerUrl: null };
+    return { status: 'EXISTING' as const, payment: existing, qrString: input.method === 'GOST_QR_RECEIPT' ? buildGostQrString(existing.amountRub, purpose, input.payerName ?? '') : null, providerUrl: null, purpose };
   }
   let providerIntent: AcquiringIntent | undefined;
   if (input.method !== 'GOST_QR_RECEIPT') {
-    const provider = input.provider ?? acquiringProvider;
+    const provider = acquiringProvider;
     if (!provider) throw new Error('ACQUIRING_PROVIDER_NOT_CONFIGURED');
-    providerIntent = await provider.createIntent({ idempotencyKey: input.idempotencyKey, amount: amount.toFixed(2), currency: 'RUB', method: input.method, description: input.purpose.slice(0, 180) });
+    providerIntent = await provider.createIntent({ idempotencyKey: input.idempotencyKey, amount: amount.toFixed(2), currency: 'RUB', method: input.method, description: purpose });
   }
   const payment = await db.payment.create({ data: {
     idempotencyKey: input.idempotencyKey, method: input.method, amountRub: amount,
     externalId: providerIntent?.providerPaymentId,
     status: providerIntent ? 'PENDING' : 'AWAITING_MANUAL_REVIEW',
   }});
-  await appendAuditLog(db, { actorId: actor.userId, action: 'PAYMENT_RECEIPT_CREATED', entity: 'Payment', entityId: payment.id, meta: { method: input.method, amountRub: amount.toFixed(2), amountKopecks: cents }, ip });
+  await appendAuditLog(db, { actorId: actor.userId, action: 'PAYMENT_RECEIPT_CREATED', entity: 'Payment', entityId: payment.id, meta: { method: input.method, amountRub: amount.toFixed(2), amountKopecks: cents, plotNumber: plot.plotNumber, purpose }, ip });
   return {
-    payment,
-    qrString: input.method === 'GOST_QR_RECEIPT' ? buildGostQrString(amount, input.purpose) : null,
+    status: 'CREATED' as const, payment,
+    qrString: input.method === 'GOST_QR_RECEIPT' ? buildGostQrString(amount, purpose, input.payerName ?? '') : null,
     providerUrl: providerIntent?.redirectUrl ?? null,
     bank: input.method === 'GOST_QR_RECEIPT' ? bankDetails() : null,
-    fiscalReceipt: null,
+    purpose, fiscalReceipt: null,
   };
 }
+
 export async function applyAcquiringWebhook(db: PrismaClient, provider: AcquiringProvider | null, headers: Record<string, string | string[] | undefined>, rawBody: string, ip?: string) {
   const activeProvider = provider ?? acquiringProvider;
   if (!activeProvider) throw new Error('ACQUIRING_PROVIDER_NOT_CONFIGURED');
@@ -87,14 +121,11 @@ export async function applyAcquiringWebhook(db: PrismaClient, provider: Acquirin
   if (!payment) throw new Error('PAYMENT_NOT_FOUND');
   if (event.status === 'SUCCEEDED' && (!event.fiscalReceiptId || !event.fiscalUrl || !event.fiscalUrl.startsWith('https://'))) throw new Error('FISCAL_RECEIPT_REQUIRED');
   if (payment.status === event.status && payment.fiscalReceiptId === event.fiscalReceiptId && payment.fiscalUrl === event.fiscalUrl) return payment;
-  const updated = await db.payment.update({ where: { id: payment.id }, data: {
-    status: event.status,
-    fiscalReceiptId: event.fiscalReceiptId,
-    fiscalUrl: event.fiscalUrl,
-  }});
-  await appendAuditLog(db, { action: 'PAYMENT_PROVIDER_WEBHOOK', entity: 'Payment', entityId: payment.id, meta: { status: event.status, fiscalReceiptId: event.fiscalReceiptId ?? null, fiscalUrlPresent: Boolean(event.fiscalUrl) }, ip });
+  const updated = await db.payment.update({ where: { id: payment.id }, data: { status: event.status, fiscalReceiptId: event.fiscalReceiptId, fiscalUrl: event.fiscalUrl } });
+  await appendAuditLog(db, { action: 'PAYMENT_PROVIDER_WEBHOOK', entity: 'Payment', entityId: payment.id, meta: { providerEventId: event.eventId ?? null, status: event.status, fiscalReceiptId: event.fiscalReceiptId ?? null }, ip });
   return updated;
 }
+
 export async function confirmManualPayment(db: PrismaClient, actor: AuthenticatedActor, paymentId: string, input: { fiscalReceiptId?: string; fiscalUrl?: string }, ip?: string) {
   if (!hasPermission(actor.roles, 'payments:confirm_manual')) throw new Error('FORBIDDEN:payments:confirm_manual');
   const payment = await db.payment.findUnique({ where: { id: paymentId } });
@@ -102,6 +133,52 @@ export async function confirmManualPayment(db: PrismaClient, actor: Authenticate
   if (payment.status !== 'AWAITING_MANUAL_REVIEW') throw new Error('PAYMENT_NOT_AWAITING_MANUAL_REVIEW');
   if (!input.fiscalReceiptId || !input.fiscalUrl || !input.fiscalUrl.startsWith('https://')) throw new Error('FISCAL_RECEIPT_LINK_REQUIRED');
   const updated = await db.payment.update({ where: { id: paymentId }, data: { status: 'SUCCEEDED', confirmedById: actor.userId, fiscalReceiptId: input.fiscalReceiptId, fiscalUrl: input.fiscalUrl } });
-  await appendAuditLog(db, { actorId: actor.userId, action: 'PAYMENT_CONFIRMED', entity: 'Payment', entityId: paymentId, meta: { fiscalReceiptId: input.fiscalReceiptId ?? null, fiscalUrlPresent: Boolean(input.fiscalUrl) }, ip });
+  await appendAuditLog(db, { actorId: actor.userId, action: 'PAYMENT_CONFIRMED', entity: 'Payment', entityId: paymentId, meta: { fiscalReceiptId: input.fiscalReceiptId, fiscalUrlPresent: true }, ip });
   return { ...updated, receiptUrl: updated.fiscalUrl };
 }
+
+export interface BankStatementImportResult { imported: number; duplicates: number; skipped: number; }
+export async function importRshb1CClientBankExchange(db: PrismaClient, actor: AuthenticatedActor, fileText: string, ip?: string): Promise<BankStatementImportResult> {
+  if (!hasPermission(actor.roles, 'payments:confirm_manual')) throw new Error('FORBIDDEN:payments:confirm_manual');
+  if (fileText.includes('\u0000')) throw new Error('BANK_STATEMENT_ENCODING_INVALID');
+  const bank = bankDetails();
+  const blocks = fileText.split(/КонецДокумента\s*\r?\n/i).map((part) => part.trim()).filter(Boolean);
+  let imported = 0, duplicates = 0, skipped = 0;
+  for (const block of blocks) {
+    const values = new Map<string, string>();
+    for (const line of block.split(/\r?\n/)) {
+      const index = line.indexOf('=');
+      if (index > 0) values.set(line.slice(0, index), line.slice(index + 1).trim());
+    }
+    if (!/^Платежное поручение/i.test(values.get('СекцияДокумент') ?? '')) { skipped++; continue; }
+    const amountRaw = values.get('Сумма');
+    const documentNo = values.get('Номер');
+    const dateRaw = values.get('Дата');
+    const receiverAccount = values.get('ПолучательСчет');
+    if (!amountRaw || !documentNo || !dateRaw || receiverAccount !== bank.settlementAccount) { skipped++; continue; }
+    const amount = new Prisma.Decimal(amountRaw.replace(',', '.'));
+    amountKopecks(amount);
+    const dateParts = dateRaw.split('.');
+    if (dateParts.length !== 3) { skipped++; continue; }
+    const date = new Date(Date.UTC(Number(dateParts[2]), Number(dateParts[1]) - 1, Number(dateParts[0])));
+    if (Number.isNaN(date.getTime())) { skipped++; continue; }
+    const payerAccount = values.get('ПлательщикСчет') ?? '';
+    const payer = values.get('Плательщик') ?? '';
+    const purpose = values.get('НазначениеПлатежа') ?? '';
+    const fingerprint = [bank.settlementAccount, dateRaw, documentNo, amount.toFixed(2), payerAccount].join(':');
+    const idempotencyKey = `rshb:${createStatementKey(fingerprint)}`;
+    try {
+      await db.payment.create({ data: { idempotencyKey, method: 'BANK_TRANSFER_MANUAL', status: 'SUCCEEDED', amountRub: amount, externalId: `RSHB:${documentNo}` } });
+      imported++;
+    } catch (error) {
+      if (error && typeof error === 'object' && 'code' in error && error.code === 'P2002') { duplicates++; continue; }
+      throw error;
+    }
+    await appendAuditLog(db, { actorId: actor.userId, action: 'RSHB_BANK_STATEMENT_PAYMENT_IMPORTED', entity: 'Payment', meta: { documentNo, date: date.toISOString(), amountRub: amount.toFixed(2), payer, purpose, payerAccountMasked: payerAccount.slice(-4) }, ip });
+  }
+  return { imported, duplicates, skipped };
+}
+function createStatementKey(value: string) {
+  return createHash('sha256').update(value, 'utf8').digest('hex');
+}
+import { createHash } from 'node:crypto';
