@@ -8,6 +8,8 @@ on:
 
 jobs:
   postgres-migrations-and-audit-guard:
+    permissions:
+      contents: read
     concurrency:
       group: ${{ github.workflow }}-${{ github.ref }}
       cancel-in-progress: true
@@ -29,11 +31,14 @@ jobs:
     env:
       DATABASE_URL: postgresql://spk_ci:ci-only-temporary-password@localhost:5432/spk_ci?schema=public
     steps:
-      - name: Check out repository
-        uses: actions/checkout@v4
-        with:
-          ref: ${{ github.ref_name || 'main' }}
-          fetch-depth: 0
+      - name: Check out SHA-256 repository
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          git init --object-format=sha256 .
+          git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}.git"
+          git fetch --depth=1 origin "refs/heads/${{ github.ref_name || 'main' }}"
+          git checkout --force FETCH_HEAD
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
