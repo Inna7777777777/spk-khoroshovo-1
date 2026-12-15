@@ -45,6 +45,8 @@ export interface AcquiringProvider {
   createIntent(input: { idempotencyKey: string; amount: string; currency: 'RUB'; method: 'CARD'|'SBP'|'SBER_PAY'|'T_PAY'|'MIR_PAY'; description: string }): Promise<AcquiringIntent>;
   verifyWebhook(headers: Record<string, string | string[] | undefined>, rawBody: string): Promise<{ providerPaymentId: string; status: 'SUCCEEDED'|'FAILED'|'REFUNDED'; fiscalReceiptId?: string; fiscalUrl?: string }>;
 }
+let acquiringProvider: AcquiringProvider | null = null;
+export function configureAcquiringProvider(provider: AcquiringProvider) { acquiringProvider = provider; }
 export async function createPaymentReceipt(db: PrismaClient, actor: AuthenticatedActor, input: {
   amountRub: string; method: 'GOST_QR_RECEIPT'|'CARD'|'SBP'|'SBER_PAY'|'T_PAY'|'MIR_PAY';
   idempotencyKey: string; purpose: string; provider?: AcquiringProvider;
@@ -57,8 +59,9 @@ export async function createPaymentReceipt(db: PrismaClient, actor: Authenticate
   if (existing) return { payment: existing, qrString: input.method === 'GOST_QR_RECEIPT' ? buildGostQrString(existing.amountRub, input.purpose) : null, providerUrl: null };
   let providerIntent: AcquiringIntent | undefined;
   if (input.method !== 'GOST_QR_RECEIPT') {
-    if (!input.provider) throw new Error('ACQUIRING_PROVIDER_NOT_CONFIGURED');
-    providerIntent = await input.provider.createIntent({ idempotencyKey: input.idempotencyKey, amount: amount.toFixed(2), currency: 'RUB', method: input.method, description: input.purpose.slice(0, 180) });
+    const provider = input.provider ?? acquiringProvider;
+    if (!provider) throw new Error('ACQUIRING_PROVIDER_NOT_CONFIGURED');
+    providerIntent = await provider.createIntent({ idempotencyKey: input.idempotencyKey, amount: amount.toFixed(2), currency: 'RUB', method: input.method, description: input.purpose.slice(0, 180) });
   }
   const payment = await db.payment.create({ data: {
     idempotencyKey: input.idempotencyKey, method: input.method, amountRub: amount,
@@ -74,8 +77,10 @@ export async function createPaymentReceipt(db: PrismaClient, actor: Authenticate
     fiscalReceipt: null,
   };
 }
-export async function applyAcquiringWebhook(db: PrismaClient, provider: AcquiringProvider, headers: Record<string, string | string[] | undefined>, rawBody: string, ip?: string) {
-  const event = await provider.verifyWebhook(headers, rawBody);
+export async function applyAcquiringWebhook(db: PrismaClient, provider: AcquiringProvider | null, headers: Record<string, string | string[] | undefined>, rawBody: string, ip?: string) {
+  const activeProvider = provider ?? acquiringProvider;
+  if (!activeProvider) throw new Error('ACQUIRING_PROVIDER_NOT_CONFIGURED');
+  const event = await activeProvider.verifyWebhook(headers, rawBody);
   const payment = await db.payment.findFirst({ where: { externalId: event.providerPaymentId } });
   if (!payment) throw new Error('PAYMENT_NOT_FOUND');
   const updated = await db.payment.update({ where: { id: payment.id }, data: {
