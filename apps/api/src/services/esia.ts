@@ -1,4 +1,4 @@
-import { createHash, randomBytes, createPublicKey, verify as verifySignature } from 'node:crypto';
+import { createHash, randomBytes, randomUUID, createPublicKey, verify as verifySignature } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { request as httpsRequest } from 'node:https';
 import type { PrismaClient } from '@spk/db';
@@ -77,7 +77,7 @@ function assertIdToken(token: string, jwks: Record<string, unknown>, issuer: str
 
 export function esiaStatus() { return { esiaEnabled: config().enabled }; }
 
-export function beginEsiaLogin() {
+export async function beginEsiaLogin() {
   const cfg = config();
   if (!cfg.enabled) throw new Error('ESIA_NOT_CONFIGURED');
   const issuer = required(cfg.issuer, 'ESIA_ISSUER_URL');
@@ -87,7 +87,9 @@ export function beginEsiaLogin() {
   for (const [key, value] of pending) if (Date.now() - value.createdAt > TTL) pending.delete(key);
   pending.set(state, { state, nonce, verifier, createdAt: Date.now() });
   const challenge = createHash('sha256').update(verifier).digest('base64url');
-  const url = new URL('/authorize', issuer.endsWith('/') ? issuer : issuer + '/');
+  const metadata = await getJson(new URL('/.well-known/openid-configuration', issuer.endsWith('/') ? issuer : issuer + '/').toString());
+  if (metadata.issuer !== issuer || typeof metadata.authorization_endpoint !== 'string') throw new Error('ESIA_DISCOVERY_ISSUER_MISMATCH');
+  const url = new URL(metadata.authorization_endpoint);
   url.search = new URLSearchParams({
     response_type: 'code', client_id: clientId, redirect_uri: cfg.redirectUri!,
     scope: 'openid', state, nonce, code_challenge: challenge, code_challenge_method: 'S256',
