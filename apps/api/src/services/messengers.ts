@@ -91,7 +91,7 @@ function createVkAdapter(): MessengerAdapter {
   return {
     channel: 'vk',
     isEnabled: () => enabled('VK_BOT_ENABLED'),
-    verifyWebhook: (headers, rawBody) => {
+    verifyWebhook: (_headers, rawBody) => {
       const secret = process.env.VK_CALLBACK_SECRET;
       if (!secret) return false;
       try {
@@ -124,7 +124,7 @@ function createTelegramAdapter(): MessengerAdapter {
   return {
     channel: 'telegram',
     isEnabled: () => enabled('TELEGRAM_BOT_ENABLED'),
-    verifyWebhook: (headers) => constantTimeEqual(process.env.TELEGRAM_WEBHOOK_SECRET, header(headers, 'x-telegram-bot-api-secret-token')),
+    verifyWebhook: (headers, _rawBody) => constantTimeEqual(process.env.TELEGRAM_WEBHOOK_SECRET, header(headers, 'x-telegram-bot-api-secret-token')),
     async send(recipientExternalId, text, idempotencyKey) {
       if (!this.isEnabled()) return { status: 'NOT_CONFIGURED', channel: 'telegram' };
       const token = process.env.TELEGRAM_BOT_TOKEN?.trim();
@@ -162,6 +162,16 @@ function createWhatsAppAdapter(): MessengerAdapter {
   };
 }
 
+export function getVkConfirmationResponse(): string | null {
+  return enabled('VK_BOT_ENABLED') ? process.env.VK_CONFIRMATION_CODE ?? null : null;
+}
+
+/** WhatsApp's GET webhook subscription challenge uses hub.verify_token, not HMAC. */
+export function verifyWhatsAppWebhookChallenge(mode: string | undefined, token: string | undefined): boolean {
+  return enabled('WHATSAPP_ENABLED') && mode === 'subscribe' &&
+    constantTimeEqual(process.env.WHATSAPP_WEBHOOK_VERIFY_TOKEN, token);
+}
+
 export const messengerAdapters: Record<MessengerChannel, MessengerAdapter> = {
   max: createMaxAdapter(),
   vk: createVkAdapter(),
@@ -175,7 +185,10 @@ export async function recordMessengerWebhook(
   rawBody: string | Buffer,
 ): Promise<{ status: 'PROCESSED' | 'IGNORED' | 'NOT_CONFIGURED' | 'INVALID_SIGNATURE' }> {
   if (!messengerAdapters[channel].isEnabled()) return { status: 'NOT_CONFIGURED' };
-  if (!messengerAdapters[channel].verifyWebhook(headers, rawBody)) return { status: 'INVALID_SIGNATURE' };
+  if (!messengerAdapters[channel].verifyWebhook(headers, rawBody)) {
+    if (runtime) await appendAuditLog(runtime.db, { action: 'MESSENGER_WEBHOOK_REJECTED', entity: 'User', entityId: channel, meta: { channel, reason: 'INVALID_SIGNATURE' } });
+    return { status: 'INVALID_SIGNATURE' };
+  }
   if (!runtime) throw new Error('MESSENGER_LINK_STORE_NOT_CONFIGURED');
   const optIn = await runtime.store.consumeOptInEvent(channel, rawBody);
   if (!optIn) return { status: 'IGNORED' };
@@ -203,19 +216,19 @@ export async function fanOutMessengerNotices(input: {
   const attempts = channels.map(async (channel): Promise<MessengerSendResult> => {
     const adapter = messengerAdapters[channel];
     if (!adapter.isEnabled()) return { status: 'NOT_CONFIGURED', channel };
-    const link = await runtime!.store.findActiveLink(input.userId, channel);
-    if (!link || link.channel !== channel || !link.recipientExternalId || link.initiatedByUser !== true ||
-        !(link.consentedAt instanceof Date) || !Number.isFinite(link.consentedAt.getTime()) || link.revokedAt) {
-      await appendAuditLog(runtime!.db, {
-        actorId: input.userId,
-        action: 'MESSENGER_NOTICE_REFUSED',
-        entity: 'User',
-        entityId: input.userId,
-        meta: { channel, idempotencyKey: input.idempotencyKey, reason: 'NO_ACTIVE_VOLUNTARY_LINK' },
-      });
-      return { status: 'NOT_LINKED', channel };
-    }
     try {
+      const link = await runtime!.store.findActiveLink(input.userId, channel);
+      if (!link || link.channel !== channel || !link.recipientExternalId || link.initiatedByUser !== true ||
+          !(link.consentedAt instanceof Date) || !Number.isFinite(link.consentedAt.getTime()) || link.revokedAt) {
+        await appendAuditLog(runtime!.db, {
+          actorId: input.userId,
+          action: 'MESSENGER_NOTICE_REFUSED',
+          entity: 'User',
+          entityId: input.userId,
+          meta: { channel, idempotencyKey: input.idempotencyKey, reason: 'NO_ACTIVE_VOLUNTARY_LINK' },
+        });
+        return { status: 'NOT_LINKED', channel };
+      }
       const result = await adapter.send(link.recipientExternalId, input.text, input.idempotencyKey + ':' + channel);
       await appendAuditLog(runtime!.db, {
         actorId: input.userId,
