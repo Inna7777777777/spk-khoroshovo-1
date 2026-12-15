@@ -14,7 +14,7 @@ import { registerWeatherRoutes } from './services/weather.js';
 import { issueCallAccess, startCallRecording, stopCallRecording } from './services/calls.js';
 import { beginEsiaLogin, completeEsiaLogin, esiaStatus, recordEsiaAttempt } from './services/esia.js';
 import { createAppeal, listMyAppeals, listAppealsInbox, getAppeal, replyToAppeal, setAppealStatus } from './services/appeals.js';
-import { createPaymentReceipt, confirmManualPayment } from './services/receipts.js';
+import { createPaymentReceipt, confirmManualPayment, applyAcquiringWebhook } from './services/receipts.js';
 import { createVotingReceipt } from './services/voting-receipts.js';
 import { queueMeetingAgendaNotice, generateMeetingProtocolDraft, type AgendaNoticeQueue } from './services/meeting-docs.js';
 
@@ -199,8 +199,16 @@ app.post('/api/calls/recordings/stop', async (request) => stopCallRecording(pris
 
 
 app.post('/api/payments/receipts', async (request) => {
-  const input = body<{ amountRub: string; method: 'GOST_QR_RECEIPT'; idempotencyKey: string; purpose: string }>(request);
+  const input = body<{ amountRub: string; method: 'GOST_QR_RECEIPT'|'CARD'|'SBP'|'SBER_PAY'|'T_PAY'|'MIR_PAY'; idempotencyKey: string; purpose: string }>(request);
   return createPaymentReceipt(prisma, actor(request), input, request.ip);
+});
+app.post('/api/payments/provider/webhook', async (request, reply) => {
+  if (typeof request.body !== 'string') return reply.code(400).send({ error: 'RAW_WEBHOOK_BODY_REQUIRED' });
+  try { return await applyAcquiringWebhook(prisma, null, request.headers, request.body, request.ip); }
+  catch (error) {
+    const message = error instanceof Error ? error.message : 'WEBHOOK_REJECTED';
+    return reply.code(message === 'ACQUIRING_PROVIDER_NOT_CONFIGURED' ? 503 : 400).send({ error: message });
+  }
 });
 app.post('/api/payments/:paymentId/confirm-manual', async (request) => {
   const { paymentId } = request.params as { paymentId: string };
