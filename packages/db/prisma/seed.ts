@@ -56,7 +56,6 @@ async function seedPlots(): Promise<void> {
       create: {
         plotNumber: String(number),
         status: PlotStatus.UNVERIFIED,
-        areaSotka: new Prisma.Decimal('12.00'),
       },
       update: {},
     });
