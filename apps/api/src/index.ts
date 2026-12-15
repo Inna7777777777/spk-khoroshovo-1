@@ -12,6 +12,8 @@ import { getMemberCabinet, getNonMemberCabinet, getManagementCabinet } from './s
 import { listPlots } from './services/plots.js';
 import { registerWeatherRoutes } from './services/weather.js';
 import { issueCallAccess, startCallRecording, stopCallRecording } from './services/calls.js';
+import { beginEsiaLogin, completeEsiaLogin, esiaStatus, recordEsiaAttempt } from './services/esia.js';
+import { createAppeal, listMyAppeals, listAppealsInbox, getAppeal, replyToAppeal, setAppealStatus } from './services/appeals.js';
 
 const prisma = new PrismaClient();
 const app = Fastify({ logger: true });
@@ -23,7 +25,7 @@ app.get('/ready', async (_request, reply) => {
   catch { return reply.code(503).send({ status: 'not_ready', database: 'unavailable' }); }
 });
 
-const publicPaths = new Set(['/health', '/ready', '/api/auth/login', '/api/auth/logout']);
+const publicPaths = new Set(['/health', '/ready', '/api/auth/login', '/api/auth/logout', '/api/auth/esia/status', '/api/auth/esia/start', '/api/auth/esia/callback']);
 app.addHook('preHandler', async (request, reply) => {
   if (publicPaths.has(request.url.split('?')[0] ?? '')) return;
   try { request.actor = await authenticateSession(prisma, request); }
@@ -67,6 +69,51 @@ app.post('/api/auth/logout', async (request, reply) => {
   clearSessionCookie(reply);
   if (current) await appendAuditLog(prisma, { actorId: current.userId, action: 'AUTH_LOGOUT', entity: 'User', entityId: current.userId, ip: request.ip });
   return { success: true };
+});
+
+
+app.get('/api/auth/esia/status', async () => esiaStatus());
+app.get('/api/auth/esia/start', async (request, reply) => {
+  try {
+    const url = await beginEsiaLogin();
+    await recordEsiaAttempt(prisma, 'ESIA_LOGIN_STARTED', request.ip);
+    return reply.redirect(url);
+  } catch (error) {
+    if (error instanceof Error && error.message === 'ESIA_NOT_CONFIGURED') return reply.code(503).send({ error: 'ESIA_NOT_CONFIGURED' });
+    throw error;
+  }
+});
+app.get('/api/auth/esia/callback', async (request, reply) => {
+  const query = request.query as { code?: string; state?: string; error?: string };
+  if (query.error || !query.code || !query.state) {
+    await recordEsiaAttempt(prisma, 'ESIA_LOGIN_REJECTED', request.ip);
+    return reply.code(400).send({ error: 'ESIA_AUTHORIZATION_FAILED' });
+  }
+  try {
+    const linked = await completeEsiaLogin(prisma, { code: query.code, state: query.state, ip: request.ip });
+    const activeRole = linked.roles[0]!;
+    await prisma.user.update({ where: { id: linked.userId }, data: { activeRole } });
+    setSessionCookie(reply, issueSessionToken(linked.userId, activeRole));
+    return reply.redirect(process.env.APP_ORIGIN || '/');
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'ESIA_LOGIN_FAILED';
+    return reply.code(message === 'ESIA_NOT_CONFIGURED' ? 503 : 401).send({ error: message });
+  }
+});
+app.post('/api/appeals', async (request) => createAppeal(prisma, actor(request), body<{ recipient: 'CHAIRMAN' | 'BOARD'; subject: string; body: string }>(request), request.ip));
+app.get('/api/appeals/mine', async (request) => listMyAppeals(prisma, actor(request)));
+app.get('/api/appeals/inbox', async (request) => listAppealsInbox(prisma, actor(request)));
+app.get('/api/appeals/:ticketId', async (request) => {
+  const { ticketId } = request.params as { ticketId: string };
+  return getAppeal(prisma, actor(request), ticketId);
+});
+app.post('/api/appeals/:ticketId/replies', async (request) => {
+  const { ticketId } = request.params as { ticketId: string };
+  return replyToAppeal(prisma, actor(request), ticketId, body<{ body: string }>(request).body, request.ip);
+});
+app.patch('/api/appeals/:ticketId/status', async (request) => {
+  const { ticketId } = request.params as { ticketId: string };
+  return setAppealStatus(prisma, actor(request), ticketId, body<{ status: 'OPEN' | 'IN_PROGRESS' | 'ANSWERED' | 'CLOSED' }>(request).status, request.ip);
 });
 
 app.get('/api/auth/session', async (request) => {
