@@ -1,5 +1,6 @@
 import { appendAuditLog } from '@spk/audit';
 import { Prisma, type PrismaClient } from '@spk/db';
+import { hasPermission, type Permission } from '@spk/permissions';
 import type { ChargeCategory } from '@prisma/client';
 import { requirePermission, type AuthenticatedActor } from './authorization.js';
 
@@ -88,18 +89,21 @@ export async function generatePeriodCharges(db: PrismaClient, actor: Authenticat
 
     const plots = await tx.plot.findMany({
       where: { status: { not: 'UNVERIFIED' } },
-      include: { tenures: { where: { validTo: null }, select: { userId: true, rightKind: true } }, memberships: { where: { status: 'ACTIVE' }, select: { id: true, userId: true } } },
+      include: { tenures: { where: { validTo: null }, select: { userId: true, rightKind: true } } },
     });
+    const tenureUserIds = [...new Set(plots.flatMap((plot) => plot.tenures.map((tenure) => tenure.userId)))];
+    const activeMemberships = await tx.cooperativeMembership.findMany({ where: { userId: { in: tenureUserIds }, status: 'ACTIVE' }, select: { userId: true } });
+    const activeMemberIds = new Set(activeMemberships.map((membership) => membership.userId));
     for (const plot of plots) {
       if (!plot.tenures.length || plot.tenures.some((t) => t.rightKind === 'UNKNOWN')) continue;
-      const activeMembership = plot.tenures.some((tenure) => plot.memberships.some((m) => m.userId === tenure.userId));
+      const activeMembership = plot.tenures.some((tenure) => activeMemberIds.has(tenure.userId));
       for (const category of categories) {
         if (category === 'INFRASTRUCTURE_USE' && activeMembership) continue;
         if (category === 'MEMBERSHIP_FEE' && !activeMembership) continue;
         if (category === 'ELECTRICITY') continue; // Electricity is accrued only from verified meter readings.
         const tariff = tariffByCategory.get(category);
         if (!tariff) continue;
-        if (category === 'MEMBERSHIP_FEE' && (tariff.graceMonths < 2 || tariff.dailyPenaltyRate.lessThan(new Prisma.Decimal('0.001')) || !tariff.maxPenaltyRatio || tariff.maxPenaltyRatio.greaterThan(ONE_HUNDRED))) {
+        if (category === 'MEMBERSHIP_FEE' && (tariff.graceMonths < 2 || !tariff.dailyPenaltyRate.equals(new Prisma.Decimal('0.001')) || !tariff.maxPenaltyRatio || tariff.maxPenaltyRatio.greaterThan(ONE_HUNDRED))) {
           throw new Error('MEMBERSHIP_TARIFF_CHARTER_CONFIGURATION_INVALID');
         }
         if (category === 'RESERVE_FUND' && tariff.category !== 'RESERVE_FUND') throw new Error('RESERVE_FUND_TARIFF_REQUIRED');
@@ -164,6 +168,6 @@ export async function listCharges(db: PrismaClient, actor: AuthenticatedActor) {
   return db.charge.findMany({ where: { plot: { tenures: { some: { userId: actor.userId, validTo: null } } } }, include: { plot: true, penalties: true, allocations: true }, orderBy: { dueDate: 'asc' } });
 }
 
-function hasPermissionFor(actor: AuthenticatedActor, permission: 'billing:read_all'): boolean {
-  return actor.roles.some((role) => role === 'ADMIN' || role === 'CHAIRMAN' || role === 'ACCOUNTANT' || role === 'AUDITOR');
+function hasPermissionFor(actor: AuthenticatedActor, permission: Permission): boolean {
+  return hasPermission(actor.roles, permission);
 }
