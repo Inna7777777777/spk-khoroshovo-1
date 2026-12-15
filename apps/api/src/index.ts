@@ -14,9 +14,9 @@ import { registerWeatherRoutes } from './services/weather.js';
 import { issueCallAccess, startCallRecording, stopCallRecording } from './services/calls.js';
 import { beginEsiaLogin, completeEsiaLogin, esiaStatus, recordEsiaAttempt } from './services/esia.js';
 import { createAppeal, listMyAppeals, listAppealsInbox, getAppeal, replyToAppeal, setAppealStatus } from './services/appeals.js';
-import { createPaymentReceipt, confirmManualPayment, applyAcquiringWebhook } from './services/receipts.js';
+import { createPaymentReceipt, confirmManualPayment, applyAcquiringWebhook, importRshb1CClientBankExchange } from './services/receipts.js';
 import { createVotingReceipt } from './services/voting-receipts.js';
-import { queueMeetingAgendaNotice, generateMeetingProtocolDraft, type AgendaNoticeQueue } from './services/meeting-docs.js';
+import { queueMeetingAgendaNotice, generateMeetingProtocolDraft, deliverAgendaNotice, type AgendaNoticeQueue } from './services/meeting-docs.js';
 
 const prisma = new PrismaClient();
 const app = Fastify({ logger: true });
@@ -199,10 +199,10 @@ app.post('/api/calls/recordings/stop', async (request) => stopCallRecording(pris
 
 
 app.post('/api/payments/receipts', async (request) => {
-  const input = body<{ amountRub: string; method: 'GOST_QR_RECEIPT'|'CARD'|'SBP'|'SBER_PAY'|'T_PAY'|'MIR_PAY'; idempotencyKey: string; purpose: string }>(request);
+  const input = body<{ amountRub: string; method: 'GOST_QR_RECEIPT'|'CARD'|'SBP'|'SBER_PAY'|'T_PAY'|'MIR_PAY'; idempotencyKey: string; plotNumber: string; purposeKind: 'MEMBERSHIP_FEE'|'TARGET_FEE'|'ELECTRICITY'; payerName?: string }>(request);
   return createPaymentReceipt(prisma, actor(request), input, request.ip);
 });
-app.post('/api/payments/provider/webhook', async (request, reply) => {
+app.post('/api/payments/bank-statement/rshb/import', async (request) => {\n  const input = body<{ fileText: string }>(request);\n  if (typeof input.fileText !== 'string' || !input.fileText.trim()) throw new Error('BANK_STATEMENT_REQUIRED');\n  return importRshb1CClientBankExchange(prisma, actor(request), input.fileText, request.ip);\n});\napp.post('/api/payments/provider/webhook', async (request, reply) => {
   if (typeof request.body !== 'string') return reply.code(400).send({ error: 'RAW_WEBHOOK_BODY_REQUIRED' });
   try { return await applyAcquiringWebhook(prisma, null, request.headers, request.body, request.ip); }
   catch (error) {
@@ -218,15 +218,8 @@ app.get('/api/meetings/:meetingId/protocol-draft', async (request) => {
   const { meetingId } = request.params as { meetingId: string };
   return generateMeetingProtocolDraft(prisma, actor(request), meetingId);
 });
-app.post('/api/meetings/:meetingId/agenda-notices/queue', async (request, reply) => {
-  const queueUrl = process.env.AGENDA_NOTICE_QUEUE_URL;
-  if (!queueUrl) return reply.code(503).send({ error: 'AGENDA_NOTICE_QUEUE_NOT_CONFIGURED' });
-  const queue: AgendaNoticeQueue = {
-    async enqueue(item) {
-      const response = await fetch(queueUrl, { method: 'POST', headers: { 'content-type': 'application/json', 'idempotency-key': item.idempotencyKey }, body: JSON.stringify(item), signal: AbortSignal.timeout(10000) });
-      if (!response.ok) throw new Error('AGENDA_NOTICE_QUEUE_REJECTED');
-    },
-  };
+app.post('/api/meetings/:meetingId/agenda-notices/queue', async (request) => {
+  const queue: AgendaNoticeQueue = { enqueue: deliverAgendaNotice };
   const { meetingId } = request.params as { meetingId: string };
   return queueMeetingAgendaNotice(prisma, actor(request), meetingId, queue, request.ip);
 });
