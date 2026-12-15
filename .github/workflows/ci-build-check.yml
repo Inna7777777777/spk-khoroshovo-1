@@ -42,3 +42,6 @@ jobs:
 
       - name: Type-check all workspace packages
         run: pnpm -r --if-present run lint
+
+      - name: Run API unit tests
+        run: pnpm --filter @spk/api test
