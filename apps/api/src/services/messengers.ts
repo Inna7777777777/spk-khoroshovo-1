@@ -377,13 +377,14 @@ export async function fanOutExternalMessengers(
     );
   },
 ): Promise<MessengerSendResult[]> {
-  // Snapshot before invoking injected transports: a transport may mutate the caller's array.
-  const channels = [...(input.channels ?? ['max', 'vk', 'telegram', 'whatsapp'])];
+  // Snapshot channels and separate transport context before invoking injected transports.
+  const { channels: requestedChannels, ...context } = input;
+  const channels = [...(requestedChannels ?? ['max', 'vk', 'telegram', 'whatsapp'])];
 
   return Promise.all(
     channels.map(async (channel): Promise<MessengerSendResult> => {
       try {
-        const result = await send(channel, input);
+        const result = await send(channel, context);
         return { ...result, channel };
       } catch (error) {
         return {
