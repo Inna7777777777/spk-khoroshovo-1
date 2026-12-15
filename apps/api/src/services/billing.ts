@@ -135,6 +135,7 @@ export async function accrueVerifiedElectricity(db: PrismaClient, actor: Authent
     for (const reading of readings) {
       const plot = reading.meter.plot;
       if (plot.status === 'UNVERIFIED' || !plot.tenures.length || plot.tenures.some((t) => t.rightKind === 'UNKNOWN')) continue;
+      if (await hasDirectMosenergoContract(tx as unknown as PrismaClient, plot.id)) continue;
       const previousPeriod = (() => { const [y,m] = input.periodYm.split('-').map(Number); const d = new Date(Date.UTC(y!,m!-2,1)); return d.toISOString().slice(0,7); })();
       const previous = await tx.meterReading.findFirst({ where: { meterId: reading.meterId, periodYm: previousPeriod, verified: true } });
       if (!previous || reading.value.lessThan(previous.value)) continue;
