@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import type { PrismaClient } from '@spk/db';
 import { appendAuditLog } from '@spk/audit';
 import { hasPermission, type RoleCode } from '@spk/permissions';
@@ -37,7 +38,7 @@ export async function createAppeal(db: PrismaClient, actor: AuthenticatedActor, 
   assertRecipient(input.recipient);
   const subject = input.subject.trim(); const body = input.body.trim();
   if (!subject || subject.length > 180 || !body || body.length > 20_000) throw new Error('INVALID_APPEAL_CONTENT');
-  const entry: Entry = { id: crypto.randomUUID(), authorId: actor.userId, body, createdAt: new Date().toISOString() };
+  const entry: Entry = { id: randomUUID(), authorId: actor.userId, body, createdAt: new Date().toISOString() };
   const thread: StoredThread = { version: 1, recipient: input.recipient, entries: [entry] };
   const ticket = await db.ticket.create({ data: { authorId: actor.userId, subject: PREFIX + input.recipient + ':' + subject, body: encode(thread), status: 'OPEN' } });
   await appendAuditLog(db, { actorId: actor.userId, action: 'APPEAL_CREATED', entity: 'Ticket', entityId: ticket.id, meta: { recipient: input.recipient }, ip });
