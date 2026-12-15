@@ -1,7 +1,7 @@
 import { appendAuditLog } from '@spk/audit';
 import { Prisma, type PrismaClient } from '@spk/db';
 import { hasPermission, type Permission } from '@spk/permissions';
-import type { ChargeCategory } from '@prisma/client';
+import type { ChargeCategoryContract as ChargeCategory } from '@spk/contracts';
 import { requirePermission, type AuthenticatedActor } from './authorization.js';
 
 const ZERO = new Prisma.Decimal('0');
@@ -14,6 +14,7 @@ export interface PenaltyInput {
   overdueDays: number;
   maxPenaltyDays?: number | null;
   maxPenaltyRatio?: Prisma.Decimal | null;
+  capBaseRub?: Prisma.Decimal | null;
 }
 
 export function calculatePenalty(input: PenaltyInput): Prisma.Decimal {
@@ -51,7 +52,7 @@ export function calculatePenaltyStartDate(category: ChargeCategory, dueDate: Dat
 }
 
 export function calculateChargePenalty(input: {
-  category: ChargeCategory; principalRub: Prisma.Decimal; dueDate: Date; asOf: Date;
+  category: ChargeCategory; principalRub: Prisma.Decimal; capBaseRub?: Prisma.Decimal; dueDate: Date; asOf: Date;
   dailyRate: Prisma.Decimal; graceMonths: number; maxPenaltyRatio: Prisma.Decimal; maxPenaltyDays?: number | null;
 }): { penaltyRub: Prisma.Decimal; overdueDays: number; penaltyStartDate: Date | null } {
   const penaltyStartDate = calculatePenaltyStartDate(input.category, input.dueDate, input.graceMonths);
@@ -59,7 +60,7 @@ export function calculateChargePenalty(input: {
   const start = new Date(penaltyStartDate);
   start.setUTCDate(start.getUTCDate() + 1);
   const overdueDays = Math.max(0, Math.floor((Date.UTC(input.asOf.getUTCFullYear(), input.asOf.getUTCMonth(), input.asOf.getUTCDate()) - Date.UTC(start.getUTCFullYear(), start.getUTCMonth(), start.getUTCDate())) / 86_400_000) + 1);
-  return { penaltyRub: calculatePenalty({ principalRub: input.principalRub, dailyRate: input.dailyRate, overdueDays, maxPenaltyDays: input.maxPenaltyDays, maxPenaltyRatio: input.maxPenaltyRatio }), overdueDays, penaltyStartDate };
+  return { penaltyRub: calculatePenalty({ principalRub: input.principalRub, dailyRate: input.dailyRate, overdueDays, maxPenaltyDays: input.maxPenaltyDays, maxPenaltyRatio: input.maxPenaltyRatio, capBaseRub: input.capBaseRub }), overdueDays, penaltyStartDate };
 }
 
 function dueDateFor(periodYm: string, dueDay: number): Date {
@@ -77,7 +78,8 @@ export function calculateTariffAmount(amountRub: Prisma.Decimal, areaSotka: Pris
 export async function generatePeriodCharges(db: PrismaClient, actor: AuthenticatedActor, input: { periodYm: string; categories?: ChargeCategory[] }) {
   requirePermission(actor, 'billing:write');
   if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(input.periodYm)) throw new RangeError('periodYm must use YYYY-MM');
-  const categories = input.categories ?? ['RESERVE_FUND', 'MEMBERSHIP_FEE', 'ELECTRICITY', 'INFRASTRUCTURE_USE'];
+  const categories = input.categories ?? ['RESERVE_FUND', 'MEMBERSHIP_FEE', 'INFRASTRUCTURE_USE'];
+  if (categories.some((category) => !(['RESERVE_FUND', 'MEMBERSHIP_FEE', 'INFRASTRUCTURE_USE'] as ChargeCategory[]).includes(category))) throw new Error('UNSUPPORTED_AUTOMATIC_CHARGE_CATEGORY');
   return db.$transaction(async (tx) => {
     const created: Array<{ id: string; category: ChargeCategory; plotId: string }> = [];
     const tariffs = await tx.tariffVersion.findMany({
@@ -153,7 +155,8 @@ export async function accrueChargePenalty(db: PrismaClient, actor: Authenticated
     const allocated = charge.allocations.reduce((sum, item) => sum.add(item.amountRub), ZERO);
     const outstanding = calculateOutstanding(charge.principalRub, allocated);
     if (outstanding.isZero() || charge.category !== 'MEMBERSHIP_FEE') return ZERO;
-    const result = calculateChargePenalty({ category: charge.category, principalRub: outstanding, dueDate: charge.dueDate, asOf, dailyRate: charge.tariffVersion.dailyPenaltyRate, graceMonths: charge.tariffVersion.graceMonths, maxPenaltyRatio: charge.tariffVersion.maxPenaltyRatio ?? ONE_HUNDRED, maxPenaltyDays: charge.tariffVersion.maxPenaltyDays });
+    if (!charge.tariffVersion.dailyPenaltyRate.equals(new Prisma.Decimal('0.001')) || charge.tariffVersion.graceMonths < 2) throw new Error('MEMBERSHIP_TARIFF_CHARTER_CONFIGURATION_INVALID');
+    const result = calculateChargePenalty({ category: charge.category, principalRub: outstanding, capBaseRub: charge.principalRub, dueDate: charge.dueDate, asOf, dailyRate: charge.tariffVersion.dailyPenaltyRate, graceMonths: charge.tariffVersion.graceMonths, maxPenaltyRatio: charge.tariffVersion.maxPenaltyRatio ?? ONE_HUNDRED, maxPenaltyDays: charge.tariffVersion.maxPenaltyDays });
     const previous = await tx.penaltyCalculationLog.findFirst({ where: { chargeId }, orderBy: { calculatedAt: 'desc' } });
     if (previous && previous.overdueDays >= result.overdueDays) return previous.accruedRub;
     const log = await tx.penaltyCalculationLog.create({ data: { chargeId, overdueDays: result.overdueDays, baseRub: outstanding, dailyRate: charge.tariffVersion.dailyPenaltyRate, accruedRub: result.penaltyRub, formulaNote: 'Устав п. 6.3: льготный период 2 месяца; п. 5.19: 0,1% в день, максимум 100% суммы взноса.' } });
