@@ -70,7 +70,10 @@ function assertIdToken(token: string, jwks: Record<string, unknown>, issuer: str
   const claims = parsed.claims; const now = Math.floor(Date.now() / 1000);
   const audience = claims.aud;
   if (claims.iss !== issuer || !(audience === clientId || (Array.isArray(audience) && audience.includes(clientId))) ||
-      claims.nonce !== nonce || typeof claims.exp !== 'number' || claims.exp <= now ||
+      (Array.isArray(audience) && audience.length > 1 && claims.azp !== clientId) ||
+      claims.nonce !== nonce || typeof claims.iat !== 'number' || claims.iat > now + 60 ||
+      typeof claims.exp !== 'number' || claims.exp <= now ||
+      (typeof claims.nbf === 'number' && claims.nbf > now) ||
       typeof claims.sub !== 'string' || !claims.sub) throw new Error('ESIA_INVALID_ID_TOKEN_CLAIMS');
   return claims;
 }
@@ -87,7 +90,7 @@ export async function beginEsiaLogin() {
   for (const [key, value] of pending) if (Date.now() - value.createdAt > TTL) pending.delete(key);
   pending.set(state, { state, nonce, verifier, createdAt: Date.now() });
   const challenge = createHash('sha256').update(verifier).digest('base64url');
-  const metadata = await getJson(new URL('/.well-known/openid-configuration', issuer.endsWith('/') ? issuer : issuer + '/').toString());
+  const metadata = await getJson(new URL('.well-known/openid-configuration', issuer.endsWith('/') ? issuer : issuer + '/').toString());
   if (metadata.issuer !== issuer || typeof metadata.authorization_endpoint !== 'string') throw new Error('ESIA_DISCOVERY_ISSUER_MISMATCH');
   const url = new URL(metadata.authorization_endpoint);
   url.search = new URLSearchParams({
