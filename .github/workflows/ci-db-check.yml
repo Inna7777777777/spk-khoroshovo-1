@@ -8,7 +8,10 @@ on:
 
 jobs:
   postgres-migrations-and-audit-guard:
-    runs-on: ubuntu-latest
+    concurrency:
+      group: ${{ github.workflow }}-${{ github.ref }}
+      cancel-in-progress: true
+        runs-on: ubuntu-latest
     services:
       postgres:
         image: postgres:16
@@ -28,6 +31,9 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name || 'main' }}
+          fetch-depth: 0
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
