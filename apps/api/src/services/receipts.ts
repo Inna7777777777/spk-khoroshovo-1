@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { appendAuditLog } from '@spk/audit';
 import { SPK_REQUISITES } from '@spk/config';
 import { Prisma, type PrismaClient } from '@spk/db';
@@ -65,15 +66,17 @@ export function configureAcquiringProvider(provider: AcquiringProvider) { acquir
 export async function hasDirectMosenergoContract(db: PrismaClient, plotId: string) {
   const plot = await db.plot.findUnique({ where: { id: plotId }, include: { meters: true } });
   if (!plot) throw new Error('PLOT_NOT_FOUND');
-  const marker = /(DIRECT[_ -]?MOSENERGO|MOSENERGO[_ -]?DIRECT|МОСЭНЕРГО[_ -]?ПРЯМОЙ|ПРЯМОЙ[_ -]?ДОГОВОР)/i;
-  if (plot.meters.some((meter) => marker.test(meter.serialNo))) return true;
+  const meterMarker = /^(?:DIRECT[_ -]?MOSENERGO|MOSENERGO[_ -]?DIRECT|MOSENERGO[:_-]|МОСЭНЕРГО[:_-]|МОЭСК[:_-])/i;
+  if (plot.meters.some((meter) => meterMarker.test(meter.serialNo.trim()))) return true;
+  const contractMarker = /(DIRECT[_ -]?MOSENERGO|MOSENERGO[_ -]?DIRECT|МОСЭНЕРГО[_ -]?ПРЯМОЙ|ПРЯМОЙ[_ -]?ДОГОВОР)/i;
   const docs = await db.document.findMany({ where: { category: 'CONTRACT' }, select: { title: true, searchText: true } });
   const plotTokens = [plot.plotNumber, plot.cadastralNumber].filter((value): value is string => Boolean(value));
-  return docs.some((doc) => {\n    const text = `${doc.title} ${doc.searchText}`;
+  return docs.some((doc) => {
+    const text = `${doc.title} ${doc.searchText}`;
     const explicitlyDirect = contractMarker.test(text) || (/мосэнерго/i.test(text) && /(договор|прям|индивидуал|самостоятельн)/i.test(text));
-    return explicitlyDirect && plotTokens.some((token) => text.includes(token));\n  });
+    return explicitlyDirect && plotTokens.some((token) => text.includes(token));
+  });
 }
-
 export async function createPaymentReceipt(db: PrismaClient, actor: AuthenticatedActor, input: {
   amountRub: string; method: 'GOST_QR_RECEIPT'|'CARD'|'SBP'|'SBER_PAY'|'T_PAY'|'MIR_PAY';
   idempotencyKey: string; plotNumber: string; purposeKind: ReceiptPurpose; payerName?: string;
@@ -184,4 +187,3 @@ export async function importRshb1CClientBankExchange(db: PrismaClient, actor: Au
 function createStatementKey(value: string) {
   return createHash('sha256').update(value, 'utf8').digest('hex');
 }
-import { createHash } from 'node:crypto';
