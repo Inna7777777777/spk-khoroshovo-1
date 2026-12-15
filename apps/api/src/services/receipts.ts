@@ -71,7 +71,7 @@ export function configureAcquiringProvider(provider: AcquiringProvider) { acquir
 export async function hasDirectMosenergoContract(db: PrismaClient, plotId: string) {
   const plot = await db.plot.findUnique({ where: { id: plotId }, include: { meters: true } });
   if (!plot) throw new Error('PLOT_NOT_FOUND');
-  const meterMarker = /^(?:DIRECT[_ -]?MOSENERGO|MOSENERGO[_ -]?DIRECT|MOSENERGO[:_-]|МОСЭНЕРГО[:_-]|МОЭСК[:_-])/i;
+  const meterMarker = /^(?:DIRECT[_ -]?MOSENERGO|MOSENERGO|МОСЭНЕРГО)/i;
   if (plot.meters.some((meter) => meterMarker.test(meter.serialNo.trim()))) return true;
   const contractMarker = /(DIRECT[_ -]?MOSENERGO|MOSENERGO[_ -]?DIRECT|МОСЭНЕРГО[_ -]?ПРЯМОЙ|ПРЯМОЙ[_ -]?ДОГОВОР)/i;
   const docs = await db.document.findMany({ where: { category: 'CONTRACT' }, select: { title: true, searchText: true } });
@@ -104,7 +104,7 @@ export async function createPaymentReceipt(db: PrismaClient, actor: Authenticate
   const outstanding = charge.principalRub.sub(allocated);
   if (outstanding.lessThanOrEqualTo(0)) throw new Error('CHARGE_ALREADY_PAID');
   const amount = new Prisma.Decimal(input.amountRub);
-  if (!amount.equals(outstanding)) throw new Error('RECEIPT_AMOUNT_MUST_MATCH_CHARGE_BALANCE');
+  if (!amount.equals(outstanding)) throw new Error('INVALID_RECEIPT_AMOUNT');
   const cents = amountKopecks(amount);
   const purpose = `${purposeLabel[input.purposeKind]} (участок №${plot.plotNumber})`;
   const existing = await db.payment.findUnique({ where: { idempotencyKey: input.idempotencyKey } });
