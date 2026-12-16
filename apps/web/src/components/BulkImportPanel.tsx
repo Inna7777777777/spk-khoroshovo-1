@@ -6,7 +6,7 @@ import type { RoleCode } from '@spk/permissions';
 const { Text, Paragraph }=Typography;
 const STORAGE_KEY='spk-imported-public-data-v1';
 const labels:Record<string,string>={infrastructure:'Инфраструктура',announcements:'Объявления',meetings:'Собрания',agendaProjects:'Повестка',accessPoints:'Точки доступа',revisionNotes:'Ревизия',membershipBudget:'Членская смета',targetBudget:'Целевая смета',documents:'Открытые документы'};
-const apiEnabled=import.meta.env.VITE_USE_API!=='false';
+const apiEnabled=import.meta.env.VITE_USE_API!=='false';\nconst API_BASE_URL=(import.meta.env.VITE_API_URL??'/api').replace(/\\/$/,'');
 const sectionAccess:Record<string,string[]>={ADMIN:Object.keys(labels),CHAIRMAN:['infrastructure','announcements','meetings','agendaProjects','accessPoints','membershipBudget','targetBudget','documents'],BOARD:['infrastructure','announcements','meetings','agendaProjects','accessPoints','membershipBudget','targetBudget','documents'],ACCOUNTANT:['membershipBudget','targetBudget'],AUDITOR:['revisionNotes']};
 
 async function preserveAccountantActuals(section:string, content:unknown, role:string):Promise<unknown> {
@@ -16,7 +16,7 @@ async function preserveAccountantActuals(section:string, content:unknown, role:s
  let previous:Record<string,unknown>={};
  try {
   if(apiEnabled) {
-   const response=await fetch('/api/public/landing',{credentials:'include'});
+   const response=await fetch(API_BASE_URL+'/public/landing',{credentials:'include'});
    if(response.ok){const json=await response.json() as {content?:Record<string,unknown>};previous=(json.content?.[section]??{}) as Record<string,unknown>;}
   } else {
    const local=JSON.parse(localStorage.getItem(STORAGE_KEY)??'{}') as Record<string,unknown>;
@@ -46,7 +46,7 @@ export default function BulkImportPanel({role}:{role:RoleCode|string}) {
  async function apply(){if(!result)return;setBusy(true);try{
   const payload:Record<string,unknown>={};
   for(const key of selected){if(result.sections[key]===undefined)continue;let value:unknown=result.sections[key];if(key==='documents')value={items:((value as {items?:Array<Record<string,unknown>>}).items??[]).map(doc=>({...doc,isPublic:publishDocument}))};payload[key]=await preserveAccountantActuals(key,value,String(role));}
-  if(apiEnabled){for(const [section,content] of Object.entries(payload)){await fetch('/api/admin/landing/'+encodeURIComponent(section),{method:'PATCH',credentials:'include',headers:{'Content-Type':'application/json'},body:JSON.stringify({content})}).then(r=>{if(!r.ok)throw new Error('PATCH '+section+': HTTP '+r.status);});}}
+  if(apiEnabled){for(const [section,content] of Object.entries(payload)){await fetch(API_BASE_URL+'/admin/landing/'+encodeURIComponent(section),{method:'PATCH',credentials:'include',headers:{'Content-Type':'application/json'},body:JSON.stringify({content})}).then(r=>{if(!r.ok)throw new Error('PATCH '+section+': HTTP '+r.status);});}}
   else {let current:Record<string,unknown>={};try{current=JSON.parse(localStorage.getItem(STORAGE_KEY)??'{}') as Record<string,unknown>}catch{};Object.assign(current,payload);localStorage.setItem(STORAGE_KEY,JSON.stringify(current));window.dispatchEvent(new CustomEvent('spk-imported-data-changed',{detail:current}));}
   message.success(apiEnabled?'Выбранные разделы отправлены на сервер':'Изменения сохранены в localStorage');
  }catch(e){message.error(e instanceof Error?e.message:'Не удалось применить импорт');}finally{setBusy(false);}}
