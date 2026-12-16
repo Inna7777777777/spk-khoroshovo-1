@@ -8,6 +8,7 @@ import { api } from './lib/api';
 import PublicLanding from './components/PublicLanding';
 import LocalCabinet from './components/LocalCabinet';
 import LandingEditor from './components/LandingEditor';
+import BulkImportPanel from './components/BulkImportPanel';
 import { SPK_REQUISITES, UNVERIFIED_EMPTY_PLOTS_COUNT } from '@spk/config';
 import { hasPermission } from '@spk/permissions';
 import type { Permission } from '@spk/permissions';
@@ -165,7 +166,7 @@ function ForumPage(){
 }
 
 function Page({page,session}:{page:NavKey;session:Session}) {
- switch(page){case 'overview':return <Overview/>;case 'weather':return <WeatherWidget/>;case 'calls':return <CallsPanel/>;case 'forum':return <ForumPage/>;case 'plots':return <Plots/>;case 'calendar':return <CalendarPage/>;case 'chat':return <ChatPage/>;case 'documents':return <Documents/>;case 'meetings':return <Meetings/>;case 'appeals':return <AppealsPage session={session}/>;case 'landing':return <LandingEditor role={session.activeRole}/>
+ switch(page){case 'overview':return <Overview/>;case 'weather':return <WeatherWidget/>;case 'calls':return <CallsPanel/>;case 'forum':return <ForumPage/>;case 'plots':return <Plots/>;case 'calendar':return <CalendarPage/>;case 'chat':return <ChatPage/>;case 'documents':return <Documents/>;case 'meetings':return <Meetings/>;case 'appeals':return <AppealsPage session={session}/>;case 'landing':return <><BulkImportPanel role={session.activeRole}/><LandingEditor role={session.activeRole}/></>
  case 'member':return <Generic title="Кабинет садовода" path="cabinet/member"/>;case 'chair':return <Generic title="Кабинет председателя" path="cabinet/chair"/>;case 'board':return <Generic title="Кабинет правления" path="cabinet/board"/>;case 'accounting':return <Generic title="Кабинет бухгалтера" path="cabinet/accounting"/>;case 'audit':return <Generic title="Кабинет ревизионной комиссии" path="cabinet/audit"/>;case 'billing':return <Generic title="Начисления и оплаты" path="billing/charges"/>;}
 }
 export default function App(){
@@ -182,5 +183,5 @@ export default function App(){
  return <AntApp><Layout className="portal-shell"><Sider collapsible collapsed={collapsed} onCollapse={setCollapsed} breakpoint="lg" theme="dark" width={260}>
   <div className="portal-brand"><div className="portal-mark">Х1</div>{!collapsed&&<div><div className="portal-brand-title">СПК «Хорошово-1»</div><div className="portal-brand-subtitle">Официальный портал</div></div>}</div>
   <Menu theme="dark" mode="inline" selectedKeys={[page]} items={menuItems} onClick={({key})=>setPage(key as NavKey)}/>
- </Sider><Layout><Header className="portal-header"><Text strong>Портал кооператива</Text><Space><Avatar icon={<UserOutlined/>}/><Text>{session.user?.fullName??session.userId}</Text><Button type="text" icon={<LogoutOutlined/>} onClick={logout}>Выйти</Button></Space></Header><Content className="portal-content"><Page page={page} session={session}/></Content></Layout></Layout></AntApp>;
+ </Sider><Layout><Header className="portal-header"><Text strong>Портал кооператива</Text><Space><Avatar icon={<UserOutlined/>}/><Text>{session.user?.fullName??session.userId}</Text><Button type="text" icon={<LogoutOutlined/>} onClick={logout}>Выйти</Button></Space></Header><Content className="portal-content"><BulkImportPanel role={session.activeRole}/><Page page={page} session={session}/></Content></Layout></Layout></AntApp>;
 }
