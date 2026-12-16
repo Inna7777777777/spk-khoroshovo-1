@@ -47,6 +47,8 @@ jobs:
         run: pnpm --filter @spk/web build
         env:
           VITE_BASE_PATH: /${{ github.event.repository.name }}/
+          VITE_USE_API: 'false'
+          VITE_DATA_SOURCE: static
 
       - name: Upload GitHub Pages artifact
         uses: actions/upload-pages-artifact@v3

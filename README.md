@@ -82,3 +82,32 @@ GitHub Actions запускает проверки при push в `main`, при
 - **`.github/workflows/ci-db-check.yml`** — запускает PostgreSQL 16, устанавливает зависимости, форматирует и валидирует Prisma-схему, применяет миграции командой `prisma migrate deploy` и проверяет блокировку операций `UPDATE`, `DELETE` и `TRUNCATE` для журнала аудита.
 
 Результаты запусков доступны во вкладке **Actions** репозитория.
+
+
+## Режимы запуска
+
+### 1. GitHub Pages — без собственного сервера
+
+```bash
+VITE_BASE_PATH=/spk-khoroshovo-1/ VITE_USE_API=false VITE_DATA_SOURCE=static pnpm --filter @spk/web build
+```
+
+Для обновления публичных данных редактируйте обезличенные JSON-файлы в `apps/web/public/data/*.json` и публикуйте коммит. Сервер, PostgreSQL и авторизация в этом режиме не используются; доступны публичная страница и демо-кабинеты. Изменения в демо не сохраняются.
+
+### 2. Yandex Cloud — Object Storage + Serverless Containers
+
+См. [инструкцию развёртывания](deploy/yandex-cloud/README.md). Object Storage обслуживает статику, Serverless Containers — `@spk/api`, PostgreSQL размещается отдельно и подключается через `DATABASE_URL`. Для реальной авторизации настройте HTTPS reverse proxy / маршрутизацию домена, направляющую `/api` сайта в Serverless Container. Не включайте `VITE_USE_API=true` на чистом Object Storage без такой маршрутизации.
+
+### 3. Локальная разработка — PostgreSQL 16
+
+Создайте базу PostgreSQL 16 и заполните корневой `.env` по шаблону `.env.example`. Из корня монорепозитория:
+
+```bash
+pnpm install
+pnpm --filter @spk/db exec prisma migrate deploy --schema prisma/schema.prisma
+pnpm --filter @spk/db exec prisma db seed --schema prisma/schema.prisma
+VITE_USE_API=true pnpm --filter @spk/api dev
+VITE_USE_API=true pnpm --filter @spk/web dev
+```
+
+API использует `DATABASE_URL` и `JWT_SECRET`; веб-приложение обращается к API по `/api` или по `VITE_API_URL`. Для публичных JSON-файлов оставьте `VITE_DATA_SOURCE=static`; для получения публичных данных через API задайте `VITE_DATA_SOURCE=api`.

@@ -55,22 +55,32 @@ Dockerfile этой папки собирается из корня моноре
 
 Не запускайте миграции при каждом старте serverless-контейнера. Внешняя PostgreSQL должна разрешать сетевые подключения из окружения Yandex Cloud. Этот конфиг не создаёт PostgreSQL.
 
-## 3. Переменные окружения API
+## 3. Переменные окружения API и сайта
+
+Для сайта задайте `VITE_BASE_PATH=/`. Если API доступен через тот же HTTPS-домен по пути `/api`, используйте `VITE_USE_API=true`, `VITE_DATA_SOURCE=api`, `VITE_API_URL=/api`. Для Object Storage без reverse proxy используйте `VITE_USE_API=false`, `VITE_DATA_SOURCE=static`; в этом режиме авторизация не включается.
 
 | Переменная | Назначение |
 |---|---|
-| DATABASE_URL | Внешняя PostgreSQL, включая SSL-параметры провайдера |
-| AUTH_JWT_SECRET | Секрет подписи сессий/токенов |
-| JWT_SECRET | Совместимость с конфигурациями, использующими это имя |
-| APP_ORIGIN | Публичный URL сайта |
-| MAX_BOT_ENABLED | true, когда бот готов к работе |
-| MAX_BOT_TOKEN | Токен бота MAX |
-| MAX_API_BASE_URL | Доверенный HTTPS base URL Bot API MAX, например https://platform-api.max.ru |
-| MAX_WEBHOOK_SECRET | Секрет проверки входящего webhook |
-| API_HOST | 0.0.0.0 |
-| PORT, API_PORT | Порт контейнера, 8080 |
+| DATABASE_URL | Внешняя PostgreSQL, включая SSL-параметры |
+| JWT_SECRET | Подпись сессионного токена |
+| APP_ORIGIN | URL возврата после ЕСИА и ссылка сайта в уведомлениях |
+| PORT, API_PORT | Порт HTTP-сервера (PORT приоритетнее) |
+| HOST, API_HOST | Адрес HTTP-сервера (HOST приоритетнее) |
+| SPK_LAT, SPK_LON | Координаты погодного сервиса |
+| LIVEKIT_API_KEY, LIVEKIT_API_SECRET, LIVEKIT_URL | Подключение к LiveKit |
+| SPK_BANK_NAME, SPK_BANK_BIC, SPK_BANK_CORR_ACCOUNT, SPK_BANK_SETTLEMENT_ACCOUNT | Банковские реквизиты платёжного QR |
+| CABINET_NOTIFY_URL | Endpoint уведомлений в кабинете |
+| SMS_PROVIDER_URL, SMS_API_KEY | SMS-провайдер |
+| SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS, SMTP_FROM | SMTP-отправка |
+| MAX_BOT_ENABLED, MAX_BOT_TOKEN, MAX_API_BASE_URL, MAX_WEBHOOK_SECRET | Бот и webhook MAX |
+| VK_BOT_ENABLED, VK_GROUP_TOKEN, VK_API_VERSION, VK_CALLBACK_SECRET, VK_CONFIRMATION_CODE | Интеграция VK |
+| TELEGRAM_BOT_ENABLED, TELEGRAM_BOT_TOKEN, TELEGRAM_API_BASE_URL, TELEGRAM_WEBHOOK_SECRET | Интеграция Telegram |
+| WHATSAPP_ENABLED, WHATSAPP_ACCESS_TOKEN, WHATSAPP_PHONE_NUMBER_ID, WHATSAPP_API_BASE_URL, WHATSAPP_WEBHOOK_VERIFY_TOKEN, WHATSAPP_APP_SECRET | WhatsApp Business Cloud API |
+| ESIA_ENABLED, ESIA_ISSUER_URL, ESIA_CLIENT_ID, ESIA_REDIRECT_URI, ESIA_CERT_PATH, ESIA_KEY_PATH | Необязательная интеграция ЕСИА |
 
-Задайте секреты через настройки revision/Secret Manager. Не помещайте их в Dockerfile, README, GitHub-коммиты или публичные логи.
+`VITE_BASE_PATH`, `VITE_USE_API`, `VITE_DATA_SOURCE` и `VITE_API_URL` — переменные сборки фронтенда, а не секреты API. `VITE_API_URL` задаёт API-префикс, например `/api`; PublicLanding добавляет к нему `/public`.
+
+Секреты задавайте только в настройках revision/Secret Manager. Не помещайте их в Dockerfile, README, GitHub-коммиты или публичные логи. Корневой `.env.example` содержит имена переменных и пустые значения.
 
 ## 4. Архитектурные ограничения
 

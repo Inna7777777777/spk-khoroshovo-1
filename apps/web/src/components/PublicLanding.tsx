@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Alert, Button, Card, Col, Modal, Progress, Row, Segmented, Skeleton, Space, Tag, Typography } from 'antd';
+import { Alert, Button, Card, Col, Input, Modal, Progress, Row, Segmented, Skeleton, Space, Tag, Typography } from 'antd';
 import {
   ArrowRightOutlined, CalendarOutlined, EnvironmentOutlined,
   EyeOutlined, SafetyCertificateOutlined, ThunderboltOutlined, WifiOutlined,
@@ -42,6 +42,8 @@ type PublicContent = {
   accessPoints: AccessPoint[];
   messengerLinks: MessengerLink[];
 };
+type DemoRole = 'CHAIRMAN' | 'BOARD' | 'ACCOUNTANT' | 'AUDITOR' | 'GARDENER_MEMBER';
+type DemoRoleData = { role: DemoRole; label: string; title: string; description: string; panels: Array<{ label: string; value: string; detail: string }>; permissions: string[] };
 type LoadedPublicData = {
   content: PublicContent;
   announcements: Announcement[];
@@ -50,12 +52,14 @@ type LoadedPublicData = {
   weatherFallback: string;
   updatedAt: string;
 };
-const DATA_SOURCE = import.meta.env.VITE_DATA_SOURCE === 'api' ? 'api' : 'static';
+const USE_API = import.meta.env.VITE_USE_API !== 'false';
+const DATA_SOURCE = USE_API && import.meta.env.VITE_DATA_SOURCE === 'api' ? 'api' : 'static';
 const API_BASE_URL = (import.meta.env.VITE_API_URL ?? '').replace(/\/$/, '');
 const CACHE_KEY = `spk-public-data:v2:${DATA_SOURCE}:${API_BASE_URL}:${import.meta.env.BASE_URL}`;
 const CACHE_TTL_MS = 5 * 60 * 1000;
 const statusColors: Record<NetworkStatus, string> = { ok: 'green', seasonal: 'blue', warning: 'orange', pending: 'gold' };
 const formatRub = (value: number) => value.toLocaleString('ru-RU', { style: 'currency', currency: 'RUB', maximumFractionDigits: 2 });
+const isSafeExternalUrl = (value: string | null | undefined): value is string => { if (!value) return false; try { return new URL(value).protocol === 'https:'; } catch { return false; } };
 const formatUpdatedTime = (value: string) => new Intl.DateTimeFormat('ru-RU', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Moscow' }).format(new Date(value));
 const navItems = [
   ['#open-info', 'Новости'], ['#budget', 'Сметы'], ['#meetings', 'Собрания'],
@@ -222,7 +226,7 @@ function getPrerenderedData(): LoadedPublicData | undefined {
   return (window as Window & { __SPK_PUBLIC_INITIAL_DATA__?: LoadedPublicData }).__SPK_PUBLIC_INITIAL_DATA__;
 }
 
-export default function PublicLanding({ onLogin, initialData = getPrerenderedData() }: { onLogin: () => void; initialData?: LoadedPublicData }) {
+export default function PublicLanding({ onLogin, apiEnabled = true, initialData = getPrerenderedData() }: { onLogin: () => void; apiEnabled?: boolean; initialData?: LoadedPublicData }) {
   const [contrast, setContrast] = useState(false);
   const [largeText, setLargeText] = useState(false);
   const [content, setContent] = useState<PublicContent | null>(initialData?.content ?? null);
@@ -237,11 +241,22 @@ export default function PublicLanding({ onLogin, initialData = getPrerenderedDat
   const [channel, setChannel] = useState('max');
   const [selectedPoint, setSelectedPoint] = useState(0);
   const [territoryPlanOpen, setTerritoryPlanOpen] = useState(false);
+  const [demoRoles, setDemoRoles] = useState<DemoRoleData[]>([]);
+  const [selectedDemoRole, setSelectedDemoRole] = useState<DemoRole>('CHAIRMAN');
+  const [demoSpentRub, setDemoSpentRub] = useState('');
   const imageBase = `${import.meta.env.BASE_URL}images/`;
 
   useEffect(() => {
     document.documentElement.dataset.contrast = contrast ? 'high' : 'normal';
   }, [contrast]);
+
+  useEffect(() => {
+    let active = true;
+    fetchJson<DemoRoleData[]>(`${import.meta.env.BASE_URL}data/role-demos.json`, false)
+      .then(data => { if (active) setDemoRoles(data); })
+      .catch(() => { if (active) setDemoRoles([]); });
+    return () => { active = false; };
+  }, []);
 
   useEffect(() => {
     document.documentElement.dataset.largeText = largeText ? 'true' : 'false';
@@ -293,6 +308,8 @@ export default function PublicLanding({ onLogin, initialData = getPrerenderedDat
   }, [refreshData, initialData]);
 
   const selectedMessenger = content?.messengerLinks.find(item => item.id === channel);
+  const selectedDemo = demoRoles.find(item => item.role === selectedDemoRole);
+  const demoBudgetLine = content?.budget[0];
   const budgetLines = content ? (budgetMode === 'membership' ? content.budget : content.targetBudget) : [];
   const budgetTotal = content ? (budgetMode === 'membership' ? content.budgetTotals.membershipPlanYearRub : content.budgetTotals.targetPlanYearRub) : 0;
   const visibleMeetings = meetings;
@@ -328,7 +345,7 @@ export default function PublicLanding({ onLogin, initialData = getPrerenderedDat
       <Space wrap>
         <Button icon={<EyeOutlined />} aria-pressed={contrast || largeText} onClick={() => { setContrast(value => !value); setLargeText(value => !value); }}>{contrast ? 'Обычный вид' : 'Крупно и контрастно'}</Button>
         <Button onClick={() => void refreshData(true)} loading={loading}>Обновить данные</Button>
-        <Button type="primary" onClick={onLogin}>Личный кабинет <ArrowRightOutlined /></Button>
+        {apiEnabled && <Button type="primary" onClick={onLogin}>Личный кабинет <ArrowRightOutlined /></Button>}
       </Space>
     </header>
     {loadError && <div className="public-refresh-error" role="status"><Alert type="warning" showIcon message="Не удалось обновить данные. Показана последняя загруженная версия." description={loadError} /></div>}
@@ -336,10 +353,10 @@ export default function PublicLanding({ onLogin, initialData = getPrerenderedDat
     <section className="public-hero" id="top">
       <div className="public-hero-copy">
         <Tag className="public-kicker"><span className="public-live-dot" /> МОСКОВСКАЯ ОБЛАСТЬ · КОЛОМЕНСКИЙ ОКРУГ</Tag>
-        <Title><span className="hero-title-line">Хорошово —</span><em className="hero-title-line hero-title-accent">территория</em><em className="hero-title-line hero-title-accent hero-title-last">добрососедства</em></Title>
+        <Title level={1} className="public-hero-title">СПК «ХОРОШОВО-1»</Title>
         <Paragraph>Место, где важны земля, природа и люди рядом. Открытая информация о жизни СПК «Хорошово-1» — для каждого садовода.</Paragraph>
         <Space wrap className="public-hero-actions">
-          <Button className="public-cta-primary" type="primary" size="large" onClick={onLogin}>Войти в кабинет <ArrowRightOutlined /></Button>
+          {apiEnabled ? <Button className="public-cta-primary" type="primary" size="large" onClick={onLogin}>Войти в кабинет <ArrowRightOutlined /></Button> : <Button className="public-cta-primary" type="primary" size="large" href="#demo-cabinets">Демо-кабинеты <ArrowRightOutlined /></Button>}
           <Button size="large" href="#open-info">Узнать о кооперативе</Button>
         </Space>
         <div className="public-location"><EnvironmentOutlined /> {content.location}</div>
@@ -356,6 +373,26 @@ export default function PublicLanding({ onLogin, initialData = getPrerenderedDat
       <div><strong>{content.territoryStats.commonLandSqm.toLocaleString('ru-RU')} м²</strong><span>земли общего пользования</span></div>
       <div><strong>{content.territoryStats.plannedPlots}</strong><span>проектируемых участков</span></div>
       <div><strong>{content.territoryStats.ownedPlots}</strong><span>участков с правообладателями</span></div>
+    </section>
+
+    <section className="public-section public-reveal public-demo-section" id="demo-cabinets">
+      <div className="public-section-heading"><div><Text className="public-eyebrow">ОЗНАКОМЛЕНИЕ С ПОРТАЛОМ</Text><Title level={2}>Демо-кабинеты</Title></div><Text type="secondary">Обезличенные примеры интерфейса и полномочий</Text></div>
+      <Card className="public-demo-card">
+        <p className="public-demo-intro">Выбери роль, чтобы посмотреть её рабочую панель. Данные демонстрационные, без персональных сведений.</p>
+        <div className="demo-preview-tabs" role="group" aria-label="Выбор демо-кабинета">
+          {demoRoles.map(item => <Button key={item.role} type={selectedDemoRole === item.role ? 'primary' : 'default'} aria-pressed={selectedDemoRole === item.role} onClick={() => { setSelectedDemoRole(item.role); setDemoSpentRub(''); }}>{item.label}</Button>)}
+        </div>
+        {selectedDemo ? <div className="demo-preview-panel">
+          <div className="public-demo-title-row"><div><Text className="public-eyebrow">{selectedDemo.role}</Text><Title level={3}>{selectedDemo.title}</Title><p>{selectedDemo.description}</p></div><Tag color="processing">ДЕМО</Tag></div>
+          <div className="demo-preview-grid">{selectedDemo.panels.map(panel => <div key={panel.label}><small>{panel.label}</small><strong>{panel.value}</strong><span>{panel.detail}</span></div>)}</div>
+          <div className="public-demo-permissions"><strong>Полномочия роли</strong><ul>{selectedDemo.permissions.map(permission => <li key={permission}>{permission}</li>)}</ul></div>
+          {demoBudgetLine && <div className="public-demo-spent">
+            <div><strong>Фактические расходы · spentRub</strong><p>Статья: {demoBudgetLine.label}. План: {demoBudgetLine.planRub === null ? '—' : formatRub(demoBudgetLine.planRub)}.</p></div>
+            {selectedDemo.role === 'ACCOUNTANT' ? <label>Демо-значение (₽)<Input type="number" min="0" value={demoSpentRub} onChange={event => setDemoSpentRub(event.target.value)} placeholder="Введите сумму для просмотра" /></label> : <div className="public-demo-locked"><strong>Изменение заблокировано</strong><span>{selectedDemo.role === 'CHAIRMAN' || selectedDemo.role === 'BOARD' ? 'Председатель и правление могут работать с плановыми разделами, но фактическое исполнение spentRub в этой демо-модели изменяет только бухгалтер.' : 'Для этой роли доступен просмотр, но не изменение фактических расходов.'}</span></div>}
+          </div>}
+          <div className="public-demo-notice"><strong>Демо-режим без записи в БД</strong><span>Введённое значение существует только в этом окне и не отправляется на сервер.</span></div>
+        </div> : <p className="public-empty-state">Не удалось загрузить данные демо-кабинетов. Проверь файл public/data/role-demos.json.</p>}
+      </Card>
     </section>
 
     <section className="public-section public-reveal" id="open-info">
@@ -441,7 +478,7 @@ export default function PublicLanding({ onLogin, initialData = getPrerenderedDat
           <CalendarOutlined /><div><strong>{item.title}</strong><span>{item.date}{item.detail ? ` · ${item.detail}` : ''}</span></div>
         </article>)}</div>
         <p className="public-source-note">В списке могут отображаться как опубликованные сведения, так и действующие регламентные положения. Проект протокола не означает, что документ подписан.</p>
-        <Button type="link" onClick={onLogin}>Документы и решения в кабинете <ArrowRightOutlined /></Button>
+        {apiEnabled && <Button type="link" onClick={onLogin}>Документы и решения в кабинете <ArrowRightOutlined /></Button>}
       </Card>
     </section>
 
@@ -484,8 +521,8 @@ export default function PublicLanding({ onLogin, initialData = getPrerenderedDat
           {content.messengerLinks.map(item => <Button key={item.id} className="public-channel-button" type={channel === item.id ? 'primary' : 'default'} onClick={() => setChannel(item.id)}>{item.label}</Button>)}
         </div>
         <p>{selectedMessenger?.note}</p>
-        {selectedMessenger?.url && <Button href={selectedMessenger.url} target="_blank" rel="noopener noreferrer" size="large">Открыть {selectedMessenger.label} <ArrowRightOutlined /></Button>}
-        <Button type="primary" size="large" onClick={onLogin}>Обратиться в правление <ArrowRightOutlined /></Button>
+        {isSafeExternalUrl(selectedMessenger?.url) && <a className="public-external-link" href={selectedMessenger.url} target="_blank" rel="noopener noreferrer">Открыть {selectedMessenger.label} <ArrowRightOutlined /></a>}
+        {apiEnabled && <Button type="primary" size="large" onClick={onLogin}>Обратиться в правление <ArrowRightOutlined /></Button>}
       </div>
     </section>
 
@@ -496,7 +533,7 @@ export default function PublicLanding({ onLogin, initialData = getPrerenderedDat
     <footer className="public-footer"><div><strong>{content.organization}</strong><span>{content.legal.fullName}</span></div>
       <span>Открытость · Ответственность · Соседство</span>
       <span className="public-updated-at" aria-live="polite">Данные обновлены: {lastUpdated ? formatUpdatedTime(lastUpdated) : '—'}</span>
-      <Button type="link" onClick={onLogin}>Войти в кабинет <ArrowRightOutlined /></Button>
+      {apiEnabled && <Button type="link" onClick={onLogin}>Войти в кабинет <ArrowRightOutlined /></Button>}
     </footer>
   </main></>;
 }
