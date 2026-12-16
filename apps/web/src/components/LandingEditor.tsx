@@ -117,7 +117,7 @@ export default function LandingEditor({ role }: { role: RoleCode }) {
   if (loading) return <Spin size="large" />;
   if (!editable.length) return <Alert type="info" showIcon message="У активной роли нет прав редактировать публичную главную." />;
 
-  const itemList = (name: string, fields: Array<{ name: number; key: number }>, add: (defaultValue?: Record<string, unknown>) => void, remove: (index: number) => void, kind: 'infrastructure' | 'accessPoints' | 'announcements' | 'messengerLinks' | 'agendaProjects' | 'revisionNotes') => {
+  const itemList = (fields: Array<{ name: number; key: number }>, add: (defaultValue?: Record<string, unknown>) => void, remove: (index: number) => void, kind: 'infrastructure' | 'accessPoints' | 'announcements' | 'messengerLinks' | 'agendaProjects' | 'revisionNotes') => {
     const fixed = kind === 'accessPoints';
     return <Space direction="vertical" style={{ width: '100%' }} size="middle">
       {fields.map((field) => <Card size="small" key={field.key} title={kind === 'accessPoints' ? `Точка доступа ${field.name + 1}` : `Запись ${field.name + 1}`} extra={!fixed && <Button danger type="text" icon={<MinusCircleOutlined />} onClick={() => remove(field.name)}>Удалить</Button>}>
