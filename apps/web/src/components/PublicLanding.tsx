@@ -158,6 +158,43 @@ async function fetchApiData(force: boolean): Promise<LoadedPublicData> {
   const request = <T,>(path: string) => fetchJson<T>(`${base}${path}`, force);
   const landingResponse = await request<LandingApiPayload>('/landing');
   const landing = landingResponse.data ?? landingResponse;
+  if (!landing.landing && landing.content && typeof landing.content === 'object') {
+    const sections = landing.content as Record<string, any>;
+    const dataBase = `${import.meta.env.BASE_URL}data/`;
+    const [base, infrastructureFallback, membershipFallback, targetFallback, announcementsFallback, accessFallback, messengersFallback, weatherFallbackData] = await Promise.all([
+      fetchJson<Omit<PublicContent,'infrastructure'|'budget'|'targetBudget'|'accessPoints'|'messengerLinks'>>(`${dataBase}landing.json`,force),
+      fetchJson<InfrastructureItem[]>(`${dataBase}infrastructure.json`,force),
+      fetchJson<BudgetLine[]>(`${dataBase}budget-membership.json`,force),
+      fetchJson<BudgetLine[]>(`${dataBase}budget-target.json`,force),
+      fetchJson<Announcement[]>(`${dataBase}announcements.json`,force),
+      fetchJson<AccessPoint[]>(`${dataBase}access-points.json`,force),
+      fetchJson<MessengerLink[]>(`${dataBase}messengers.json`,force),
+      fetchJson<{message?:string}>(`${dataBase}weather-fallback.json`,force),
+    ]);
+    const sectionItems=(key:string,fallback:unknown[])=>Array.isArray(sections[key]?.items)?sections[key].items:fallback;
+    const result:LoadedPublicData={
+      content:{
+        ...base,
+        infrastructure:sectionItems('infrastructure',infrastructureFallback) as InfrastructureItem[],
+        budget:Array.isArray(sections.membershipBudget?.lines)?sections.membershipBudget.lines:membershipFallback,
+        targetBudget:Array.isArray(sections.targetBudget?.lines)?sections.targetBudget.lines:targetFallback,
+        accessPoints:sectionItems('accessPoints',accessFallback) as AccessPoint[],
+        messengerLinks:sectionItems('messengerLinks',messengersFallback) as MessengerLink[],
+        documents:sectionItems('documents',base.documents??[]) as PublicDocument[],
+      },
+      announcements:sectionItems('announcements',announcementsFallback) as Announcement[],
+      meetings:[
+        ...normaliseMeetings(Array.isArray(landing.meetings)?landing.meetings:[]),
+        ...sectionItems('meetings',[]).map((m:any,i)=>({id:String(m.id??'import-'+i),title:String(m.title??'Собрание'),date:String(m.date??m.body??'Дата не указана')})),
+      ],
+      weather:landing.weather??null,
+      weatherFallback:weatherFallbackData.message??'',
+      updatedAt:new Date().toISOString(),
+    };
+    const merged=applyImportedSections(result,readImportedSections());
+    saveCachedData(merged);
+    return merged;
+  }
 
   const optional = async <T,>(path: string, fallback: T): Promise<T> => {
     try { return await request<T>(path); } catch { return fallback; }
