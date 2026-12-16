@@ -148,6 +148,8 @@ model User {
   docVersions        DocumentVersion[]
   auditLogs          AuditLog[]
   plotStatusChanges  PlotStatusHistory[]           @relation("PlotStatusChangedBy")
+  maxBindingChallenges MaxBindingChallenge[]
+  maxConversationLink  MaxConversationLink?
 }
 
 model UserRole {
@@ -509,4 +511,31 @@ model PublicLandingSection {
   updatedAt   DateTime @updatedAt
   updatedById String?
   @@index([updatedAt])
+}
+
+model MaxBindingChallenge {
+  id         String   @id @default(cuid())
+  userId     String
+  payload    String   @unique
+  expiresAt  DateTime
+  consumedAt DateTime?
+  createdAt  DateTime @default(now())
+  user       User     @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@index([userId, createdAt])
+  @@index([expiresAt, consumedAt])
+}
+
+model MaxConversationLink {
+  id              String   @id @default(cuid())
+  userId          String   @unique
+  chatId          String
+  maxUserId       String
+  consentedAt     DateTime @default(now())
+  revokedAt       DateTime?
+  initiatedByUser Boolean  @default(true)
+  user            User     @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@unique([chatId, maxUserId])
+  @@index([revokedAt])
 }

@@ -17,10 +17,12 @@ import { createAppeal, listMyAppeals, listAppealsInbox, getAppeal, replyToAppeal
 import { createPaymentReceipt, confirmManualPayment, applyAcquiringWebhook, importRshb1CClientBankExchange } from './services/receipts.js';
 import { createVotingReceipt } from './services/voting-receipts.js';
 import { queueMeetingAgendaNotice, generateMeetingProtocolDraft, deliverAgendaNotice, type AgendaNoticeQueue } from './services/meeting-docs.js';
-import { handleMaxWebhook, createMaxBindingChallenge } from './services/max-notifier.js';
+import { handleMaxWebhook, createMaxBindingChallenge, configureMaxConversationLinkStore } from './services/max-notifier.js';
+import { PrismaMaxConversationLinkStore } from './services/max-link-store.js';
 import {LANDING_SECTIONS,canEditLandingSection,validateLandingSectionPayload,assertLandingRoleConstraints} from './services/public-landing.js';
 
 const prisma = new PrismaClient();
+configureMaxConversationLinkStore(new PrismaMaxConversationLinkStore(prisma));
 const app = Fastify({ logger: true });
 app.decorateRequest('actor', null);
 
