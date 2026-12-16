@@ -71,7 +71,11 @@ export function detectPersonalData(text:string):ImportWarning[] {
 function splitSections(text:string):Record<string,unknown> {
   const sections:Record<string,unknown>={};
   const lines=text.split(/\r?\n/); let active:string|null=null; let buffer:string[]=[];
-  const flush=()=>{if(active)sections[active]={items:[{id:'import-'+active,title:HEADINGS.find(h=>h.key===active)?.names[0]??active,body:buffer.join('\n').trim()}]};};
+  const flush=()=>{if(!active)return;const body=buffer.join('\n').trim();const title=HEADINGS.find(h=>h.key===active)?.names[0]??active;
+    if(active==='infrastructure')sections[active]={items:[{id:'import-infrastructure',title,status:'pending',stateLabel:'Требует проверки',detail:body}]};
+    else if(active==='accessPoints')sections[active]={items:buffer.map(line=>line.trim()).filter(Boolean).map((line,index)=>{const parts=line.split(/\\s+[—–-]\\s+|:\\s*/);return {id:'import-access-'+index,name:parts[0]??line,detail:parts.slice(1).join(' — ')||line};})};
+    else sections[active]={items:[{id:'import-'+active,title,body}]};
+  };
   for(const line of lines){const heading=HEADINGS.find(h=>h.names.some(n=>new RegExp('^\\s{0,3}#{0,3}\\s*'+n+'\\s*:?\\s*$','i').test(line)));if(heading){flush();active=heading.key;buffer=[];}else if(active)buffer.push(line);}
   flush(); return sections;
 }
@@ -112,7 +116,7 @@ export async function parseBulkFile(file:File,role='RESIDENT'):Promise<BulkImpor
     text=await extractPdfText(await file.arrayBuffer());
     if(!text.trim())warnings.push({code:'PDF_SCAN',message:'В PDF не найден текстовый слой. Вероятно, это скан: нужен OCR или исходный DOCX/TXT.'});
   } else throw new Error('Формат не поддерживается. Используй XLSX, CSV, DOCX, TXT, MD, текстовый PDF или JSON.');
-  if(text.trim()&&!Object.keys(sections).length)sections=splitSections(text);
+  if(text.trim()&&!Object.keys(sections).length)sections=splitSections(text);\n  if(Array.isArray((sections.accessPoints as {items?:unknown[]}|undefined)?.items)&&((sections.accessPoints as {items:unknown[]}).items.length!==6))warnings.push({code:'ACCESS_POINTS_COUNT',message:'Для серверного сохранения раздела «Точки доступа» требуется ровно 6 структурированных строк. Проверь раздел или импортируй JSON.'});
   if(text.trim()) {
     warnings.push(...detectPersonalData(text));
     document={id:'doc-'+Date.now(),title:name.replace(/\.[^.]+$/,''),fileName:name,path:'',category:'other',isPublic:false,showTextPreview:true,extractedText:text,uploadedAt:moscowNow()};
