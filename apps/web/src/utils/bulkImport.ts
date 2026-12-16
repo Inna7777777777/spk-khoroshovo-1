@@ -117,7 +117,8 @@ export async function parseBulkFile(file:File,role='RESIDENT'):Promise<BulkImpor
     text=await extractPdfText(await file.arrayBuffer());
     if(!text.trim())warnings.push({code:'PDF_SCAN',message:'В PDF не найден текстовый слой. Вероятно, это скан: нужен OCR или исходный DOCX/TXT.'});
   } else throw new Error('Формат не поддерживается. Используй XLSX, CSV, DOCX, TXT, MD, текстовый PDF или JSON.');
-  if(text.trim()&&!Object.keys(sections).length)sections=splitSections(text);\n  if(Array.isArray((sections.accessPoints as {items?:unknown[]}|undefined)?.items)&&((sections.accessPoints as {items:unknown[]}).items.length!==6))warnings.push({code:'ACCESS_POINTS_COUNT',message:'Для серверного сохранения раздела «Точки доступа» требуется ровно 6 структурированных строк. Проверь раздел или импортируй JSON.'});
+  if(text.trim()&&!Object.keys(sections).length)sections=splitSections(text);
+  if(Array.isArray((sections.accessPoints as {items?:unknown[]}|undefined)?.items)&&((sections.accessPoints as {items:unknown[]}).items.length!==6))warnings.push({code:'ACCESS_POINTS_COUNT',message:'Для серверного сохранения раздела «Точки доступа» требуется ровно 6 структурированных строк. Проверь раздел или импортируй JSON.'});
   if(text.trim()) {
     warnings.push(...detectPersonalData(text));
     document={id:'doc-'+Date.now(),title:name.replace(/\.[^.]+$/,''),fileName:name,path:'',category:'other',isPublic:false,showTextPreview:true,extractedText:text,uploadedAt:moscowNow()};
