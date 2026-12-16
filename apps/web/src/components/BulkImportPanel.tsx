@@ -31,11 +31,11 @@ async function preserveAccountantActuals(section:string, content:unknown, role:s
   }
  }
  const old=Array.isArray(previous.lines)?previous.lines as Array<Record<string,unknown>>:[];
- const byLabel=new Map(old.map(line=>[String(line.label??'').trim().toLocaleLowerCase('ru-RU'),line]));
+ const byLabel=new Map<string,Record<string,unknown>>(old.map(line=>[String(line.label??'').trim().toLocaleLowerCase('ru-RU'),line] as [string,Record<string,unknown>]));
  const used=new Set<string>();
- const lines=next.lines.map(line=>{
+ const lines:Array<Record<string,unknown>>=next.lines.map(line=>{
   const key=String(line.label??'').trim().toLocaleLowerCase('ru-RU');
-  const prior=old.find(x=>String(x.id)===String(line.id))??byLabel.get(key);
+  const prior:Record<string,unknown>|undefined=old.find(x=>String(x.id)===String(line.id))??byLabel.get(key);
   if(prior)used.add(String(prior.id));
   return {...line,id:prior?.id??line.id,spentRub:prior?.spentRub??null};
  });
