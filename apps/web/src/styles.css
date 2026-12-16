@@ -111,3 +111,14 @@ body { background: var(--color-paper); }
 @media (max-width:420px) { .public-status-row { align-items:flex-start; flex-direction:column; gap:5px; }.public-weather-stats { flex-direction:column; gap:6px; }.public-hero h1.ant-typography { font-size:42px; } }
 html[data-contrast="high"] .public-landing { background:#fff; }
 html[data-contrast="high"] .public-info-card,html[data-contrast="high"] .public-place-card,html[data-contrast="high"] .public-budget-card { border:2px solid var(--color-line); }
+
+/* Editable public content: budget rows and neighbour-help contacts. */
+.public-budget-lines { display:grid; gap:18px; margin-top:22px; }
+.public-budget-line { padding:16px 0; border-top:1px solid var(--color-line); }
+.public-budget-line-heading { color:var(--color-pine); margin-bottom:9px; }
+.public-budget-values { display:flex; flex-wrap:wrap; gap:10px 22px; margin:8px 0 4px; color:var(--color-muted); font-size:13px; }
+.public-budget-values b { color:var(--color-ink); }
+.public-budget-line .ant-progress { margin:4px 0 0; }
+.public-helper-list { display:grid; gap:10px; margin-top:16px; }
+.public-helper { display:grid; gap:3px; padding:12px 14px; border:1px solid rgba(255,255,255,.28); border-radius:12px; color:#fff; }
+.public-helper span,.public-helper small { color:#e0e8e1; }

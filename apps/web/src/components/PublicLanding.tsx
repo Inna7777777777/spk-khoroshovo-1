@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Button, Card, Col, Progress, Row, Space, Tag, Typography } from 'antd';
-import { ArrowRightOutlined, CalendarOutlined, CheckCircleOutlined, EnvironmentOutlined, EyeOutlined, SafetyCertificateOutlined, TeamOutlined, ThunderboltOutlined, WifiOutlined } from '@ant-design/icons';
+import { ArrowRightOutlined, CalendarOutlined, CheckCircleOutlined, EnvironmentOutlined, EyeOutlined, SafetyCertificateOutlined, ThunderboltOutlined, WifiOutlined } from '@ant-design/icons';
 import { api } from '../lib/api';
 import { SITE_CONTENT, type NetworkStatus } from '../data/siteContent';
 
@@ -64,7 +64,7 @@ export default function PublicLanding({ onLogin }: { onLogin: () => void }) {
     <header className="public-topbar">
       <a className="public-brand" href="#top" aria-label="СПК Хорошово-1 — главная">
         <span className="public-brand-mark">Х1</span>
-        <span><strong>СПК «ХОРОШОВО-1»</strong><small>Официальный портал кооператива</small></span>
+        <span><strong>{SITE_CONTENT.organization}</strong><small>Официальный портал кооператива</small></span>
       </a>
       <Space wrap>
         <Button icon={<EyeOutlined />} onClick={() => setContrast(v => !v)}>{contrast ? 'Обычный вид' : 'Крупно и контрастно'}</Button>
@@ -120,7 +120,7 @@ export default function PublicLanding({ onLogin }: { onLogin: () => void }) {
     </section>
 
     <section className="public-section public-budget-section">
-      <div className="public-section-heading"><div><Text className="public-eyebrow">ОТКРЫТОСТЬ И ОТЧЁТНОСТЬ</Text><Title level={2}>Исполнение годовой сметы</Title></div><Tag color="green">Открытый контроль</Tag></div>
+      <div className="public-section-heading"><div><Text className="public-eyebrow">ОТКРЫТОСТЬ И ОТЧЁТНОСТЬ</Text><Title level={2}>Исполнение сметы · {SITE_CONTENT.budgetPeriod}</Title></div><Tag color="green">Открытый контроль</Tag></div>
       <Card className="public-budget-card">
         <div className="public-budget-copy"><SafetyCertificateOutlined className="public-large-icon"/><Title level={3}>Каждый рубль должен быть объясним</Title><Paragraph>Плановые и фактические показатели ниже заполняются вручную в едином файле данных. Незаполненные суммы не заменяются макетными значениями.</Paragraph></div>
         <div className="public-budget-lines">
