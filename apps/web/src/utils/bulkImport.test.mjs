@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { detectPersonalData, parseBudgetRows, parseCsv } from './bulkImport.ts';
+import { detectPersonalData, parseBudgetRows, parseBulkFile, parseCsv, splitSections } from './bulkImport.ts';
 
 test('CSV maps estimate columns and preserves empty actuals as null', () => {
   const rows = parseCsv('Статья;План;Факт;Примечание\nДорога;1000;;Не подтверждено\nКанава;500;250;Акт');
@@ -22,4 +22,23 @@ test('detects Russian phone, email, passport and bank-card-like values', () => {
   for (const code of ['RU_PHONE', 'EMAIL', 'PASSPORT', 'BANK_CARD']) {
     assert.ok(warnings.some(w => w.code === code), 'missing warning '+code);
   }
+});
+
+test('text headings are split into landing sections', () => {
+  const sections = splitSections('Инфраструктура\nОсмотр сети\n\nОбъявления\nПлановые работы');
+  assert.equal(sections.infrastructure.items[0].detail, 'Осмотр сети');
+  assert.equal(sections.announcements.items[0].body, 'Плановые работы');
+});
+test('text document receives Moscow upload timestamp and private-by-default metadata', async () => {
+  const file = new File(['Ревизия\nПроверить документы'], 'revizia.txt', { type: 'text/plain' });
+  const result = await parseBulkFile(file, 'CHAIRMAN');
+  assert.equal(result.document.isPublic, false);
+  assert.equal(result.document.showTextPreview, true);
+  assert.match(result.document.uploadedAt, /\\+03:00$/);
+  assert.equal(result.sections.revisionNotes.items[0].body, 'Проверить документы');
+});
+test('image-only PDF gives an explicit scan warning', async () => {
+  const file = new File(['%PDF-1.4\n%%EOF'], 'scan.pdf', { type: 'application/pdf' });
+  const result = await parseBulkFile(file);
+  assert.ok(result.warnings.some(w => w.code === 'PDF_SCAN'));
 });
