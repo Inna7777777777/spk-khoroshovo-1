@@ -9,7 +9,7 @@ type VoteChoice = 'За'|'Против'|'Воздержался';
 type LocalEvent = { id:string; date:string; title:string; description:string; custom?:boolean };
 type LocalTopic = { id:string; title:string; body:string; replies:Array<{id:string;body:string;at:string}> };
 type LocalVote = { id:string; title:string; points:string[]; votes:Record<string,VoteChoice> };
-type LocalDoc = { id:string; title:string; fileName:string; dataUrl?:string; url?:string };
+type LocalDoc = { id:string; title:string; fileName:string; dataUrl?:string; url?:string; category?:string; isPublic?:boolean; showTextPreview?:boolean; extractedText?:string; uploadedAt?:string };
 type LocalState = { budget:Array<{id:string;label:string;planRub:number;spentRub:number|null}>; announcements:Array<{id:string;title:string;body:string;at:string}>; documents:LocalDoc[]; appeals:Array<{id:string;subject:string;body:string;at:string;status:string}>; events:LocalEvent[]; votes:LocalVote[]; topics:LocalTopic[]; chat:Array<{id:string;body:string;at:string}>; eligibleMembers:number|null };
 const KEY='spk-khoroshovo-local-cabinet-v1';
 const id=()=>globalThis.crypto?.randomUUID?.()??String(Date.now())+Math.random().toString(16).slice(2);
@@ -40,6 +40,22 @@ export default function LocalCabinet({onExit}:{onExit:()=>void}){
  const [camera,setCamera]=useState(false);const [mediaError,setMediaError]=useState('');const videoRef=useRef<HTMLVideoElement>(null);const streamRef=useRef<MediaStream|null>(null);
  useEffect(()=>{if(!localStorage.getItem(KEY)){let alive=true;const base=import.meta.env.BASE_URL+'data/';Promise.all([fetch(base+'budget-membership.json').then(r=>r.ok?r.json():[]),fetch(base+'announcements.json').then(r=>r.ok?r.json():[]),fetch(base+'meetings.json').then(r=>r.ok?r.json():[]),fetch(base+'landing.json').then(r=>r.ok?r.json():{documents:[]})]).then(([budget,announcements,meetings,landing])=>{if(!alive)return;setData(old=>({...old,budget:Array.isArray(budget)?budget.map((v:any)=>({id:String(v.id),label:String(v.label),planRub:Number(v.planRub??0),spentRub:v.spentRub===null?null:Number(v.spentRub)})):old.budget,announcements:Array.isArray(announcements)?announcements.map((v:any)=>({id:String(v.id??id()),title:String(v.title??''),body:String(v.body??''),at:String(v.publishedAt??new Date().toISOString())})):old.announcements,votes:Array.isArray(meetings)?meetings.flatMap((m:any)=>Array.isArray(m.points)?m.points.map((point:string,index:number)=>({id:String(m.id)+'-'+index,title:String(m.title)+': '+String(point),points:[],votes:{}})):[]):old.votes,documents:Array.isArray((landing as {documents?:any[]})?.documents)?landing.documents.map((d:any)=>({id:String(d.id),title:String(d.title),fileName:String(d.fileName),url:base+d.path})):old.documents}));}).catch(()=>undefined);return()=>{alive=false;};}},[]);
  useEffect(()=>{try{localStorage.setItem(KEY,JSON.stringify(data));}catch{message.error('Не удалось сохранить: закончилось место localStorage. Удали часть вложений или выгрузи их.');}},[data]);
+ useEffect(()=>{
+  const syncImported=(event?:Event)=>{
+   let imported:Record<string,any>={};
+   try{imported=(event as CustomEvent<Record<string,any>>|undefined)?.detail??JSON.parse(localStorage.getItem('spk-imported-public-data-v1')??'{}');}catch{return;}
+   setData(old=>({
+    ...old,
+    ...(Array.isArray(imported.membershipBudget?.lines)?{budget:imported.membershipBudget.lines.map((v:any)=>({id:String(v.id),label:String(v.label),planRub:Number(v.planRub??0),spentRub:v.spentRub===null?null:Number(v.spentRub)}))}:{}),
+    ...(Array.isArray(imported.announcements?.items)?{announcements:imported.announcements.items.map((v:any,i:number)=>({id:String(v.id??'import-'+i),title:String(v.title??''),body:String(v.body??''),at:String(v.publishedAt??new Date().toISOString())}))}:{}),
+    ...(Array.isArray(imported.documents?.items)?{documents:imported.documents.items.map((v:any)=>({id:String(v.id),title:String(v.title),fileName:String(v.fileName),category:String(v.category??'other'),isPublic:v.isPublic===true,showTextPreview:v.showTextPreview===true,extractedText:String(v.extractedText??''),uploadedAt:String(v.uploadedAt??'')}))}:{}),
+   }));
+  };
+  syncImported();
+  window.addEventListener('spk-imported-data-changed',syncImported);
+  window.addEventListener('storage',syncImported);
+  return()=>{window.removeEventListener('spk-imported-data-changed',syncImported);window.removeEventListener('storage',syncImported);};
+ },[]);
  useEffect(()=>()=>streamRef.current?.getTracks().forEach(t=>t.stop()),[]);
  const update=(patch:Partial<LocalState>)=>setData(old=>({...old,...patch}));
  const addAnnouncement=()=>{if(!title.trim()||!body.trim())return;update({announcements:[{id:id(),title:title.trim(),body:body.trim(),at:new Date().toISOString()},...data.announcements]});setTitle('');setBody('');};
