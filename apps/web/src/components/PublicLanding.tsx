@@ -146,7 +146,7 @@ export default function PublicLanding({ onLogin }: { onLogin: () => void }) {
   })), [content.meetings]);
   const visibleMeetings = meetings.length ? meetings : staticMeetings;
 
-  return <main className="public-landing">
+  return <main className="public-landing" id="main-content" tabIndex={-1}>\n    <a className="public-skip-link" href="#main-content">Перейти к основному содержимому</a>
     <header className="public-topbar">
       <a className="public-brand" href="#top" aria-label="СПК Хорошово-1 — главная">
         <img className="public-brand-logo" src={`${imageBase}logo-khoroshovo-1.png`} alt="" />
