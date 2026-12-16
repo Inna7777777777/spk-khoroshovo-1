@@ -57,6 +57,7 @@ const demoPreviews: Record<string, { metrics: string[]; rows: string[] }> = {
 export default function PublicLanding({ onLogin }: { onLogin: () => void }) {
   const [contrast, setContrast] = useState(false);
   const [landingContent, setLandingContent] = useState(SITE_CONTENT);
+  const [announcements, setAnnouncements] = useState<Array<{id?:string;title:string;body:string;publishedAt?:string}>>([]);
   const [channel, setChannel] = useState<(typeof channels)[number]['key']>('max');
   const [weather, setWeather] = useState<WeatherData | null>(null);
   const [weatherUnavailable, setWeatherUnavailable] = useState(false);
@@ -79,6 +80,8 @@ export default function PublicLanding({ onLogin }: { onLogin: () => void }) {
     let active = true;
     api<{content?:Record<string,unknown>;weather?:WeatherData|null;meetings?:ApiMeeting[]}>('public/landing').then(value=>{
       if(!active)return; const c=value.content??{};
+      const announcementData=c.announcements as {items?:Array<{id?:string;title:string;body:string;publishedAt?:string}>};
+      if(Array.isArray(announcementData?.items))setAnnouncements(announcementData.items);
       setLandingContent(current=>({...current,
         ...(Array.isArray((c.infrastructure as {items?:unknown[]})?.items)?{infrastructure:(c.infrastructure as {items:typeof landingContent.infrastructure}).items}:{}),
         ...(Array.isArray((c.accessPoints as {items?:unknown[]})?.items)?{accessPoints:(c.accessPoints as {items:typeof landingContent.accessPoints}).items}:{}),
@@ -189,6 +192,12 @@ export default function PublicLanding({ onLogin }: { onLogin: () => void }) {
           </Card>
         </Col>
       </Row>
+      <Card className="public-info-card" title={<><CalendarOutlined/> Объявления кооператива</>}>
+        {announcements.length ? announcements.map((item,index)=><div className="public-status-row" key={item.id??index}>
+          <div><strong>{item.title}</strong><div><Text type="secondary">{item.body}</Text></div></div>
+          {item.publishedAt && <Tag>{item.publishedAt}</Tag>}
+        </div>) : <Text type="secondary">Новых опубликованных объявлений пока нет.</Text>}
+      </Card>
     </section>
 
     <section className="public-section public-budget-section" id="budget">

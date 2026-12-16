@@ -12,7 +12,15 @@ export function validateLandingSectionPayload(section:string,payload:unknown):Re
  else if(section==='accessPoints'){if(!Array.isArray(payload.items)||payload.items.length!==6||!payload.items.every(x=>obj(x)&&typeof x.id==='string'&&typeof x.name==='string'&&typeof x.detail==='string'))throw Error('INVALID_ACCESS_POINTS');}
  else if(section==='messengerLinks'){if(!Array.isArray(payload.items)||payload.items.length>4||!payload.items.every(x=>obj(x)&&['max','whatsapp','vk','telegram'].includes(String(x.id))&&typeof x.label==='string'&&(x.url===null||(typeof x.url==='string'&&/^https:\/\//.test(x.url)))&&typeof x.note==='string'))throw Error('INVALID_MESSENGER_LINKS');}
  else if(['announcements','agendaProjects','revisionNotes'].includes(section)){if(!Array.isArray(payload.items)||payload.items.length>200||!payload.items.every(x=>obj(x)&&typeof x.title==='string'&&!!x.title.trim()&&typeof x.body==='string'&&x.body.length<=10000))throw Error('INVALID_PUBLIC_ITEMS');}
- else if(section==='budgetApproval'){if(typeof payload.approved!=='boolean')throw Error('INVALID_BUDGET_APPROVAL');if(payload.approved&&(typeof payload.protocolDate!=='string'||!/^\\d{4}-\\d{2}-\\d{2}$/.test(payload.protocolDate)||typeof payload.protocolNumber!=='string'||!payload.protocolNumber.trim()))throw Error('ASSEMBLY_PROTOCOL_REQUIRED');}
+ else if(section==='budgetApproval'){if(typeof payload.approved!=='boolean')throw Error('INVALID_BUDGET_APPROVAL');if(payload.approved&&(typeof payload.protocolDate!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(payload.protocolDate)||typeof payload.protocolNumber!=='string'||!payload.protocolNumber.trim()))throw Error('ASSEMBLY_PROTOCOL_REQUIRED');}
  else if(section==='accountingSummary'){if(!Array.isArray(payload.rows)||payload.rows.length>50||!payload.rows.every(x=>obj(x)&&Number.isInteger(x.year)&&rub(x.receivedRub)&&rub(x.spentRub)&&rub(x.cashEndRub)))throw Error('INVALID_ACCOUNTING_SUMMARY');}
  else if(section==='financialNotes'){if(typeof payload.note!=='string'||payload.note.length>10000)throw Error('INVALID_FINANCIAL_NOTE');}return payload;
+}
+
+export function assertLandingRoleConstraints(role:RoleCode,section:string,next:Record<string,unknown>,previous:unknown):void{
+ if(role==='ADMIN'||(section!=='membershipBudget'&&section!=='targetBudget')||(role!=='CHAIRMAN'&&role!=='BOARD'))return;
+ const before=obj(previous)&&Array.isArray(previous.lines)?previous.lines:[];
+ const prior=new Map(before.filter(obj).map(line=>[String(line.id),line.spentRub]));
+ const after=Array.isArray(next.lines)?next.lines:[];
+ for(const line of after){if(!obj(line))continue;const old=prior.get(String(line.id))??null;if((line.spentRub??null)!==old)throw Error('FORBIDDEN:accountant_spent_rub_only');}
 }

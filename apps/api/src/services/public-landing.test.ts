@@ -3,3 +3,10 @@ test('role matrix',()=>{assert.equal(canEditLandingSection('ADMIN','revisionNote
 test('budget values validation',()=>{assert.doesNotThrow(()=>validateLandingSectionPayload('membershipBudget',{lines:[{id:'x',label:'Дороги',planRub:2,spentRub:null}]}));assert.throws(()=>validateLandingSectionPayload('targetBudget',{lines:[{id:'x',label:'Дороги',planRub:-1,spentRub:null}]}),/INVALID_BUDGET_LINES/);});
 test('approved budget requires protocol',()=>{assert.throws(()=>validateLandingSectionPayload('budgetApproval',{approved:true}),/ASSEMBLY_PROTOCOL_REQUIRED/);assert.equal(validateLandingSectionPayload('budgetApproval',{approved:true,protocolDate:'2026-12-15',protocolNumber:'12'}).approved,true);});
 test('six access points required',()=>assert.throws(()=>validateLandingSectionPayload('accessPoints',{items:[]}),/INVALID_ACCESS_POINTS/));
+
+test('chairman and board cannot change accountant-only spentRub values',async()=>{
+ const {assertLandingRoleConstraints}=await import('./public-landing.js');
+ assert.throws(()=>assertLandingRoleConstraints('BOARD','membershipBudget',{lines:[{id:'road',spentRub:10}]},{lines:[{id:'road',spentRub:null}]}),/FORBIDDEN:accountant_spent_rub_only/);
+ assert.doesNotThrow(()=>assertLandingRoleConstraints('BOARD','membershipBudget',{lines:[{id:'road',planRub:200,spentRub:null}]},{lines:[{id:'road',planRub:100,spentRub:null}]}));
+ assert.doesNotThrow(()=>assertLandingRoleConstraints('ACCOUNTANT','membershipBudget',{lines:[{id:'road',spentRub:10}]},{lines:[{id:'road',spentRub:null}]}));
+});

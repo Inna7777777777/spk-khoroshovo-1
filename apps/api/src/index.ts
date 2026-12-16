@@ -18,7 +18,7 @@ import { createPaymentReceipt, confirmManualPayment, applyAcquiringWebhook, impo
 import { createVotingReceipt } from './services/voting-receipts.js';
 import { queueMeetingAgendaNotice, generateMeetingProtocolDraft, deliverAgendaNotice, type AgendaNoticeQueue } from './services/meeting-docs.js';
 import { handleMaxWebhook, createMaxBindingChallenge } from './services/max-notifier.js';
-import {LANDING_SECTIONS,canEditLandingSection,validateLandingSectionPayload} from './services/public-landing.js';
+import {LANDING_SECTIONS,canEditLandingSection,validateLandingSectionPayload,assertLandingRoleConstraints} from './services/public-landing.js';
 
 const prisma = new PrismaClient();
 const app = Fastify({ logger: true });
@@ -221,7 +221,8 @@ app.patch('/api/admin/landing/:section',async(request,reply)=>{const current=act
  if(!canEditLandingSection(current.activeRole,section))return reply.code(403).send({error:'FORBIDDEN:landing_section'});
  const content=validateLandingSectionPayload(section,body<{content?:unknown}>(request).content);
  return prisma.$transaction(async tx=>{const previous=await tx.publicLandingSection.findUnique({where:{section},select:{content:true}});
- const saved=await tx.publicLandingSection.upsert({where:{section},create:{section,content:content as never,updatedById:current.userId},update:{content:content as never,updatedById:current.userId}});
+ assertLandingRoleConstraints(current.activeRole,section,content,previous?.content??null);
+  const saved=await tx.publicLandingSection.upsert({where:{section},create:{section,content:content as never,updatedById:current.userId},update:{content:content as never,updatedById:current.userId}});
  await appendAuditLog(tx,{actorId:current.userId,action:'PUBLIC_LANDING_SECTION_UPDATED',entity:'PublicLandingSection',entityId:section,meta:{section,before:previous?.content??null,after:content},ip:request.ip});
  return {section:saved.section,content:saved.content,updatedAt:saved.updatedAt};});});
 registerWeatherRoutes(app);
