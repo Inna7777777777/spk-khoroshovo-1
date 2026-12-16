@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
+import BulkImportPanel from './BulkImportPanel';
 import { Alert, Button, Card, Col, Input, List, Row, Select, Space, Statistic, Tag, Typography, message } from 'antd';
 
 const { Title, Text } = Typography;
@@ -57,6 +58,7 @@ export default function LocalCabinet({onExit}:{onExit:()=>void}){
  const canEditBudget=role==='CHAIRMAN'||role==='BOARD'||role==='ACCOUNTANT';
  const panel=(heading:string,children:ReactNode)=><Card title={heading} style={{marginBottom:16}}>{children}</Card>;
  return <div className="portal-content local-cabinet">
+  <BulkImportPanel role={role==='RESIDENT'?'GARDENER_MEMBER':role}/>
   <div className="local-cabinet-header"><div><Title level={2}>Личный кабинет СПК «Хорошово-1»</Title><Text type="secondary">Изменения сохраняются в браузере на этом устройстве.</Text></div><Space wrap><Select value={role} onChange={setRole} options={Object.entries(roleLabels).map(([value,label])=>({value,label}))} style={{minWidth:210}}/><Button onClick={onExit}>На главную</Button></Space></div>
   <div className="local-nav">{[['overview','Обзор'],['weather','Погода'],['budget','Сметы'],['announcements','Объявления'],['documents','Документы'],['appeals','Обращения'],['calendar','Садовый календарь'],['votes','Голосование'],['forum','Форум'],['chat','Чат'],['calls','Звонки'],['settings','Настройки']].map(([key,label])=><Button key={key} type={tab===key?'primary':'default'} onClick={()=>setTab(key)}>{label}</Button>)}</div>
   {tab==='weather'&&panel('Погода · Хорошово-1',<><Text>Прогноз для координат 55.1417, 38.8144</Text><p><a href={weatherUrl} target="_blank" rel="noreferrer">Открыть Яндекс Погоду</a></p><Text type="secondary">В режиме без сервера используется внешняя ссылка на прогноз.</Text></>)}
