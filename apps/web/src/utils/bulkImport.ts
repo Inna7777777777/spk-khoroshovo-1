@@ -74,7 +74,7 @@ export function splitSections(text:string):Record<string,unknown> {
   const lines=text.split(/\r?\n/); let active:string|null=null; let buffer:string[]=[];
   const flush=()=>{if(!active)return;const body=buffer.join('\n').trim();const title=HEADINGS.find(h=>h.key===active)?.names[0]??active;
     if(active==='infrastructure')sections[active]={items:[{id:'import-infrastructure',title,status:'pending',stateLabel:'Требует проверки',detail:body}]};
-    else if(active==='accessPoints')sections[active]={items:buffer.map(line=>line.trim()).filter(Boolean).map((line,index)=>{const parts=line.split(/\\s+[—–-]\\s+|:\\s*/);return {id:'import-access-'+index,name:parts[0]??line,detail:parts.slice(1).join(' — ')||line};})};
+    else if(active==='accessPoints')sections[active]={items:buffer.map(line=>line.trim()).filter(Boolean).map((line,index)=>{const parts=line.split(/\s+[—–-]\s+|:\s*/);return {id:'import-access-'+index,name:parts[0]??line,detail:parts.slice(1).join(' — ')||line};})};
     else sections[active]={items:[{id:'import-'+active,title,body}]};
   };
   for(const line of lines){const heading=HEADINGS.find(h=>h.names.some(n=>new RegExp('^\\s{0,3}#{0,3}\\s*'+n+'\\s*:?\\s*$','i').test(line)));if(heading){flush();active=heading.key;buffer=[];}else if(active)buffer.push(line);}
@@ -106,7 +106,7 @@ export async function parseBulkFile(file:File,role='RESIDENT'):Promise<BulkImpor
     const xml=await unzipText(await file.arrayBuffer(),'xl/worksheets/sheet1.xml');
     const shared=await unzipText(await file.arrayBuffer(),'xl/sharedStrings.xml').catch(()=> '');
     const strings=[...shared.matchAll(/<t[^>]*>([\s\S]*?)<\/t>/g)].map(m=>decodeEntities(m[1]));
-    const rows=[...xml.matchAll(/<row\b[^>]*>([\s\S]*?)<\/row>/g)].map(m=>[...m[1].matchAll(/<c\b([^>]*)>([\s\S]*?)<\/c>/g)].map(c=>{const value=c[2].match(/<v>([\s\S]*?)<\/v>/)?.[1]??'';return /t="s"/.test(c[1])?strings[Number(value)]??'':decodeEntities(value);}));
+    const rows=[...xml.matchAll(/<row\b[^>]*>([\s\S]*?)<\/row>/g)].map(m=>[...m[1].matchAll(/<c\b([^>]*)>([\s\S]*?)<\/c>/g)].map(c=>{const value=c[2].match(/<v>([\s\S]*?)<\/v>/)?.[1]??'';if(/t="s"/.test(c[1]))return strings[Number(value)]??'';const inline=c[2].match(/<t(?:\s[^>]*)?>([\s\S]*?)<\/t>/);return inline?decodeEntities(inline[1]):decodeEntities(value);}));
     const headers=rows.shift()??[]; const objects=rows.map(r=>Object.fromEntries(headers.map((h,i)=>[h,r[i]??''])));
     const budget=parseBudgetRows(objects,role); warnings.push(...budget.warnings); sections={membershipBudget:{lines:budget.lines},targetBudget:{lines:budget.lines}};
     text=objects.map(o=>Object.values(o).join('\t')).join('\n');
