@@ -43,7 +43,7 @@ export function parseCsv(text:string):Record<string,unknown>[] {
   return rows.map(values=>Object.fromEntries(headers.map((h,i)=>[h,values[i]??''])));
 }
 const headerValue=(row:Record<string,unknown>, patterns:RegExp[])=>{const key=Object.keys(row).find(k=>patterns.some(p=>p.test(k)));return key===undefined?undefined:row[key];};
-const numOrNull=(v:unknown):number|null=>{const s=clean(v).replace(/\s/g,'').replace(',','.').replace(/[₽р.]/gi,'');if(!s)return null;const n=Number(s);return Number.isFinite(n)?n:null;};
+const numOrNull=(v:unknown):number|null=>{const s=clean(v).replace(/\s/g,'').replace(',','.').replace(/[₽р]/gi,'');if(!s)return null;const n=Number(s);return Number.isFinite(n)?n:null;};
 export function parseBudgetRows(rows:Record<string,unknown>[], role:string):{lines:Array<Record<string,unknown>>;warnings:ImportWarning[]} {
   const warnings:ImportWarning[]=[]; const canActual=role==='ACCOUNTANT'||role==='ADMIN';
   const lines=rows.map((row,index)=>{
