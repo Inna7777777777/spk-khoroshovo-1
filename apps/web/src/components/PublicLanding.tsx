@@ -375,7 +375,8 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
 
   const selectedMessenger = content?.messengerLinks.find(item => item.id === channel);
   const publicDocuments = (content?.documents ?? []).filter(doc => doc.isPublic !== false);
-  const visibleDocuments = documentCategory === 'all' ? publicDocuments : publicDocuments.filter(doc => (doc.category ?? 'other') === documentCategory);\n  const documentCategoryLabels: Record<string, string> = { charter: 'Устав и положения', meetings: 'Собрания и протоколы', finance: 'Сметы и финансы', revision: 'Ревизия', infrastructure: 'Инфраструктура', other: 'Прочее' };
+  const visibleDocuments = documentCategory === 'all' ? publicDocuments : publicDocuments.filter(doc => (doc.category ?? 'other') === documentCategory);
+  const documentCategoryLabels: Record<string, string> = { charter: 'Устав и положения', meetings: 'Собрания и протоколы', finance: 'Сметы и финансы', revision: 'Ревизия', infrastructure: 'Инфраструктура', other: 'Прочее' };
 
   const budgetLines = content ? (budgetMode === 'membership' ? content.budget : content.targetBudget) : [];
   const budgetTotal = content ? (budgetMode === 'membership' ? content.budgetTotals.membershipPlanYearRub : content.budgetTotals.targetPlanYearRub) : 0;
