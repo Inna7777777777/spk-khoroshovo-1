@@ -22,7 +22,7 @@ async function preserveAccountantActuals(section:string, content:unknown, role:s
   previous=(json.content?.[section]??{lines:[]}) as Record<string,unknown>;
  } else {
   const local=JSON.parse(localStorage.getItem(STORAGE_KEY)??'{}') as Record<string,unknown>;
-  previous=(local[section]??{lines:[]}) as Record<string,unknown>;
+  previous=(local[section]??{}) as Record<string,unknown>;
   if(!Array.isArray(previous.lines)) {
    const file=section==='membershipBudget'?'budget-membership.json':'budget-target.json';
    const response=await fetch(import.meta.env.BASE_URL+'data/'+file);
