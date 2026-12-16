@@ -70,7 +70,7 @@ export const SITE_CONTENT = {
     { id: 'waste', label: 'Вывоз ТКО и содержание площадки', planRub: null, spentRub: null },
     { id: 'security', label: 'Охрана, ворота и видеонаблюдение', planRub: null, spentRub: null },
   ] satisfies BudgetLine[],
-  meetings: [] satisfies MeetingItem[],
+  meetings: [] as MeetingItem[],
   territoryPoints: [
     {
       id: 'entrance-chanki',
@@ -83,5 +83,5 @@ export const SITE_CONTENT = {
       detail: 'Освещение и разъезд',
     },
   ] satisfies TerritoryPoint[],
-  localHelpers: [] satisfies LocalHelper[],
-} as const;
+  localHelpers: [] as LocalHelper[],
+};
