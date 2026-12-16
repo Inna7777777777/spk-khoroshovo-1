@@ -1,0 +1,24 @@
+{
+  email {$ACME_EMAIL}
+  servers {
+    protocols h1 h2 h3
+  }
+}
+
+{$APP_DOMAIN} {
+  encode zstd gzip
+
+  @api path /api/*
+  handle @api {
+    reverse_proxy api:4000
+  }
+
+  @livekit path /livekit/*
+  handle_path @livekit {
+    reverse_proxy livekit:7880
+  }
+
+  handle {
+    reverse_proxy web:80
+  }
+}
