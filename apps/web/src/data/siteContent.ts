@@ -3,8 +3,9 @@ export type NetworkStatus = 'ok' | 'seasonal' | 'warning' | 'pending';
 export type PublicChannelId = 'max' | 'whatsapp' | 'vk' | 'telegram';
 
 export interface InfrastructureItem { id: string; title: string; status: NetworkStatus; stateLabel: string; detail: string; }
-export interface BudgetLine { id: string; label: string; planRub: number | null; spentRub: number | null; note?: string; }
-export interface MeetingItem { id: string; date: string; title: string; quorum: string; points: string[]; }
+export interface BudgetLine { id: string; label: string; planRub: number | null; spentRub: number | null; note?: string; documents?: PublicDocument[]; }
+export interface MeetingItem { id: string; date: string; title: string; quorum: string; points: string[]; documents?: PublicDocument[]; }
+export interface RevisionNote { id: string; title: string; body: string; documents?: PublicDocument[]; }
 export interface TerritoryPoint { id: string; name: string; detail: string; }
 export interface LocalHelper { id: string; role: string; contact: string; note: string; }
 export interface MessengerLink { id: PublicChannelId; label: string; url: string | null; note: string; }

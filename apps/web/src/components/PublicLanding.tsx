@@ -13,8 +13,8 @@ type WeatherData = {
 };
 type Announcement = { id?: string; title: string; body: string; publishedAt?: string };
 type PublicMeeting = { id: string; title: string; date: string; detail?: string; startsAt?: string };
-type MeetingData = { id: string; title: string; date?: string; quorum?: string; points?: string[]; startsAt?: string; form?: string };
-type BudgetLine = { id: string; label: string; planRub: number | null; spentRub: number | null; note?: string };
+type MeetingData = { id: string; title: string; date?: string; quorum?: string; points?: string[]; startsAt?: string; form?: string; documents?: PublicDocument[] };
+type BudgetLine = { id: string; label: string; planRub: number | null; spentRub: number | null; note?: string; documents?: PublicDocument[] };
 type InfrastructureItem = { id: string; title: string; status: NetworkStatus; stateLabel: string; detail: string };
 type AccessPoint = { id: string; name: string; detail: string };
 type MessengerLink = { id: string; label: string; url: string | null; note: string };
@@ -515,7 +515,7 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
       </Card>
     </section>
 
-    <section className="public-section public-reveal public-documents-section" id="public-documents">\n      <div className="public-section-heading"><div><Text className="public-eyebrow">ОТКРЫТЫЕ МАТЕРИАЛЫ</Text><Title level={2}>Публичные документы</Title></div></div>\n      <Card className="public-info-card">{publicDocuments.length ? publicDocuments.map(doc => <div className="public-document-row" key={doc.id}><div><strong>{doc.title}</strong><small>{doc.fileName}{doc.sizeLabel ? ` · ${doc.sizeLabel}` : ''}</small></div><a href={`${import.meta.env.BASE_URL}${doc.path.replace(/^\\/+/, '')}`} target="_blank" rel="noopener noreferrer">Открыть / скачать <ArrowRightOutlined /></a></div>) : <p className="public-empty-state">Публичные документы пока не опубликованы.</p>}</Card>\n    </section>\n\n    <section className="public-section public-reveal" id="territory">
+    <section className="public-section public-reveal public-documents-section" id="public-documents">\n      <div className="public-section-heading"><div><Text className="public-eyebrow">ОТКРЫТЫЕ МАТЕРИАЛЫ</Text><Title level={2}>Публичные документы</Title></div></div>\n      <Card className="public-info-card">{publicDocuments.length ? publicDocuments.map(doc => <div className="public-document-row" key={doc.id}><div><strong>{doc.title}</strong><small>{doc.fileName}{doc.sizeLabel ? ` · ${doc.sizeLabel}` : ''}</small></div><a href={`${import.meta.env.BASE_URL}${doc.path}`} target="_blank" rel="noopener noreferrer">Открыть / скачать <ArrowRightOutlined /></a></div>) : <p className="public-empty-state">Публичные документы пока не опубликованы.</p>}</Card>\n    </section>\n\n    <section className="public-section public-reveal" id="territory">
       <div className="public-section-heading"><div><Text className="public-eyebrow">НАША ТЕРРИТОРИЯ</Text><Title level={2}>Ключевые точки</Title></div><Text type="secondary">План территории и точки доступа</Text></div>
       <Card className="territory-map-card">
         <div className="territory-plan-preview">
