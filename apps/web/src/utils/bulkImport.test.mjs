@@ -34,7 +34,7 @@ test('text document receives Moscow upload timestamp and private-by-default meta
   const result = await parseBulkFile(file, 'CHAIRMAN');
   assert.equal(result.document.isPublic, false);
   assert.equal(result.document.showTextPreview, true);
-  assert.match(result.document.uploadedAt, /\\+03:00$/);
+  assert.ok(result.document.uploadedAt.endsWith('+03:00'));
   assert.equal(result.sections.revisionNotes.items[0].body, 'Проверить документы');
 });
 test('image-only PDF gives an explicit scan warning', async () => {
