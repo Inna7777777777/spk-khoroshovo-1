@@ -7,6 +7,8 @@ const { Text, Paragraph }=Typography;
 const STORAGE_KEY='spk-imported-public-data-v1';
 const labels:Record<string,string>={infrastructure:'Инфраструктура',announcements:'Объявления',meetings:'Собрания',agendaProjects:'Повестка',accessPoints:'Точки доступа',revisionNotes:'Ревизия',membershipBudget:'Членская смета',targetBudget:'Целевая смета',documents:'Открытые документы'};
 const apiEnabled=import.meta.env.VITE_USE_API!=='false';
+const sectionAccess:Record<string,string[]>={ADMIN:Object.keys(labels),CHAIRMAN:['infrastructure','announcements','meetings','agendaProjects','accessPoints','membershipBudget','targetBudget','documents'],BOARD:['infrastructure','announcements','meetings','agendaProjects','accessPoints','membershipBudget','targetBudget','documents'],ACCOUNTANT:['membershipBudget','targetBudget'],AUDITOR:['revisionNotes']};
+
 async function preserveAccountantActuals(section:string, content:unknown, role:string):Promise<unknown> {
  if(!['membershipBudget','targetBudget'].includes(section)||['ACCOUNTANT','ADMIN'].includes(role))return content;
  const next=content as {lines?:Array<Record<string,unknown>>};
@@ -33,7 +35,7 @@ async function preserveAccountantActuals(section:string, content:unknown, role:s
   const key=String(line.label??'').trim().toLocaleLowerCase('ru-RU');
   const prior=old.find(x=>String(x.id)===String(line.id))??byLabel.get(key);
   if(prior)used.add(String(prior.id));
-  return {...line,spentRub:prior?.spentRub??null};
+  return {...line,id:prior?.id??line.id,spentRub:prior?.spentRub??null};
  });
  for(const prior of old)if(prior.spentRub!==null&&prior.spentRub!==undefined&&!used.has(String(prior.id)))lines.push(prior);
  return {...next,lines};
@@ -54,7 +56,7 @@ export default function BulkImportPanel({role}:{role:RoleCode|string}) {
   {result&&<Space direction="vertical" style={{width:'100%',marginTop:12}}>
    <Text strong>{result.sourceName}</Text>
    <Paragraph type="secondary">Предпросмотр: слева — текущее содержимое, справа — импортируемое. Отметь разделы, которые нужно применить.</Paragraph>
-   {Object.entries(result.sections).map(([key,value])=><Card size="small" key={key} title={<Checkbox checked={selected.includes(key)} disabled={['membershipBudget','targetBudget'].includes(key)&&!['ACCOUNTANT','ADMIN','CHAIRMAN','BOARD'].includes(String(role))} onChange={e=>setSelected(v=>e.target.checked?[...v,key]:v.filter(x=>x!==key))}>{labels[key]??key}</Checkbox>}>
+   {Object.entries(result.sections).map(([key,value])=><Card size="small" key={key} title={<Checkbox checked={selected.includes(key)} disabled={!(sectionAccess[String(role)]??[]).includes(key)} onChange={e=>setSelected(v=>e.target.checked?[...v,key]:v.filter(x=>x!==key))}>{labels[key]??key}</Checkbox>}>
     <Space align="start" style={{width:'100%'}}><div style={{flex:1,minWidth:0}}><Text type="secondary">Было</Text><pre style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere',maxHeight:160,overflow:'auto'}}>{JSON.stringify((JSON.parse(localStorage.getItem(STORAGE_KEY)??'{}') as Record<string,unknown>)[key]??null,null,2)}</pre></div><div style={{flex:1,minWidth:0}}><Text type="secondary">Станет</Text><pre style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere',maxHeight:160,overflow:'auto'}}>{JSON.stringify(value,null,2)}</pre></div></Space>
    </Card>)}
    {result.document && <Checkbox checked={publishDocument} onChange={e=>setPublishDocument(e.target.checked)}>Опубликовать текст документа на открытой главной (перед публикацией проверь персональные данные)</Checkbox>}{result.warnings.map((w,i)=><Alert key={w.code+i} type="warning" showIcon message={w.message}/>)}
