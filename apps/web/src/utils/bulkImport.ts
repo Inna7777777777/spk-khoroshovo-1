@@ -69,7 +69,7 @@ export function detectPersonalData(text:string):ImportWarning[] {
   ];
   return patterns.filter(([,re])=>re.test(text)).map(([code,,message])=>({code,message}));
 }
-function splitSections(text:string):Record<string,unknown> {
+export function splitSections(text:string):Record<string,unknown> {
   const sections:Record<string,unknown>={};
   const lines=text.split(/\r?\n/); let active:string|null=null; let buffer:string[]=[];
   const flush=()=>{if(!active)return;const body=buffer.join('\n').trim();const title=HEADINGS.find(h=>h.key===active)?.names[0]??active;
