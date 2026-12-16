@@ -115,6 +115,10 @@ jobs:
         run: |
           set -euo pipefail
 
+          TARGET_SHA=$(git ls-remote origin refs/heads/main | cut -f1)
+          export TARGET_SHA
+          echo "Verification target SHA: $TARGET_SHA"
+
           workflows=(ci-build-check.yml ci-db-check.yml deploy-pages.yml)
           for workflow in "${workflows[@]}"; do
             gh api --method POST "repos/${GH_REPO}/actions/workflows/${workflow}/dispatches" -f ref=main
@@ -127,7 +131,7 @@ jobs:
             run_id=""
             for attempt in $(seq 1 360); do
               run_id=$(gh api "repos/${GH_REPO}/actions/workflows/${workflow}/runs?branch=main&event=workflow_dispatch&per_page=20" \
-                --jq '.workflow_runs[0].id // empty')
+                --jq '.workflow_runs[] | select(.head_sha == env.TARGET_SHA) | .id' | head -n1)
               if [[ -n "$run_id" ]]; then
                 status=$(gh api "repos/${GH_REPO}/actions/runs/${run_id}" --jq '.status')
                 if [[ "$status" == "completed" ]]; then
