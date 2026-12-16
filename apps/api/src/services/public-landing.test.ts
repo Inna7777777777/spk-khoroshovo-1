@@ -11,3 +11,11 @@ test('chairman and board cannot change accountant-only spentRub values',async()=
  assert.throws(()=>assertLandingRoleConstraints('BOARD','membershipBudget',{lines:[]},{lines:[{id:'road',spentRub:50}]}),/FORBIDDEN:cannot_remove_line_with_accountant_actuals/);
  assert.doesNotThrow(()=>assertLandingRoleConstraints('ACCOUNTANT','membershipBudget',{lines:[{id:'road',spentRub:10}]},{lines:[{id:'road',spentRub:null}]}));
 });
+
+test('meeting and document sections are role-gated and validated',()=>{
+ assert.equal(canEditLandingSection('BOARD','meetings'),true);
+ assert.equal(canEditLandingSection('BOARD','documents'),true);
+ assert.equal(canEditLandingSection('ACCOUNTANT','documents'),false);
+ assert.doesNotThrow(()=>validateLandingSectionPayload('meetings',{items:[{id:'m1',title:'Собрание',body:'Повестка'}]}));
+ assert.doesNotThrow(()=>validateLandingSectionPayload('documents',{items:[{id:'d1',title:'Положение',fileName:'polozhenie.txt',category:'other',isPublic:true,showTextPreview:true,extractedText:'Текст',uploadedAt:'2026-12-16T12:00:00+03:00'}]}));
+});
