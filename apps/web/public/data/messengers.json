@@ -1,0 +1,26 @@
+[
+  {
+    "id": "max",
+    "label": "MAX",
+    "url": "https://max.ru/join/TTXGYjUGWffAhztvTLvZDS5q58d5h_voaVrC8Wssukw",
+    "note": "Приглашение в группу СПК «ХОРОШОВО-1» в MAX"
+  },
+  {
+    "id": "whatsapp",
+    "label": "WhatsApp",
+    "url": "https://chat.whatsapp.com/1zFsyb2wnzHBUMQd05ImyW?s=cl&p=a&iam=2",
+    "note": "Приглашение в чат СПК «ХОРОШОВО-1» в WhatsApp"
+  },
+  {
+    "id": "vk",
+    "label": "VK",
+    "url": "https://vk.com/club228905465",
+    "note": "Сообщество СПК «ХОРОШОВО-1» во ВКонтакте"
+  },
+  {
+    "id": "telegram",
+    "label": "Telegram",
+    "url": "https://t.me/SPK_Khoroshovo_1",
+    "note": "Канал СПК «ХОРОШОВО-1» в Telegram"
+  }
+]
