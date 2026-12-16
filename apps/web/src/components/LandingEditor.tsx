@@ -86,9 +86,21 @@ export default function LandingEditor({ role }: { role: RoleCode }) {
     setError('');
     try {
       const values = await form.validateFields();
+      const previous = (content[section] ?? {}) as Record<string, any>;
+      // Preserve fields not editable by this role. In particular, chairman/board
+      // may revise estimate plans but must not erase accountant-entered actuals.
+      if ((section === 'membershipBudget' || section === 'targetBudget') && !canEditActuals) {
+        const previousLines = Array.isArray(previous.lines) ? previous.lines : [];
+        const actuals = new Map(previousLines.map((line: Record<string, any>) => [String(line.id), line.spentRub ?? null]));
+        values.lines = (values.lines ?? []).map((line: Record<string, any>) => ({
+          ...line,
+          spentRub: actuals.get(String(line.id)) ?? line.spentRub ?? null,
+        }));
+      }
+      const payload = { ...previous, ...values };
       const response = await api<SavedResponse>(`admin/landing/${section}`, {
         method: 'PATCH',
-        body: JSON.stringify({ content: values }),
+        body: JSON.stringify({ content: payload }),
       });
       setContent((current) => ({ ...current, [section]: response.content }));
       form.setFieldsValue(response.content as Record<string, any>);
@@ -109,7 +121,7 @@ export default function LandingEditor({ role }: { role: RoleCode }) {
     const fixed = kind === 'accessPoints';
     return <Space direction="vertical" style={{ width: '100%' }} size="middle">
       {fields.map((field) => <Card size="small" key={field.key} title={kind === 'accessPoints' ? `Точка доступа ${field.name + 1}` : `Запись ${field.name + 1}`} extra={!fixed && <Button danger type="text" icon={<MinusCircleOutlined />} onClick={() => remove(field.name)}>Удалить</Button>}>
-        <Form.Item name={[field.name, 'id']} hidden><Input /></Form.Item>
+        {kind !== 'messengerLinks' && <Form.Item name={[field.name, 'id']} hidden><Input /></Form.Item>}
         {kind === 'infrastructure' && <>
           <Form.Item name={[field.name, 'title']} label="Объект" rules={[{ required: true }]}><Input maxLength={160} /></Form.Item>
           <Form.Item name={[field.name, 'status']} label="Статус" rules={[{ required: true }]}><Select options={[{ value: 'ok', label: 'Работает / подтверждено' }, { value: 'seasonal', label: 'Сезонный режим' }, { value: 'warning', label: 'Есть замечания' }, { value: 'pending', label: 'Ожидает выполнения' }]} /></Form.Item>
@@ -133,7 +145,7 @@ export default function LandingEditor({ role }: { role: RoleCode }) {
       </Card>)}
       {!fixed && <Button type="dashed" block icon={<PlusOutlined />} onClick={() => add(
         kind === 'infrastructure' ? { id: newId(kind), title: '', status: 'pending', stateLabel: 'Ожидает выполнения', detail: '' } :
-        kind === 'messengerLinks' ? { id: 'max', label: 'MAX', url: null, note: '' } :
+        kind === 'messengerLinks' ? (() => { const used = new Set((form.getFieldValue('items') ?? []).map((item: Record<string, unknown>) => item?.id)); const next = (['max', 'whatsapp', 'vk', 'telegram'] as const).find((id) => !used.has(id)) ?? 'max'; const labels: Record<string, string> = { max: 'MAX', whatsapp: 'WhatsApp', vk: 'VK', telegram: 'Telegram' }; return { id: next, label: labels[next], url: null, note: '' }; })() :
         { id: newId(kind), title: '', body: '' },
       )}>Добавить запись</Button>}
     </Space>;
