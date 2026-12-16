@@ -1,0 +1,106 @@
+export type ImportSectionKey = 'infrastructure'|'announcements'|'meetings'|'agendaProjects'|'accessPoints'|'revisionNotes'|'membershipBudget'|'targetBudget'|'documents';
+export type ImportWarning = { code:string; message:string };
+export type ImportedDocument = { id:string; title:string; fileName:string; path:string; category:string; isPublic:boolean; showTextPreview:boolean; extractedText:string; uploadedAt:string };
+export type BulkImportResult = { sections:Record<string,unknown>; document?:ImportedDocument; warnings:ImportWarning[]; sourceName:string };
+const HEADINGS = [
+  { key:'infrastructure', names:['Инфраструктура'] },
+  { key:'announcements', names:['Объявления'] },
+  { key:'meetings', names:['Собрания'] },
+  { key:'agendaProjects', names:['Повестка'] },
+  { key:'accessPoints', names:['Точки доступа'] },
+  { key:'revisionNotes', names:['Ревизия'] },
+] as const;
+const clean = (value:unknown) => String(value ?? '').replace(/\u0000/g,'').trim();
+function decodeEntities(value:string):string { return value.replace(/&amp;/g,'&').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"').replace(/&apos;/g,"'").replace(/&#(\d+);/g,(_,n)=>String.fromCodePoint(Number(n))); }
+function xmlText(xml:string):string { return decodeEntities(xml.replace(/<w:tab\b[^>]*\/>/g,'\t').replace(/<w:br\b[^>]*\/>/g,'\n').replace(/<\/w:p>/g,'\n').replace(/<[^>]+>/g,'')).replace(/[ \t]+\n/g,'\n').trim(); }
+async function unzipText(buffer:ArrayBuffer, wanted:string):Promise<string> {
+  const bytes=new Uint8Array(buffer); const view=new DataView(buffer); let offset=0;
+  while(offset+30<bytes.length) {
+    if(view.getUint32(offset,true)===0x02014b50) { offset+=46; continue; }
+    if(view.getUint32(offset,true)!==0x04034b50) { offset++; continue; }
+    const method=view.getUint16(offset+8,true), compressed=view.getUint32(offset+18,true), nameLen=view.getUint16(offset+26,true), extraLen=view.getUint16(offset+28,true);
+    const name=new TextDecoder().decode(bytes.slice(offset+30,offset+30+nameLen));
+    const start=offset+30+nameLen+extraLen;
+    if(name===wanted) {
+      const part=bytes.slice(start,start+compressed);
+      if(method===0)return new TextDecoder().decode(part);
+      if(method===8 && typeof DecompressionStream!=='undefined') {
+        const stream=new Blob([part]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+        return await new Response(stream).text();
+      }
+      throw new Error('Неподдерживаемый метод сжатия внутри Office-файла.');
+    }
+    offset=start+compressed;
+  }
+  throw new Error('В архиве не найден текстовый раздел '+wanted);
+}
+export function parseCsv(text:string):Record<string,unknown>[] {
+  const first=text.split(/\r?\n/,1)[0]??''; const delimiter=(first.match(/;/g)?.length??0)>(first.match(/,/g)?.length??0)?';':',';
+  const rows:string[][]=[]; let row:string[]=[], cell='', quoted=false;
+  for(let i=0;i<text.length;i++){const c=text[i];if(c==='"'){if(quoted&&text[i+1]==='"'){cell+='"';i++;}else quoted=!quoted;}else if(c===delimiter&&!quoted){row.push(cell.trim());cell='';}else if((c==='\n'||c==='\r')&&!quoted){if(c==='\r'&&text[i+1]==='\n')i++;row.push(cell.trim());if(row.some(Boolean))rows.push(row);row=[];cell='';}else cell+=c;}
+  row.push(cell.trim());if(row.some(Boolean))rows.push(row);
+  const headers=(rows.shift()??[]).map(v=>v.toLocaleLowerCase('ru-RU'));
+  return rows.map(values=>Object.fromEntries(headers.map((h,i)=>[h,values[i]??''])));
+}
+const headerValue=(row:Record<string,unknown>, patterns:RegExp[])=>{const key=Object.keys(row).find(k=>patterns.some(p=>p.test(k)));return key===undefined?undefined:row[key];};
+const numOrNull=(v:unknown):number|null=>{const s=clean(v).replace(/\s/g,'').replace(',','.').replace(/[₽р.]/gi,'');if(!s)return null;const n=Number(s);return Number.isFinite(n)?n:null;};
+export function parseBudgetRows(rows:Record<string,unknown>[], role:string):{lines:Array<Record<string,unknown>>;warnings:ImportWarning[]} {
+  const warnings:ImportWarning[]=[]; const canActual=role==='ACCOUNTANT'||role==='ADMIN';
+  const lines=rows.map((row,index)=>{
+    const label=clean(headerValue(row,[/статья|наимен|назван|расход|работ/i,/^article$/i,/^name$/i])) || 'Статья '+(index+1);
+    const plan=numOrNull(headerValue(row,[/план|смета|plan/i]));
+    const rawFact=headerValue(row,[/факт|исполн|actual|spent/i]);
+    const fact=numOrNull(rawFact);
+    const note=clean(headerValue(row,[/примеч|коммент|note|описан/i]));
+    const line:Record<string,unknown>={id:'import-'+index+'-'+label.toLowerCase().replace(/[^a-zа-я0-9]+/gi,'-'),label,planRub:plan,spentRub:canActual?fact:null,note};
+    if(!canActual && clean(rawFact))warnings.push({code:'FACT_SKIPPED',message:'Факт для «'+label+'» пропущен: право внесения spentRub есть только у ACCOUNTANT и ADMIN.'});
+    return line;
+  });
+  return {lines,warnings};
+}
+export function detectPersonalData(text:string):ImportWarning[] {
+  const patterns:[string,RegExp,string][]=[
+    ['RU_PHONE',/(?<!\d)(?:\+7|8)[\s(\-]*\d{3}[)\s\-]*\d{3}[\s\-]*\d{2}[\s\-]*\d{2}(?!\d)/g,'Обнаружен возможный телефон РФ.'],
+    ['EMAIL',/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi,'Обнаружен адрес электронной почты.'],
+    ['PASSPORT',/(?<!\d)\d{2}\s?\d{2}\s?\d{6}(?!\d)/g,'Обнаружена последовательность, похожая на серию и номер паспорта.'],
+    ['BANK_CARD',/(?<!\d)(?:\d[ -]?){13,19}(?!\d)/g,'Обнаружен возможный номер банковской карты или счёта физлица.'],
+    ['BANK_ACCOUNT',/(?<!\d)\d{20}(?!\d)/g,'Обнаружен возможный номер банковского счёта физлица.'],
+  ];
+  return patterns.filter(([,re])=>re.test(text)).map(([code,,message])=>({code,message}));
+}
+function splitSections(text:string):Record<string,unknown> {
+  const sections:Record<string,unknown>={};
+  const lines=text.split(/\r?\n/); let active:string|null=null; let buffer:string[]=[];
+  const flush=()=>{if(active)sections[active]={items:[{id:'import-'+active,title:HEADINGS.find(h=>h.key===active)?.names[0]??active,body:buffer.join('\n').trim()}]};};
+  for(const line of lines){const heading=HEADINGS.find(h=>h.names.some(n=>new RegExp('^\\s{0,3}#{0,3}\\s*'+n+'\\s*:?\\s*$','i').test(line)));if(heading){flush();active=heading.key;buffer=[];}else if(active)buffer.push(line);}
+  flush(); return sections;
+}
+function moscowNow():string { return new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Moscow',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'}).format(new Date()).replace(' ','T')+'+03:00'; }
+export async function parseBulkFile(file:File,role='RESIDENT'):Promise<BulkImportResult> {
+  const name=file.name; const ext=name.split('.').pop()?.toLowerCase()??''; const warnings:ImportWarning[]=[]; let text=''; let sections:Record<string,unknown>={}; let document:ImportedDocument|undefined;
+  if(ext==='txt'||ext==='md') text=await file.text();
+  else if(ext==='docx') text=xmlText(await unzipText(await file.arrayBuffer(),'word/document.xml'));
+  else if(ext==='xlsx') {
+    const xml=await unzipText(await file.arrayBuffer(),'xl/worksheets/sheet1.xml');
+    const shared=await unzipText(await file.arrayBuffer(),'xl/sharedStrings.xml').catch(()=> '');
+    const strings=[...shared.matchAll(/<t[^>]*>([\s\S]*?)<\/t>/g)].map(m=>decodeEntities(m[1]));
+    const rows=[...xml.matchAll(/<row\b[^>]*>([\s\S]*?)<\/row>/g)].map(m=>[...m[1].matchAll(/<c\b([^>]*)>([\s\S]*?)<\/c>/g)].map(c=>{const value=c[2].match(/<v>([\s\S]*?)<\/v>/)?.[1]??'';return /t="s"/.test(c[1])?strings[Number(value)]??'':decodeEntities(value);}));
+    const headers=rows.shift()??[]; const objects=rows.map(r=>Object.fromEntries(headers.map((h,i)=>[h,r[i]??''])));
+    const budget=parseBudgetRows(objects,role); warnings.push(...budget.warnings); sections={membershipBudget:{lines:budget.lines},targetBudget:{lines:budget.lines}};
+    text=objects.map(o=>Object.values(o).join('\t')).join('\n');
+  }
+  else if(ext==='csv') { const rows=parseCsv(await file.text()); const budget=parseBudgetRows(rows,role);warnings.push(...budget.warnings);sections={membershipBudget:{lines:budget.lines},targetBudget:{lines:budget.lines}};text=rows.map(r=>Object.values(r).join('\t')).join('\n'); }
+  else if(ext==='json') { const parsed=JSON.parse(await file.text()) as Record<string,unknown>; sections=parsed.sections&&typeof parsed.sections==='object'?parsed.sections as Record<string,unknown>:parsed; }
+  else if(ext==='pdf') {
+    const bytes=new Uint8Array(await file.arrayBuffer()); const raw=new TextDecoder('latin1').decode(bytes);
+    text=[...raw.matchAll(/\(([^()]*(?:\\.[^()]*)*)\)\s*Tj/g)].map(m=>m[1].replace(/\\([()\\])/g,'$1')).join('\n');
+    if(!text.trim())warnings.push({code:'PDF_SCAN',message:'В PDF не найден текстовый слой. Вероятно, это скан: нужен OCR или исходный DOCX/TXT.'});
+  } else throw new Error('Формат не поддерживается. Используй XLSX, CSV, DOCX, TXT, MD, текстовый PDF или JSON.');
+  if(text.trim()&&!Object.keys(sections).length)sections=splitSections(text);
+  if(text.trim()) {
+    warnings.push(...detectPersonalData(text));
+    document={id:'doc-'+Date.now(),title:name.replace(/\.[^.]+$/,''),fileName:name,path:'',category:'other',isPublic:false,showTextPreview:true,extractedText:text,uploadedAt:moscowNow()};
+    sections.documents={items:[document]};
+  }
+  return {sections,document,warnings,sourceName:name};
+}
