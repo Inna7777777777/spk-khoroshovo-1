@@ -229,7 +229,12 @@ export async function loadPublicData(force = false): Promise<LoadedPublicData> {
   return result;
 }
 
-export default function PublicLanding({ onLogin, initialData }: { onLogin: () => void; initialData?: LoadedPublicData }) {
+function getPrerenderedData(): LoadedPublicData | undefined {
+  if (typeof window === 'undefined') return undefined;
+  return (window as Window & { __SPK_PUBLIC_INITIAL_DATA__?: LoadedPublicData }).__SPK_PUBLIC_INITIAL_DATA__;
+}
+
+export default function PublicLanding({ onLogin, initialData = getPrerenderedData() }: { onLogin: () => void; initialData?: LoadedPublicData }) {
   const [contrast, setContrast] = useState(false);
   const [largeText, setLargeText] = useState(false);
   const [content, setContent] = useState<PublicContent | null>(initialData?.content ?? null);
@@ -296,7 +301,7 @@ export default function PublicLanding({ onLogin, initialData }: { onLogin: () =>
   }, [applyLoadedData]);
 
   useEffect(() => {
-    if (!initialData) void refreshData(false);
+    void refreshData(false);
   }, [refreshData, initialData]);
 
   const selectedMessenger = content?.messengerLinks.find(item => item.id === channel);

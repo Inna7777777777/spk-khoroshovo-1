@@ -30,7 +30,10 @@ try {
   const markup = renderToString(React.createElement(PublicLanding, { onLogin: () => {}, initialData }));
   const htmlPath = resolve(root, 'dist/index.html');
   const html = await readFile(htmlPath, 'utf8');
-  const prerendered = html.replace('<div id="root"></div>', `<div id="root">${markup}</div>`);
+  const safeInitialData = JSON.stringify(initialData).replace(/</g, '\\u003c');
+  const initialDataScript = `<script>window.__SPK_PUBLIC_INITIAL_DATA__=${safeInitialData};</script>`;
+  const withData = html.replace('</body>', `${initialDataScript}</body>`);
+  const prerendered = withData.replace('<div id="root"></div>', `<div id="root">${markup}</div>`);
   if (prerendered === html) throw new Error('Не найден root placeholder в dist/index.html');
   await writeFile(htmlPath, prerendered, 'utf8');
   console.log(`Prerender complete: ${markup.length} HTML chars inserted into dist/index.html`);
