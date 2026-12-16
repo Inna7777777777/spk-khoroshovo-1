@@ -17,7 +17,7 @@ const { Header, Sider, Content } = Layout;
 const USE_API = import.meta.env.VITE_USE_API !== 'false';
 const { Title, Text, Paragraph } = Typography;
 type Session = SessionContextResponse & { user?: { fullName?: string } };
-type NavKey = 'overview'|'member'|'chair'|'board'|'accounting'|'audit'|'calendar'|'billing'|'plots'|'chat'|'documents'|'meetings'|'appeals'|'landing'|'weather'|'calls';
+type NavKey = 'overview'|'member'|'chair'|'board'|'accounting'|'audit'|'calendar'|'billing'|'plots'|'chat'|'documents'|'meetings'|'appeals'|'landing'|'weather'|'calls'|'forum';
 type Plot = { id: string; plotNumber: string; areaSotka?: string|number; status: PlotLegalStatus; cadastralNumber?: string|null };
 type EventItem = { id: string; title: string; kind: string; startsAt: string; description?: string|null };
 type MessageItem = { id: string; body: string; createdAt: string; author?: { fullName?: string } };
@@ -33,6 +33,7 @@ const nav: NavItem[] = [
  {key:'calendar',label:'Календарь',icon:<CalendarOutlined/>,permission:'calendar:read'},
  {key:'weather',label:'Погода',icon:<WifiOutlined/>},
  {key:'calls',label:'Аудио- и видеозвонки',icon:<MessageOutlined/>},
+ {key:'forum',label:'Форум',icon:<CommentOutlined/>},
  {key:'billing',label:'Начисления и оплаты',icon:<WalletOutlined/>,anyPermission:['billing:read_all','billing:read_own']},
  {key:'plots',label:'Участки',icon:<AppstoreOutlined/>,anyPermission:['plots:read_all','plots:read_own']},
  {key:'meetings',label:'Собрания и голосования',icon:<SafetyCertificateOutlined/>,permission:'meetings:read'},
@@ -152,8 +153,19 @@ function ChatPage(){
 function Meetings(){const r=useResource<{meetings:Array<{id:string;title:string;startsAt:string;endsAt:string;form:string}>}>('public/landing');return <><Title level={2}>Общие собрания</Title><div style={{marginBottom:16}}><CallsPanel/></div><Alert type="info" showIcon message="Проверка права голоса выполняется сервером" description="Сервер использует неизменяемый снимок MeetingEligibilitySnapshot с canVote = true, проверяет активное членство и обеспечивает один голос участника по каждому пункту повестки." style={{marginBottom:16}}/>{r.loading?<Spin/>:r.error?<Alert type="warning" showIcon message="Список собраний недоступен" description={r.error}/>:<Card title="Собрания">{r.data?.meetings.length?<List dataSource={r.data.meetings} renderItem={m=><List.Item><List.Item.Meta title={m.title} description={new Date(m.startsAt).toLocaleString('ru-RU')+' – '+new Date(m.endsAt).toLocaleString('ru-RU')+' · '+m.form}/></List.Item>}/>:<Empty description="Предстоящие собрания не назначены"/>}</Card>}</>;}
 function Documents(){return <><Title level={2}>Документы кооператива</Title><Resource<DocItem> path="documents" title="Реестр документов" render={items=><List dataSource={items} renderItem={d=><List.Item><List.Item.Meta title={d.title} description={d.category}/></List.Item>}/>} /></>;}
 function Generic({title,path}:{title:string;path:string}){return <><Title level={2}>{title}</Title><Resource<{id:string;title?:string;name?:string;status?:string}> path={path} title={title} render={items=><List dataSource={items} renderItem={v=><List.Item>{v.title??v.name??v.id}{v.status?<Tag style={{marginLeft:8}}>{v.status}</Tag>:null}</List.Item>}/>} /></>;}
+
+type ForumTopic = {id:string;title:string;body:string;replies:Array<{id:string;body:string;at:string}>};
+function ForumPage(){
+ const key='spk-forum-local-v1';const [topics,setTopics]=useState<ForumTopic[]>(()=>{try{return JSON.parse(localStorage.getItem(key)??'[]') as ForumTopic[]}catch{return []}});
+ const [title,setTitle]=useState('');const [body,setBody]=useState('');const [replies,setReplies]=useState<Record<string,string>>({});
+ useEffect(()=>{try{localStorage.setItem(key,JSON.stringify(topics));}catch{}},[topics]);
+ function add(){if(!title.trim()||!body.trim())return;setTopics(v=>[{id:crypto.randomUUID(),title:title.trim(),body:body.trim(),replies:[]},...v]);setTitle('');setBody('');}
+ function reply(topic:ForumTopic){const text=replies[topic.id]?.trim();if(!text)return;setTopics(v=>v.map(t=>t.id===topic.id?{...t,replies:[...t.replies,{id:crypto.randomUUID(),body:text,at:new Date().toISOString()}]}:t));setReplies(v=>({...v,[topic.id]:''}));}
+ return <><Title level={2}>Форум кооператива</Title><Card title="Новая тема"><Space direction="vertical" style={{width:'100%'}}><Input value={title} onChange={e=>setTitle(e.target.value)} placeholder="Название темы"/><Input.TextArea value={body} onChange={e=>setBody(e.target.value)} rows={3} placeholder="Сообщение"/><Button type="primary" onClick={add} disabled={!title.trim()||!body.trim()}>Создать тему</Button></Space></Card><Card title="Обсуждения" style={{marginTop:16}}><List dataSource={topics} locale={{emptyText:'Тем пока нет'}} renderItem={t=><List.Item><div style={{width:'100%'}}><Text strong>{t.title}</Text><Paragraph>{t.body}</Paragraph>{t.replies.map(r=><Paragraph key={r.id}>↳ {r.body}</Paragraph>)}<Space.Compact style={{width:'100%'}}><Input value={replies[t.id]??''} onChange={e=>setReplies(v=>({...v,[t.id]:e.target.value}))} placeholder="Ответить"/><Button onClick={()=>reply(t)}>Ответить</Button></Space.Compact></div></List.Item>}/></Card><Alert type="info" showIcon style={{marginTop:12}} message="Темы и ответы хранятся локально в этом браузере и не синхронизируются с другими устройствами."/></>;
+}
+
 function Page({page,session}:{page:NavKey;session:Session}) {
- switch(page){case 'overview':return <Overview/>;case 'weather':return <WeatherWidget/>;case 'calls':return <CallsPanel/>;case 'plots':return <Plots/>;case 'calendar':return <CalendarPage/>;case 'chat':return <ChatPage/>;case 'documents':return <Documents/>;case 'meetings':return <Meetings/>;case 'appeals':return <AppealsPage session={session}/>;case 'landing':return <LandingEditor role={session.activeRole}/>
+ switch(page){case 'overview':return <Overview/>;case 'weather':return <WeatherWidget/>;case 'calls':return <CallsPanel/>;case 'forum':return <ForumPage/>;case 'plots':return <Plots/>;case 'calendar':return <CalendarPage/>;case 'chat':return <ChatPage/>;case 'documents':return <Documents/>;case 'meetings':return <Meetings/>;case 'appeals':return <AppealsPage session={session}/>;case 'landing':return <LandingEditor role={session.activeRole}/>
  case 'member':return <Generic title="Кабинет садовода" path="cabinet/member"/>;case 'chair':return <Generic title="Кабинет председателя" path="cabinet/chair"/>;case 'board':return <Generic title="Кабинет правления" path="cabinet/board"/>;case 'accounting':return <Generic title="Кабинет бухгалтера" path="cabinet/accounting"/>;case 'audit':return <Generic title="Кабинет ревизионной комиссии" path="cabinet/audit"/>;case 'billing':return <Generic title="Начисления и оплаты" path="billing/charges"/>;}
 }
 export default function App(){
