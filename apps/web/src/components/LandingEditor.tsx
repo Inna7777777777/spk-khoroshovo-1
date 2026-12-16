@@ -1,18 +1,194 @@
-import {useEffect,useMemo,useState} from 'react';
-import {Alert,Button,Card,Input,Select,Space,Spin,Typography,message} from 'antd';
-import {api} from '../lib/api';
-import {hasPermission,type RoleCode} from '@spk/permissions';
-const {Title,Text}=Typography;
-const labels:Record<string,string>={infrastructure:'Статусы инфраструктуры',accessPoints:'Точки доступа',announcements:'Объявления',messengerLinks:'Ссылки на чаты',membershipBudget:'Проект членской сметы',targetBudget:'Проект целевой сметы',agendaProjects:'Проекты повесток',budgetApproval:'Подтверждение исполнения / утверждения сметы',accountingSummary:'Сводка БФО / ГИР БО',financialNotes:'Финансовые примечания',revisionNotes:'Ревизионные заключения и расхождения'};
-const perms:Record<string,string>={infrastructure:'landing:edit_infrastructure',accessPoints:'landing:edit_access_points',announcements:'landing:edit_announcements',messengerLinks:'landing:edit_messengers',membershipBudget:'landing:edit_projects',targetBudget:'landing:edit_projects',agendaProjects:'landing:edit_projects',budgetApproval:'landing:edit_budget',accountingSummary:'landing:edit_finance',financialNotes:'landing:edit_finance',revisionNotes:'landing:edit_revision'};
-const defaults=(k:string)=>['infrastructure','accessPoints','announcements','messengerLinks','agendaProjects','revisionNotes'].includes(k)?{items:[]}:['membershipBudget','targetBudget'].includes(k)?{lines:[]}:k==='budgetApproval'?{approved:false,protocolDate:null,protocolNumber:null}:k==='accountingSummary'?{rows:[]}:{note:''};
-type Response={content:Record<string,unknown>};
-export default function LandingEditor({role}:{role:RoleCode}){
- const editable=useMemo(()=>Object.keys(labels).filter(k=>hasPermission([role],perms[k] as never)),[role]);
- const [content,setContent]=useState<Record<string,unknown>>({});const [section,setSection]=useState('');const [json,setJson]=useState('');const [loading,setLoading]=useState(true);const [saving,setSaving]=useState(false);const [error,setError]=useState('');
- useEffect(()=>{let live=true;api<Response>('public/landing').then(r=>{if(!live)return;setContent(r.content??{});const first=editable[0]??'';setSection(first);setJson(JSON.stringify(r.content?.[first]??defaults(first),null,2));}).catch(e=>live&&setError(e instanceof Error?e.message:'Не удалось загрузить данные')).finally(()=>live&&setLoading(false));return()=>{live=false;};},[editable]);
- function choose(k:string){setSection(k);setJson(JSON.stringify(content[k]??defaults(k),null,2));}
- async function save(){let parsed:unknown;try{parsed=JSON.parse(json);}catch{setError('Некорректный JSON.');return;}setSaving(true);setError('');try{const r=await api<{content:unknown}>(`admin/landing/${section}`,{method:'PATCH',body:JSON.stringify({content:parsed})});setContent(v=>({...v,[section]:r.content}));message.success('Сохранено. Изменение записано в журнал аудита.');}catch(e){setError(e instanceof Error?e.message:'Ошибка сохранения');}finally{setSaving(false);}}
- if(loading)return <Spin/>;
- return <Space direction="vertical" size="large" style={{width:'100%'}}><div><Title level={2}>Публичная главная СПК</Title><Text type="secondary">Доступные разделы определяются активной ролью. Каждое сохранение фиксируется в неизменяемом журнале аудита.</Text></div>{!editable.length?<Alert type="info" message="У активной роли нет прав редактировать публичную главную."/>:<Card title="Редактирование раздела"><Select style={{width:'100%'}} value={section} options={editable.map(k=>({value:k,label:labels[k]}))} onChange={choose}/><Input.TextArea value={json} onChange={e=>setJson(e.target.value)} rows={18} spellCheck={false} style={{marginTop:16,fontFamily:'monospace'}}/>{error&&<Alert type="error" message={error} style={{marginTop:12}}/>}<Button type="primary" loading={saving} onClick={save} style={{marginTop:16}}>Сохранить</Button></Card>}</Space>;
+import { useEffect, useMemo, useState } from 'react';
+import { Alert, Button, Card, Divider, Form, Input, InputNumber, Select, Space, Spin, Tag, Typography, message } from 'antd';
+import { MinusCircleOutlined, PlusOutlined, SaveOutlined } from '@ant-design/icons';
+import { api } from '../lib/api';
+import { hasPermission, type RoleCode } from '@spk/permissions';
+
+const { Title, Text } = Typography;
+const { TextArea } = Input;
+
+const labels: Record<string, string> = {
+  infrastructure: 'Статусы инфраструктуры',
+  accessPoints: 'Точки доступа',
+  announcements: 'Объявления',
+  messengerLinks: 'Ссылки на чаты',
+  membershipBudget: 'Членская смета',
+  targetBudget: 'Целевая смета',
+  agendaProjects: 'Проекты повесток',
+  budgetApproval: 'Подтверждение исполнения / утверждения сметы',
+  accountingSummary: 'Сводка БФО / ГИР БО',
+  financialNotes: 'Финансовые примечания',
+  revisionNotes: 'Ревизионные заключения и расхождения',
+};
+const perms: Record<string, string> = {
+  infrastructure: 'landing:edit_infrastructure',
+  accessPoints: 'landing:edit_access_points',
+  announcements: 'landing:edit_announcements',
+  messengerLinks: 'landing:edit_messengers',
+  membershipBudget: 'landing:edit_projects',
+  targetBudget: 'landing:edit_projects',
+  agendaProjects: 'landing:edit_projects',
+  budgetApproval: 'landing:edit_budget',
+  accountingSummary: 'landing:edit_finance',
+  financialNotes: 'landing:edit_finance',
+  revisionNotes: 'landing:edit_revision',
+};
+const defaults = (key: string): Record<string, unknown> => {
+  if (['infrastructure', 'accessPoints', 'announcements', 'messengerLinks', 'agendaProjects', 'revisionNotes'].includes(key)) return { items: [] };
+  if (['membershipBudget', 'targetBudget'].includes(key)) return { lines: [] };
+  if (key === 'budgetApproval') return { approved: false, protocolDate: '', protocolNumber: '' };
+  if (key === 'accountingSummary') return { rows: [] };
+  return { note: '' };
+};
+const newId = (prefix: string) => `${prefix}-${globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`}`;
+
+type LandingResponse = { content: Record<string, unknown> };
+type SavedResponse = { section: string; content: unknown; updatedAt: string };
+
+export default function LandingEditor({ role }: { role: RoleCode }) {
+  const editable = useMemo(() => Object.keys(labels).filter((key) => hasPermission([role], perms[key] as never)), [role]);
+  const canEditActuals = role === 'ADMIN' || role === 'ACCOUNTANT';
+  const [form] = Form.useForm<Record<string, any>>();
+  const [content, setContent] = useState<Record<string, unknown>>({});
+  const [section, setSection] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    let active = true;
+    api<LandingResponse>('public/landing')
+      .then((response) => {
+        if (!active) return;
+        const loaded = response.content ?? {};
+        setContent(loaded);
+        const first = editable[0] ?? '';
+        setSection(first);
+        form.setFieldsValue(first ? (loaded[first] as Record<string, any> | undefined) ?? defaults(first) : {});
+      })
+      .catch((cause) => {
+        if (active) setError(cause instanceof Error ? cause.message : 'Не удалось загрузить данные публичной главной');
+      })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [editable, form]);
+
+  function choose(next: string) {
+    setSection(next);
+    form.resetFields();
+    form.setFieldsValue((content[next] as Record<string, any> | undefined) ?? defaults(next));
+    setError('');
+  }
+
+  async function save() {
+    if (!section) return;
+    setSaving(true);
+    setError('');
+    try {
+      const values = await form.validateFields();
+      const response = await api<SavedResponse>(`admin/landing/${section}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ content: values }),
+      });
+      setContent((current) => ({ ...current, [section]: response.content }));
+      form.setFieldsValue(response.content as Record<string, any>);
+      message.success('Сохранено. Изменение записано в журнал аудита.');
+    } catch (cause) {
+      if (cause instanceof Error && cause.message !== 'Validation failed') {
+        setError(cause.message || 'Не удалось сохранить изменения');
+      }
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  if (loading) return <Spin size="large" />;
+  if (!editable.length) return <Alert type="info" showIcon message="У активной роли нет прав редактировать публичную главную." />;
+
+  const itemList = (name: string, fields: Array<{ name: number; key: number }>, add: (defaultValue?: Record<string, unknown>) => void, remove: (index: number) => void, kind: 'infrastructure' | 'accessPoints' | 'announcements' | 'messengerLinks' | 'agendaProjects' | 'revisionNotes') => {
+    const fixed = kind === 'accessPoints';
+    return <Space direction="vertical" style={{ width: '100%' }} size="middle">
+      {fields.map((field) => <Card size="small" key={field.key} title={kind === 'accessPoints' ? `Точка доступа ${field.name + 1}` : `Запись ${field.name + 1}`} extra={!fixed && <Button danger type="text" icon={<MinusCircleOutlined />} onClick={() => remove(field.name)}>Удалить</Button>}>
+        <Form.Item name={[field.name, 'id']} hidden><Input /></Form.Item>
+        {kind === 'infrastructure' && <>
+          <Form.Item name={[field.name, 'title']} label="Объект" rules={[{ required: true }]}><Input maxLength={160} /></Form.Item>
+          <Form.Item name={[field.name, 'status']} label="Статус" rules={[{ required: true }]}><Select options={[{ value: 'ok', label: 'Работает / подтверждено' }, { value: 'seasonal', label: 'Сезонный режим' }, { value: 'warning', label: 'Есть замечания' }, { value: 'pending', label: 'Ожидает выполнения' }]} /></Form.Item>
+          <Form.Item name={[field.name, 'stateLabel']} label="Краткая отметка" rules={[{ required: true }]}><Input maxLength={240} /></Form.Item>
+          <Form.Item name={[field.name, 'detail']} label="Подробности"><TextArea rows={3} maxLength={2000} /></Form.Item>
+        </>}
+        {kind === 'accessPoints' && <>
+          <Form.Item name={[field.name, 'name']} label="Название" rules={[{ required: true }]}><Input maxLength={120} /></Form.Item>
+          <Form.Item name={[field.name, 'detail']} label="Описание"><Input maxLength={500} /></Form.Item>
+        </>}
+        {(kind === 'announcements' || kind === 'agendaProjects' || kind === 'revisionNotes') && <>
+          <Form.Item name={[field.name, 'title']} label={kind === 'revisionNotes' ? 'Заголовок заключения / расхождения' : 'Заголовок'} rules={[{ required: true, whitespace: true }]}><Input maxLength={200} /></Form.Item>
+          <Form.Item name={[field.name, 'body']} label={kind === 'revisionNotes' ? 'Текст заключения / примечания' : 'Текст'} rules={[{ required: true }]}><TextArea rows={4} maxLength={10000} showCount /></Form.Item>
+        </>}
+        {kind === 'messengerLinks' && <>
+          <Form.Item name={[field.name, 'id']} label="Канал" rules={[{ required: true }]}><Select options={[{ value: 'max', label: 'MAX' }, { value: 'whatsapp', label: 'WhatsApp' }, { value: 'vk', label: 'ВКонтакте' }, { value: 'telegram', label: 'Telegram' }]} /></Form.Item>
+          <Form.Item name={[field.name, 'label']} label="Название" rules={[{ required: true }]}><Input maxLength={60} /></Form.Item>
+          <Form.Item name={[field.name, 'url']} label="Ссылка (HTTPS)"><Input placeholder="https://..." /></Form.Item>
+          <Form.Item name={[field.name, 'note']} label="Пояснение"><Input maxLength={300} /></Form.Item>
+        </>}
+      </Card>)}
+      {!fixed && <Button type="dashed" block icon={<PlusOutlined />} onClick={() => add(
+        kind === 'infrastructure' ? { id: newId(kind), title: '', status: 'pending', stateLabel: 'Ожидает выполнения', detail: '' } :
+        kind === 'messengerLinks' ? { id: 'max', label: 'MAX', url: null, note: '' } :
+        { id: newId(kind), title: '', body: '' },
+      )}>Добавить запись</Button>}
+    </Space>;
+  };
+
+  return <Space direction="vertical" size="large" style={{ width: '100%' }}>
+    <div>
+      <Title level={2}>Публичная главная СПК</Title>
+      <Text type="secondary">Редактируйте доступные активной роли разделы. Каждое сохранение фиксируется в неизменяемом журнале аудита.</Text>
+      <div style={{ marginTop: 8 }}><Tag color="blue">{role}</Tag><Tag>{editable.length} доступных разделов</Tag></div>
+    </div>
+    <Card title="Редактирование раздела">
+      <Select style={{ width: '100%', marginBottom: 20 }} value={section} options={editable.map((key) => ({ value: key, label: labels[key] }))} onChange={choose} />
+      <Form form={form} layout="vertical" requiredMark="optional">
+        {(section === 'infrastructure' || section === 'accessPoints' || section === 'announcements' || section === 'messengerLinks' || section === 'agendaProjects' || section === 'revisionNotes') && <Form.List name="items">
+          {(fields, { add, remove }) => itemList('items', fields, add, remove, section)}
+        </Form.List>}
+        {(section === 'membershipBudget' || section === 'targetBudget') && <Form.List name="lines">
+          {(fields, { add, remove }) => <Space direction="vertical" size="middle" style={{ width: '100%' }}>
+            {fields.map((field) => <Card size="small" key={field.key} title={`Статья сметы ${field.name + 1}`} extra={<Button danger type="text" icon={<MinusCircleOutlined />} onClick={() => remove(field.name)}>Удалить</Button>}>
+              <Form.Item name={[field.name, 'id']} hidden><Input /></Form.Item>
+              <Form.Item name={[field.name, 'label']} label="Наименование статьи" rules={[{ required: true, whitespace: true }]}><Input maxLength={240} /></Form.Item>
+              <Form.Item name={[field.name, 'planRub']} label="План, ₽" rules={[{ type: 'number', min: 0, required: true }]}><InputNumber min={0} precision={2} style={{ width: '100%' }} /></Form.Item>
+              {canEditActuals && <Form.Item name={[field.name, 'spentRub']} label="Фактически исполнено, ₽" rules={[{ type: 'number', min: 0 }]}><InputNumber min={0} precision={2} style={{ width: '100%' }} placeholder="Не указано" /></Form.Item>}
+              <Form.Item name={[field.name, 'note']} label="Примечание"><TextArea rows={2} maxLength={1000} /></Form.Item>
+            </Card>)}
+            <Button type="dashed" block icon={<PlusOutlined />} onClick={() => add({ id: newId(section), label: '', planRub: 0, spentRub: null, note: '' })}>Добавить статью сметы</Button>
+          </Space>}
+        </Form.List>}
+        {section === 'budgetApproval' && <>
+          <Form.Item name="approved" label="Статус" rules={[{ required: true }]}><Select options={[{ value: false, label: 'Проект / не утверждено' }, { value: true, label: 'Утверждено Общим собранием' }]} /></Form.Item>
+          <Alert type="info" showIcon message="Для статуса «Утверждено» обязательны дата и номер протокола Общего собрания." style={{ marginBottom: 16 }} />
+          <Form.Item noStyle shouldUpdate={(a, b) => a.approved !== b.approved}>
+            {({ getFieldValue }) => getFieldValue('approved') ? <>
+              <Form.Item name="protocolDate" label="Дата протокола" rules={[{ required: true, message: 'Укажите дату протокола' }, { pattern: /^\d{4}-\d{2}-\d{2}$/, message: 'Формат ГГГГ-ММ-ДД' }]}><Input placeholder="ГГГГ-ММ-ДД" /></Form.Item>
+              <Form.Item name="protocolNumber" label="Номер протокола" rules={[{ required: true, whitespace: true }]}><Input maxLength={80} /></Form.Item>
+            </> : null}
+          </Form.Item>
+        </>}
+        {section === 'accountingSummary' && <Form.List name="rows">
+          {(fields, { add, remove }) => <Space direction="vertical" size="middle" style={{ width: '100%' }}>
+            {fields.map((field) => <Card size="small" key={field.key} title={`Отчётный год ${field.name + 1}`} extra={<Button danger type="text" icon={<MinusCircleOutlined />} onClick={() => remove(field.name)}>Удалить</Button>}>
+              <Form.Item name={[field.name, 'year']} label="Год" rules={[{ required: true, type: 'number', min: 2000, max: 2100 }]}><InputNumber min={2000} max={2100} precision={0} style={{ width: '100%' }} /></Form.Item>
+              <Form.Item name={[field.name, 'receivedRub']} label="Поступило, ₽" rules={[{ required: true, type: 'number', min: 0 }]}><InputNumber min={0} precision={2} style={{ width: '100%' }} /></Form.Item>
+              <Form.Item name={[field.name, 'spentRub']} label="Израсходовано, ₽" rules={[{ required: true, type: 'number', min: 0 }]}><InputNumber min={0} precision={2} style={{ width: '100%' }} /></Form.Item>
+              <Form.Item name={[field.name, 'cashEndRub']} label="Остаток на конец года, ₽" rules={[{ required: true, type: 'number', min: 0 }]}><InputNumber min={0} precision={2} style={{ width: '100%' }} /></Form.Item>
+            </Card>)}
+            <Button type="dashed" block icon={<PlusOutlined />} onClick={() => add({ year: new Date().getFullYear(), receivedRub: 0, spentRub: 0, cashEndRub: 0 })}>Добавить год</Button>
+          </Space>}
+        </Form.List>}
+        {section === 'financialNotes' && <Form.Item name="note" label="Финансовые примечания" rules={[{ required: true }]}><TextArea rows={8} maxLength={10000} showCount /></Form.Item>}
+      </Form>
+      <Divider />
+      {error && <Alert type="error" showIcon message={error} style={{ marginBottom: 16 }} />}
+      <Button type="primary" icon={<SaveOutlined />} loading={saving} onClick={save}>Сохранить изменения</Button>
+    </Card>
+  </Space>;
 }
