@@ -61,13 +61,14 @@ export const PERMISSIONS = [
   'tickets:create_own',
   'tickets:manage',
   'news:write',
+  'landing:edit_infrastructure', 'landing:edit_access_points', 'landing:edit_announcements', 'landing:edit_messengers', 'landing:edit_projects', 'landing:edit_budget', 'landing:edit_finance', 'landing:edit_revision',
 ] as const;
 
 export type Permission = (typeof PERMISSIONS)[number];
 
 export const ROLE_PERMISSIONS: Record<RoleCode, readonly Permission[]> = {
   ADMIN: [...PERMISSIONS],
-  CHAIRMAN: [...PERMISSIONS],
+  CHAIRMAN: [...PERMISSIONS.filter((permission) => !permission.startsWith('landing:')), 'landing:edit_infrastructure','landing:edit_access_points','landing:edit_announcements','landing:edit_messengers','landing:edit_projects','landing:edit_budget'],
   BOARD: [
     'cabinet:board',
     'plots:read_all',
@@ -91,7 +92,7 @@ export const ROLE_PERMISSIONS: Record<RoleCode, readonly Permission[]> = {
     'calls:join',
     'calls:host',
     'tickets:manage',
-    'news:write',
+    'news:write', 'landing:edit_infrastructure','landing:edit_access_points','landing:edit_announcements','landing:edit_messengers','landing:edit_projects','landing:edit_budget',
   ],
   ACCOUNTANT: [
     'cabinet:accountant',
@@ -110,7 +111,7 @@ export const ROLE_PERMISSIONS: Record<RoleCode, readonly Permission[]> = {
     'docs:read',
     'calendar:read',
     'chat:use',
-    'calls:join',
+    'calls:join', 'landing:edit_projects','landing:edit_budget','landing:edit_finance',
   ],
   AUDITOR: [
     'cabinet:auditor',
@@ -125,7 +126,7 @@ export const ROLE_PERMISSIONS: Record<RoleCode, readonly Permission[]> = {
     'docs:read',
     'calendar:read',
     'chat:use',
-    'calls:join',
+    'calls:join', 'landing:edit_revision',
   ],
   GARDENER_MEMBER: [
     'cabinet:member',

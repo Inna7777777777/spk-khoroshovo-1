@@ -18,6 +18,7 @@ import { createPaymentReceipt, confirmManualPayment, applyAcquiringWebhook, impo
 import { createVotingReceipt } from './services/voting-receipts.js';
 import { queueMeetingAgendaNotice, generateMeetingProtocolDraft, deliverAgendaNotice, type AgendaNoticeQueue } from './services/meeting-docs.js';
 import { handleMaxWebhook, createMaxBindingChallenge } from './services/max-notifier.js';
+import {LANDING_SECTIONS,canEditLandingSection,validateLandingSectionPayload} from './services/public-landing.js';
 
 const prisma = new PrismaClient();
 const app = Fastify({ logger: true });
@@ -29,7 +30,7 @@ app.get('/ready', async (_request, reply) => {
   catch { return reply.code(503).send({ status: 'not_ready', database: 'unavailable' }); }
 });
 
-const publicPaths = new Set(['/health', '/ready', '/api/auth/login', '/api/auth/logout', '/api/auth/esia/status', '/api/auth/esia/start', '/api/auth/esia/callback', '/api/integrations/max/webhook']);
+const publicPaths = new Set(['/api/public/landing','/health', '/ready', '/api/auth/login', '/api/auth/logout', '/api/auth/esia/status', '/api/auth/esia/start', '/api/auth/esia/callback', '/api/integrations/max/webhook']);
 app.addHook('preHandler', async (request, reply) => {
   if (publicPaths.has(request.url.split('?')[0] ?? '')) return;
   try { request.actor = await authenticateSession(prisma, request); }
@@ -209,6 +210,20 @@ app.get('/api/cabinets/management/:cabinet', async (request, reply) => {
 });
 app.get('/api/plots', async (request) => listPlots(prisma, actor(request)));
 
+
+app.get('/api/public/landing',async()=>{const [stored,weather,meetings]=await Promise.all([
+ prisma.publicLandingSection.findMany({where:{section:{in:[...LANDING_SECTIONS]}},select:{section:true,content:true,updatedAt:true}}),
+ import('./services/weather.js').then(({getSpkWeather})=>getSpkWeather().catch(()=>null)),
+ prisma.meeting.findMany({where:{startsAt:{gte:new Date()}},orderBy:{startsAt:'asc'},take:10,select:{id:true,title:true,startsAt:true,endsAt:true,form:true}})
+]);return {content:Object.fromEntries(stored.map(x=>[x.section,x.content])),weather,meetings};});
+app.patch('/api/admin/landing/:section',async(request,reply)=>{const current=actor(request);const {section}=request.params as {section:string};
+ if(!LANDING_SECTIONS.includes(section as (typeof LANDING_SECTIONS)[number]))return reply.code(404).send({error:'LANDING_SECTION_NOT_FOUND'});
+ if(!canEditLandingSection(current.activeRole,section))return reply.code(403).send({error:'FORBIDDEN:landing_section'});
+ const content=validateLandingSectionPayload(section,body<{content?:unknown}>(request).content);
+ return prisma.$transaction(async tx=>{const previous=await tx.publicLandingSection.findUnique({where:{section},select:{content:true}});
+ const saved=await tx.publicLandingSection.upsert({where:{section},create:{section,content:content as never,updatedById:current.userId},update:{content:content as never,updatedById:current.userId}});
+ await appendAuditLog(tx,{actorId:current.userId,action:'PUBLIC_LANDING_SECTION_UPDATED',entity:'PublicLandingSection',entityId:section,meta:{section,before:previous?.content??null,after:content},ip:request.ip});
+ return {section:saved.section,content:saved.content,updatedAt:saved.updatedAt};});});
 registerWeatherRoutes(app);
 app.post('/api/calls/access', async (request) => issueCallAccess(prisma, actor(request), body<{ kind: 'CHAT' | 'MEETING'; channelSlug?: string; meetingId?: string }>(request), request.ip));
 app.post('/api/calls/recordings/start', async (request) => startCallRecording(prisma, actor(request), body<{ meetingId: string; recordingConsent?: boolean }>(request), request.ip));

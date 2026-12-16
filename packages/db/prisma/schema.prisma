@@ -500,3 +500,13 @@ model AuditLog {
 
   @@map("audit_logs")
 }
+
+
+model PublicLandingSection {
+  id          String   @id @default(cuid())
+  section     String   @unique
+  content     Json
+  updatedAt   DateTime @updatedAt
+  updatedById String?
+  @@index([updatedAt])
+}

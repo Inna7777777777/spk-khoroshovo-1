@@ -1,5 +1,6 @@
 import { PrismaClient, Prisma, RoleCode, PlotStatus, ChargeCategory } from '@prisma/client';
 import bcrypt from 'bcryptjs';
+import {SITE_CONTENT} from '../../../apps/web/src/data/siteContent.js';
 
 const prisma = new PrismaClient();
 // Stable technical baseline date: the protocol reference identifies the 2016 decision, but the exact effective day is not encoded in the supplied schema.
@@ -105,10 +106,19 @@ async function seedFirstAdmin(): Promise<void> {
   });
 }
 
+async function seedPublicLanding():Promise<void>{const rows:Array<{section:string;content:Prisma.InputJsonValue}>=[
+{section:'infrastructure',content:{items:SITE_CONTENT.infrastructure}},{section:'accessPoints',content:{items:SITE_CONTENT.accessPoints}},{section:'announcements',content:{items:[]}},
+{section:'messengerLinks',content:{items:SITE_CONTENT.messengerLinks}},{section:'membershipBudget',content:{lines:SITE_CONTENT.budget,totals:SITE_CONTENT.budgetTotals,period:SITE_CONTENT.budgetPeriod}},
+{section:'targetBudget',content:{lines:SITE_CONTENT.targetBudget,totals:SITE_CONTENT.budgetTotals,period:SITE_CONTENT.budgetPeriod}},
+{section:'agendaProjects',content:{items:SITE_CONTENT.meetings.map(x=>({title:x.title,body:x.points.join('\\n'),date:x.date,quorum:x.quorum}))}},
+{section:'budgetApproval',content:{approved:false,protocolDate:null,protocolNumber:null}},{section:'accountingSummary',content:{rows:SITE_CONTENT.accountingSummaryGirBo}},
+{section:'financialNotes',content:{note:SITE_CONTENT.accountingNote}},{section:'revisionNotes',content:{items:[]}}];
+for(const row of rows)await prisma.publicLandingSection.upsert({where:{section:row.section},create:row,update:{}});}
 async function main(): Promise<void> {
   await seedTariffs();
   await seedPlots();
   await seedChatChannels();
+  await seedPublicLanding();
   await seedFirstAdmin();
   console.info('SPK initial database seed completed.');
 }
