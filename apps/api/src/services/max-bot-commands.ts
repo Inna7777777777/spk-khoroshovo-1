@@ -37,7 +37,7 @@ export function buildMaxCommandReply(command: string, options: { infrastructure?
     'Группа жителей в MAX: ' + MAX_GROUP_INVITE,
     '',
     'Команды: /status — инфраструктура; /budget — план ФЭО; /links — каналы кооператива.',
-    'Для привязки аккаунта войдите в личный кабинет на сайте и создайте одноразовый запрос привязки MAX через POST /api/max/link-challenge. Затем откройте бота по выданной ссылке.',
+    'Для привязки предусмотрен POST /api/max/link-challenge. В текущем репозитории ещё не подключён постоянный MaxConversationLinkStore: до его настройки endpoint вернёт MAX_BINDING_STORE_NOT_CONFIGURED. Не отправляйте секреты или коды привязки в общий чат.',
   ].join('\n');
   if (normalized === '/status') return ['Актуальные публичные статусы инфраструктуры СПК «ХОРОШОВО-1»:', ...infrastructureLines(options.infrastructure)].join('\n');
   if (normalized === '/budget') return [
