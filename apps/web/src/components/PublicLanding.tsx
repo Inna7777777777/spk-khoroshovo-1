@@ -117,6 +117,27 @@ function normaliseMeetings(items: MeetingData[]): PublicMeeting[] {
   });
 }
 
+const IMPORT_STORAGE_KEY = 'spk-imported-public-data-v1';
+function applyImportedSections(data: LoadedPublicData, imported: Record<string, unknown>): LoadedPublicData {
+  const content = { ...data.content };
+  const announcements = [...data.announcements];
+  const meetings = [...data.meetings];
+  const items = (key:string): any[] => {
+    const section = imported[key] as { items?: any[] } | undefined;
+    return Array.isArray(section?.items) ? section!.items! : [];
+  };
+  if (imported.infrastructure) content.infrastructure = items('infrastructure') as InfrastructureItem[];
+  if (imported.accessPoints) content.accessPoints = items('accessPoints') as AccessPoint[];
+  if (imported.membershipBudget) content.budget = ((imported.membershipBudget as {lines?:BudgetLine[]}).lines ?? []) as BudgetLine[];
+  if (imported.targetBudget) content.targetBudget = ((imported.targetBudget as {lines?:BudgetLine[]}).lines ?? []) as BudgetLine[];
+  if (imported.documents) content.documents = [...(content.documents ?? []).filter(d=>!items('documents').some(x=>x.id===d.id)), ...items('documents')] as PublicDocument[];
+  if (imported.announcements) announcements.splice(0,announcements.length,...items('announcements').map((v:any,i)=>({id:String(v.id??'import-'+i),title:String(v.title??'Объявление'),body:String(v.body??''),publishedAt:v.publishedAt})));
+  if (imported.meetings) meetings.splice(0,meetings.length,...items('meetings').map((v:any,i)=>({id:String(v.id??'import-'+i),title:String(v.title??'Собрание'),date:String(v.date??v.body??'Дата не указана')})));
+  return { ...data, content, announcements, meetings };
+}
+function readImportedSections(): Record<string, unknown> {
+  try { return JSON.parse(localStorage.getItem(IMPORT_STORAGE_KEY) ?? '{}') as Record<string, unknown>; } catch { return {}; }
+}
 type LandingApiPayload = {
   landing: Omit<PublicContent, 'infrastructure' | 'budget' | 'targetBudget' | 'accessPoints' | 'messengerLinks'>;
   infrastructure?: InfrastructureItem[];
@@ -172,8 +193,10 @@ async function fetchApiData(force: boolean): Promise<LoadedPublicData> {
     weatherFallback: landing.weatherFallback ?? (await fetchJson<{ message?: string }>(`${import.meta.env.BASE_URL}data/weather-fallback.json`, force)).message ?? '',
     updatedAt: new Date().toISOString(),
   };
-  saveCachedData(result);
-  return result;
+  const imported = typeof window !== 'undefined' ? readImportedSections() : {};
+  const merged = applyImportedSections(result, imported);
+  saveCachedData(merged);
+  return merged;
 }
 
 /**
@@ -297,6 +320,19 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
   useEffect(() => {
     void refreshData(false);
   }, [refreshData, initialData]);
+
+  useEffect(() => {
+    const sync = (event?: Event) => {
+      const detail = (event as CustomEvent<Record<string, unknown>> | undefined)?.detail;
+      const imported = detail ?? readImportedSections();
+      setContent(current => current ? applyImportedSections({content:current,announcements,meetings,weather,weatherFallback:weatherFallbackText,updatedAt:lastUpdated??new Date().toISOString()}, imported).content : current);
+      if (imported.announcements) setAnnouncements(((imported.announcements as {items?:Announcement[]}).items ?? []));
+      if (imported.meetings) setMeetings(((imported.meetings as {items?:MeetingData[]}).items ?? []).map((m:any,i)=>({id:String(m.id??i),title:String(m.title??'Собрание'),date:String(m.date??m.body??'Дата не указана')})));
+    };
+    window.addEventListener('spk-imported-data-changed', sync);
+    window.addEventListener('storage', sync);
+    return () => { window.removeEventListener('spk-imported-data-changed', sync); window.removeEventListener('storage', sync); };
+  }, [announcements, meetings, weather, weatherFallbackText, lastUpdated]);
 
   const selectedMessenger = content?.messengerLinks.find(item => item.id === channel);
   const publicDocuments = (content?.documents ?? []).filter(doc => doc.isPublic !== false);
