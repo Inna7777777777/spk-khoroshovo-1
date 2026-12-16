@@ -93,6 +93,19 @@ export default function PublicLanding({ onLogin }: { onLogin: () => void }) {
       </div>
     </section>
 
+    <section className="public-section public-legal-section">
+      <div className="public-section-heading"><div><Text className="public-eyebrow">СВЕДЕНИЯ О КООПЕРАТИВЕ</Text><Title level={2}>Основная информация</Title></div></div>
+      <Card className="public-info-card">
+        <div className="public-budget-values">
+          <span>ОГРН: <b className="tabular-nums">{SITE_CONTENT.legal.ogrn}</b></span><span>ИНН: <b className="tabular-nums">{SITE_CONTENT.legal.inn}</b></span><span>КПП: <b className="tabular-nums">{SITE_CONTENT.legal.kpp}</b></span><span>ОКПО: <b className="tabular-nums">{SITE_CONTENT.legal.okpo}</b></span><span>ОКВЭД: <b>{SITE_CONTENT.legal.okved}</b></span>
+        </div>
+        <Paragraph>{SITE_CONTENT.legal.fullName}. Регистрация: {SITE_CONTENT.legal.registeredAt}. Устав утверждён {SITE_CONTENT.legal.charterApprovedAt}.</Paragraph>
+        <Paragraph>Кадастровый массив: {SITE_CONTENT.legal.cadastralArray}. {SITE_CONTENT.legal.planningOrder}.</Paragraph>
+        <Paragraph>Территория массива: {SITE_CONTENT.territoryStats.arrayAreaHa.toLocaleString('ru-RU')} га; площадь площадки: {SITE_CONTENT.territoryStats.siteAreaHa.toLocaleString('ru-RU')} га; земли общего пользования: {SITE_CONTENT.territoryStats.commonLandSqm.toLocaleString('ru-RU')} м².</Paragraph>
+        <Paragraph>Проектируемые участки: {SITE_CONTENT.territoryStats.plannedPlots}; с правообладателями: {SITE_CONTENT.territoryStats.ownedPlots}; без правообладателя: {SITE_CONTENT.territoryStats.unownedPlots}.</Paragraph>
+      </Card>
+    </section>
+
     <section className="public-section" id="open-info">
       <div className="public-section-heading"><div><Text className="public-eyebrow">СЕЙЧАС НА ТЕРРИТОРИИ</Text><Title level={2}>Что происходит</Title></div><Text type="secondary">Публичная информация кооператива</Text></div>
       <Row gutter={[16,16]}>
@@ -122,26 +135,46 @@ export default function PublicLanding({ onLogin }: { onLogin: () => void }) {
     <section className="public-section public-budget-section">
       <div className="public-section-heading"><div><Text className="public-eyebrow">ОТКРЫТОСТЬ И ОТЧЁТНОСТЬ</Text><Title level={2}>Исполнение сметы · {SITE_CONTENT.budgetPeriod}</Title></div><Tag color="green">Открытый контроль</Tag></div>
       <Card className="public-budget-card">
-        <div className="public-budget-copy"><SafetyCertificateOutlined className="public-large-icon"/><Title level={3}>Каждый рубль должен быть объясним</Title><Paragraph>Плановые и фактические показатели ниже заполняются вручную в едином файле данных. Незаполненные суммы не заменяются макетными значениями.</Paragraph></div>
-        <div className="public-budget-lines">
-          {SITE_CONTENT.budget.map(item => {
-            const ready = typeof item.planRub === 'number' && Number.isFinite(item.planRub) && item.planRub > 0 &&
-              typeof item.spentRub === 'number' && Number.isFinite(item.spentRub) && item.spentRub >= 0;
-            const percent = ready ? Math.round((item.spentRub! / item.planRub!) * 1000) / 10 : 0;
-            return <div className="public-budget-line" key={item.id}>
-              <div className="public-budget-line-heading"><strong>{item.label}</strong></div>
-              {ready ? <>
-                <div className="public-budget-values">
-                  <span>План: <b className="tabular-nums">{formatRub(item.planRub!)}</b></span>
-                  <span>Факт: <b className="tabular-nums">{formatRub(item.spentRub!)}</b></span>
-                  <span>Исполнение: <b className="tabular-nums">{percent.toLocaleString('ru-RU')}%</b></span>
-                </div>
-                <Progress percent={Math.min(percent, 100)} status={percent > 100 ? 'exception' : 'normal'} showInfo={false}/>
-              </> : <Tag color="gold">Ожидает внесения данных</Tag>}
-              {item.note && <Text type="secondary">{item.note}</Text>}
-            </div>;
-          })}
+        <div className="public-budget-copy">
+          <SafetyCertificateOutlined className="public-large-icon"/>
+          <Title level={3}>Членская смета · {SITE_CONTENT.budgetPeriod}</Title>
+          <Paragraph>Плановые показатели приведены по проекту ФЭО. В документах не заполнены дата и номер протокола утверждения общим собранием. Фактическое исполнение по статьям ожидает сверки; оно не подменяется данными сводной бухгалтерской отчётности.</Paragraph>
+          <Title level={3} className="tabular-nums">{formatRub(SITE_CONTENT.budgetTotals.membershipPlanYearRub)}</Title>
+          <Text type="secondary">План за год · {formatRub(SITE_CONTENT.budgetTotals.membershipPlanMonthRub)} в месяц</Text>
         </div>
+        <div className="public-budget-lines">
+          {SITE_CONTENT.budget.map(item => <div className="public-budget-line" key={item.id}>
+            <div className="public-budget-line-heading"><strong>{item.label}</strong></div>
+            <div className="public-budget-values"><span>План: <b className="tabular-nums">{formatRub(item.planRub!)}</b></span><span>Факт: <b className="tabular-nums">Ожидает сверки</b></span></div>
+            <Tag color="gold">Фактическое исполнение по статье не опубликовано</Tag>
+            {item.note && <Text type="secondary">{item.note}</Text>}
+          </div>)}
+        </div>
+        <div className="public-budget-copy">
+          <Title level={3}>Целевая смета</Title>
+          <Paragraph>Плановые расходы по проекту ФЭО. Фактическое исполнение по каждой статье не подтверждено постатейной бухгалтерской расшифровкой.</Paragraph>
+          <Title level={3} className="tabular-nums">{formatRub(SITE_CONTENT.budgetTotals.targetPlanYearRub)}</Title>
+          <Text type="secondary">Расчётный целевой взнос на участок: {formatRub(SITE_CONTENT.budgetTotals.targetPerPlotCalculatedRub)}</Text>
+        </div>
+        <div className="public-budget-lines">
+          {SITE_CONTENT.targetBudget.map(item => <div className="public-budget-line" key={item.id}>
+            <div className="public-budget-line-heading"><strong>{item.label}</strong></div>
+            <div className="public-budget-values"><span>План: <b className="tabular-nums">{formatRub(item.planRub!)}</b></span><span>Факт: <b className="tabular-nums">Ожидает сверки</b></span></div>
+            <Tag color="gold">Фактическое исполнение по статье не опубликовано</Tag>
+            {item.note && <Text type="secondary">{item.note}</Text>}
+          </div>)}
+        </div>
+        <div className="public-budget-copy">
+          <Title level={3}>Сводные показатели бухгалтерской отчётности · ГИР БО</Title>
+          <Paragraph>Значения показаны в рублях по сводным строкам справки ГИР БО. Это не постатейная расшифровка сметы.</Paragraph>
+        </div>
+        <div className="public-budget-lines">
+          {SITE_CONTENT.accountingSummaryGirBo.map(row => <div className="public-budget-line" key={row.year}>
+            <strong>{row.year} год</strong>
+            <div className="public-budget-values"><span>Поступления: <b className="tabular-nums">{formatRub(row.receivedRub)}</b></span><span>Расходы: <b className="tabular-nums">{formatRub(row.spentRub)}</b></span><span>Остаток: <b className="tabular-nums">{formatRub(row.cashEndRub)}</b></span></div>
+          </div>)}
+        </div>
+        <div className="public-audit-note"><CheckCircleOutlined/><div><strong>Оговорка к бухгалтерской сводке</strong><span>{SITE_CONTENT.accountingNote}</span></div></div>
         <div className="public-audit-note"><CheckCircleOutlined/><div><strong>Журнал аудита защищён от изменения задним числом</strong><span>На уровне базы данных проверяются запреты UPDATE / DELETE / TRUNCATE для журнала аудита. Проверка включена в CI.</span></div></div>
       </Card>
     </section>
@@ -166,7 +199,17 @@ export default function PublicLanding({ onLogin }: { onLogin: () => void }) {
       <div><Text className="public-eyebrow">СОСЕДСКАЯ ПОМОЩЬ</Text><Title level={2}>Хорошово начинается с участия</Title><Paragraph>Нужно сообщить о проблеме, предложить помощь или задать вопрос правлению? Используй обращение и чат в личном кабинете.</Paragraph>
         {SITE_CONTENT.localHelpers.length > 0 ? <div className="public-helper-list">{SITE_CONTENT.localHelpers.map(helper => <div className="public-helper" key={helper.id}><strong>{helper.role}</strong><span>{helper.contact}</span>{helper.note && <small>{helper.note}</small>}</div>)}</div> : <Text type="secondary">Контакты соседской помощи пока не опубликованы.</Text>}
       </div>
-      <div className="public-help-action"><div className="public-channel-label">Канал для новостей и уведомлений</div><div className="public-channel-switch" role="group" aria-label="Выбор канала"><>{channels.map(item => <Button key={item.key} type={channel===item.key?'primary':'default'} onClick={() => setChannel(item.key)}>{item.label}</Button>)}</></div><Text type="secondary">Выбранный канал: {channels.find(item => item.key===channel)?.label}. Переключатель демонстрирует выбор; управление подпиской на уведомления выполняется отдельно.</Text><Button type="primary" size="large" onClick={onLogin}>Обратиться в правление <ArrowRightOutlined/></Button></div>
+      <div className="public-help-action">
+          <div className="public-channel-label">Чаты и каналы кооператива</div>
+          <div className="public-channel-switch" role="group" aria-label="Выбор канала">
+            {SITE_CONTENT.messengerLinks.map(item => <Button key={item.id} type={channel===item.id?'primary':'default'} onClick={() => setChannel(item.id)}>{item.label}</Button>)}
+          </div>
+          {SITE_CONTENT.messengerLinks.map(item => <div className="public-channel-link" key={item.id}>
+            {item.url ? <Button href={item.url} target="_blank" rel="noopener noreferrer" type={channel===item.id?'primary':'default'}>{'Открыть ' + item.label} <ArrowRightOutlined/></Button> : <><Button disabled>{item.label}</Button><Text type="secondary">Ожидает публикации</Text></>}
+          </div>)}
+          <Text type="secondary">{SITE_CONTENT.messengerLinks.find(item => item.id===channel)?.note}</Text>
+          <Button type="primary" size="large" onClick={onLogin}>Обратиться в правление <ArrowRightOutlined/></Button>
+        </div>
     </section>
 
     <footer className="public-footer"><span>© СПК «Хорошово-1»</span><span>Открытость · Ответственность · Соседство</span><Button type="link" onClick={onLogin}>Войти в кабинет</Button></footer>
