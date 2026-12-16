@@ -47,6 +47,7 @@ type LoadedPublicData = {
   announcements: Announcement[];
   meetings: PublicMeeting[];
   weather: WeatherData | null;
+  weatherFallback: string;
   updatedAt: string;
 };
 type ApiPublicResponse = {
@@ -59,9 +60,12 @@ type ApiPublicResponse = {
   messengers: MessengerLink[];
   accessPoints: AccessPoint[];
   weather?: WeatherData | null;
+  weatherFallback?: string;
 };
 
-const CACHE_KEY = `spk-public-data:v1:${import.meta.env.BASE_URL}`;
+const DATA_SOURCE = import.meta.env.VITE_DATA_SOURCE === 'api' ? 'api' : 'static';
+const API_BASE_URL = (import.meta.env.VITE_API_URL ?? '').replace(/\\/$/, '');
+const CACHE_KEY = `spk-public-data:v2:${DATA_SOURCE}:${API_BASE_URL}:${import.meta.env.BASE_URL}`;
 const CACHE_TTL_MS = 5 * 60 * 1000;
 const statusColors: Record<NetworkStatus, string> = { ok: 'green', seasonal: 'blue', warning: 'orange', pending: 'gold' };
 const formatRub = (value: number) => value.toLocaleString('ru-RU', { style: 'currency', currency: 'RUB', maximumFractionDigits: 2 });
@@ -69,7 +73,7 @@ const navItems = [
   ['#open-info', 'Новости'], ['#budget', 'Сметы'], ['#meetings', 'Собрания'],
   ['#territory', 'Территория'], ['#help', 'Помощь'],
 ] as const;
-const fallbackWeather = 'Онлайн-прогноз пока не подключён. Проверьте местный прогноз перед поездкой и работами на участке.';
+const DEFAULT_WEATHER_FALLBACK = 'Онлайн-прогноз пока не подключён. Проверьте местный прогноз перед поездкой и работами на участке.';
 
 function readCachedData(): LoadedPublicData | null {
   try {
@@ -91,13 +95,20 @@ function saveCachedData(data: LoadedPublicData): void {
   }
 }
 
-async function fetchJson<T>(path: string, force: boolean): Promise<T> {
-  const response = await fetch(path, {
-    headers: { Accept: 'application/json' },
-    cache: force ? 'no-store' : 'default',
-  });
-  if (!response.ok) throw new Error(`Не удалось загрузить ${path}: HTTP ${response.status}`);
-  return response.json() as Promise<T>;
+async function fetchJson<T>(path: string, force: boolean, timeoutMs = 8000): Promise<T> {
+  const controller = new AbortController();
+  const timeout = window.setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const response = await fetch(path, {
+      headers: { Accept: 'application/json' },
+      cache: force ? 'no-store' : 'default',
+      signal: controller.signal,
+    });
+    if (!response.ok) throw new Error(`HTTP ${response.status}: ${path}`);
+    return await response.json() as T;
+  } finally {
+    window.clearTimeout(timeout);
+  }
 }
 
 function normaliseMeetings(items: MeetingData[]): PublicMeeting[] {
@@ -114,11 +125,69 @@ function normaliseMeetings(items: MeetingData[]): PublicMeeting[] {
   });
 }
 
+type LandingApiPayload = {
+  landing: Omit<PublicContent, 'infrastructure' | 'budget' | 'targetBudget' | 'accessPoints' | 'messengerLinks'>;
+  infrastructure?: InfrastructureItem[];
+  budgetMembership?: BudgetLine[];
+  budgetTarget?: BudgetLine[];
+  announcements?: Announcement[];
+  meetings?: MeetingData[];
+  messengers?: MessengerLink[];
+  accessPoints?: AccessPoint[];
+  weather?: WeatherData | null;
+  weatherFallback?: string;
+  data?: LandingApiPayload;
+};
+
+async function fetchApiData(force: boolean): Promise<LoadedPublicData> {
+  if (!API_BASE_URL) throw new Error('VITE_API_URL не задана');
+  const base = `${API_BASE_URL}/public`;
+  const request = <T,>(path: string) => fetchJson<T>(`${base}${path}`, force);
+  const landingResponse = await request<LandingApiPayload>('/landing');
+  const landing = landingResponse.data ?? landingResponse;
+
+  const optional = async <T,>(path: string, fallback: T): Promise<T> => {
+    try { return await request<T>(path); } catch { return fallback; }
+  };
+  const [infrastructure, budgetMembership, budgetTarget, announcements, meetings, messengers, accessPoints, weather] = await Promise.all([
+    optional('/infrastructure', landing.infrastructure ?? []),
+    optional('/budget-membership', landing.budgetMembership ?? []),
+    optional('/budget-target', landing.budgetTarget ?? []),
+    optional('/announcements', landing.announcements ?? []),
+    optional('/meetings', landing.meetings ?? []),
+    optional('/messengers', landing.messengers ?? []),
+    optional('/access-points', landing.accessPoints ?? []),
+    optional<WeatherData | null>('/weather', landing.weather ?? null),
+  ]);
+
+  if (!landing.landing || !Array.isArray(infrastructure) || !Array.isArray(budgetMembership) ||
+      !Array.isArray(budgetTarget) || !Array.isArray(announcements) || !Array.isArray(meetings) ||
+      !Array.isArray(messengers) || !Array.isArray(accessPoints)) {
+    throw new Error('Ответ API не соответствует контракту публичных данных');
+  }
+  const result: LoadedPublicData = {
+    content: {
+      ...landing.landing,
+      infrastructure,
+      budget: budgetMembership,
+      targetBudget: budgetTarget,
+      accessPoints,
+      messengerLinks: messengers,
+    },
+    announcements,
+    meetings: normaliseMeetings(meetings),
+    weather,
+    weatherFallback: landing.weatherFallback ?? DEFAULT_WEATHER_FALLBACK,
+    updatedAt: new Date().toISOString(),
+  };
+  saveCachedData(result);
+  return result;
+}
+
 /**
- * API contract when VITE_USE_API=true:
- * { landing, infrastructure, budgetMembership, budgetTarget, announcements,
- *   meetings, messengers, accessPoints, weather? }.
- * Otherwise the same data is read from public/data/*.json (GitHub Pages).
+ * Единая точка загрузки публичных данных.
+ * VITE_DATA_SOURCE=api: API-first, затем fallback на public/data/*.json.
+ * VITE_DATA_SOURCE=static: только локальные JSON-файлы.
  */
 export async function loadPublicData(force = false): Promise<LoadedPublicData> {
   if (!force) {
@@ -126,44 +195,17 @@ export async function loadPublicData(force = false): Promise<LoadedPublicData> {
     if (cached) return cached;
   }
 
-  if (import.meta.env.VITE_USE_API === 'true') {
+  if (DATA_SOURCE === 'api') {
     try {
-      const response = await fetch('/api/public/landing', {
-        headers: { Accept: 'application/json' },
-        cache: force ? 'no-store' : 'default',
-      });
-      if (!response.ok) throw new Error(`API HTTP ${response.status}`);
-      const payload = await response.json() as ApiPublicResponse | { data: ApiPublicResponse };
-      const apiData = 'data' in payload ? payload.data : payload;
-      if (!apiData?.landing || !Array.isArray(apiData.infrastructure) ||
-          !Array.isArray(apiData.budgetMembership) || !Array.isArray(apiData.budgetTarget) ||
-          !Array.isArray(apiData.announcements) || !Array.isArray(apiData.meetings) ||
-          !Array.isArray(apiData.messengers) || !Array.isArray(apiData.accessPoints)) {
-        throw new Error('Ответ API не соответствует контракту публичных данных');
-      }
-      const result: LoadedPublicData = {
-        content: {
-          ...apiData.landing,
-          infrastructure: apiData.infrastructure,
-          budget: apiData.budgetMembership,
-          targetBudget: apiData.budgetTarget,
-          accessPoints: apiData.accessPoints,
-          messengerLinks: apiData.messengers,
-        },
-        announcements: apiData.announcements,
-        meetings: normaliseMeetings(apiData.meetings),
-        weather: apiData.weather ?? null,
-        updatedAt: new Date().toISOString(),
-      };
-      saveCachedData(result);
-      return result;
+      const apiData = await fetchApiData(force);
+      return apiData;
     } catch (error) {
       console.warn('Public API unavailable; falling back to static JSON.', error);
     }
   }
 
   const dataBase = `${import.meta.env.BASE_URL}data/`;
-  const [landing, infrastructure, budget, targetBudget, announcements, meetings, messengers, accessPoints] = await Promise.all([
+  const [landing, infrastructure, budget, targetBudget, announcements, meetings, messengers, accessPoints, weatherFallbackData] = await Promise.all([
     fetchJson<Omit<PublicContent, 'infrastructure' | 'budget' | 'targetBudget' | 'accessPoints' | 'messengerLinks'>>(`${dataBase}landing.json`, force),
     fetchJson<InfrastructureItem[]>(`${dataBase}infrastructure.json`, force),
     fetchJson<BudgetLine[]>(`${dataBase}budget-membership.json`, force),
@@ -172,6 +214,7 @@ export async function loadPublicData(force = false): Promise<LoadedPublicData> {
     fetchJson<MeetingData[]>(`${dataBase}meetings.json`, force),
     fetchJson<MessengerLink[]>(`${dataBase}messengers.json`, force),
     fetchJson<AccessPoint[]>(`${dataBase}access-points.json`, force),
+    fetchJson<{ message?: string }>(`${dataBase}weather-fallback.json`, force),
   ]);
 
   const result: LoadedPublicData = {
@@ -179,22 +222,24 @@ export async function loadPublicData(force = false): Promise<LoadedPublicData> {
     announcements,
     meetings: normaliseMeetings(meetings),
     weather: null,
+    weatherFallback: weatherFallbackData.message ?? DEFAULT_WEATHER_FALLBACK,
     updatedAt: new Date().toISOString(),
   };
   saveCachedData(result);
   return result;
 }
 
-export default function PublicLanding({ onLogin }: { onLogin: () => void }) {
+export default function PublicLanding({ onLogin, initialData }: { onLogin: () => void; initialData?: LoadedPublicData }) {
   const [contrast, setContrast] = useState(false);
   const [largeText, setLargeText] = useState(false);
-  const [content, setContent] = useState<PublicContent | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [content, setContent] = useState<PublicContent | null>(initialData?.content ?? null);
+  const [loading, setLoading] = useState(!initialData);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [lastUpdated, setLastUpdated] = useState<string | null>(null);
-  const [announcements, setAnnouncements] = useState<Announcement[]>([]);
-  const [weather, setWeather] = useState<WeatherData | null>(null);
-  const [meetings, setMeetings] = useState<PublicMeeting[]>([]);
+  const [lastUpdated, setLastUpdated] = useState<string | null>(initialData?.updatedAt ?? null);
+  const [announcements, setAnnouncements] = useState<Announcement[]>(initialData?.announcements ?? []);
+  const [weather, setWeather] = useState<WeatherData | null>(initialData?.weather ?? null);
+  const [weatherFallbackText, setWeatherFallbackText] = useState(initialData?.weatherFallback ?? DEFAULT_WEATHER_FALLBACK);
+  const [meetings, setMeetings] = useState<PublicMeeting[]>(initialData?.meetings ?? []);
   const [budgetMode, setBudgetMode] = useState<'membership' | 'target'>('membership');
   const [channel, setChannel] = useState('max');
   const [selectedPoint, setSelectedPoint] = useState(0);
@@ -233,6 +278,7 @@ export default function PublicLanding({ onLogin }: { onLogin: () => void }) {
     setAnnouncements(data.announcements);
     setMeetings(data.meetings);
     setWeather(data.weather);
+    setWeatherFallbackText(data.weatherFallback);
     setLastUpdated(data.updatedAt);
   }, []);
 
@@ -250,8 +296,8 @@ export default function PublicLanding({ onLogin }: { onLogin: () => void }) {
   }, [applyLoadedData]);
 
   useEffect(() => {
-    void refreshData(false);
-  }, [refreshData]);
+    if (!initialData) void refreshData(false);
+  }, [refreshData, initialData]);
 
   const selectedMessenger = content?.messengerLinks.find(item => item.id === channel);
   const budgetLines = content ? (budgetMode === 'membership' ? content.budget : content.targetBudget) : [];
@@ -337,7 +383,7 @@ export default function PublicLanding({ onLogin }: { onLogin: () => void }) {
               <div className="public-weather-main"><strong>{weather.current.temperatureC}°</strong><span>Текущая температура</span></div>
               <div className="public-weather-stats"><span>Ветер <b>{weather.current.windSpeedKmh} км/ч</b></span><span>Осадки <b>{weather.current.precipitationMm} мм</b></span></div>
               <Space wrap>{weather.flags?.frost && <Tag color="blue">Заморозки</Tag>}{weather.flags?.strongWind && <Tag color="orange">Сильный ветер</Tag>}{weather.flags?.snowfall && <Tag color="blue">Снег</Tag>}{weather.flags?.rain && <Tag color="cyan">Дождь</Tag>}</Space>
-            </> : <div className="public-weather-fallback"><span className="weather-sun">☀</span><strong>Погода меняется — планы остаются</strong><p>{fallbackWeather}</p></div>}
+            </> : <div className="public-weather-fallback"><span className="weather-sun">☀</span><strong>Погода меняется — планы остаются</strong><p>{weatherFallbackText}</p></div>}
           </Card>
           <Card className="public-info-card public-announcements-card" title={<><CalendarOutlined /> Объявления</>}>
             {announcements.length ? announcements.map((item, index) => <article className="public-announcement" key={item.id ?? index}>
@@ -459,5 +505,5 @@ export default function PublicLanding({ onLogin }: { onLogin: () => void }) {
       <span className="public-updated-at" aria-live="polite">Данные обновлены: {lastUpdated ? new Date(lastUpdated).toLocaleString('ru-RU') : '—'}</span>
       <Button type="link" onClick={onLogin}>Войти в кабинет <ArrowRightOutlined /></Button>
     </footer>
-  </main>;
+  </main></>;
 }
