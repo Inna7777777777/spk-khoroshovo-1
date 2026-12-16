@@ -56,11 +56,12 @@ const CACHE_KEY = `spk-public-data:v2:${DATA_SOURCE}:${API_BASE_URL}:${import.me
 const CACHE_TTL_MS = 5 * 60 * 1000;
 const statusColors: Record<NetworkStatus, string> = { ok: 'green', seasonal: 'blue', warning: 'orange', pending: 'gold' };
 const formatRub = (value: number) => value.toLocaleString('ru-RU', { style: 'currency', currency: 'RUB', maximumFractionDigits: 2 });
+const formatUpdatedTime = (value: string) => new Intl.DateTimeFormat('ru-RU', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Moscow' }).format(new Date(value));
 const navItems = [
   ['#open-info', 'Новости'], ['#budget', 'Сметы'], ['#meetings', 'Собрания'],
   ['#territory', 'Территория'], ['#help', 'Помощь'],
 ] as const;
-const DEFAULT_WEATHER_FALLBACK = 'Онлайн-прогноз пока не подключён. Проверьте местный прогноз перед поездкой и работами на участке.';
+
 
 function readCachedData(): LoadedPublicData | null {
   try {
@@ -104,7 +105,7 @@ function normaliseMeetings(items: MeetingData[]): PublicMeeting[] {
       const timestamp = Date.parse(item.startsAt);
       return {
         id: item.id, title: item.title,
-        date: Number.isFinite(timestamp) ? new Date(timestamp).toLocaleString('ru-RU') : item.startsAt,
+        date: Number.isFinite(timestamp) ? new Intl.DateTimeFormat('ru-RU', { dateStyle: 'short', timeStyle: 'short', timeZone: 'Europe/Moscow' }).format(new Date(timestamp)) : item.startsAt,
         startsAt: item.startsAt, detail: item.form,
       };
     }
@@ -164,7 +165,7 @@ async function fetchApiData(force: boolean): Promise<LoadedPublicData> {
     announcements,
     meetings: normaliseMeetings(meetings),
     weather,
-    weatherFallback: landing.weatherFallback ?? DEFAULT_WEATHER_FALLBACK,
+    weatherFallback: landing.weatherFallback ?? (await fetchJson<{ message?: string }>(`${import.meta.env.BASE_URL}data/weather-fallback.json`, force)).message ?? '',
     updatedAt: new Date().toISOString(),
   };
   saveCachedData(result);
@@ -209,7 +210,7 @@ export async function loadPublicData(force = false): Promise<LoadedPublicData> {
     announcements,
     meetings: normaliseMeetings(meetings),
     weather: null,
-    weatherFallback: weatherFallbackData.message ?? DEFAULT_WEATHER_FALLBACK,
+    weatherFallback: weatherFallbackData.message ?? '',
     updatedAt: new Date().toISOString(),
   };
   saveCachedData(result);
@@ -230,7 +231,7 @@ export default function PublicLanding({ onLogin, initialData = getPrerenderedDat
   const [lastUpdated, setLastUpdated] = useState<string | null>(initialData?.updatedAt ?? null);
   const [announcements, setAnnouncements] = useState<Announcement[]>(initialData?.announcements ?? []);
   const [weather, setWeather] = useState<WeatherData | null>(initialData?.weather ?? null);
-  const [weatherFallbackText, setWeatherFallbackText] = useState(initialData?.weatherFallback ?? DEFAULT_WEATHER_FALLBACK);
+  const [weatherFallbackText, setWeatherFallbackText] = useState(initialData?.weatherFallback ?? '');
   const [meetings, setMeetings] = useState<PublicMeeting[]>(initialData?.meetings ?? []);
   const [budgetMode, setBudgetMode] = useState<'membership' | 'target'>('membership');
   const [channel, setChannel] = useState('max');
@@ -341,7 +342,7 @@ export default function PublicLanding({ onLogin, initialData = getPrerenderedDat
           <Button className="public-cta-primary" type="primary" size="large" onClick={onLogin}>Войти в кабинет <ArrowRightOutlined /></Button>
           <Button size="large" href="#open-info">Узнать о кооперативе</Button>
         </Space>
-        <div className="public-location"><EnvironmentOutlined /> Вблизи сёл Чанки и Нижнее Хорошово</div>
+        <div className="public-location"><EnvironmentOutlined /> {content.location}</div>
       </div>
       <div className="public-hero-art">
         <img className="public-hero-image" src={`${imageBase}hero-forest.webp`} alt="Природный пейзаж территории Хорошово" width="1600" height="1000" loading="eager" decoding="async" />
@@ -494,7 +495,7 @@ export default function PublicLanding({ onLogin, initialData = getPrerenderedDat
     </nav>
     <footer className="public-footer"><div><strong>{content.organization}</strong><span>{content.legal.fullName}</span></div>
       <span>Открытость · Ответственность · Соседство</span>
-      <span className="public-updated-at" aria-live="polite">Данные обновлены: {lastUpdated ? new Date(lastUpdated).toLocaleString('ru-RU') : '—'}</span>
+      <span className="public-updated-at" aria-live="polite">Данные обновлены: {lastUpdated ? formatUpdatedTime(lastUpdated) : '—'}</span>
       <Button type="link" onClick={onLogin}>Войти в кабинет <ArrowRightOutlined /></Button>
     </footer>
   </main></>;

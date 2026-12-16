@@ -15,7 +15,7 @@ const [
 ]);
 const normaliseMeetings = (items) => items.map((item) => ({
   id: item.id, title: item.title,
-  date: item.startsAt ? new Date(item.startsAt).toLocaleString('ru-RU') : (item.date ?? 'Дата не указана'),
+  date: item.startsAt ? new Intl.DateTimeFormat('ru-RU', { dateStyle: 'short', timeStyle: 'short', timeZone: 'Europe/Moscow' }).format(new Date(item.startsAt)) : (item.date ?? 'Дата не указана'),
   detail: item.form ?? item.quorum, startsAt: item.startsAt,
 }));
 const initialData = {
@@ -24,7 +24,7 @@ const initialData = {
   weatherFallback: weatherFallback.message, updatedAt: new Date().toISOString(),
 };
 
-const server = await createServer({ configFile: resolve(root, 'vite.config.ts'), server: { middlewareMode: true }, appType: 'custom' });
+const server = await createServer({ configFile: resolve(root, 'vite.config.ts'), optimizeDeps: { noDiscovery: true, include: [], entries: [] }, server: { middlewareMode: true }, appType: 'custom' });
 try {
   const { default: PublicLanding } = await server.ssrLoadModule('/src/components/PublicLanding.tsx');
   const markup = renderToString(React.createElement(PublicLanding, { onLogin: () => {}, initialData }));
