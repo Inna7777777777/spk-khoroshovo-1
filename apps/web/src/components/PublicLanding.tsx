@@ -65,6 +65,8 @@ export default function PublicLanding({ onLogin }: { onLogin: () => void }) {
   const [budgetMode, setBudgetMode] = useState<'membership' | 'target'>('membership');
   const [selectedPoint, setSelectedPoint] = useState(SITE_CONTENT.territoryPoints[0]?.id ?? '');
   const [demoOpen, setDemoOpen] = useState(false);
+  const [territoryPlanOpen, setTerritoryPlanOpen] = useState(false);
+  const imageBase = `${import.meta.env.BASE_URL}images/`;
   const [demoSection, setDemoSection] = useState('Кабинет садовода');
   const activeDemo = demoPreviews[demoSection] ?? demoPreviews['Кабинет садовода'];
 
@@ -104,7 +106,7 @@ export default function PublicLanding({ onLogin }: { onLogin: () => void }) {
   return <main className="public-landing">
     <header className="public-topbar">
       <a className="public-brand" href="#top" aria-label="СПК Хорошово-1 — главная">
-        <span className="public-brand-mark">Х1</span>
+        <img className="public-brand-logo" src={`${imageBase}logo-khoroshovo-1.png`} alt="Логотип СПК Хорошово-1" />
         <span><strong>{SITE_CONTENT.organization}</strong><small>Официальный портал кооператива</small></span>
       </a>
       <Space wrap>
@@ -241,33 +243,28 @@ export default function PublicLanding({ onLogin }: { onLogin: () => void }) {
     <section className="public-section" id="territory">
       <div className="public-section-heading"><div><Text className="public-eyebrow">НАША ТЕРРИТОРИЯ</Text><Title level={2}>Ключевые точки СПК</Title></div><Text type="secondary">Схематичное расположение · не кадастровый план</Text></div>
       <Card className="territory-map-card">
-        <div className="territory-map-layout">
-          <svg className="territory-map-svg" viewBox="0 0 520 330" role="img" aria-label="Интерактивная схема ключевых точек территории">
-            <rect x="1" y="1" width="518" height="328" rx="22" fill="#eaf0e9"/>
-            <path d="M20 250 C110 210 130 285 220 240 S360 205 500 250" fill="none" stroke="#9bb8a4" strokeWidth="18" strokeLinecap="round"/>
-            <path d="M25 78 C120 115 155 48 245 88 S380 130 495 72" fill="none" stroke="#b7cbbd" strokeWidth="10" strokeLinecap="round"/>
-            <path d="M80 25 L150 300 M310 20 L355 310 M20 170 L500 170" fill="none" stroke="#fff" strokeWidth="7" strokeDasharray="12 10"/>
-            {SITE_CONTENT.territoryPoints.map((point, index) => {
-              const positions = [[105, 105], [405, 92], [255, 225], [420, 260]] as const;
-              const [x, y] = positions[index] ?? [260, 160];
-              const active = selectedPoint === point.id;
-              return <g key={point.id} role="button" tabIndex={0} aria-label={point.name} aria-pressed={active}
-                onClick={() => setSelectedPoint(point.id)}
-                onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); setSelectedPoint(point.id); } }}
-                style={{ cursor: 'pointer' }}>
-                <circle cx={x} cy={y} r={active ? 22 : 17} fill={active ? '#c25e33' : '#1d372b'} stroke="#fff" strokeWidth="4"/>
-                <text x={x} y={y+5} textAnchor="middle" fontSize="14" fontWeight="800" fill="#fff">{index+1}</text>
-              </g>;
-            })}
-            <text x="24" y="310" fontSize="10" fill="#52645a">СХЕМА ДЛЯ ОРИЕНТИРОВАНИЯ</text>
-          </svg>
+        <div className="territory-plan-preview">
+          <button type="button" className="territory-plan-image-button" onClick={() => setTerritoryPlanOpen(true)} aria-label="Увеличить схему территории">
+            <img src={`${imageBase}territory-plan.png`} alt="План территории СПК Хорошово-1 с точками доступа" />
+            <span>Нажми, чтобы увеличить схему</span>
+          </button>
           <div className="territory-map-details">
-            {SITE_CONTENT.territoryPoints.map((point,index) => <button type="button" className={selectedPoint===point.id?'territory-point is-active':'territory-point'} key={point.id} onClick={() => setSelectedPoint(point.id)}>
+            {SITE_CONTENT.accessPoints.map((point,index) => <div className="territory-point" key={point.id}>
               <span className="territory-point-number">{index+1}</span><span><strong>{point.name}</strong><small>{point.detail}</small></span>
-            </button>)}
+            </div>)}
           </div>
         </div>
+        <details className="topo-plan-details">
+          <summary>Инженерная схема и отметки рельефа</summary>
+          <img src={`${imageBase}topo-plan.png`} alt="Инженерная схема территории и отметки рельефа" loading="lazy" />
+        </details>
       </Card>
+      <Modal open={territoryPlanOpen} onCancel={() => setTerritoryPlanOpen(false)} footer={null} title="План территории СПК «Хорошово-1»" width="min(1100px, 96vw)">
+        <img className="territory-plan-modal-image" src={`${imageBase}territory-plan.png`} alt="Увеличенный план территории с точками доступа" />
+        <div className="territory-plan-modal-legend">
+          {SITE_CONTENT.accessPoints.map((point,index) => <div key={point.id}><strong>{index+1}. {point.name}</strong><span>{point.detail}</span></div>)}
+        </div>
+      </Modal>
     </section>
 
     <section className="public-help">
