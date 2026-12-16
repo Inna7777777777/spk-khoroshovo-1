@@ -310,7 +310,7 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
   if (!content) {
     return <main className="public-landing public-loading-page" id="main-content" aria-busy={loading}>
       <div className="public-loading-shell">
-        <div className="public-loading-brand"><span className="public-live-dot" /> СПК «ХОРОШОВО-1»</div>
+        <div className="public-loading-brand"><span className="public-live-dot" /> СПК&nbsp;«ХОРОШОВО‑1»</div>
         {loading ? <>
           <Skeleton active title={{ width: '58%' }} paragraph={{ rows: 2 }} />
           <div className="public-loading-grid">
