@@ -46,8 +46,8 @@ From the repository root:
 3. Validate and launch:
 
    ```sh
-   docker compose -f deploy/docker-compose.prod.yml config
-   docker compose -f deploy/docker-compose.prod.yml up -d --build
+   docker compose --env-file .env -f deploy/docker-compose.prod.yml config
+   docker compose --env-file .env -f deploy/docker-compose.prod.yml up -d --build
    ```
 
    The API container applies checked-in Prisma migrations before starting.
@@ -56,19 +56,19 @@ From the repository root:
 4. Check service health and logs:
 
    ```sh
-   docker compose -f deploy/docker-compose.prod.yml ps
-   docker compose -f deploy/docker-compose.prod.yml logs -f caddy api livekit
+   docker compose --env-file .env -f deploy/docker-compose.prod.yml ps
+   docker compose --env-file .env -f deploy/docker-compose.prod.yml logs -f caddy api livekit
    curl -fsS https://$APP_DOMAIN/health
    ```
 
 ## Operations
 
-- Update: `git pull --ff-only && docker compose -f deploy/docker-compose.prod.yml up -d --build`.
-- Stop without deleting data: `docker compose -f deploy/docker-compose.prod.yml down`.
+- Update: `git pull --ff-only && docker compose --env-file .env -f deploy/docker-compose.prod.yml up -d --build`.
+- Stop without deleting data: `docker compose --env-file .env -f deploy/docker-compose.prod.yml down`.
 - Back up PostgreSQL before upgrades or migration changes:
 
   ```sh
-  docker compose -f deploy/docker-compose.prod.yml exec -T postgres \
+  docker compose --env-file .env -f deploy/docker-compose.prod.yml exec -T postgres \
     pg_dump -U "$POSTGRES_USER" "$POSTGRES_DB" > spk-backup.sql
   ```
 
