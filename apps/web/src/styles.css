@@ -340,3 +340,42 @@ html[data-contrast="high"] .public-hero-image { display:none; }
 /* Neighbour-help meadow illustration. */
 .public-help-meadow-image { display:block; width:100%; max-height:230px; aspect-ratio:16 / 9; object-fit:cover; border-radius:18px; margin:18px 0 8px; box-shadow:0 12px 28px rgba(0,0,0,.14); }
 html[data-contrast="high"] .public-help-meadow-image { display:none; }
+
+/* Public landing: compact artwork panel after the territory plan. */
+.public-nature-panel {
+  max-width: 760px;
+  margin: 22px auto 0;
+  padding: 18px;
+  border: 1px solid var(--color-line);
+  border-radius: 20px;
+  background: var(--color-surface);
+  box-shadow: var(--shadow-card);
+}
+.public-nature-heading h3.ant-typography {
+  margin: 5px 0 14px;
+  color: var(--color-pine);
+  font-size: clamp(20px, 2.4vw, 26px);
+}
+.public-nature-image {
+  display: block;
+  width: 100%;
+  max-height: 260px;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  object-position: center;
+  border-radius: 14px;
+}
+.public-nature-panel figcaption {
+  margin-top: 10px;
+  color: var(--color-muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+html[data-contrast="high"] .public-nature-image { display: none; }
+html[data-contrast="high"] .public-nature-panel {
+  border: 2px solid #0B0D0C;
+  box-shadow: none;
+}
+@media (max-width: 800px) {
+  .public-nature-panel { margin-top: 16px; padding: 14px; }
+}
