@@ -20,6 +20,8 @@ type AccessPoint = { id: string; name: string; detail: string };
 type MessengerLink = { id: string; label: string; url: string | null; note: string };
 type LocalHelper = { id: string; role: string; contact: string; note: string };
 type AccountingYear = { year: number; receivedRub: number; spentRub: number; cashEndRub: number };
+type PublicDocument = { id: string; title: string; fileName: string; path: string; sizeLabel?: string; sha256?: string };
+type DemoDocument = PublicDocument & { size: number; mimeType: string; role: DemoRole; demoOnly: true };
 type PublicContent = {
   organization: string;
   legal: { fullName: string; [key: string]: string };
@@ -41,6 +43,7 @@ type PublicContent = {
   targetBudget: BudgetLine[];
   accessPoints: AccessPoint[];
   messengerLinks: MessengerLink[];
+  documents?: PublicDocument[];
 };
 type DemoRole = 'CHAIRMAN' | 'BOARD' | 'ACCOUNTANT' | 'AUDITOR' | 'GARDENER_MEMBER';
 type DemoRoleData = { role: DemoRole; label: string; title: string; description: string; panels: Array<{ label: string; value: string; detail: string }>; permissions: string[] };
@@ -244,6 +247,9 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
   const [demoRoles, setDemoRoles] = useState<DemoRoleData[]>([]);
   const [selectedDemoRole, setSelectedDemoRole] = useState<DemoRole>('CHAIRMAN');
   const [demoSpentRub, setDemoSpentRub] = useState('');
+  const [demoDocuments, setDemoDocuments] = useState<DemoDocument[]>([]);
+  const [demoFileError, setDemoFileError] = useState('');
+  const [demoFileBusy, setDemoFileBusy] = useState(false);
   const imageBase = `${import.meta.env.BASE_URL}images/`;
 
   useEffect(() => {
@@ -310,6 +316,33 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
   const selectedMessenger = content?.messengerLinks.find(item => item.id === channel);
   const selectedDemo = demoRoles.find(item => item.role === selectedDemoRole);
   const demoBudgetLine = content?.budget[0];
+  const publicDocuments = content?.documents ?? [];
+
+  const addDemoDocument = async (file?: File) => {
+    setDemoFileError('');
+    if (!file) return;
+    const allowed: Record<string, { mime: string; extension: string }> = {
+      pdf: { mime: 'application/pdf', extension: '.pdf' },
+      xlsx: { mime: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', extension: '.xlsx' },
+      docx: { mime: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', extension: '.docx' },
+      png: { mime: 'image/png', extension: '.png' },
+      jpg: { mime: 'image/jpeg', extension: '.jpg' },
+      jpeg: { mime: 'image/jpeg', extension: '.jpeg' },
+    };
+    const extension = file.name.split('.').pop()?.toLowerCase() ?? '';
+    const spec = allowed[extension];
+    if (!spec || (file.type && file.type !== spec.mime)) { setDemoFileError('Недопустимый тип файла. Разрешены только PDF, XLSX, DOCX, PNG и JPG.'); return; }
+    if (file.size <= 0 || file.size > 15 * 1024 * 1024) { setDemoFileError('Размер файла должен быть больше 0 и не превышать 15 МБ.'); return; }
+    if (!globalThis.crypto?.subtle) { setDemoFileError('Браузер не поддерживает SHA-256 в безопасном контексте HTTPS.'); return; }
+    setDemoFileBusy(true);
+    try {
+      const digest = await globalThis.crypto.subtle.digest('SHA-256', await file.arrayBuffer());
+      const sha256 = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
+      const doc: DemoDocument = { id: globalThis.crypto.randomUUID(), title: file.name, fileName: file.name, path: '', sizeLabel: `${(file.size / 1024 / 1024).toFixed(2)} МБ`, sha256, size: file.size, mimeType: file.type || spec.mime, role: selectedDemoRole, demoOnly: true };
+      setDemoDocuments(items => [doc, ...items]);
+    } catch { setDemoFileError('Не удалось прочитать файл и вычислить SHA-256.'); }
+    finally { setDemoFileBusy(false); }
+  };
   const budgetLines = content ? (budgetMode === 'membership' ? content.budget : content.targetBudget) : [];
   const budgetTotal = content ? (budgetMode === 'membership' ? content.budgetTotals.membershipPlanYearRub : content.budgetTotals.targetPlanYearRub) : 0;
   const visibleMeetings = meetings;
@@ -359,7 +392,7 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
           {apiEnabled ? <Button className="public-cta-primary" type="primary" size="large" onClick={onLogin}>Войти в кабинет <ArrowRightOutlined /></Button> : <Button className="public-cta-primary" type="primary" size="large" href="#demo-cabinets">Демо-кабинеты <ArrowRightOutlined /></Button>}
           <Button size="large" href="#open-info">Узнать о кооперативе</Button>
         </Space>
-        <div className="public-location"><EnvironmentOutlined /> {content.location}</div>
+        <div className="public-location"><EnvironmentOutlined /> {content.location} <a href={`https://yandex.ru/maps/?text=${encodeURIComponent(content.location)}`} target="_blank" rel="noopener noreferrer">Открыть поиск на карте</a></div>
       </div>
       <div className="public-hero-art">
         <img className="public-hero-image" src={`${imageBase}hero-forest.webp`} alt="Природный пейзаж территории Хорошово" width="1600" height="1000" loading="eager" decoding="async" />
@@ -390,7 +423,7 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
             <div><strong>Фактические расходы · spentRub</strong><p>Статья: {demoBudgetLine.label}. План: {demoBudgetLine.planRub === null ? '—' : formatRub(demoBudgetLine.planRub)}.</p></div>
             {selectedDemo.role === 'ACCOUNTANT' ? <label>Демо-значение (₽)<Input type="number" min="0" value={demoSpentRub} onChange={event => setDemoSpentRub(event.target.value)} placeholder="Введите сумму для просмотра" /></label> : <div className="public-demo-locked"><strong>Изменение заблокировано</strong><span>{selectedDemo.role === 'CHAIRMAN' || selectedDemo.role === 'BOARD' ? 'Председатель и правление могут работать с плановыми разделами, но фактическое исполнение spentRub в этой демо-модели изменяет только бухгалтер.' : 'Для этой роли доступен просмотр, но не изменение фактических расходов.'}</span></div>}
           </div>}
-          <div className="public-demo-notice"><strong>Демо-режим без записи в БД</strong><span>Введённое значение существует только в этом окне и не отправляется на сервер.</span></div>
+          <div className="public-demo-upload"><strong>Прикрепить документ для проверки</strong><p>PDF, XLSX, DOCX, PNG или JPG · не более 15 МБ.</p><input type="file" accept=".pdf,.xlsx,.docx,.png,.jpg,.jpeg,application/pdf,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.openxmlformats-officedocument.wordprocessingml.document,image/png,image/jpeg" disabled={demoFileBusy} onChange={event => { void addDemoDocument(event.currentTarget.files?.[0]); event.currentTarget.value = ''; }} />{demoFileError && <Alert type="error" showIcon message={demoFileError} />}{demoDocuments.filter(doc => doc.role === selectedDemoRole).map(doc => <div className="public-demo-file" key={doc.id}><strong>{doc.fileName}</strong><span>{doc.sizeLabel} · SHA-256: {doc.sha256}</span><small>Проверен в браузере · не загружен на сервер</small></div>)}</div>\n          <div className="public-demo-notice"><strong>Демо-режим: файл проверен в браузере и не загружен на сервер</strong><span>SHA-256 рассчитан локально. После закрытия или перезагрузки вкладки файл и карточка исчезнут.</span></div>
         </div> : <p className="public-empty-state">Не удалось загрузить данные демо-кабинетов. Проверь файл public/data/role-demos.json.</p>}
       </Card>
     </section>
@@ -482,7 +515,7 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
       </Card>
     </section>
 
-    <section className="public-section public-reveal" id="territory">
+    <section className="public-section public-reveal public-documents-section" id="public-documents">\n      <div className="public-section-heading"><div><Text className="public-eyebrow">ОТКРЫТЫЕ МАТЕРИАЛЫ</Text><Title level={2}>Публичные документы</Title></div></div>\n      <Card className="public-info-card">{publicDocuments.length ? publicDocuments.map(doc => <div className="public-document-row" key={doc.id}><div><strong>{doc.title}</strong><small>{doc.fileName}{doc.sizeLabel ? ` · ${doc.sizeLabel}` : ''}</small></div><a href={`${import.meta.env.BASE_URL}${doc.path.replace(/^\\/+/, '')}`} target="_blank" rel="noopener noreferrer">Открыть / скачать <ArrowRightOutlined /></a></div>) : <p className="public-empty-state">Публичные документы пока не опубликованы.</p>}</Card>\n    </section>\n\n    <section className="public-section public-reveal" id="territory">
       <div className="public-section-heading"><div><Text className="public-eyebrow">НАША ТЕРРИТОРИЯ</Text><Title level={2}>Ключевые точки</Title></div><Text type="secondary">План территории и точки доступа</Text></div>
       <Card className="territory-map-card">
         <div className="territory-plan-preview">
