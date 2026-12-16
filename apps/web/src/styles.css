@@ -191,3 +191,140 @@ html[data-contrast="high"] .public-mobile-nav { background:#fff; border:2px soli
 .territory-plan-modal-legend span { color:var(--color-muted); font-size:12px; }
 html[data-contrast="high"] .territory-plan-image-button, html[data-contrast="high"] .topo-plan-details { border:2px solid #111; }
 @media(max-width:800px) { .territory-plan-preview { grid-template-columns:1fr; } .territory-plan-modal-legend { grid-template-columns:1fr; } }
+
+
+/* «Солнечный полдень в Хорошово» — оформление только публичной главной. */
+:root {
+  --color-paper: #FFFBF2;
+  --color-surface: #FFFFFF;
+  --color-meadow: #E3F5E8;
+  --color-sun: #FFF1C9;
+  --color-pine: #134E3A;
+  --color-pine-bright: #1E7A57;
+  --color-ink: #14221C;
+  --color-muted: #4A5D54;
+  --color-terracotta: #E05A2B;
+  --color-amber: #F59E0B;
+  --color-line: #E6DEC8;
+  --shadow-card: 0 10px 30px -12px rgba(19,78,58,.14);
+  --shadow-hover: 0 18px 38px -12px rgba(224,90,43,.22);
+}
+.public-landing { background:var(--color-paper); color:var(--color-ink); }
+.public-topbar { color:var(--color-pine); }
+.public-brand,.public-brand-mark { color:var(--color-pine); }
+.public-brand-mark { background:var(--color-meadow); border:1px solid rgba(19,78,58,.12); }
+.public-hero {
+  position:relative; overflow:hidden; border-radius:28px;
+  padding:clamp(28px,5vw,56px);
+  color:#fff;
+  background:
+    radial-gradient(circle at 88% 18%,rgba(245,158,11,.42),transparent 42%),
+    radial-gradient(circle at 14% 92%,rgba(30,122,87,.65),transparent 48%),
+    linear-gradient(135deg,#134E3A 0%,#1B6B4D 56%,#245B47 100%);
+  box-shadow:0 24px 50px -20px rgba(19,78,58,.45);
+}
+.public-hero-copy { border:0; background:transparent; padding:clamp(22px,4vw,42px); }
+.public-hero h1.ant-typography,.public-hero-copy>.ant-typography { color:#fff; }
+.public-hero h1 em { color:#FFD27A; }
+.public-kicker { display:inline-flex; align-items:center; gap:9px; color:#134E3A; background:#FFF1C9; border:0; }
+.public-location { color:rgba(255,255,255,.84); }
+.public-location .anticon { color:#FFD27A; }
+.public-hero-art { background:linear-gradient(155deg,#FFF1C9 0%,#E3F5E8 58%,#B9DEC7 100%); box-shadow:0 18px 42px rgba(0,0,0,.13); }
+.public-sun { background:#F9C65B; box-shadow:0 0 70px rgba(245,158,11,.36); }
+.public-hill-back { background:#9CCDA9; }
+.public-hill-front { background:#1E7A57; }
+.public-house { border-color:#134E3A; box-shadow:10px 9px 0 #E05A2B; }
+.public-house:before { background:#E05A2B; border-color:#134E3A; }
+.public-house span,.public-house i { background:#FFF1C9; border-color:#134E3A; }
+.public-tree { background:#76553A; }
+.public-tree:before { background:#134E3A; }
+.public-art-caption { color:#fff; text-shadow:0 1px 5px rgba(19,78,58,.65); }
+.public-cta-primary,.public-landing .ant-btn-primary.public-cta-primary {
+  background:linear-gradient(135deg,#F06A35 0%,#D94E1F 100%); color:#fff;
+  border:0; border-radius:999px; min-height:48px; padding:0 24px;
+  font-weight:700; box-shadow:0 10px 24px -8px rgba(217,78,31,.55);
+  transition:transform 180ms ease,box-shadow 180ms ease;
+}
+.public-cta-primary:hover,.public-landing .ant-btn-primary.public-cta-primary:hover {
+  background:linear-gradient(135deg,#F47743 0%,#D94E1F 100%)!important;
+  color:#fff!important; transform:translateY(-2px);
+  box-shadow:0 14px 28px -8px rgba(217,78,31,.68);
+}
+.public-landing .ant-btn-primary:not(.public-cta-primary) { background:var(--color-pine); }
+.public-landing .ant-btn-primary:not(.public-cta-primary):hover { background:var(--color-pine-bright)!important; }
+.public-section-heading h2.ant-typography,.public-help h2.ant-typography { color:var(--color-pine); }
+.public-eyebrow,.public-heading-icon { color:var(--color-terracotta); }
+.public-info-card,.public-place-card,.territory-map-card,.public-budget-card {
+  background:var(--color-surface); border:1px solid var(--color-line);
+  box-shadow:var(--shadow-card); transition:transform 200ms ease,box-shadow 200ms ease,border-color 200ms ease;
+}
+.public-bento-card:hover,.public-info-card.public-bento-card:hover,.public-place-card:hover {
+  transform:translateY(-3px); border-color:rgba(30,122,87,.45); box-shadow:var(--shadow-hover);
+}
+.public-bento-sun,.public-weather-card { background:linear-gradient(160deg,#FFFDF7 0%,var(--color-sun) 100%); }
+.public-bento-meadow,.public-announcements-card { background:linear-gradient(160deg,#fff 0%,var(--color-meadow) 100%); }
+.public-budget-card { background:linear-gradient(160deg,#fff 0%,#F7FCF7 100%); }
+.public-budget-line-heading,.public-place-card h4.ant-typography,.public-weather-main strong { color:var(--color-pine); }
+.public-budget-values b { color:var(--color-ink); font-variant-numeric:tabular-nums; }
+.public-progress-track { height:12px; border-radius:999px; background:#EFE9D8; overflow:hidden; }
+.public-progress-fill { height:100%; border-radius:999px; background:linear-gradient(90deg,#1E7A57 0%,#34A853 60%,#F59E0B 100%); }
+.public-live-dot { width:9px; height:9px; flex:0 0 9px; border-radius:50%; display:inline-block; background:#34D399; animation:khoroshovo-pulse 2.2s infinite; }
+@keyframes khoroshovo-pulse {
+  0%,100% { box-shadow:0 0 0 0 rgba(52,211,153,.55); }
+  50% { box-shadow:0 0 0 7px rgba(52,211,153,0); }
+}
+.public-help { background:linear-gradient(135deg,#134E3A 0%,#1E7A57 100%); box-shadow:var(--shadow-card); }
+.public-help .public-eyebrow { color:#FFD27A; }
+.public-channel-button { border-radius:999px!important; font-weight:700; }
+.public-channel-max { color:#fff!important; background:#1E7A57!important; border-color:#1E7A57!important; }
+.public-channel-vk { color:#fff!important; background:#0077FF!important; border-color:#0077FF!important; }
+.public-channel-telegram { color:#fff!important; background:#229ED9!important; border-color:#229ED9!important; }
+.public-channel-whatsapp { color:#fff!important; background:#25D366!important; border-color:#25D366!important; }
+.public-channel-button:hover { filter:brightness(1.08); transform:translateY(-1px); }
+.public-weather-card .ant-card-head,.public-announcements-card .ant-card-head { background:transparent; }
+.public-status-row { border-color:rgba(19,78,58,.12); }
+.public-audit-note { background:#FFF1C9; }
+.public-audit-note>.anticon { color:#1E7A57; }
+.territory-point-number { background:var(--color-pine-bright); }
+.territory-point.is-active { border-color:var(--color-terracotta); background:#FFF7EF; }
+.public-footer { color:var(--color-muted); }
+html[data-contrast="high"] .public-landing,
+html[data-contrast="high"] .public-hero,
+html[data-contrast="high"] .public-hero-art,
+html[data-contrast="high"] .public-bento-card,
+html[data-contrast="high"] .public-info-card,
+html[data-contrast="high"] .public-place-card,
+html[data-contrast="high"] .public-budget-card,
+html[data-contrast="high"] .public-bento-sun,
+html[data-contrast="high"] .public-bento-meadow,
+html[data-contrast="high"] .public-help,
+html[data-contrast="high"] .territory-map-card {
+  background:#fff!important; color:#0B0D0C!important; border:2px solid #0B0D0C!important; box-shadow:none!important;
+}
+html[data-contrast="high"] .public-hero h1.ant-typography,
+html[data-contrast="high"] .public-hero-copy>.ant-typography,
+html[data-contrast="high"] .public-hero h1 em,
+html[data-contrast="high"] .public-help h2.ant-typography,
+html[data-contrast="high"] .public-help .ant-typography,
+html[data-contrast="high"] .public-help .public-eyebrow,
+html[data-contrast="high"] .public-location,
+html[data-contrast="high"] .public-budget-values b,
+html[data-contrast="high"] .public-section-heading h2.ant-typography,
+html[data-contrast="high"] .public-weather-main strong {
+  color:#0B0D0C!important;
+}
+html[data-contrast="high"] .public-sun,
+html[data-contrast="high"] .public-hill,
+html[data-contrast="high"] .public-tree,
+html[data-contrast="high"] .public-house,
+html[data-contrast="high"] .public-house:before { display:none; }
+html[data-contrast="high"] .public-cta-primary,
+html[data-contrast="high"] .public-landing .ant-btn-primary {
+  background:#fff!important; color:#0B0D0C!important; border:2px solid #0B0D0C!important; box-shadow:none!important;
+}
+html[data-contrast="high"] .public-live-dot { animation:none; background:#0B0D0C; }
+html[data-contrast="high"] .public-channel-button { background:#fff!important; color:#0B0D0C!important; border:2px solid #0B0D0C!important; }
+html[data-contrast="high"] .public-mobile-nav { background:#fff!important; border:2px solid #0B0D0C!important; box-shadow:none!important; }
+@media (prefers-reduced-motion:reduce) {
+  .public-cta-primary,.public-bento-card,.public-info-card,.public-place-card,.public-live-dot,.public-channel-button { transition:none!important; animation:none!important; }
+}

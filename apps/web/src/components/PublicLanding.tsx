@@ -136,11 +136,11 @@ export default function PublicLanding({ onLogin }: { onLogin: () => void }) {
 
     <section className="public-hero" id="top">
       <div className="public-hero-copy">
-        <Tag className="public-kicker">МОСКОВСКАЯ ОБЛАСТЬ · КОЛОМЕНСКИЙ ОКРУГ</Tag>
+        <Tag className="public-kicker"><span className="public-live-dot" aria-hidden="true" /> МОСКОВСКАЯ ОБЛАСТЬ · КОЛОМЕНСКИЙ ОКРУГ</Tag>
         <Title>Хорошово —<br/><em>территория добрососедства</em></Title>
         <Paragraph>СПК «Хорошово-1» — открытая информация о жизни кооператива, инфраструктуре, собраниях и общих решениях.</Paragraph>
         <Space wrap>
-          <Button type="primary" size="large" onClick={onLogin}>Войти в кабинет <ArrowRightOutlined /></Button>
+          <Button className="public-cta-primary" type="primary" size="large" onClick={onLogin}>Войти в кабинет <ArrowRightOutlined /></Button>
           <Button size="large" href="#open-info">Открытая информация</Button>
         </Space>
         <div className="public-location"><EnvironmentOutlined /> Вблизи сёл Чанки и Нижнее Хорошово</div>
@@ -183,7 +183,7 @@ export default function PublicLanding({ onLogin }: { onLogin: () => void }) {
           </Card>
         </Col>
         <Col xs={24} md={12}>
-          <Card className="public-info-card public-weather-card" title={<><WifiOutlined/> Погода · Хорошово-1</>}>
+          <Card className="public-info-card public-weather-card public-bento-card public-bento-sun" title={<><WifiOutlined/> Погода · Хорошово-1</>}>
             {weather ? <>
               <div className="public-weather-main"><strong>{weather.current.temperatureC}°C</strong><span>Сейчас</span></div>
               <div className="public-weather-stats"><span>Ветер <b>{weather.current.windSpeedKmh} км/ч</b></span><span>Осадки <b>{weather.current.precipitationMm} мм</b></span></div>
@@ -192,7 +192,7 @@ export default function PublicLanding({ onLogin }: { onLogin: () => void }) {
           </Card>
         </Col>
       </Row>
-      <Card className="public-info-card" title={<><CalendarOutlined/> Объявления кооператива</>}>
+      <Card className="public-info-card public-announcements-card public-bento-card public-bento-meadow" title={<><CalendarOutlined/> Объявления кооператива</>}>
         {announcements.length ? announcements.map((item,index)=><div className="public-status-row" key={item.id??index}>
           <div><strong>{item.title}</strong><div><Text type="secondary">{item.body}</Text></div></div>
           {item.publishedAt && <Tag>{item.publishedAt}</Tag>}
@@ -291,14 +291,14 @@ export default function PublicLanding({ onLogin }: { onLogin: () => void }) {
       </Modal>
     </section>
 
-    <section className="public-help">
+    <section className="public-help public-bento-card">
       <div><Text className="public-eyebrow">СОСЕДСКАЯ ПОМОЩЬ</Text><Title level={2}>Хорошово начинается с участия</Title><Paragraph>Нужно сообщить о проблеме, предложить помощь или задать вопрос правлению? Используй обращение и чат в личном кабинете.</Paragraph>
         {landingContent.localHelpers.length > 0 ? <div className="public-helper-list">{landingContent.localHelpers.map(helper => <div className="public-helper" key={helper.id}><strong>{helper.role}</strong><span>{helper.contact}</span>{helper.note && <small>{helper.note}</small>}</div>)}</div> : <Text type="secondary">Контакты соседской помощи пока не опубликованы.</Text>}
       </div>
       <div className="public-help-action">
           <div className="public-channel-label">Чаты и каналы кооператива</div>
           <div className="public-channel-switch" role="group" aria-label="Выбор канала">
-            {landingContent.messengerLinks.map(item => <Button key={item.id} type={channel===item.id?'primary':'default'} onClick={() => setChannel(item.id)}>{item.label}</Button>)}
+            {landingContent.messengerLinks.map(item => <Button className={`public-channel-button public-channel-${item.id}`} key={item.id} type={channel===item.id?'primary':'default'} onClick={() => setChannel(item.id)}>{item.label}</Button>)}
           </div>
           {landingContent.messengerLinks.map(item => <div className="public-channel-link" key={item.id}>
             {item.url ? <Button href={item.url} target="_blank" rel="noopener noreferrer" type={channel===item.id?'primary':'default'}>{'Открыть ' + item.label} <ArrowRightOutlined/></Button> : <><Button disabled>{item.label}</Button><Text type="secondary">Ожидает публикации</Text></>}
