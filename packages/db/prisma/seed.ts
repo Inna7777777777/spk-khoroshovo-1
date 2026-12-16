@@ -86,9 +86,6 @@ async function seedFirstAdmin(): Promise<void> {
   if (password.length < 12) throw new Error('SEED_ADMIN_PASSWORD must contain at least 12 characters.');
 
   await prisma.$transaction(async (tx) => {
-    const existingAdmin = await tx.userRole.findFirst({ where: { role: RoleCode.ADMIN }, select: { userId: true } });
-    if (existingAdmin) return;
-
     const existingUser = await tx.user.findUnique({ where: { phone } });
     const user = existingUser ?? await tx.user.create({
       data: {
