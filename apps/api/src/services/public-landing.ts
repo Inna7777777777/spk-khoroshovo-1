@@ -22,5 +22,7 @@ export function assertLandingRoleConstraints(role:RoleCode,section:string,next:R
  const before=obj(previous)&&Array.isArray(previous.lines)?previous.lines:[];
  const prior=new Map(before.filter(obj).map(line=>[String(line.id),line.spentRub]));
  const after=Array.isArray(next.lines)?next.lines:[];
+ const afterIds=new Set(after.filter(obj).map(line=>String(line.id)));
  for(const line of after){if(!obj(line))continue;const old=prior.get(String(line.id))??null;if((line.spentRub??null)!==old)throw Error('FORBIDDEN:accountant_spent_rub_only');}
+ for(const line of before){if(obj(line)&&(line.spentRub??null)!==null&&!afterIds.has(String(line.id)))throw Error('FORBIDDEN:cannot_remove_line_with_accountant_actuals');}
 }

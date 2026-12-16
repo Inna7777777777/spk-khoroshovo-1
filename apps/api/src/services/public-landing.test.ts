@@ -8,5 +8,6 @@ test('chairman and board cannot change accountant-only spentRub values',async()=
  const {assertLandingRoleConstraints}=await import('./public-landing.js');
  assert.throws(()=>assertLandingRoleConstraints('BOARD','membershipBudget',{lines:[{id:'road',spentRub:10}]},{lines:[{id:'road',spentRub:null}]}),/FORBIDDEN:accountant_spent_rub_only/);
  assert.doesNotThrow(()=>assertLandingRoleConstraints('BOARD','membershipBudget',{lines:[{id:'road',planRub:200,spentRub:null}]},{lines:[{id:'road',planRub:100,spentRub:null}]}));
+ assert.throws(()=>assertLandingRoleConstraints('BOARD','membershipBudget',{lines:[]},{lines:[{id:'road',spentRub:50}]}),/FORBIDDEN:cannot_remove_line_with_accountant_actuals/);
  assert.doesNotThrow(()=>assertLandingRoleConstraints('ACCOUNTANT','membershipBudget',{lines:[{id:'road',spentRub:10}]},{lines:[{id:'road',spentRub:null}]}));
 });
