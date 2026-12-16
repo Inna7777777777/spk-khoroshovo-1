@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import { Room, RoomEvent } from 'livekit-client';
 import { Alert, App as AntApp, Avatar, Button, Card, Col, Empty, Form, Input, Layout, List, Menu, Row, Space, Spin, Statistic, Table, Tag, Typography } from 'antd';
 import type { MenuProps } from 'antd';
-import { AppstoreOutlined, CalendarOutlined, CommentOutlined, DashboardOutlined, FileTextOutlined, LogoutOutlined, MessageOutlined, SafetyCertificateOutlined, TeamOutlined, UserOutlined, WalletOutlined } from '@ant-design/icons';
+import { AppstoreOutlined, CalendarOutlined, CommentOutlined, DashboardOutlined, FileTextOutlined, LogoutOutlined, MessageOutlined, SafetyCertificateOutlined, TeamOutlined, UserOutlined, WalletOutlined, WifiOutlined } from '@ant-design/icons';
 import { api } from './lib/api';
 import PublicLanding from './components/PublicLanding';
 import LocalCabinet from './components/LocalCabinet';
@@ -17,7 +17,7 @@ const { Header, Sider, Content } = Layout;
 const USE_API = import.meta.env.VITE_USE_API !== 'false';
 const { Title, Text, Paragraph } = Typography;
 type Session = SessionContextResponse & { user?: { fullName?: string } };
-type NavKey = 'overview'|'member'|'chair'|'board'|'accounting'|'audit'|'calendar'|'billing'|'plots'|'chat'|'documents'|'meetings'|'appeals'|'landing';
+type NavKey = 'overview'|'member'|'chair'|'board'|'accounting'|'audit'|'calendar'|'billing'|'plots'|'chat'|'documents'|'meetings'|'appeals'|'landing'|'weather'|'calls';
 type Plot = { id: string; plotNumber: string; areaSotka?: string|number; status: PlotLegalStatus; cadastralNumber?: string|null };
 type EventItem = { id: string; title: string; kind: string; startsAt: string; description?: string|null };
 type MessageItem = { id: string; body: string; createdAt: string; author?: { fullName?: string } };
@@ -31,6 +31,8 @@ const nav: NavItem[] = [
  {key:'accounting',label:'Бухгалтерия',icon:<WalletOutlined/>,permission:'cabinet:accountant'},
  {key:'audit',label:'Ревизионная комиссия',icon:<FileTextOutlined/>,permission:'cabinet:auditor'},
  {key:'calendar',label:'Календарь',icon:<CalendarOutlined/>,permission:'calendar:read'},
+ {key:'weather',label:'Погода',icon:<WifiOutlined/>},
+ {key:'calls',label:'Аудио- и видеозвонки',icon:<MessageOutlined/>},
  {key:'billing',label:'Начисления и оплаты',icon:<WalletOutlined/>,anyPermission:['billing:read_all','billing:read_own']},
  {key:'plots',label:'Участки',icon:<AppstoreOutlined/>,anyPermission:['plots:read_all','plots:read_own']},
  {key:'meetings',label:'Собрания и голосования',icon:<SafetyCertificateOutlined/>,permission:'meetings:read'},
@@ -151,7 +153,7 @@ function Meetings(){const r=useResource<{meetings:Array<{id:string;title:string;
 function Documents(){return <><Title level={2}>Документы кооператива</Title><Resource<DocItem> path="documents" title="Реестр документов" render={items=><List dataSource={items} renderItem={d=><List.Item><List.Item.Meta title={d.title} description={d.category}/></List.Item>}/>} /></>;}
 function Generic({title,path}:{title:string;path:string}){return <><Title level={2}>{title}</Title><Resource<{id:string;title?:string;name?:string;status?:string}> path={path} title={title} render={items=><List dataSource={items} renderItem={v=><List.Item>{v.title??v.name??v.id}{v.status?<Tag style={{marginLeft:8}}>{v.status}</Tag>:null}</List.Item>}/>} /></>;}
 function Page({page,session}:{page:NavKey;session:Session}) {
- switch(page){case 'overview':return <Overview/>;case 'plots':return <Plots/>;case 'calendar':return <CalendarPage/>;case 'chat':return <ChatPage/>;case 'documents':return <Documents/>;case 'meetings':return <Meetings/>;case 'appeals':return <AppealsPage session={session}/>;case 'landing':return <LandingEditor role={session.activeRole}/>
+ switch(page){case 'overview':return <Overview/>;case 'weather':return <WeatherWidget/>;case 'calls':return <CallsPanel/>;case 'plots':return <Plots/>;case 'calendar':return <CalendarPage/>;case 'chat':return <ChatPage/>;case 'documents':return <Documents/>;case 'meetings':return <Meetings/>;case 'appeals':return <AppealsPage session={session}/>;case 'landing':return <LandingEditor role={session.activeRole}/>
  case 'member':return <Generic title="Кабинет садовода" path="cabinet/member"/>;case 'chair':return <Generic title="Кабинет председателя" path="cabinet/chair"/>;case 'board':return <Generic title="Кабинет правления" path="cabinet/board"/>;case 'accounting':return <Generic title="Кабинет бухгалтера" path="cabinet/accounting"/>;case 'audit':return <Generic title="Кабинет ревизионной комиссии" path="cabinet/audit"/>;case 'billing':return <Generic title="Начисления и оплаты" path="billing/charges"/>;}
 }
 export default function App(){

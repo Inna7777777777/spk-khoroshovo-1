@@ -12,9 +12,9 @@ type WeatherSnapshot = {
 let cache: { expiresAt: number; value: WeatherSnapshot } | null = null;
 
 function coordinates() {
-  const latitude = Number(process.env.SPK_LAT);
-  const longitude = Number(process.env.SPK_LON);
-  if (!process.env.SPK_LAT || !process.env.SPK_LON || !Number.isFinite(latitude) || !Number.isFinite(longitude) ||
+  const latitude = Number(process.env.SPK_LAT ?? '55.1417');
+  const longitude = Number(process.env.SPK_LON ?? '38.8144');
+  if (!Number.isFinite(latitude) || !Number.isFinite(longitude) ||
       latitude < -90 || latitude > 90 || longitude < -180 || longitude > 180) {
     throw new Error('SPK_COORDINATES_MISSING_OR_INVALID');
   }

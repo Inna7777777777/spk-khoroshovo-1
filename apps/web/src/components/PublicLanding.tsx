@@ -62,7 +62,7 @@ const formatRub = (value: number) => value.toLocaleString('ru-RU', { style: 'cur
 const isSafeExternalUrl = (value: string | null | undefined): value is string => { if (!value) return false; try { return new URL(value).protocol === 'https:'; } catch { return false; } };
 const formatUpdatedTime = (value: string) => new Intl.DateTimeFormat('ru-RU', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Moscow' }).format(new Date(value));
 const navItems = [
-  ['#open-info', 'Новости'], ['#budget', 'Сметы'], ['#meetings', 'Собрания'],
+  ['#open-info', 'Новости'], ['#weather', 'Погода'], ['#budget', 'Сметы'], ['#meetings', 'Собрания'],
   ['#territory', 'Территория'], ['#help', 'Помощь'],
 ] as const;
 
@@ -383,12 +383,13 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
           </Card>
         </Col>
         <Col xs={24} lg={10}>
-          <Card className="public-weather-card public-bento-card" title={<><WifiOutlined /> Погода в Хорошово</>}>
+          <Card id="weather" className="public-weather-card public-bento-card" title={<><WifiOutlined /> Погода в Хорошово</>}>
             {weather ? <>
               <div className="public-weather-main"><strong>{weather.current.temperatureC}°</strong><span>Текущая температура</span></div>
               <div className="public-weather-stats"><span>Ветер <b>{weather.current.windSpeedKmh} км/ч</b></span><span>Осадки <b>{weather.current.precipitationMm} мм</b></span></div>
               <Space wrap>{weather.flags?.frost && <Tag color="blue">Заморозки</Tag>}{weather.flags?.strongWind && <Tag color="orange">Сильный ветер</Tag>}{weather.flags?.snowfall && <Tag color="blue">Снег</Tag>}{weather.flags?.rain && <Tag color="cyan">Дождь</Tag>}</Space>
             </> : <div className="public-weather-fallback"><span className="weather-sun">☀</span><strong>Погода меняется — планы остаются</strong><p>{weatherFallbackText}</p></div>}
+            <p><a href="https://yandex.ru/pogoda/?lat=55.1417&lon=38.8144" target="_blank" rel="noopener noreferrer">Прогноз Яндекс Погоды по координатам СПК</a></p>
           </Card>
           <Card className="public-info-card public-announcements-card" title={<><CalendarOutlined /> Объявления</>}>
             {announcements.length ? announcements.map((item, index) => <article className="public-announcement" key={item.id ?? index}>
