@@ -161,7 +161,7 @@ export default function LandingEditor({ role }: { role: RoleCode }) {
       <Select style={{ width: '100%', marginBottom: 20 }} value={section} options={editable.map((key) => ({ value: key, label: labels[key] }))} onChange={choose} />
       <Form form={form} layout="vertical" requiredMark="optional">
         {(section === 'infrastructure' || section === 'accessPoints' || section === 'announcements' || section === 'messengerLinks' || section === 'agendaProjects' || section === 'revisionNotes') && <Form.List name="items">
-          {(fields, { add, remove }) => itemList('items', fields, add, remove, section)}
+          {(fields, { add, remove }) => itemList(fields, add, remove, section)}
         </Form.List>}
         {(section === 'membershipBudget' || section === 'targetBudget') && <Form.List name="lines">
           {(fields, { add, remove }) => <Space direction="vertical" size="middle" style={{ width: '100%' }}>
