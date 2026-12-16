@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Alert, Button, Card, Col, Modal, Progress, Row, Segmented, Space, Tag, Typography } from 'antd';
 import {
-  ArrowRightOutlined, CalendarOutlined, CheckCircleOutlined, EnvironmentOutlined,
+  ArrowRightOutlined, CalendarOutlined, EnvironmentOutlined,
   EyeOutlined, SafetyCertificateOutlined, ThunderboltOutlined, WifiOutlined,
 } from '@ant-design/icons';
 import { api } from '../lib/api';
@@ -35,6 +35,7 @@ const fallbackWeather = 'Погодные данные появятся здес
 
 export default function PublicLanding({ onLogin }: { onLogin: () => void }) {
   const [contrast, setContrast] = useState(false);
+  const [largeText, setLargeText] = useState(false);
   const [content, setContent] = useState(SITE_CONTENT);
   const [announcements, setAnnouncements] = useState<Announcement[]>([]);
   const [weather, setWeather] = useState<WeatherData | null>(null);
@@ -47,8 +48,12 @@ export default function PublicLanding({ onLogin }: { onLogin: () => void }) {
 
   useEffect(() => {
     document.documentElement.dataset.contrast = contrast ? 'high' : 'normal';
-    return () => { document.documentElement.dataset.contrast = 'normal'; };
   }, [contrast]);
+
+  useEffect(() => {
+    document.documentElement.dataset.largeText = largeText ? 'true' : 'false';
+    return () => { delete document.documentElement.dataset.largeText; };
+  }, [largeText]);
 
   useEffect(() => {
     const nodes = document.querySelectorAll<HTMLElement>('.public-reveal');
@@ -156,7 +161,7 @@ export default function PublicLanding({ onLogin }: { onLogin: () => void }) {
         {navItems.map(([href, label]) => <a href={href} key={href}>{label}</a>)}
       </nav>
       <Space wrap>
-        <Button icon={<EyeOutlined />} onClick={() => setContrast(value => !value)}>{contrast ? 'Обычный вид' : 'Контрастность'}</Button>
+        <Button icon={<EyeOutlined />} aria-pressed={contrast || largeText} onClick={() => { setContrast(value => !value); setLargeText(value => !value); }}>{contrast ? 'Обычный вид' : 'Крупно и контрастно'}</Button>
         <Button type="primary" onClick={onLogin}>Личный кабинет <ArrowRightOutlined /></Button>
       </Space>
     </header>
@@ -173,7 +178,7 @@ export default function PublicLanding({ onLogin }: { onLogin: () => void }) {
         <div className="public-location"><EnvironmentOutlined /> Вблизи сёл Чанки и Нижнее Хорошово</div>
       </div>
       <div className="public-hero-art">
-        <img className="public-hero-image" src={`${imageBase}hero-forest.png`} alt="Природный пейзаж территории Хорошово" />
+        <img className="public-hero-image" src={`${imageBase}hero-forest.png`} alt="Природный пейзаж территории Хорошово" width="1600" height="1000" loading="eager" decoding="async" />
         <div className="public-hero-image-shade" />
         <div className="public-art-caption">ХОРОШОВО · НАШЕ МЕСТО</div>
       </div>
@@ -272,7 +277,7 @@ export default function PublicLanding({ onLogin }: { onLogin: () => void }) {
       <Card className="territory-map-card">
         <div className="territory-plan-preview">
           <button type="button" className="territory-plan-image-button" onClick={() => setTerritoryPlanOpen(true)} aria-label="Увеличить план территории">
-            <img src={`${imageBase}territory-plan.png`} alt="План территории СПК Хорошово-1" /><span>Открыть крупнее</span>
+            <img src={`${imageBase}territory-plan.png`} alt="План территории СПК Хорошово-1" width="1600" height="1100" loading="lazy" decoding="async" /><span>Открыть крупнее</span>
           </button>
           <div className="territory-map-details">{content.accessPoints.map((point, index) => <button type="button"
             className={`territory-point ${selectedPoint === index ? 'is-active' : ''}`} key={point.id}
@@ -281,10 +286,10 @@ export default function PublicLanding({ onLogin }: { onLogin: () => void }) {
           </button>)}</div>
         </div>
         <details className="topo-plan-details"><summary>Инженерная схема и отметки рельефа</summary>
-          <img src={`${imageBase}topo-plan.png`} alt="Инженерная схема территории и отметки рельефа" loading="lazy" /></details>
+          <img src={`${imageBase}topo-plan.png`} alt="Инженерная схема территории и отметки рельефа" width="1600" height="1100" loading="lazy" decoding="async" /></details>
       </Card>
       <figure className="public-nature-panel"><Text className="public-eyebrow">ПЕЙЗАЖИ И ВПЕЧАТЛЕНИЯ</Text><Title level={3}>Природа и настроение</Title>
-        <img className="public-nature-image" src={`${imageBase}Cartina.png`} alt="Художественный пейзаж: река и деревянный мостик" loading="lazy" />
+        <img className="public-nature-image" src={`${imageBase}Cartina.png`} alt="Художественный пейзаж: река и деревянный мостик" width="1200" height="675" loading="lazy" decoding="async" />
         <figcaption>Художественный пейзаж: река и деревянный мостик (Dejan Trajkovic, Connecting People)</figcaption>
       </figure>
       <Modal open={territoryPlanOpen} onCancel={() => setTerritoryPlanOpen(false)} footer={null} title="План территории СПК «Хорошово-1»" width="min(1100px, 96vw)">
@@ -294,7 +299,7 @@ export default function PublicLanding({ onLogin }: { onLogin: () => void }) {
 
     <section className="public-help public-reveal" id="help">
       <div><Text className="public-eyebrow">СОСЕДСКАЯ ПОМОЩЬ</Text>
-        <img className="public-help-meadow-image" src={`${imageBase}meadow-bright.png`} alt="Зелёный луг и деревья" loading="lazy" />
+        <img className="public-help-meadow-image" src={`${imageBase}meadow-bright.png`} alt="Зелёный луг и деревья" width="1200" height="525" loading="lazy" decoding="async" />
         <Title level={2}>Хорошово начинается с участия</Title>
         <Paragraph>Есть вопрос, идея или желание помочь? Выбери удобный канал связи или направь обращение через личный кабинет.</Paragraph>
         <div className="public-helper-list">{content.localHelpers.map(helper => <div className="public-helper" key={helper.id}>
