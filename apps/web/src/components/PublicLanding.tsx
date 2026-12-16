@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Button, Card, Col, Progress, Row, Space, Tag, Typography } from 'antd';
+import { Alert, Button, Card, Col, Modal, Progress, Row, Segmented, Space, Tag, Typography } from 'antd';
 import { ArrowRightOutlined, CalendarOutlined, CheckCircleOutlined, EnvironmentOutlined, EyeOutlined, SafetyCertificateOutlined, ThunderboltOutlined, WifiOutlined } from '@ant-design/icons';
 import { api } from '../lib/api';
 import { SITE_CONTENT, type NetworkStatus } from '../data/siteContent';
@@ -30,6 +30,11 @@ export default function PublicLanding({ onLogin }: { onLogin: () => void }) {
   const [weatherUnavailable, setWeatherUnavailable] = useState(false);
   const [meetings, setMeetings] = useState<PublicMeeting[]>([]);
   const [meetingsUnavailable, setMeetingsUnavailable] = useState(false);
+  const [apiUnavailable, setApiUnavailable] = useState(false);
+  const [budgetMode, setBudgetMode] = useState<'membership' | 'target'>('membership');
+  const [selectedPoint, setSelectedPoint] = useState(SITE_CONTENT.territoryPoints[0]?.id ?? '');
+  const [demoOpen, setDemoOpen] = useState(false);
+  const [demoSection, setDemoSection] = useState('Кабинет садовода');
 
   useEffect(() => {
     document.documentElement.dataset.contrast = contrast ? 'high' : 'normal';
@@ -40,7 +45,7 @@ export default function PublicLanding({ onLogin }: { onLogin: () => void }) {
     let active = true;
     api<WeatherData>('weather')
       .then(value => { if (active) setWeather(value); })
-      .catch(() => { if (active) setWeatherUnavailable(true); });
+      .catch(() => { if (active) { setWeatherUnavailable(true); setApiUnavailable(true); } });
     api<ApiMeeting[]>('meetings')
       .then(value => {
         if (!active) return;
@@ -56,6 +61,7 @@ export default function PublicLanding({ onLogin }: { onLogin: () => void }) {
         if (!active) return;
         setMeetings(SITE_CONTENT.meetings.map(m => ({ id: m.id, title: m.title, date: m.date, detail: [m.quorum, ...m.points].join(' · ') })));
         setMeetingsUnavailable(true);
+        setApiUnavailable(true);
       });
     return () => { active = false; };
   }, []);
@@ -69,6 +75,7 @@ export default function PublicLanding({ onLogin }: { onLogin: () => void }) {
       </a>
       <Space wrap>
         <Button icon={<EyeOutlined />} onClick={() => setContrast(v => !v)}>{contrast ? 'Обычный вид' : 'Крупно и контрастно'}</Button>
+        {apiUnavailable && <Button onClick={() => setDemoOpen(true)}>Демо-просмотр для жюри</Button>}
         <Button type="primary" onClick={onLogin}>Войти в кабинет <ArrowRightOutlined /></Button>
       </Space>
     </header>
@@ -133,51 +140,51 @@ export default function PublicLanding({ onLogin }: { onLogin: () => void }) {
       </Row>
     </section>
 
-    <section className="public-section public-budget-section">
-      <div className="public-section-heading"><div><Text className="public-eyebrow">ОТКРЫТОСТЬ И ОТЧЁТНОСТЬ</Text><Title level={2}>Исполнение сметы · {SITE_CONTENT.budgetPeriod}</Title></div><Tag color="green">Открытый контроль</Tag></div>
-      <Card className="public-budget-card">
-        <div className="public-budget-copy">
+    <section className="public-section public-budget-section" id="budget">
+      <div className="public-section-heading">
+        <div><Text className="public-eyebrow">ОТКРЫТОСТЬ И ОТЧЁТНОСТЬ</Text><Title level={2}>Сметы · {SITE_CONTENT.budgetPeriod}</Title></div>
+        <Tag color="green">Плановые показатели</Tag>
+      </div>
+      <Card className="public-budget-card bento-budget-card">
+        <div className="budget-switch-row">
+          <Segmented size="large" value={budgetMode} onChange={value => setBudgetMode(value as 'membership' | 'target')}
+            options={[{ label: 'Членская смета', value: 'membership' }, { label: 'Целевая смета', value: 'target' }]} />
+          <Text type="secondary">Выбери вид сметы</Text>
+        </div>
+        <div className="budget-total-panel">
+          <div>
+            <Text className="public-eyebrow">{budgetMode === 'membership' ? 'ЧЛЕНСКАЯ СМЕТА' : 'ЦЕЛЕВАЯ СМЕТА'}</Text>
+            <Title level={2} className="tabular-nums">{formatRub(budgetMode === 'membership' ? SITE_CONTENT.budgetTotals.membershipPlanYearRub : SITE_CONTENT.budgetTotals.targetPlanYearRub)}</Title>
+            <Text type="secondary">План за год · фактическое исполнение по строкам не опубликовано</Text>
+          </div>
           <SafetyCertificateOutlined className="public-large-icon"/>
-          <Title level={3}>Членская смета · {SITE_CONTENT.budgetPeriod}</Title>
-          <Paragraph>Плановые показатели приведены по проекту ФЭО. В документах не заполнены дата и номер протокола утверждения общим собранием. Фактическое исполнение по статьям ожидает сверки; оно не подменяется данными сводной бухгалтерской отчётности.</Paragraph>
-          <Title level={3} className="tabular-nums">{formatRub(SITE_CONTENT.budgetTotals.membershipPlanYearRub)}</Title>
-          <Text type="secondary">План за год · {formatRub(SITE_CONTENT.budgetTotals.membershipPlanMonthRub)} в месяц</Text>
         </div>
+        <Paragraph className="budget-disclaimer">
+          {budgetMode === 'membership'
+            ? 'Плановые показатели приведены по проекту ФЭО. В документах не заполнены дата и номер протокола утверждения общим собранием. Фактическое исполнение ожидает сверки.'
+            : 'Плановые расходы приведены по проекту ФЭО. Фактическое исполнение по каждой статье не подтверждено постатейной бухгалтерской расшифровкой.'}
+        </Paragraph>
+        {budgetMode === 'membership' && <Text type="secondary">План в месяц: {formatRub(SITE_CONTENT.budgetTotals.membershipPlanMonthRub)}</Text>}
+        {budgetMode === 'target' && <Text type="secondary">Расчётный целевой взнос на участок: {formatRub(SITE_CONTENT.budgetTotals.targetPerPlotCalculatedRub)}</Text>}
         <div className="public-budget-lines">
-          {SITE_CONTENT.budget.map(item => {
+          {(budgetMode === 'membership' ? SITE_CONTENT.budget : SITE_CONTENT.targetBudget).map(item => {
             const ready = typeof item.planRub === 'number' && item.planRub > 0 && typeof item.spentRub === 'number' && item.spentRub >= 0;
             const percent = ready ? Math.round((item.spentRub! / item.planRub!) * 1000) / 10 : 0;
             return <div className="public-budget-line" key={item.id}>
               <div className="public-budget-line-heading"><strong>{item.label}</strong></div>
-              <div className="public-budget-values"><span>План: <b className="tabular-nums">{item.planRub === null ? '—' : formatRub(item.planRub)}</b></span><span>Факт: <b className="tabular-nums">{ready ? formatRub(item.spentRub!) : 'Ожидает сверки'}</b></span>{ready && <span>Исполнение: <b className="tabular-nums">{percent.toLocaleString('ru-RU')}%</b></span>}</div>
+              <div className="public-budget-values">
+                <span>План: <b className="tabular-nums">{item.planRub === null ? '—' : formatRub(item.planRub)}</b></span>
+                <span>Факт: <b className="tabular-nums">{ready ? formatRub(item.spentRub!) : 'Не опубликовано'}</b></span>
+                {ready && <span>Исполнение: <b className="tabular-nums">{percent.toLocaleString('ru-RU')}%</b></span>}
+              </div>
               {ready ? <Progress percent={Math.min(percent, 100)} status={percent > 100 ? 'exception' : 'normal'} showInfo={false}/> : <Tag color="gold">Фактическое исполнение по статье не опубликовано</Tag>}
               {item.note && <Text type="secondary">{item.note}</Text>}
             </div>;
           })}
         </div>
-        <div className="public-budget-copy">
-          <Title level={3}>Целевая смета</Title>
-          <Paragraph>Плановые расходы по проекту ФЭО. Фактическое исполнение по каждой статье не подтверждено постатейной бухгалтерской расшифровкой.</Paragraph>
-          <Title level={3} className="tabular-nums">{formatRub(SITE_CONTENT.budgetTotals.targetPlanYearRub)}</Title>
-          <Text type="secondary">Расчётный целевой взнос на участок: {formatRub(SITE_CONTENT.budgetTotals.targetPerPlotCalculatedRub)}</Text>
-        </div>
-        <div className="public-budget-lines">
-          {SITE_CONTENT.targetBudget.map(item => {
-            const ready = typeof item.planRub === 'number' && item.planRub > 0 && typeof item.spentRub === 'number' && item.spentRub >= 0;
-            const percent = ready ? Math.round((item.spentRub! / item.planRub!) * 1000) / 10 : 0;
-            return <div className="public-budget-line" key={item.id}>
-              <div className="public-budget-line-heading"><strong>{item.label}</strong></div>
-              <div className="public-budget-values"><span>План: <b className="tabular-nums">{item.planRub === null ? '—' : formatRub(item.planRub)}</b></span><span>Факт: <b className="tabular-nums">{ready ? formatRub(item.spentRub!) : 'Ожидает сверки'}</b></span>{ready && <span>Исполнение: <b className="tabular-nums">{percent.toLocaleString('ru-RU')}%</b></span>}</div>
-              {ready ? <Progress percent={Math.min(percent, 100)} status={percent > 100 ? 'exception' : 'normal'} showInfo={false}/> : <Tag color="gold">Фактическое исполнение по статье не опубликовано</Tag>}
-              {item.note && <Text type="secondary">{item.note}</Text>}
-            </div>;
-          })}
-        </div>
-        <div className="public-budget-copy">
-          <Title level={3}>Сводные показатели бухгалтерской отчётности · ГИР БО</Title>
-          <Paragraph>Значения показаны в рублях по сводным строкам справки ГИР БО. Это не постатейная расшифровка сметы.</Paragraph>
-        </div>
-        <div className="public-budget-lines">
+        <div className="budget-accounting-summary">
+          <Title level={4}>Сводные показатели бухгалтерской отчётности · ГИР БО</Title>
+          <Paragraph>Значения показаны по сводным строкам справки ГИР БО. Это не постатейная расшифровка сметы.</Paragraph>
           {SITE_CONTENT.accountingSummaryGirBo.map(row => <div className="public-budget-line" key={row.year}>
             <strong>{row.year} год</strong>
             <div className="public-budget-values"><span>Поступления: <b className="tabular-nums">{formatRub(row.receivedRub)}</b></span><span>Расходы: <b className="tabular-nums">{formatRub(row.spentRub)}</b></span><span>Остаток: <b className="tabular-nums">{formatRub(row.cashEndRub)}</b></span></div>
@@ -188,20 +195,36 @@ export default function PublicLanding({ onLogin }: { onLogin: () => void }) {
       </Card>
     </section>
 
-    <section className="public-section">
-      <div className="public-section-heading"><div><Text className="public-eyebrow">ОБЩИЕ РЕШЕНИЯ</Text><Title level={2}>Собрания кооператива</Title></div><CalendarOutlined className="public-heading-icon"/></div>
-      <Card className="public-info-card">
-        {meetings.length ? <div className="public-meetings">{meetings.map(item => <div className="public-meeting" key={item.id}><CalendarOutlined/><div><strong>{item.title}</strong><span>{item.date} {item.detail ? '· ' + item.detail : ''}</span></div></div>)}</div> :
-          <Text type="secondary">{meetingsUnavailable ? 'Ближайшие собрания пока не внесены в публичные данные.' : 'Опубликованных ближайших собраний нет.'}</Text>}
-        <div className="public-card-footer"><Text type="secondary">Решения и право голоса учитываются в действующем портале.</Text><Button type="link" onClick={onLogin}>Перейти в кабинет <ArrowRightOutlined/></Button></div>
+    <section className="public-section" id="territory">
+      <div className="public-section-heading"><div><Text className="public-eyebrow">НАША ТЕРРИТОРИЯ</Text><Title level={2}>Ключевые точки СПК</Title></div><Text type="secondary">Схематичное расположение · не кадастровый план</Text></div>
+      <Card className="territory-map-card">
+        <div className="territory-map-layout">
+          <svg className="territory-map-svg" viewBox="0 0 520 330" role="img" aria-label="Интерактивная схема ключевых точек территории">
+            <rect x="1" y="1" width="518" height="328" rx="22" fill="#eaf0e9"/>
+            <path d="M20 250 C110 210 130 285 220 240 S360 205 500 250" fill="none" stroke="#9bb8a4" strokeWidth="18" strokeLinecap="round"/>
+            <path d="M25 78 C120 115 155 48 245 88 S380 130 495 72" fill="none" stroke="#b7cbbd" strokeWidth="10" strokeLinecap="round"/>
+            <path d="M80 25 L150 300 M310 20 L355 310 M20 170 L500 170" fill="none" stroke="#fff" strokeWidth="7" strokeDasharray="12 10"/>
+            {SITE_CONTENT.territoryPoints.map((point, index) => {
+              const positions = [[105, 105], [405, 92], [255, 225], [420, 260]] as const;
+              const [x, y] = positions[index] ?? [260, 160];
+              const active = selectedPoint === point.id;
+              return <g key={point.id} role="button" tabIndex={0} aria-label={point.name} aria-pressed={active}
+                onClick={() => setSelectedPoint(point.id)}
+                onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); setSelectedPoint(point.id); } }}
+                style={{ cursor: 'pointer' }}>
+                <circle cx={x} cy={y} r={active ? 22 : 17} fill={active ? '#c25e33' : '#1d372b'} stroke="#fff" strokeWidth="4"/>
+                <text x={x} y={y+5} textAnchor="middle" fontSize="14" fontWeight="800" fill="#fff">{index+1}</text>
+              </g>;
+            })}
+            <text x="24" y="310" fontSize="10" fill="#52645a">СХЕМА ДЛЯ ОРИЕНТИРОВАНИЯ</text>
+          </svg>
+          <div className="territory-map-details">
+            {SITE_CONTENT.territoryPoints.map((point,index) => <button type="button" className={selectedPoint===point.id?'territory-point is-active':'territory-point'} key={point.id} onClick={() => setSelectedPoint(point.id)}>
+              <span className="territory-point-number">{index+1}</span><span><strong>{point.name}</strong><small>{point.detail}</small></span>
+            </button>)}
+          </div>
+        </div>
       </Card>
-    </section>
-
-    <section className="public-section">
-      <div className="public-section-heading"><div><Text className="public-eyebrow">НАША ТЕРРИТОРИЯ</Text><Title level={2}>Рядом друг с другом</Title></div></div>
-      <Row gutter={[16,16]}>
-        {SITE_CONTENT.territoryPoints.map(point => <Col xs={24} md={8} key={point.id}><Card className="public-place-card"><EnvironmentOutlined/><Title level={4}>{point.name}</Title><Text>{point.detail}</Text></Card></Col>)}
-      </Row>
     </section>
 
     <section className="public-help">
@@ -221,6 +244,29 @@ export default function PublicLanding({ onLogin }: { onLogin: () => void }) {
         </div>
     </section>
 
+    <nav className="public-mobile-nav" aria-label="Быстрая навигация">
+      <a href="#top"><span>⌂</span>Главная</a>
+      <a href="#open-info"><span>◈</span>Новости</a>
+      <a href="#budget"><span>₽</span>Сметы</a>
+      <a href="#meetings"><span>▦</span>Собрания</a>
+      <a href="#territory"><span>⌖</span>Территория</a>
+    </nav>
+    <Modal open={demoOpen} onCancel={() => setDemoOpen(false)} footer={<Button type="primary" onClick={() => setDemoOpen(false)}>Закрыть просмотр</Button>} title="Демо-просмотр для жюри" width={760}>
+      <Alert type="info" showIcon message="Обезличенный демонстрационный режим" description="Это статический предпросмотр интерфейсов на условных примерах. Он не подключается к базе данных, не создаёт сессию и не предоставляет доступ к функциям кабинета."/>
+      <div className="demo-preview">
+        <div className="demo-preview-tabs">{['Кабинет садовода','Правление','Бухгалтерия','Ревизионная комиссия','Календарь','Обращения','Чат'].map(name => <Button key={name} type={demoSection===name?'primary':'default'} onClick={() => setDemoSection(name)}>{name}</Button>)}</div>
+        <div className="demo-preview-panel">
+          <Text className="public-eyebrow">ПРИМЕР ЭКРАНА · ДАННЫЕ УСЛОВНЫЕ</Text>
+          <Title level={4}>{demoSection}</Title>
+          <div className="demo-preview-grid">
+            <div><small>Статус</small><strong>Демонстрационные данные</strong></div>
+            <div><small>Персональные сведения</small><strong>Не используются</strong></div>
+            <div><small>Действия</small><strong>Только просмотр макета</strong></div>
+          </div>
+          <Paragraph>Здесь показана структура раздела «{demoSection}»: сводные карточки, списки и статусы. Реальные сведения и операции доступны только после входа через штатную авторизацию портала.</Paragraph>
+        </div>
+      </div>
+    </Modal>
     <footer className="public-footer"><span>© СПК «Хорошово-1»</span><span>Открытость · Ответственность · Соседство</span><Button type="link" onClick={onLogin}>Войти в кабинет</Button></footer>
   </main>;
 }
