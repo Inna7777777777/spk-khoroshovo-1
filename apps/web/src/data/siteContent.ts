@@ -1,3 +1,4 @@
+// Ручное публичное наполнение: вносите только подтверждённые сведения и суммы.
 export type NetworkStatus = 'ok' | 'seasonal' | 'warning' | 'pending';
 
 export interface InfrastructureItem {
