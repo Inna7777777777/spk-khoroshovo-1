@@ -6,6 +6,7 @@ import type { MenuProps } from 'antd';
 import { AppstoreOutlined, CalendarOutlined, CommentOutlined, DashboardOutlined, FileTextOutlined, LogoutOutlined, MessageOutlined, SafetyCertificateOutlined, TeamOutlined, UserOutlined, WalletOutlined } from '@ant-design/icons';
 import { api } from './lib/api';
 import PublicLanding from './components/PublicLanding';
+import LandingEditor from './components/LandingEditor';
 import { SPK_REQUISITES, UNVERIFIED_EMPTY_PLOTS_COUNT } from '@spk/config';
 import { hasPermission } from '@spk/permissions';
 import type { Permission } from '@spk/permissions';
@@ -14,7 +15,7 @@ import type { PlotLegalStatus, SessionContextResponse } from '@spk/contracts';
 const { Header, Sider, Content } = Layout;
 const { Title, Text, Paragraph } = Typography;
 type Session = SessionContextResponse & { user?: { fullName?: string } };
-type NavKey = 'overview'|'member'|'chair'|'board'|'accounting'|'audit'|'calendar'|'billing'|'plots'|'chat'|'documents'|'meetings'|'appeals';
+type NavKey = 'overview'|'member'|'chair'|'board'|'accounting'|'audit'|'calendar'|'billing'|'plots'|'chat'|'documents'|'meetings'|'appeals'|'landing';
 type Plot = { id: string; plotNumber: string; areaSotka?: string|number; status: PlotLegalStatus; cadastralNumber?: string|null };
 type EventItem = { id: string; title: string; kind: string; startsAt: string; description?: string|null };
 type MessageItem = { id: string; body: string; createdAt: string; author?: { fullName?: string } };
@@ -33,7 +34,8 @@ const nav: NavItem[] = [
  {key:'meetings',label:'Собрания и голосования',icon:<SafetyCertificateOutlined/>,permission:'meetings:read'},
  {key:'chat',label:'Чат',icon:<MessageOutlined/>,permission:'chat:use'},
  {key:'appeals',label:'Обращения',icon:<CommentOutlined/>,anyPermission:['tickets:create_own','tickets:manage']},
- {key:'documents',label:'Документы',icon:<CommentOutlined/>,permission:'docs:read'}
+ {key:'documents',label:'Документы',icon:<CommentOutlined/>,permission:'docs:read'},
+ {key:'landing',label:'Публичная главная',icon:<FileTextOutlined/>,anyPermission:['landing:edit_infrastructure','landing:edit_access_points','landing:edit_announcements','landing:edit_messengers','landing:edit_projects','landing:edit_budget','landing:edit_finance','landing:edit_revision']}
 ];
 function Login({onLogin}:{onLogin:(s:Session)=>void}) {
  const esia=useResource<{esiaEnabled:boolean}>('auth/esia/status');
@@ -147,7 +149,7 @@ function Meetings(){return <><Title level={2}>Общие собрания</Title
 function Documents(){return <><Title level={2}>Документы кооператива</Title><Resource<DocItem> path="documents" title="Реестр документов" render={items=><List dataSource={items} renderItem={d=><List.Item><List.Item.Meta title={d.title} description={d.category}/></List.Item>}/>} /></>;}
 function Generic({title,path}:{title:string;path:string}){return <><Title level={2}>{title}</Title><Resource<{id:string;title?:string;name?:string;status?:string}> path={path} title={title} render={items=><List dataSource={items} renderItem={v=><List.Item>{v.title??v.name??v.id}{v.status?<Tag style={{marginLeft:8}}>{v.status}</Tag>:null}</List.Item>}/>} /></>;}
 function Page({page,session}:{page:NavKey;session:Session}) {
- switch(page){case 'overview':return <Overview/>;case 'plots':return <Plots/>;case 'calendar':return <CalendarPage/>;case 'chat':return <ChatPage/>;case 'documents':return <Documents/>;case 'meetings':return <Meetings/>;case 'appeals':return <AppealsPage session={session}/>;
+ switch(page){case 'overview':return <Overview/>;case 'plots':return <Plots/>;case 'calendar':return <CalendarPage/>;case 'chat':return <ChatPage/>;case 'documents':return <Documents/>;case 'meetings':return <Meetings/>;case 'appeals':return <AppealsPage session={session}/>;case 'landing':return <LandingEditor role={session.activeRole}/>
  case 'member':return <Generic title="Кабинет садовода" path="cabinet/member"/>;case 'chair':return <Generic title="Кабинет председателя" path="cabinet/chair"/>;case 'board':return <Generic title="Кабинет правления" path="cabinet/board"/>;case 'accounting':return <Generic title="Кабинет бухгалтера" path="cabinet/accounting"/>;case 'audit':return <Generic title="Кабинет ревизионной комиссии" path="cabinet/audit"/>;case 'billing':return <Generic title="Начисления и оплаты" path="billing/charges"/>;}
 }
 export default function App(){

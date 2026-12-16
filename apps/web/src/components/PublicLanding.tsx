@@ -56,6 +56,7 @@ const demoPreviews: Record<string, { metrics: string[]; rows: string[] }> = {
 
 export default function PublicLanding({ onLogin }: { onLogin: () => void }) {
   const [contrast, setContrast] = useState(false);
+  const [landingContent, setLandingContent] = useState(SITE_CONTENT);
   const [channel, setChannel] = useState<(typeof channels)[number]['key']>('max');
   const [weather, setWeather] = useState<WeatherData | null>(null);
   const [weatherUnavailable, setWeatherUnavailable] = useState(false);
@@ -63,7 +64,7 @@ export default function PublicLanding({ onLogin }: { onLogin: () => void }) {
   const [meetingsUnavailable, setMeetingsUnavailable] = useState(false);
   const [apiUnavailable, setApiUnavailable] = useState(false);
   const [budgetMode, setBudgetMode] = useState<'membership' | 'target'>('membership');
-  const [selectedPoint, setSelectedPoint] = useState(SITE_CONTENT.territoryPoints[0]?.id ?? '');
+  const [selectedPoint, setSelectedPoint] = useState(landingContent.territoryPoints[0]?.id ?? '');
   const [demoOpen, setDemoOpen] = useState(false);
   const [territoryPlanOpen, setTerritoryPlanOpen] = useState(false);
   const imageBase = `${import.meta.env.BASE_URL}images/`;
@@ -77,6 +78,21 @@ export default function PublicLanding({ onLogin }: { onLogin: () => void }) {
 
   useEffect(() => {
     let active = true;
+    api<{content?:Record<string,unknown>;weather?:WeatherData|null;meetings?:ApiMeeting[]}>('public/landing').then(value=>{
+      if(!active)return; const c=value.content??{};
+      setLandingContent(current=>({...current,
+        ...(Array.isArray((c.infrastructure as {items?:unknown[]})?.items)?{infrastructure:(c.infrastructure as {items:typeof landingContent.infrastructure}).items}:{}),
+        ...(Array.isArray((c.accessPoints as {items?:unknown[]})?.items)?{accessPoints:(c.accessPoints as {items:typeof landingContent.accessPoints}).items}:{}),
+        ...(Array.isArray((c.messengerLinks as {items?:unknown[]})?.items)?{messengerLinks:(c.messengerLinks as {items:typeof landingContent.messengerLinks}).items}:{}),
+        ...(Array.isArray((c.membershipBudget as {lines?:unknown[]})?.lines)?{budget:(c.membershipBudget as {lines:typeof landingContent.budget}).lines}:{}),
+        ...(Array.isArray((c.targetBudget as {lines?:unknown[]})?.lines)?{targetBudget:(c.targetBudget as {lines:typeof landingContent.targetBudget}).lines}:{}),
+        ...(Array.isArray((c.accountingSummary as {rows?:unknown[]})?.rows)?{accountingSummaryGirBo:(c.accountingSummary as {rows:typeof landingContent.accountingSummaryGirBo}).rows}:{}),
+        ...(typeof (c.financialNotes as {note?:unknown})?.note==='string'?{accountingNote:(c.financialNotes as {note:string}).note}:{})
+      }));
+      if(value.weather)setWeather(value.weather);
+      if(Array.isArray(value.meetings))setMeetings(value.meetings.map(m=>({id:m.id,title:m.title,date:new Date(m.startsAt).toLocaleString('ru-RU'),detail:m.form})));
+      setApiUnavailable(false);
+    }).catch(()=>{if(active)setApiUnavailable(true);});
     api<{ esiaEnabled: boolean }>('auth/esia/status')
       .then(() => { if (active) setApiUnavailable(false); })
       .catch(() => { if (active) setApiUnavailable(true); });
@@ -91,12 +107,12 @@ export default function PublicLanding({ onLogin }: { onLogin: () => void }) {
             .sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt)).slice(0, 3)
             .map(m => ({ id: m.id, title: m.title, date: new Date(m.startsAt).toLocaleString('ru-RU'), detail: m.form }))
           : [];
-        const publishedRecords = SITE_CONTENT.meetings.map(m => ({ id: m.id, title: m.title, date: m.date, detail: [m.quorum, ...m.points].join(' · ') }));
+        const publishedRecords = landingContent.meetings.map(m => ({ id: m.id, title: m.title, date: m.date, detail: [m.quorum, ...m.points].join(' · ') }));
         setMeetings([...publishedRecords, ...upcoming]);
       })
       .catch(() => {
         if (!active) return;
-        setMeetings(SITE_CONTENT.meetings.map(m => ({ id: m.id, title: m.title, date: m.date, detail: [m.quorum, ...m.points].join(' · ') })));
+        setMeetings(landingContent.meetings.map(m => ({ id: m.id, title: m.title, date: m.date, detail: [m.quorum, ...m.points].join(' · ') })));
         setMeetingsUnavailable(true);
       });
     return () => { active = false; };
@@ -107,7 +123,7 @@ export default function PublicLanding({ onLogin }: { onLogin: () => void }) {
     <header className="public-topbar">
       <a className="public-brand" href="#top" aria-label="СПК Хорошово-1 — главная">
         <img className="public-brand-logo" src={`${imageBase}logo-khoroshovo-1.png`} alt="Логотип СПК Хорошово-1" />
-        <span><strong>{SITE_CONTENT.organization}</strong><small>Официальный портал кооператива</small></span>
+        <span><strong>{landingContent.organization}</strong><small>Официальный портал кооператива</small></span>
       </a>
       <Space wrap>
         <Button icon={<EyeOutlined />} onClick={() => setContrast(v => !v)}>{contrast ? 'Обычный вид' : 'Крупно и контрастно'}</Button>
@@ -141,12 +157,12 @@ export default function PublicLanding({ onLogin }: { onLogin: () => void }) {
       <div className="public-section-heading"><div><Text className="public-eyebrow">СВЕДЕНИЯ О КООПЕРАТИВЕ</Text><Title level={2}>Основная информация</Title></div></div>
       <Card className="public-info-card">
         <div className="public-budget-values">
-          <span>ОГРН: <b className="tabular-nums">{SITE_CONTENT.legal.ogrn}</b></span><span>ИНН: <b className="tabular-nums">{SITE_CONTENT.legal.inn}</b></span><span>КПП: <b className="tabular-nums">{SITE_CONTENT.legal.kpp}</b></span><span>ОКПО: <b className="tabular-nums">{SITE_CONTENT.legal.okpo}</b></span><span>ОКВЭД: <b>{SITE_CONTENT.legal.okved}</b></span>
+          <span>ОГРН: <b className="tabular-nums">{landingContent.legal.ogrn}</b></span><span>ИНН: <b className="tabular-nums">{landingContent.legal.inn}</b></span><span>КПП: <b className="tabular-nums">{landingContent.legal.kpp}</b></span><span>ОКПО: <b className="tabular-nums">{landingContent.legal.okpo}</b></span><span>ОКВЭД: <b>{landingContent.legal.okved}</b></span>
         </div>
-        <Paragraph>{SITE_CONTENT.legal.fullName}. Регистрация: {SITE_CONTENT.legal.registeredAt}. Устав утверждён {SITE_CONTENT.legal.charterApprovedAt}.</Paragraph>
-        <Paragraph>Кадастровый массив: {SITE_CONTENT.legal.cadastralArray}. {SITE_CONTENT.legal.planningOrder}.</Paragraph>
-        <Paragraph>Территория массива: {SITE_CONTENT.territoryStats.arrayAreaHa.toLocaleString('ru-RU')} га; площадь площадки: {SITE_CONTENT.territoryStats.siteAreaHa.toLocaleString('ru-RU')} га; земли общего пользования: {SITE_CONTENT.territoryStats.commonLandSqm.toLocaleString('ru-RU')} м².</Paragraph>
-        <Paragraph>Проектируемые участки: {SITE_CONTENT.territoryStats.plannedPlots}; с правообладателями: {SITE_CONTENT.territoryStats.ownedPlots}; без правообладателя: {SITE_CONTENT.territoryStats.unownedPlots}.</Paragraph>
+        <Paragraph>{landingContent.legal.fullName}. Регистрация: {landingContent.legal.registeredAt}. Устав утверждён {landingContent.legal.charterApprovedAt}.</Paragraph>
+        <Paragraph>Кадастровый массив: {landingContent.legal.cadastralArray}. {landingContent.legal.planningOrder}.</Paragraph>
+        <Paragraph>Территория массива: {landingContent.territoryStats.arrayAreaHa.toLocaleString('ru-RU')} га; площадь площадки: {landingContent.territoryStats.siteAreaHa.toLocaleString('ru-RU')} га; земли общего пользования: {landingContent.territoryStats.commonLandSqm.toLocaleString('ru-RU')} м².</Paragraph>
+        <Paragraph>Проектируемые участки: {landingContent.territoryStats.plannedPlots}; с правообладателями: {landingContent.territoryStats.ownedPlots}; без правообладателя: {landingContent.territoryStats.unownedPlots}.</Paragraph>
       </Card>
     </section>
 
@@ -155,7 +171,7 @@ export default function PublicLanding({ onLogin }: { onLogin: () => void }) {
       <Row gutter={[16,16]}>
         <Col xs={24} md={12}>
           <Card className="public-info-card" title={<><ThunderboltOutlined/> Состояние инфраструктуры</>}>
-            {SITE_CONTENT.infrastructure.map(item =>
+            {landingContent.infrastructure.map(item =>
               <div className="public-status-row" key={item.id}>
                 <div><strong>{item.title}</strong><div><Text type="secondary">{item.detail}</Text></div></div>
                 <Tag color={statusColors[item.status]}>{item.stateLabel}</Tag>
@@ -178,7 +194,7 @@ export default function PublicLanding({ onLogin }: { onLogin: () => void }) {
 
     <section className="public-section public-budget-section" id="budget">
       <div className="public-section-heading">
-        <div><Text className="public-eyebrow">ОТКРЫТОСТЬ И ОТЧЁТНОСТЬ</Text><Title level={2}>Сметы · {SITE_CONTENT.budgetPeriod}</Title></div>
+        <div><Text className="public-eyebrow">ОТКРЫТОСТЬ И ОТЧЁТНОСТЬ</Text><Title level={2}>Сметы · {landingContent.budgetPeriod}</Title></div>
         <Tag color="green">Плановые показатели</Tag>
       </div>
       <Card className="public-budget-card bento-budget-card">
@@ -190,7 +206,7 @@ export default function PublicLanding({ onLogin }: { onLogin: () => void }) {
         <div className="budget-total-panel">
           <div>
             <Text className="public-eyebrow">{budgetMode === 'membership' ? 'ЧЛЕНСКАЯ СМЕТА' : 'ЦЕЛЕВАЯ СМЕТА'}</Text>
-            <Title level={2} className="tabular-nums">{formatRub(budgetMode === 'membership' ? SITE_CONTENT.budgetTotals.membershipPlanYearRub : SITE_CONTENT.budgetTotals.targetPlanYearRub)}</Title>
+            <Title level={2} className="tabular-nums">{formatRub(budgetMode === 'membership' ? landingContent.budgetTotals.membershipPlanYearRub : landingContent.budgetTotals.targetPlanYearRub)}</Title>
             <Text type="secondary">План за год · фактическое исполнение по строкам не опубликовано</Text>
           </div>
           <SafetyCertificateOutlined className="public-large-icon"/>
@@ -200,10 +216,10 @@ export default function PublicLanding({ onLogin }: { onLogin: () => void }) {
             ? 'Плановые показатели приведены по проекту ФЭО. В документах не заполнены дата и номер протокола утверждения общим собранием. Фактическое исполнение ожидает сверки.'
             : 'Плановые расходы приведены по проекту ФЭО. Фактическое исполнение по каждой статье не подтверждено постатейной бухгалтерской расшифровкой.'}
         </Paragraph>
-        {budgetMode === 'membership' && <Text type="secondary">План в месяц: {formatRub(SITE_CONTENT.budgetTotals.membershipPlanMonthRub)}</Text>}
-        {budgetMode === 'target' && <Text type="secondary">Расчётный целевой взнос на участок: {formatRub(SITE_CONTENT.budgetTotals.targetPerPlotCalculatedRub)}</Text>}
+        {budgetMode === 'membership' && <Text type="secondary">План в месяц: {formatRub(landingContent.budgetTotals.membershipPlanMonthRub)}</Text>}
+        {budgetMode === 'target' && <Text type="secondary">Расчётный целевой взнос на участок: {formatRub(landingContent.budgetTotals.targetPerPlotCalculatedRub)}</Text>}
         <div className="public-budget-lines">
-          {(budgetMode === 'membership' ? SITE_CONTENT.budget : SITE_CONTENT.targetBudget).map(item => {
+          {(budgetMode === 'membership' ? landingContent.budget : landingContent.targetBudget).map(item => {
             const ready = typeof item.planRub === 'number' && item.planRub > 0 && typeof item.spentRub === 'number' && item.spentRub >= 0;
             const percent = ready ? Math.round((item.spentRub! / item.planRub!) * 1000) / 10 : 0;
             return <div className="public-budget-line" key={item.id}>
@@ -221,12 +237,12 @@ export default function PublicLanding({ onLogin }: { onLogin: () => void }) {
         <div className="budget-accounting-summary">
           <Title level={4}>Сводные показатели бухгалтерской отчётности · ГИР БО</Title>
           <Paragraph>Значения показаны по сводным строкам справки ГИР БО. Это не постатейная расшифровка сметы.</Paragraph>
-          {SITE_CONTENT.accountingSummaryGirBo.map(row => <div className="public-budget-line" key={row.year}>
+          {landingContent.accountingSummaryGirBo.map(row => <div className="public-budget-line" key={row.year}>
             <strong>{row.year} год</strong>
             <div className="public-budget-values"><span>Поступления: <b className="tabular-nums">{formatRub(row.receivedRub)}</b></span><span>Расходы: <b className="tabular-nums">{formatRub(row.spentRub)}</b></span><span>Остаток: <b className="tabular-nums">{formatRub(row.cashEndRub)}</b></span></div>
           </div>)}
         </div>
-        <div className="public-audit-note"><CheckCircleOutlined/><div><strong>Оговорка к бухгалтерской сводке</strong><span>{SITE_CONTENT.accountingNote}</span></div></div>
+        <div className="public-audit-note"><CheckCircleOutlined/><div><strong>Оговорка к бухгалтерской сводке</strong><span>{landingContent.accountingNote}</span></div></div>
         <div className="public-audit-note"><CheckCircleOutlined/><div><strong>Журнал аудита защищён от изменения задним числом</strong><span>На уровне базы данных проверяются запреты UPDATE / DELETE / TRUNCATE для журнала аудита. Проверка включена в CI.</span></div></div>
       </Card>
     </section>
@@ -249,7 +265,7 @@ export default function PublicLanding({ onLogin }: { onLogin: () => void }) {
             <span>Нажми, чтобы увеличить схему</span>
           </button>
           <div className="territory-map-details">
-            {SITE_CONTENT.accessPoints.map((point,index) => <div className="territory-point" key={point.id}>
+            {landingContent.accessPoints.map((point,index) => <div className="territory-point" key={point.id}>
               <span className="territory-point-number">{index+1}</span><span><strong>{point.name}</strong><small>{point.detail}</small></span>
             </div>)}
           </div>
@@ -262,24 +278,24 @@ export default function PublicLanding({ onLogin }: { onLogin: () => void }) {
       <Modal open={territoryPlanOpen} onCancel={() => setTerritoryPlanOpen(false)} footer={null} title="План территории СПК «Хорошово-1»" width="min(1100px, 96vw)">
         <img className="territory-plan-modal-image" src={`${imageBase}territory-plan.png`} alt="Увеличенный план территории с точками доступа" />
         <div className="territory-plan-modal-legend">
-          {SITE_CONTENT.accessPoints.map((point,index) => <div key={point.id}><strong>{index+1}. {point.name}</strong><span>{point.detail}</span></div>)}
+          {landingContent.accessPoints.map((point,index) => <div key={point.id}><strong>{index+1}. {point.name}</strong><span>{point.detail}</span></div>)}
         </div>
       </Modal>
     </section>
 
     <section className="public-help">
       <div><Text className="public-eyebrow">СОСЕДСКАЯ ПОМОЩЬ</Text><Title level={2}>Хорошово начинается с участия</Title><Paragraph>Нужно сообщить о проблеме, предложить помощь или задать вопрос правлению? Используй обращение и чат в личном кабинете.</Paragraph>
-        {SITE_CONTENT.localHelpers.length > 0 ? <div className="public-helper-list">{SITE_CONTENT.localHelpers.map(helper => <div className="public-helper" key={helper.id}><strong>{helper.role}</strong><span>{helper.contact}</span>{helper.note && <small>{helper.note}</small>}</div>)}</div> : <Text type="secondary">Контакты соседской помощи пока не опубликованы.</Text>}
+        {landingContent.localHelpers.length > 0 ? <div className="public-helper-list">{landingContent.localHelpers.map(helper => <div className="public-helper" key={helper.id}><strong>{helper.role}</strong><span>{helper.contact}</span>{helper.note && <small>{helper.note}</small>}</div>)}</div> : <Text type="secondary">Контакты соседской помощи пока не опубликованы.</Text>}
       </div>
       <div className="public-help-action">
           <div className="public-channel-label">Чаты и каналы кооператива</div>
           <div className="public-channel-switch" role="group" aria-label="Выбор канала">
-            {SITE_CONTENT.messengerLinks.map(item => <Button key={item.id} type={channel===item.id?'primary':'default'} onClick={() => setChannel(item.id)}>{item.label}</Button>)}
+            {landingContent.messengerLinks.map(item => <Button key={item.id} type={channel===item.id?'primary':'default'} onClick={() => setChannel(item.id)}>{item.label}</Button>)}
           </div>
-          {SITE_CONTENT.messengerLinks.map(item => <div className="public-channel-link" key={item.id}>
+          {landingContent.messengerLinks.map(item => <div className="public-channel-link" key={item.id}>
             {item.url ? <Button href={item.url} target="_blank" rel="noopener noreferrer" type={channel===item.id?'primary':'default'}>{'Открыть ' + item.label} <ArrowRightOutlined/></Button> : <><Button disabled>{item.label}</Button><Text type="secondary">Ожидает публикации</Text></>}
           </div>)}
-          <Text type="secondary">{SITE_CONTENT.messengerLinks.find(item => item.id===channel)?.note}</Text>
+          <Text type="secondary">{landingContent.messengerLinks.find(item => item.id===channel)?.note}</Text>
           <Button type="primary" size="large" onClick={onLogin}>Обратиться в правление <ArrowRightOutlined/></Button>
         </div>
     </section>
