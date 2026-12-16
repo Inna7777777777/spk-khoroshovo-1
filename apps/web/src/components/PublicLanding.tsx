@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Button, Card, Col, Progress, Row, Space, Tag, Typography } from 'antd';
+import { Button, Card, Col, Row, Space, Tag, Typography } from 'antd';
 import { ArrowRightOutlined, CalendarOutlined, CheckCircleOutlined, EnvironmentOutlined, EyeOutlined, SafetyCertificateOutlined, ThunderboltOutlined, WifiOutlined } from '@ant-design/icons';
 import { api } from '../lib/api';
 import { SITE_CONTENT, type NetworkStatus } from '../data/siteContent';
