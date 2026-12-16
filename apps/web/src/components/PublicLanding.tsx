@@ -1,42 +1,197 @@
-import { useEffect, useMemo, useState } from 'react';
-import { Alert, Button, Card, Col, Modal, Progress, Row, Segmented, Space, Tag, Typography } from 'antd';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Alert, Button, Card, Col, Modal, Progress, Row, Segmented, Skeleton, Space, Tag, Typography } from 'antd';
 import {
   ArrowRightOutlined, CalendarOutlined, EnvironmentOutlined,
   EyeOutlined, SafetyCertificateOutlined, ThunderboltOutlined, WifiOutlined,
 } from '@ant-design/icons';
-import { api } from '../lib/api';
-import { SITE_CONTENT, type NetworkStatus } from '../data/siteContent';
 
 const { Title, Text, Paragraph } = Typography;
+type NetworkStatus = 'ok' | 'seasonal' | 'warning' | 'pending';
 type WeatherData = {
   current: { temperatureC: number; windSpeedKmh: number; precipitationMm: number };
   flags?: { frost?: boolean; strongWind?: boolean; snowfall?: boolean; rain?: boolean };
 };
 type Announcement = { id?: string; title: string; body: string; publishedAt?: string };
-type ApiMeeting = { id: string; title: string; startsAt: string; form?: string };
-type PublicMeeting = { id: string; title: string; date: string; detail?: string };
-type PublicOverrides = {
-  announcements?: Announcement[];
-  infrastructure?: typeof SITE_CONTENT.infrastructure;
-  accessPoints?: typeof SITE_CONTENT.accessPoints;
-  messengerLinks?: typeof SITE_CONTENT.messengerLinks;
-  budget?: typeof SITE_CONTENT.budget;
-  targetBudget?: typeof SITE_CONTENT.targetBudget;
-  meetings?: PublicMeeting[];
-  weather?: WeatherData;
+type PublicMeeting = { id: string; title: string; date: string; detail?: string; startsAt?: string };
+type MeetingData = { id: string; title: string; date?: string; quorum?: string; points?: string[]; startsAt?: string; form?: string };
+type BudgetLine = { id: string; label: string; planRub: number | null; spentRub: number | null; note?: string };
+type InfrastructureItem = { id: string; title: string; status: NetworkStatus; stateLabel: string; detail: string };
+type AccessPoint = { id: string; name: string; detail: string };
+type MessengerLink = { id: string; label: string; url: string | null; note: string };
+type LocalHelper = { id: string; role: string; contact: string; note: string };
+type AccountingYear = { year: number; receivedRub: number; spentRub: number; cashEndRub: number };
+type PublicContent = {
+  organization: string;
+  legal: { fullName: string; [key: string]: string };
+  location: string;
+  territoryStats: {
+    arrayAreaHa: number; siteAreaHa: number; commonLandSqm: number; individualLandSqm: number;
+    plotAreaSqm: string; plannedPlots: number; ownedPlots: number; unownedPlots: number;
+  };
+  budgetPeriod: string;
+  budgetTotals: {
+    membershipPlanYearRub: number; membershipPlanMonthRub: number;
+    targetPlanYearRub: number; targetPerPlotCalculatedRub: number;
+  };
+  accountingSummaryGirBo: AccountingYear[];
+  accountingNote: string;
+  localHelpers: LocalHelper[];
+  infrastructure: InfrastructureItem[];
+  budget: BudgetLine[];
+  targetBudget: BudgetLine[];
+  accessPoints: AccessPoint[];
+  messengerLinks: MessengerLink[];
 };
+type LoadedPublicData = {
+  content: PublicContent;
+  announcements: Announcement[];
+  meetings: PublicMeeting[];
+  weather: WeatherData | null;
+  updatedAt: string;
+};
+type ApiPublicResponse = {
+  landing: Omit<PublicContent, 'infrastructure' | 'budget' | 'targetBudget' | 'accessPoints' | 'messengerLinks'>;
+  infrastructure: InfrastructureItem[];
+  budgetMembership: BudgetLine[];
+  budgetTarget: BudgetLine[];
+  announcements: Announcement[];
+  meetings: MeetingData[];
+  messengers: MessengerLink[];
+  accessPoints: AccessPoint[];
+  weather?: WeatherData | null;
+};
+
+const CACHE_KEY = `spk-public-data:v1:${import.meta.env.BASE_URL}`;
+const CACHE_TTL_MS = 5 * 60 * 1000;
 const statusColors: Record<NetworkStatus, string> = { ok: 'green', seasonal: 'blue', warning: 'orange', pending: 'gold' };
 const formatRub = (value: number) => value.toLocaleString('ru-RU', { style: 'currency', currency: 'RUB', maximumFractionDigits: 2 });
 const navItems = [
   ['#open-info', 'Новости'], ['#budget', 'Сметы'], ['#meetings', 'Собрания'],
   ['#territory', 'Территория'], ['#help', 'Помощь'],
 ] as const;
-const fallbackWeather = 'Погодные данные появятся здесь после подключения источника прогноза.';
+const fallbackWeather = 'Онлайн-прогноз пока не подключён. Проверьте местный прогноз перед поездкой и работами на участке.';
+
+function readCachedData(): LoadedPublicData | null {
+  try {
+    const raw = sessionStorage.getItem(CACHE_KEY);
+    if (!raw) return null;
+    const cached = JSON.parse(raw) as { savedAt: number; data: LoadedPublicData };
+    if (!cached.data?.content || !cached.savedAt || Date.now() - cached.savedAt > CACHE_TTL_MS) return null;
+    return cached.data;
+  } catch {
+    return null;
+  }
+}
+
+function saveCachedData(data: LoadedPublicData): void {
+  try {
+    sessionStorage.setItem(CACHE_KEY, JSON.stringify({ savedAt: Date.now(), data }));
+  } catch {
+    // Private browsing or a full storage quota must not break the public page.
+  }
+}
+
+async function fetchJson<T>(path: string, force: boolean): Promise<T> {
+  const response = await fetch(path, {
+    headers: { Accept: 'application/json' },
+    cache: force ? 'no-store' : 'default',
+  });
+  if (!response.ok) throw new Error(`Не удалось загрузить ${path}: HTTP ${response.status}`);
+  return response.json() as Promise<T>;
+}
+
+function normaliseMeetings(items: MeetingData[]): PublicMeeting[] {
+  return items.map(item => {
+    if (item.startsAt) {
+      const timestamp = Date.parse(item.startsAt);
+      return {
+        id: item.id, title: item.title,
+        date: Number.isFinite(timestamp) ? new Date(timestamp).toLocaleString('ru-RU') : item.startsAt,
+        startsAt: item.startsAt, detail: item.form,
+      };
+    }
+    return { id: item.id, title: item.title, date: item.date ?? 'Дата не указана', detail: item.quorum };
+  });
+}
+
+/**
+ * API contract when VITE_USE_API=true:
+ * { landing, infrastructure, budgetMembership, budgetTarget, announcements,
+ *   meetings, messengers, accessPoints, weather? }.
+ * Otherwise the same data is read from public/data/*.json (GitHub Pages).
+ */
+export async function loadPublicData(force = false): Promise<LoadedPublicData> {
+  if (!force) {
+    const cached = readCachedData();
+    if (cached) return cached;
+  }
+
+  if (import.meta.env.VITE_USE_API === 'true') {
+    try {
+      const response = await fetch('/api/public/landing', {
+        headers: { Accept: 'application/json' },
+        cache: force ? 'no-store' : 'default',
+      });
+      if (!response.ok) throw new Error(`API HTTP ${response.status}`);
+      const payload = await response.json() as ApiPublicResponse | { data: ApiPublicResponse };
+      const apiData = 'data' in payload ? payload.data : payload;
+      if (!apiData?.landing || !Array.isArray(apiData.infrastructure) ||
+          !Array.isArray(apiData.budgetMembership) || !Array.isArray(apiData.budgetTarget) ||
+          !Array.isArray(apiData.announcements) || !Array.isArray(apiData.meetings) ||
+          !Array.isArray(apiData.messengers) || !Array.isArray(apiData.accessPoints)) {
+        throw new Error('Ответ API не соответствует контракту публичных данных');
+      }
+      const result: LoadedPublicData = {
+        content: {
+          ...apiData.landing,
+          infrastructure: apiData.infrastructure,
+          budget: apiData.budgetMembership,
+          targetBudget: apiData.budgetTarget,
+          accessPoints: apiData.accessPoints,
+          messengerLinks: apiData.messengers,
+        },
+        announcements: apiData.announcements,
+        meetings: normaliseMeetings(apiData.meetings),
+        weather: apiData.weather ?? null,
+        updatedAt: new Date().toISOString(),
+      };
+      saveCachedData(result);
+      return result;
+    } catch (error) {
+      console.warn('Public API unavailable; falling back to static JSON.', error);
+    }
+  }
+
+  const dataBase = `${import.meta.env.BASE_URL}data/`;
+  const [landing, infrastructure, budget, targetBudget, announcements, meetings, messengers, accessPoints] = await Promise.all([
+    fetchJson<Omit<PublicContent, 'infrastructure' | 'budget' | 'targetBudget' | 'accessPoints' | 'messengerLinks'>>(`${dataBase}landing.json`, force),
+    fetchJson<InfrastructureItem[]>(`${dataBase}infrastructure.json`, force),
+    fetchJson<BudgetLine[]>(`${dataBase}budget-membership.json`, force),
+    fetchJson<BudgetLine[]>(`${dataBase}budget-target.json`, force),
+    fetchJson<Announcement[]>(`${dataBase}announcements.json`, force),
+    fetchJson<MeetingData[]>(`${dataBase}meetings.json`, force),
+    fetchJson<MessengerLink[]>(`${dataBase}messengers.json`, force),
+    fetchJson<AccessPoint[]>(`${dataBase}access-points.json`, force),
+  ]);
+
+  const result: LoadedPublicData = {
+    content: { ...landing, infrastructure, budget, targetBudget, accessPoints, messengerLinks: messengers },
+    announcements,
+    meetings: normaliseMeetings(meetings),
+    weather: null,
+    updatedAt: new Date().toISOString(),
+  };
+  saveCachedData(result);
+  return result;
+}
 
 export default function PublicLanding({ onLogin }: { onLogin: () => void }) {
   const [contrast, setContrast] = useState(false);
   const [largeText, setLargeText] = useState(false);
-  const [content, setContent] = useState(SITE_CONTENT);
+  const [content, setContent] = useState<PublicContent | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [lastUpdated, setLastUpdated] = useState<string | null>(null);
   const [announcements, setAnnouncements] = useState<Announcement[]>([]);
   const [weather, setWeather] = useState<WeatherData | null>(null);
   const [meetings, setMeetings] = useState<PublicMeeting[]>([]);
@@ -71,85 +226,56 @@ export default function PublicLanding({ onLogin }: { onLogin: () => void }) {
     }, { threshold: 0.12, rootMargin: '0px 0px -35px 0px' });
     nodes.forEach(node => observer.observe(node));
     return () => observer.disconnect();
+  }, [content]);
+
+  const applyLoadedData = useCallback((data: LoadedPublicData) => {
+    setContent(data.content);
+    setAnnouncements(data.announcements);
+    setMeetings(data.meetings);
+    setWeather(data.weather);
+    setLastUpdated(data.updatedAt);
   }, []);
+
+  const refreshData = useCallback(async (force = true) => {
+    setLoading(true);
+    setLoadError(null);
+    try {
+      const data = await loadPublicData(force);
+      applyLoadedData(data);
+    } catch (error) {
+      setLoadError(error instanceof Error ? error.message : 'Не удалось загрузить публичные данные.');
+    } finally {
+      setLoading(false);
+    }
+  }, [applyLoadedData]);
 
   useEffect(() => {
-    let active = true;
-    const applyOverrides = (data: PublicOverrides) => {
-      if (!active || !data || typeof data !== 'object') return;
-      setAnnouncements(Array.isArray(data.announcements) ? data.announcements : []);
-      setContent(current => ({
-        ...current,
-        ...(Array.isArray(data.infrastructure) ? { infrastructure: data.infrastructure } : {}),
-        ...(Array.isArray(data.accessPoints) ? { accessPoints: data.accessPoints } : {}),
-        ...(Array.isArray(data.messengerLinks) ? { messengerLinks: data.messengerLinks } : {}),
-        ...(Array.isArray(data.budget) ? { budget: data.budget } : {}),
-        ...(Array.isArray(data.targetBudget) ? { targetBudget: data.targetBudget } : {}),
-      }));
-      if (Array.isArray(data.meetings)) setMeetings(data.meetings);
-      if (data.weather) setWeather(data.weather);
-    };
+    void refreshData(false);
+  }, [refreshData]);
 
-    // Локальное хранилище и JSON работают на GitHub Pages без API.
-    try {
-      const saved = localStorage.getItem('spk-public-content');
-      if (saved) applyOverrides(JSON.parse(saved) as PublicOverrides);
-    } catch { /* Повреждённые локальные данные не мешают загрузке страницы. */ }
+  const selectedMessenger = content?.messengerLinks.find(item => item.id === channel);
+  const budgetLines = content ? (budgetMode === 'membership' ? content.budget : content.targetBudget) : [];
+  const budgetTotal = content ? (budgetMode === 'membership' ? content.budgetTotals.membershipPlanYearRub : content.budgetTotals.targetPlanYearRub) : 0;
+  const visibleMeetings = meetings;
+  const upcomingMeetings = useMemo(() => meetings
+    .filter(item => item.startsAt && Date.parse(item.startsAt) >= Date.now())
+    .sort((a, b) => Date.parse(a.startsAt!) - Date.parse(b.startsAt!)), [meetings]);
 
-    fetch(`${import.meta.env.BASE_URL}data/public-content.json`, { headers: { Accept: 'application/json' } })
-      .then(response => response.ok ? response.json() as Promise<PublicOverrides> : null)
-      .then(data => { if (data) applyOverrides(data); })
-      .catch(() => undefined);
-
-    api<{ content?: Record<string, unknown>; weather?: WeatherData | null; meetings?: ApiMeeting[] }>('public/landing')
-      .then(value => {
-        if (!active) return;
-        const c = value.content ?? {};
-        const notice = c.announcements as { items?: Announcement[] } | undefined;
-        const infrastructure = c.infrastructure as { items?: typeof SITE_CONTENT.infrastructure } | undefined;
-        const accessPoints = c.accessPoints as { items?: typeof SITE_CONTENT.accessPoints } | undefined;
-        const messengerLinks = c.messengerLinks as { items?: typeof SITE_CONTENT.messengerLinks } | undefined;
-        const membershipBudget = c.membershipBudget as { lines?: typeof SITE_CONTENT.budget } | undefined;
-        const targetBudget = c.targetBudget as { lines?: typeof SITE_CONTENT.targetBudget } | undefined;
-        if (Array.isArray(notice?.items)) setAnnouncements(notice.items);
-        setContent(current => ({
-          ...current,
-          ...(Array.isArray(infrastructure?.items) ? { infrastructure: infrastructure.items } : {}),
-          ...(Array.isArray(accessPoints?.items) ? { accessPoints: accessPoints.items } : {}),
-          ...(Array.isArray(messengerLinks?.items) ? { messengerLinks: messengerLinks.items } : {}),
-          ...(Array.isArray(membershipBudget?.lines) ? { budget: membershipBudget.lines } : {}),
-          ...(Array.isArray(targetBudget?.lines) ? { targetBudget: targetBudget.lines } : {}),
-        }));
-        if (value.weather) setWeather(value.weather);
-        if (Array.isArray(value.meetings)) {
-          const upcoming = value.meetings
-            .filter(item => Number.isFinite(Date.parse(item.startsAt)) && Date.parse(item.startsAt) >= Date.now())
-            .sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt))
-            .slice(0, 3)
-            .map(item => ({ id: item.id, title: item.title, date: new Date(item.startsAt).toLocaleString('ru-RU'), detail: item.form }));
-          if (upcoming.length) setMeetings(upcoming);
-        }
-      })
-      .catch(() => undefined);
-
-    api<WeatherData>('weather').then(value => { if (active) setWeather(value); }).catch(() => undefined);
-    api<ApiMeeting[]>('meetings').then(value => {
-      if (!active || !Array.isArray(value)) return;
-      const upcoming = value.filter(item => Number.isFinite(Date.parse(item.startsAt)) && Date.parse(item.startsAt) >= Date.now())
-        .sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt)).slice(0, 3)
-        .map(item => ({ id: item.id, title: item.title, date: new Date(item.startsAt).toLocaleString('ru-RU'), detail: item.form }));
-      if (upcoming.length) setMeetings(upcoming);
-    }).catch(() => undefined);
-    return () => { active = false; };
-  }, []);
-
-  const selectedMessenger = content.messengerLinks.find(item => item.id === channel);
-  const budgetLines = budgetMode === 'membership' ? content.budget : content.targetBudget;
-  const budgetTotal = budgetMode === 'membership' ? content.budgetTotals.membershipPlanYearRub : content.budgetTotals.targetPlanYearRub;
-  const staticMeetings = useMemo(() => content.meetings.map(item => ({
-    id: item.id, title: item.title, date: item.date, detail: item.quorum,
-  })), [content.meetings]);
-  const visibleMeetings = meetings.length ? meetings : staticMeetings;
+  if (!content) {
+    return <main className="public-landing public-loading-page" id="main-content" aria-busy={loading}>
+      <div className="public-loading-shell">
+        <div className="public-loading-brand"><span className="public-live-dot" /> СПК «ХОРОШОВО-1»</div>
+        {loading ? <>
+          <Skeleton active title={{ width: '58%' }} paragraph={{ rows: 2 }} />
+          <div className="public-loading-grid">
+            <Card><Skeleton active paragraph={{ rows: 5 }} /></Card>
+            <Card><Skeleton active paragraph={{ rows: 4 }} /></Card>
+          </div>
+          <Card><Skeleton active paragraph={{ rows: 7 }} /></Card>
+        </> : <Alert type="error" showIcon message="Не удалось загрузить информацию" description={loadError ?? 'Проверьте подключение и попробуйте ещё раз.'} action={<Button type="primary" onClick={() => void refreshData(true)}>Повторить</Button>} />}
+      </div>
+    </main>;
+  }
 
   return <main className="public-landing" id="main-content" tabIndex={-1}>\n    <a className="public-skip-link" href="#main-content">Перейти к основному содержимому</a>
     <header className="public-topbar">
@@ -162,6 +288,7 @@ export default function PublicLanding({ onLogin }: { onLogin: () => void }) {
       </nav>
       <Space wrap>
         <Button icon={<EyeOutlined />} aria-pressed={contrast || largeText} onClick={() => { setContrast(value => !value); setLargeText(value => !value); }}>{contrast ? 'Обычный вид' : 'Крупно и контрастно'}</Button>
+        <Button onClick={() => void refreshData(true)} loading={loading}>Обновить данные</Button>
         <Button type="primary" onClick={onLogin}>Личный кабинет <ArrowRightOutlined /></Button>
       </Space>
     </header>
@@ -264,6 +391,12 @@ export default function PublicLanding({ onLogin }: { onLogin: () => void }) {
     <section className="public-section public-reveal" id="meetings">
       <div className="public-section-heading"><div><Text className="public-eyebrow">ОБЩИЕ РЕШЕНИЯ</Text><Title level={2}>Собрания и заседания</Title></div></div>
       <Card className="public-info-card">
+        <div className="public-upcoming-meetings">
+          <strong>Ближайшие собрания</strong>
+          {upcomingMeetings.length ? upcomingMeetings.map(item => <article className="public-meeting" key={item.id}>
+            <CalendarOutlined /><div><strong>{item.title}</strong><span>{item.date}</span></div>
+          </article>) : <p className="public-empty-state">Ближайшие даты собраний пока не опубликованы.</p>}
+        </div>
         <div className="public-meetings">{visibleMeetings.map(item => <article className="public-meeting" key={item.id}>
           <CalendarOutlined /><div><strong>{item.title}</strong><span>{item.date}{item.detail ? ` · ${item.detail}` : ''}</span></div>
         </article>)}</div>
@@ -321,7 +454,9 @@ export default function PublicLanding({ onLogin }: { onLogin: () => void }) {
       <a href="#meetings"><span>▦</span>Собрания</a><a href="#territory"><span>⌖</span>План</a>
     </nav>
     <footer className="public-footer"><div><strong>{content.organization}</strong><span>{content.legal.fullName}</span></div>
-      <span>Открытость · Ответственность · Соседство</span><Button type="link" onClick={onLogin}>Войти в кабинет <ArrowRightOutlined /></Button>
+      <span>Открытость · Ответственность · Соседство</span>
+      <span className="public-updated-at" aria-live="polite">Данные обновлены: {lastUpdated ? new Date(lastUpdated).toLocaleString('ru-RU') : '—'}</span>
+      <Button type="link" onClick={onLogin}>Войти в кабинет <ArrowRightOutlined /></Button>
     </footer>
   </main>;
 }
