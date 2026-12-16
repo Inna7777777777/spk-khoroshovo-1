@@ -14,21 +14,22 @@ async function preserveAccountantActuals(section:string, content:unknown, role:s
  if(!['membershipBudget','targetBudget'].includes(section)||['ACCOUNTANT','ADMIN'].includes(role))return content;
  const next=content as {lines?:Array<Record<string,unknown>>};
  if(!Array.isArray(next?.lines))return content;
- let previous:Record<string,unknown>={};
- try {
-  if(apiEnabled) {
-   const response=await fetch(API_BASE_URL+'/public/landing',{credentials:'include'});
-   if(response.ok){const json=await response.json() as {content?:Record<string,unknown>};previous=(json.content?.[section]??{}) as Record<string,unknown>;}
-  } else {
-   const local=JSON.parse(localStorage.getItem(STORAGE_KEY)??'{}') as Record<string,unknown>;
-   previous=(local[section]??{}) as Record<string,unknown>;
-   if(!Array.isArray(previous.lines)) {
-    const file=section==='membershipBudget'?'budget-membership.json':'budget-target.json';
-    const response=await fetch(import.meta.env.BASE_URL+'data/'+file);
-    if(response.ok)previous={lines:await response.json()};
-   }
+ let previous:Record<string,unknown>={lines:[]};
+ if(apiEnabled) {
+  const response=await fetch(API_BASE_URL+'/public/landing',{credentials:'include'});
+  if(!response.ok)throw new Error('Не удалось прочитать текущую смету: фактические суммы не будут затронуты.');
+  const json=await response.json() as {content?:Record<string,unknown>};
+  previous=(json.content?.[section]??{lines:[]}) as Record<string,unknown>;
+ } else {
+  const local=JSON.parse(localStorage.getItem(STORAGE_KEY)??'{}') as Record<string,unknown>;
+  previous=(local[section]??{lines:[]}) as Record<string,unknown>;
+  if(!Array.isArray(previous.lines)) {
+   const file=section==='membershipBudget'?'budget-membership.json':'budget-target.json';
+   const response=await fetch(import.meta.env.BASE_URL+'data/'+file);
+   if(!response.ok)throw new Error('Не удалось прочитать текущую смету: фактические суммы не будут затронуты.');
+   previous={lines:await response.json()};
   }
- } catch { /* retain safe null actuals when source cannot be read */ }
+ }
  const old=Array.isArray(previous.lines)?previous.lines as Array<Record<string,unknown>>:[];
  const byLabel=new Map(old.map(line=>[String(line.label??'').trim().toLocaleLowerCase('ru-RU'),line]));
  const used=new Set<string>();
