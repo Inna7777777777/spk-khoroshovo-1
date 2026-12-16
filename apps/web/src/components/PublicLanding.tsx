@@ -245,7 +245,7 @@ async function fetchApiData(force: boolean): Promise<LoadedPublicData> {
 export async function loadPublicData(force = false): Promise<LoadedPublicData> {
   if (!force) {
     const cached = readCachedData();
-    if (cached) return cached;
+    if (cached) { const merged = applyImportedSections(cached, readImportedSections()); saveCachedData(merged); return merged; }
   }
 
   if (DATA_SOURCE === 'api') {
