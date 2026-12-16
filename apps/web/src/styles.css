@@ -597,3 +597,46 @@ html[data-contrast="high"] .public-landing .public-eyebrow { color:#000!importan
  .public-landing .public-reveal { opacity:1; transform:none; }
  .public-landing :focus-visible { outline:3px solid Highlight!important; }
 }
+
+
+/* Dynamic public data states, narrow screens and 200% text zoom */
+.public-loading-page {
+  min-height:100vh;
+  display:grid;
+  place-items:start center;
+  padding:clamp(20px,5vw,64px);
+  background:var(--pub-paper,#f4efe3);
+}
+.public-loading-shell { width:min(1080px,100%); display:grid; gap:22px; }
+.public-loading-brand { display:flex; align-items:center; gap:10px; color:var(--pub-pine,#1e4d2b); font-weight:800; letter-spacing:.04em; }
+.public-loading-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:18px; }
+.public-refresh-error { max-width:1360px; margin:12px auto; padding:0 clamp(16px,4vw,48px); }
+.public-updated-at { font-variant-numeric:tabular-nums; }
+.public-upcoming-meetings { padding-bottom:16px; margin-bottom:16px; border-bottom:1px solid var(--pub-line,#d9dfd3); }
+.public-upcoming-meetings>strong { display:block; margin-bottom:10px; color:var(--pub-pine,#1e4d2b); }
+.public-landing { overflow-wrap:anywhere; }
+.public-landing .hero-title-last { max-width:100%; white-space:normal; overflow-wrap:anywhere; word-break:normal; hyphens:manual; }
+.public-landing .public-status-row p,
+.public-landing .public-announcement,
+.public-landing .public-budget-line,
+.public-landing .public-meeting,
+.public-landing .public-helper { min-width:0; overflow-wrap:anywhere; }
+.public-landing button,.public-landing .ant-btn { min-height:40px; }
+.public-landing a:focus-visible,.public-landing button:focus-visible,.public-landing summary:focus-visible {
+  outline:3px solid #8b3517!important; outline-offset:3px!important;
+}
+html[data-contrast="high"] .public-landing .ant-tag { color:#000!important; background:#fff!important; border:1px solid #000!important; }
+html[data-contrast="high"] .public-refresh-error .ant-alert { color:#000!important; background:#fff!important; border:2px solid #000!important; }
+@media(max-width:760px) {
+  .public-loading-grid { grid-template-columns:1fr; }
+  .public-refresh-error { padding-inline:14px; }
+  .public-updated-at { width:100%; }
+}
+@media(max-width:390px) {
+  .public-landing .hero-title-last { font-size:clamp(27px,8.2vw,34px); letter-spacing:-.045em; }
+  .public-landing .public-topbar .ant-space { gap:8px!important; }
+  .public-landing .public-topbar .ant-btn { max-width:100%; }
+}
+@media(hover:none) {
+  .public-landing .ant-card:hover { transform:none; }
+}
