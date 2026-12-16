@@ -45,7 +45,7 @@ test('image-only PDF gives an explicit scan warning', async () => {
 
 
 test('CSV supports quoted delimiters and empty actuals remain null', () => {
-  const rows = parseCsv('Статья;План;Факт;Примечание\\n"Дорога; подъезд";1200;;"Смета; уточнить"');
+  const rows = parseCsv('Статья;План;Факт;Примечание\n"Дорога; подъезд";1200;;"Смета; уточнить"');
   const result = parseBudgetRows(rows, 'ACCOUNTANT');
   assert.equal(result.lines[0].label, 'Дорога; подъезд');
   assert.equal(result.lines[0].spentRub, null);
@@ -64,7 +64,7 @@ test('JSON package imports named sections without treating the package as a publ
 });
 
 test('empty text PDF is explicitly identified as lacking a readable text layer', async () => {
-  const file = new File(['%PDF-1.4\\n1 0 obj << /Type /Page >> endobj\\n%%EOF'], 'empty-layer.pdf', { type: 'application/pdf' });
+  const file = new File(['%PDF-1.4\n1 0 obj << /Type /Page >> endobj\n%%EOF'], 'empty-layer.pdf', { type: 'application/pdf' });
   const result = await parseBulkFile(file);
   assert.ok(result.warnings.some(w => w.code === 'PDF_SCAN'));
 });
