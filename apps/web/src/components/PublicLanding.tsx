@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Alert, Button, Card, Col, Input, Modal, Progress, Row, Segmented, Skeleton, Space, Tag, Typography } from 'antd';
+import { Alert, Button, Card, Col, Modal, Progress, Row, Segmented, Skeleton, Space, Tag, Typography } from 'antd';
 import {
   ArrowRightOutlined, CalendarOutlined, EnvironmentOutlined,
   EyeOutlined, SafetyCertificateOutlined, ThunderboltOutlined, WifiOutlined,
@@ -21,7 +21,6 @@ type MessengerLink = { id: string; label: string; url: string | null; note: stri
 type LocalHelper = { id: string; role: string; contact: string; note: string };
 type AccountingYear = { year: number; receivedRub: number; spentRub: number; cashEndRub: number };
 type PublicDocument = { id: string; title: string; fileName: string; path: string; sizeLabel?: string; sha256?: string };
-type DemoDocument = PublicDocument & { size: number; mimeType: string; role: DemoRole; demoOnly: true };
 type PublicContent = {
   organization: string;
   legal: { fullName: string; [key: string]: string };
@@ -45,8 +44,6 @@ type PublicContent = {
   messengerLinks: MessengerLink[];
   documents?: PublicDocument[];
 };
-type DemoRole = 'CHAIRMAN' | 'BOARD' | 'ACCOUNTANT' | 'AUDITOR' | 'GARDENER_MEMBER';
-type DemoRoleData = { role: DemoRole; label: string; title: string; description: string; panels: Array<{ label: string; value: string; detail: string }>; permissions: string[] };
 type LoadedPublicData = {
   content: PublicContent;
   announcements: Announcement[];
@@ -244,25 +241,12 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
   const [channel, setChannel] = useState('max');
   const [selectedPoint, setSelectedPoint] = useState(0);
   const [territoryPlanOpen, setTerritoryPlanOpen] = useState(false);
-  const [demoRoles, setDemoRoles] = useState<DemoRoleData[]>([]);
-  const [selectedDemoRole, setSelectedDemoRole] = useState<DemoRole>('CHAIRMAN');
-  const [demoSpentRub, setDemoSpentRub] = useState('');
-  const [demoDocuments, setDemoDocuments] = useState<DemoDocument[]>([]);
-  const [demoFileError, setDemoFileError] = useState('');
-  const [demoFileBusy, setDemoFileBusy] = useState(false);
+  
   const imageBase = `${import.meta.env.BASE_URL}images/`;
 
   useEffect(() => {
     document.documentElement.dataset.contrast = contrast ? 'high' : 'normal';
   }, [contrast]);
-
-  useEffect(() => {
-    let active = true;
-    fetchJson<DemoRoleData[]>(`${import.meta.env.BASE_URL}data/role-demos.json`, false)
-      .then(data => { if (active) setDemoRoles(data); })
-      .catch(() => { if (active) setDemoRoles([]); });
-    return () => { active = false; };
-  }, []);
 
   useEffect(() => {
     document.documentElement.dataset.largeText = largeText ? 'true' : 'false';
@@ -314,35 +298,8 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
   }, [refreshData, initialData]);
 
   const selectedMessenger = content?.messengerLinks.find(item => item.id === channel);
-  const selectedDemo = demoRoles.find(item => item.role === selectedDemoRole);
-  const demoBudgetLine = content?.budget[0];
   const publicDocuments = content?.documents ?? [];
 
-  const addDemoDocument = async (file?: File) => {
-    setDemoFileError('');
-    if (!file) return;
-    const allowed: Record<string, { mime: string; extension: string }> = {
-      pdf: { mime: 'application/pdf', extension: '.pdf' },
-      xlsx: { mime: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', extension: '.xlsx' },
-      docx: { mime: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', extension: '.docx' },
-      png: { mime: 'image/png', extension: '.png' },
-      jpg: { mime: 'image/jpeg', extension: '.jpg' },
-      jpeg: { mime: 'image/jpeg', extension: '.jpeg' },
-    };
-    const extension = file.name.split('.').pop()?.toLowerCase() ?? '';
-    const spec = allowed[extension];
-    if (!spec || (file.type && file.type !== spec.mime)) { setDemoFileError('Недопустимый тип файла. Разрешены только PDF, XLSX, DOCX, PNG и JPG.'); return; }
-    if (file.size <= 0 || file.size > 15 * 1024 * 1024) { setDemoFileError('Размер файла должен быть больше 0 и не превышать 15 МБ.'); return; }
-    if (!globalThis.crypto?.subtle) { setDemoFileError('Браузер не поддерживает SHA-256 в безопасном контексте HTTPS.'); return; }
-    setDemoFileBusy(true);
-    try {
-      const digest = await globalThis.crypto.subtle.digest('SHA-256', await file.arrayBuffer());
-      const sha256 = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
-      const doc: DemoDocument = { id: globalThis.crypto.randomUUID(), title: file.name, fileName: file.name, path: '', sizeLabel: `${(file.size / 1024 / 1024).toFixed(2)} МБ`, sha256, size: file.size, mimeType: file.type || spec.mime, role: selectedDemoRole, demoOnly: true };
-      setDemoDocuments(items => [doc, ...items]);
-    } catch { setDemoFileError('Не удалось прочитать файл и вычислить SHA-256.'); }
-    finally { setDemoFileBusy(false); }
-  };
   const budgetLines = content ? (budgetMode === 'membership' ? content.budget : content.targetBudget) : [];
   const budgetTotal = content ? (budgetMode === 'membership' ? content.budgetTotals.membershipPlanYearRub : content.budgetTotals.targetPlanYearRub) : 0;
   const visibleMeetings = meetings;
@@ -386,7 +343,7 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
     <section className="public-hero" id="top">
       <div className="public-hero-copy">
         <Tag className="public-kicker"><span className="public-live-dot" /> МОСКОВСКАЯ ОБЛАСТЬ · КОЛОМЕНСКИЙ ОКРУГ</Tag>
-        <Title level={1} className="public-hero-title">СПК «ХОРОШОВО-1»</Title>
+        <Title level={1} className="public-hero-title">СПК&nbsp;<span className="hero-title-last">«ХОРОШОВО‑1»</span></Title>
         <Paragraph>Место, где важны земля, природа и люди рядом. Открытая информация о жизни СПК «Хорошово-1» — для каждого садовода.</Paragraph>
         <Space wrap className="public-hero-actions">
           <Button className="public-cta-primary" type="primary" size="large" onClick={onLogin}>Войти в кабинет <ArrowRightOutlined /></Button>

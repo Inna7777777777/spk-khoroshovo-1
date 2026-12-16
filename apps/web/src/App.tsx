@@ -161,7 +161,7 @@ export default function App(){
  const visibleNav=useMemo(()=>nav.filter(n=>!n.permission&&!n.anyPermission||(n.permission?hasPermission(session?.assignedRoles??[],n.permission):n.anyPermission?.some(p=>hasPermission(session?.assignedRoles??[],p)))),[session]);
  const menuItems=useMemo<MenuProps['items']>(()=>visibleNav.map(n=>({key:n.key,icon:n.icon,label:n.label})),[visibleNav]);
  useEffect(()=>{if(!visibleNav.some(n=>n.key===page))setPage('overview');},[visibleNav,page]);
- if(!USE_API)return <LocalCabinet onExit={()=>{window.location.hash='';window.location.reload();}}/>;
+ if(!USE_API)return localMode?<LocalCabinet onExit={()=>setLocalMode(false)}/>:<PublicLanding onLogin={()=>setLocalMode(true)} apiEnabled={false}/>;
  if(checking)return <div className="portal-login-wrap"><Spin size="large"/></div>;if(!session)return loginMode ? <Login onLogin={setSession}/> : <PublicLanding onLogin={()=>setLoginMode(true)}/>;
  async function logout(){try{await api('auth/logout',{method:'POST'});}finally{setSession(null);}}
  return <AntApp><Layout className="portal-shell"><Sider collapsible collapsed={collapsed} onCollapse={setCollapsed} breakpoint="lg" theme="dark" width={260}>
