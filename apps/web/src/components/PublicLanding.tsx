@@ -20,7 +20,7 @@ type AccessPoint = { id: string; name: string; detail: string };
 type MessengerLink = { id: string; label: string; url: string | null; note: string };
 type LocalHelper = { id: string; role: string; contact: string; note: string };
 type AccountingYear = { year: number; receivedRub: number; spentRub: number; cashEndRub: number };
-type PublicDocument = { id: string; title: string; fileName: string; path: string; sizeLabel?: string; sha256?: string };
+type PublicDocument = { id: string; title: string; fileName: string; path: string; sizeLabel?: string; sha256?: string; category?: string; isPublic?: boolean; showTextPreview?: boolean; extractedText?: string; uploadedAt?: string };
 type PublicContent = {
   organization: string;
   legal: { fullName: string; [key: string]: string };
@@ -241,6 +241,7 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
   const [channel, setChannel] = useState('max');
   const [selectedPoint, setSelectedPoint] = useState(0);
   const [territoryPlanOpen, setTerritoryPlanOpen] = useState(false);
+  const [documentCategory, setDocumentCategory] = useState('all');
   
   const imageBase = `${import.meta.env.BASE_URL}images/`;
 
@@ -298,7 +299,8 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
   }, [refreshData, initialData]);
 
   const selectedMessenger = content?.messengerLinks.find(item => item.id === channel);
-  const publicDocuments = content?.documents ?? [];
+  const publicDocuments = (content?.documents ?? []).filter(doc => doc.isPublic !== false);
+  const visibleDocuments = documentCategory === 'all' ? publicDocuments : publicDocuments.filter(doc => (doc.category ?? 'other') === documentCategory);
 
   const budgetLines = content ? (budgetMode === 'membership' ? content.budget : content.targetBudget) : [];
   const budgetTotal = content ? (budgetMode === 'membership' ? content.budgetTotals.membershipPlanYearRub : content.budgetTotals.targetPlanYearRub) : 0;
@@ -458,7 +460,7 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
       </Card>
     </section>
 
-    <section className="public-section public-reveal public-documents-section" id="public-documents">\n      <div className="public-section-heading"><div><Text className="public-eyebrow">ОТКРЫТЫЕ МАТЕРИАЛЫ</Text><Title level={2}>Публичные документы</Title></div></div>\n      <Card className="public-info-card">{publicDocuments.length ? publicDocuments.map(doc => <div className="public-document-row" key={doc.id}><div><strong>{doc.title}</strong><small>{doc.fileName}{doc.sizeLabel ? ` · ${doc.sizeLabel}` : ''}</small></div><a href={`${import.meta.env.BASE_URL}${doc.path}`} target="_blank" rel="noopener noreferrer">Открыть / скачать <ArrowRightOutlined /></a></div>) : <p className="public-empty-state">Публичные документы пока не опубликованы.</p>}</Card>\n    </section>\n\n    <section className="public-section public-reveal" id="territory">
+    <section className="public-section public-reveal public-documents-section" id="public-documents">\n      <div className="public-section-heading"><div><Text className="public-eyebrow">ОТКРЫТЫЕ МАТЕРИАЛЫ</Text><Title level={2}>Публичные документы</Title></div></div>\n      <Card className="public-info-card"><Space wrap style={{marginBottom:16}}><Button type={documentCategory==='all'?'primary':'default'} onClick={()=>setDocumentCategory('all')}>Все</Button>{[...new Set(publicDocuments.map(doc=>doc.category??'other'))].map(category=><Button key={category} type={documentCategory===category?'primary':'default'} onClick={()=>setDocumentCategory(category)}>{category}</Button>)}</Space>{visibleDocuments.length ? visibleDocuments.map(doc => <div className="public-document-row" key={doc.id}><div><strong>{doc.title}</strong><small>{doc.fileName}{doc.sizeLabel ? ` · ${doc.sizeLabel}` : ''}</small>{doc.showTextPreview && doc.extractedText && <details style={{marginTop:8}}><summary>Читать текст документа</summary><div style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere',padding:12}}>{doc.extractedText}</div></details>}</div>{doc.path && <a href={`${import.meta.env.BASE_URL}${doc.path}`} target="_blank" rel="noopener noreferrer">Открыть / скачать <ArrowRightOutlined /></a>}</div>) : <p className="public-empty-state">Публичные документы пока не опубликованы.</p>}</Card>\n    </section>\n\n    <section className="public-section public-reveal" id="territory">
       <div className="public-section-heading"><div><Text className="public-eyebrow">НАША ТЕРРИТОРИЯ</Text><Title level={2}>Ключевые точки</Title></div><Text type="secondary">План территории и точки доступа</Text></div>
       <Card className="territory-map-card">
         <div className="territory-plan-preview">
