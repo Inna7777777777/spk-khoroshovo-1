@@ -10,6 +10,7 @@ const HEADINGS = [
   { key:'accessPoints', names:['Точки доступа'] },
   { key:'revisionNotes', names:['Ревизия'] },
 ] as const;
+const asArrayBuffer = (value:Uint8Array):ArrayBuffer => value.buffer.slice(value.byteOffset,value.byteOffset+value.byteLength) as ArrayBuffer;
 const clean = (value:unknown) => String(value ?? '').replace(/\u0000/g,'').trim();
 function decodeEntities(value:string):string { return value.replace(/&amp;/g,'&').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"').replace(/&apos;/g,"'").replace(/&#(\d+);/g,(_,n)=>String.fromCodePoint(Number(n))); }
 function xmlText(xml:string):string { return decodeEntities(xml.replace(/<w:tab\b[^>]*\/>/g,'\t').replace(/<w:br\b[^>]*\/>/g,'\n').replace(/<\/w:p>/g,'\n').replace(/<[^>]+>/g,'')).replace(/[ \t]+\n/g,'\n').trim(); }
@@ -25,7 +26,7 @@ async function unzipText(buffer:ArrayBuffer, wanted:string):Promise<string> {
       const part=bytes.slice(start,start+compressed);
       if(method===0)return new TextDecoder().decode(part);
       if(method===8 && typeof DecompressionStream!=='undefined') {
-        const stream=new Blob([part]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+        const stream=new Blob([asArrayBuffer(part)]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
         return await new Response(stream).text();
       }
       throw new Error('Неподдерживаемый метод сжатия внутри Office-файла.');
@@ -89,7 +90,7 @@ async function extractPdfText(buffer:ArrayBuffer):Promise<string> {
     const bytes=new Uint8Array(buffer.slice(start,start+match[1].length));
     const header=raw.slice(Math.max(0,match.index-300),match.index);
     if(/FlateDecode/.test(header) && typeof DecompressionStream!=='undefined') {
-      try { const stream=new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate')); streams.push(await new Response(stream).text()); } catch { /* retain other readable streams */ }
+      try { const stream=new Blob([asArrayBuffer(bytes)]).stream().pipeThrough(new DecompressionStream('deflate')); streams.push(await new Response(stream).text()); } catch { /* retain other readable streams */ }
     } else streams.push(match[1]);
   }
   const source=streams.join('\n')+'\n'+raw;
