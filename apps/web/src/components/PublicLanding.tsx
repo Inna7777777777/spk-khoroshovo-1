@@ -186,7 +186,7 @@ async function fetchApiData(force: boolean): Promise<LoadedPublicData> {
       announcements:sectionItems('announcements',announcementsFallback) as Announcement[],
       meetings:[
         ...normaliseMeetings(Array.isArray(landing.meetings)?landing.meetings:[]),
-        ...sectionItems('meetings',[]).map((m:any,i)=>({id:String(m.id??'import-'+i),title:String(m.title??'Собрание'),date:String(m.date??m.body??'Дата не указана')})),
+        ...sectionItems('meetings',[]).map((m:any,i:number)=>({id:String(m.id??'import-'+i),title:String(m.title??'Собрание'),date:String(m.date??m.body??'Дата не указана')})),
       ],
       weather:landing.weather??null,
       weatherFallback:weatherFallbackData.message??'',
