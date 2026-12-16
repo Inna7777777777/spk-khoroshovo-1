@@ -47,7 +47,7 @@ export class PrismaMaxConversationLinkStore implements MaxConversationLinkStore 
       select: { chatId: true, maxUserId: true, consentedAt: true, revokedAt: true, initiatedByUser: true },
     });
     if (!link || link.revokedAt !== null || link.initiatedByUser !== true) return null;
-    return link;
+    return { chatId: link.chatId, maxUserId: link.maxUserId, consentedAt: link.consentedAt, revokedAt: link.revokedAt, initiatedByUser: true };
   }
 
   async revokeByMaxIdentity(identity: { chatId: string; maxUserId: string; revokedAt: Date }): Promise<{ userId: string } | null> {
