@@ -115,7 +115,7 @@ type PublicSeedLanding = {
 type PublicSeedMeeting = { title: string; points: string[]; date: string; quorum: string };
 
 async function readPublicJson<T>(fileName: string): Promise<T> {
-  const fileUrl = new URL(\`../../../apps/web/public/data/\${fileName}\`, import.meta.url);
+  const fileUrl = new URL('../../../apps/web/public/data/' + fileName, import.meta.url);
   return JSON.parse(await readFile(fileUrl, 'utf8')) as T;
 }
 
