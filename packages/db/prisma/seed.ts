@@ -1,6 +1,6 @@
 import { PrismaClient, Prisma, RoleCode, PlotStatus, ChargeCategory } from '@prisma/client';
 import bcrypt from 'bcryptjs';
-import {SITE_CONTENT} from '../../../apps/web/src/data/siteContent.js';
+import { readFile } from 'node:fs/promises';
 
 const prisma = new PrismaClient();
 // Stable technical baseline date: the protocol reference identifies the 2016 decision, but the exact effective day is not encoded in the supplied schema.
@@ -106,14 +106,47 @@ async function seedFirstAdmin(): Promise<void> {
   });
 }
 
-async function seedPublicLanding():Promise<void>{const rows:Array<{section:string;content:Prisma.InputJsonValue}>=[
-{section:'infrastructure',content:{items:SITE_CONTENT.infrastructure}},{section:'accessPoints',content:{items:SITE_CONTENT.accessPoints}},{section:'announcements',content:{items:[]}},
-{section:'messengerLinks',content:{items:SITE_CONTENT.messengerLinks}},{section:'membershipBudget',content:{lines:SITE_CONTENT.budget,totals:SITE_CONTENT.budgetTotals,period:SITE_CONTENT.budgetPeriod}},
-{section:'targetBudget',content:{lines:SITE_CONTENT.targetBudget,totals:SITE_CONTENT.budgetTotals,period:SITE_CONTENT.budgetPeriod}},
-{section:'agendaProjects',content:{items:SITE_CONTENT.meetings.map(x=>({title:x.title,body:x.points.join('\\n'),date:x.date,quorum:x.quorum}))}},
-{section:'budgetApproval',content:{approved:false,protocolDate:null,protocolNumber:null}},{section:'accountingSummary',content:{rows:SITE_CONTENT.accountingSummaryGirBo}},
-{section:'financialNotes',content:{note:SITE_CONTENT.accountingNote}},{section:'revisionNotes',content:{items:[]}}];
-for(const row of rows)await prisma.publicLandingSection.upsert({where:{section:row.section},create:row,update:{}});}
+type PublicSeedLanding = {
+  budgetTotals: Prisma.InputJsonValue;
+  budgetPeriod: string;
+  accountingSummaryGirBo: Prisma.InputJsonValue;
+  accountingNote: string;
+};
+type PublicSeedMeeting = { title: string; points: string[]; date: string; quorum: string };
+
+async function readPublicJson<T>(fileName: string): Promise<T> {
+  const fileUrl = new URL(\`../../../apps/web/public/data/\${fileName}\`, import.meta.url);
+  return JSON.parse(await readFile(fileUrl, 'utf8')) as T;
+}
+
+async function seedPublicLanding(): Promise<void> {
+  // Public JSON is the single source of truth for both the landing page and initial DB content.
+  const [landing, infrastructure, accessPoints, messengerLinks, budget, targetBudget, meetings] = await Promise.all([
+    readPublicJson<PublicSeedLanding>('landing.json'),
+    readPublicJson<Prisma.InputJsonValue[]>('infrastructure.json'),
+    readPublicJson<Prisma.InputJsonValue[]>('access-points.json'),
+    readPublicJson<Prisma.InputJsonValue[]>('messengers.json'),
+    readPublicJson<Prisma.InputJsonValue[]>('budget-membership.json'),
+    readPublicJson<Prisma.InputJsonValue[]>('budget-target.json'),
+    readPublicJson<PublicSeedMeeting[]>('meetings.json'),
+  ]);
+  const rows: Array<{ section: string; content: Prisma.InputJsonValue }> = [
+    { section: 'infrastructure', content: { items: infrastructure } },
+    { section: 'accessPoints', content: { items: accessPoints } },
+    { section: 'announcements', content: { items: [] } },
+    { section: 'messengerLinks', content: { items: messengerLinks } },
+    { section: 'membershipBudget', content: { lines: budget, totals: landing.budgetTotals, period: landing.budgetPeriod } },
+    { section: 'targetBudget', content: { lines: targetBudget, totals: landing.budgetTotals, period: landing.budgetPeriod } },
+    { section: 'agendaProjects', content: { items: meetings.map(item => ({ title: item.title, body: item.points.join('\\n'), date: item.date, quorum: item.quorum })) } },
+    { section: 'budgetApproval', content: { approved: false, protocolDate: null, protocolNumber: null } },
+    { section: 'accountingSummary', content: { rows: landing.accountingSummaryGirBo } },
+    { section: 'financialNotes', content: { note: landing.accountingNote } },
+    { section: 'revisionNotes', content: { items: [] } },
+  ];
+  for (const row of rows) {
+    await prisma.publicLandingSection.upsert({ where: { section: row.section }, create: row, update: {} });
+  }
+}
 async function main(): Promise<void> {
   await seedTariffs();
   await seedPlots();
