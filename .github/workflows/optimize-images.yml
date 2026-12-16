@@ -1,6 +1,10 @@
 name: Optimize public PNG images
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/optimize-images.yml
   workflow_dispatch:
 
 permissions:
