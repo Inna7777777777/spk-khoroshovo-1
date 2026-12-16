@@ -240,7 +240,7 @@ export async function loadPublicData(force = false): Promise<LoadedPublicData> {
     weatherFallback: weatherFallbackData.message ?? '',
     updatedAt: new Date().toISOString(),
   };
-  const merged = applyImportedSections(result, readImportedSections());
+  const merged = applyImportedSections(result, typeof window !== 'undefined' ? readImportedSections() : {});
   saveCachedData(merged);
   return merged;
 }
