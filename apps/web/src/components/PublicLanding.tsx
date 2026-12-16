@@ -64,7 +64,6 @@ export default function PublicLanding({ onLogin }: { onLogin: () => void }) {
   const [meetingsUnavailable, setMeetingsUnavailable] = useState(false);
   const [apiUnavailable, setApiUnavailable] = useState(false);
   const [budgetMode, setBudgetMode] = useState<'membership' | 'target'>('membership');
-  const [selectedPoint, setSelectedPoint] = useState(landingContent.territoryPoints[0]?.id ?? '');
   const [demoOpen, setDemoOpen] = useState(false);
   const [territoryPlanOpen, setTerritoryPlanOpen] = useState(false);
   const imageBase = `${import.meta.env.BASE_URL}images/`;
