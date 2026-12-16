@@ -240,8 +240,9 @@ export async function loadPublicData(force = false): Promise<LoadedPublicData> {
     weatherFallback: weatherFallbackData.message ?? '',
     updatedAt: new Date().toISOString(),
   };
-  saveCachedData(result);
-  return result;
+  const merged = applyImportedSections(result, readImportedSections());
+  saveCachedData(merged);
+  return merged;
 }
 
 function getPrerenderedData(): LoadedPublicData | undefined {
