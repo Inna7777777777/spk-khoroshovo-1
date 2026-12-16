@@ -171,3 +171,6 @@ html[data-contrast="high"] .public-info-card,html[data-contrast="high"] .public-
 @media(max-width:480px) { .demo-preview-grid { grid-template-columns:1fr; } .budget-total-panel { align-items:flex-start; } .budget-total-panel .public-large-icon { display:none; } }
 html[data-contrast="high"] .territory-point.is-active { outline:3px solid #111; background:#fff; }
 html[data-contrast="high"] .public-mobile-nav { background:#fff; border:2px solid #111; }
+
+.demo-preview-rows { display:grid; gap:7px; margin:12px 0 16px; }
+.demo-preview-rows>div { padding:11px 13px; border:1px solid var(--color-line); border-radius:11px; background:#fff; color:var(--color-pine); font-size:13px; }
