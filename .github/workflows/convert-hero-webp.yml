@@ -1,0 +1,94 @@
+name: Convert hero images to WebP (one-time)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/convert-hero-webp.yml
+
+permissions:
+  contents: write
+
+jobs:
+  convert:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out SHA-256 repository
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          git init --object-format=sha256 .
+          git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}.git"
+          git fetch --depth=1 origin "refs/heads/${{ github.ref_name || 'main' }}"
+          git checkout --force FETCH_HEAD
+
+      - name: Install WebP tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y webp
+
+      - name: Convert, verify, update references and remove this workflow
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          hero_png="apps/web/public/images/hero-forest.png"
+          meadow_png="apps/web/public/images/meadow-bright.png"
+          hero_webp="apps/web/public/images/hero-forest.webp"
+          meadow_webp="apps/web/public/images/meadow-bright.webp"
+
+          if [[ ! -f "$hero_png" || ! -f "$meadow_png" ]]; then
+            echo "SKIP: both source PNG files must exist; leaving repository unchanged."
+            exit 0
+          fi
+
+          hero_before=$(stat -c '%s' "$hero_png")
+          meadow_before=$(stat -c '%s' "$meadow_png")
+          echo "hero-forest before: ${hero_before} bytes"
+          echo "meadow-bright before: ${meadow_before} bytes"
+
+          cwebp -q 82 -m 6 -resize 1440 0 "$hero_png" -o "$hero_webp"
+          cwebp -q 82 -m 6 -resize 1440 0 "$meadow_png" -o "$meadow_webp"
+
+          [[ -s "$hero_webp" && -s "$meadow_webp" ]] || {
+            echo "FAIL: one or both WebP files were not created."
+            exit 1
+          }
+
+          hero_after=$(stat -c '%s' "$hero_webp")
+          meadow_after=$(stat -c '%s' "$meadow_webp")
+          echo "hero-forest after:  ${hero_after} bytes"
+          echo "meadow-bright after: ${meadow_after} bytes"
+
+          if (( hero_after >= hero_before || meadow_after >= meadow_before )); then
+            echo "FAIL: both WebP files must be smaller than their PNG sources; no source files or references will be changed."
+            rm -f "$hero_webp" "$meadow_webp"
+            exit 1
+          fi
+
+          sed -i 's/hero-forest\.png/hero-forest.webp/g; s/meadow-bright\.png/meadow-bright.webp/g' \
+            apps/web/src/components/PublicLanding.tsx apps/web/index.html
+
+          rm "$hero_png" "$meadow_png"
+          rm .github/workflows/convert-hero-webp.yml
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -- \
+            apps/web/public/images/hero-forest.webp \
+            apps/web/public/images/meadow-bright.webp \
+            apps/web/src/components/PublicLanding.tsx \
+            apps/web/index.html \
+            apps/web/public/images/hero-forest.png \
+            apps/web/public/images/meadow-bright.png \
+            .github/workflows/convert-hero-webp.yml
+
+          if git diff --cached --quiet; then
+            echo "No changes to commit."
+            exit 0
+          fi
+
+          git commit -m "Optimize hero illustrations as WebP"
+          git push origin HEAD:main
