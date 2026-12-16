@@ -6,7 +6,8 @@ import type { RoleCode } from '@spk/permissions';
 const { Text, Paragraph }=Typography;
 const STORAGE_KEY='spk-imported-public-data-v1';
 const labels:Record<string,string>={infrastructure:'Инфраструктура',announcements:'Объявления',meetings:'Собрания',agendaProjects:'Повестка',accessPoints:'Точки доступа',revisionNotes:'Ревизия',membershipBudget:'Членская смета',targetBudget:'Целевая смета',documents:'Открытые документы'};
-const apiEnabled=import.meta.env.VITE_USE_API!=='false';\nconst API_BASE_URL=(import.meta.env.VITE_API_URL??'/api').replace(/\\/$/,'');
+const apiEnabled=import.meta.env.VITE_USE_API!=='false';
+const API_BASE_URL=(import.meta.env.VITE_API_URL??'/api').replace(/\/+$/,'');
 const sectionAccess:Record<string,string[]>={ADMIN:Object.keys(labels),CHAIRMAN:['infrastructure','announcements','meetings','agendaProjects','accessPoints','membershipBudget','targetBudget','documents'],BOARD:['infrastructure','announcements','meetings','agendaProjects','accessPoints','membershipBudget','targetBudget','documents'],ACCOUNTANT:['membershipBudget','targetBudget'],AUDITOR:['revisionNotes']};
 
 async function preserveAccountantActuals(section:string, content:unknown, role:string):Promise<unknown> {
