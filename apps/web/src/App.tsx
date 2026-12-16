@@ -6,6 +6,7 @@ import type { MenuProps } from 'antd';
 import { AppstoreOutlined, CalendarOutlined, CommentOutlined, DashboardOutlined, FileTextOutlined, LogoutOutlined, MessageOutlined, SafetyCertificateOutlined, TeamOutlined, UserOutlined, WalletOutlined } from '@ant-design/icons';
 import { api } from './lib/api';
 import PublicLanding from './components/PublicLanding';
+import LocalCabinet from './components/LocalCabinet';
 import LandingEditor from './components/LandingEditor';
 import { SPK_REQUISITES, UNVERIFIED_EMPTY_PLOTS_COUNT } from '@spk/config';
 import { hasPermission } from '@spk/permissions';
@@ -156,10 +157,11 @@ function Page({page,session}:{page:NavKey;session:Session}) {
 export default function App(){
  const [session,setSession]=useState<Session|null>(null);const [checking,setChecking]=useState(true);const [page,setPage]=useState<NavKey>('overview');const [collapsed,setCollapsed]=useState(false);const [loginMode,setLoginMode]=useState(false);
  useEffect(()=>{if(!USE_API){setChecking(false);return;}api<Session>('auth/session').then(setSession).catch(()=>setSession(null)).finally(()=>setChecking(false));},[]);
+ useEffect(()=>{const sync=()=>setLoginMode(window.location.hash==='#admin-access');window.addEventListener('hashchange',sync);return()=>window.removeEventListener('hashchange',sync);},[]);
  const visibleNav=useMemo(()=>nav.filter(n=>!n.permission&&!n.anyPermission||(n.permission?hasPermission(session?.assignedRoles??[],n.permission):n.anyPermission?.some(p=>hasPermission(session?.assignedRoles??[],p)))),[session]);
  const menuItems=useMemo<MenuProps['items']>(()=>visibleNav.map(n=>({key:n.key,icon:n.icon,label:n.label})),[visibleNav]);
  useEffect(()=>{if(!visibleNav.some(n=>n.key===page))setPage('overview');},[visibleNav,page]);
- if(!USE_API)return <PublicLanding onLogin={()=>undefined} apiEnabled={false}/>;
+ if(!USE_API)return <LocalCabinet onExit={()=>{window.location.hash='';window.location.reload();}}/>;
  if(checking)return <div className="portal-login-wrap"><Spin size="large"/></div>;if(!session)return loginMode ? <Login onLogin={setSession}/> : <PublicLanding onLogin={()=>setLoginMode(true)}/>;
  async function logout(){try{await api('auth/logout',{method:'POST'});}finally{setSession(null);}}
  return <AntApp><Layout className="portal-shell"><Sider collapsible collapsed={collapsed} onCollapse={setCollapsed} breakpoint="lg" theme="dark" width={260}>

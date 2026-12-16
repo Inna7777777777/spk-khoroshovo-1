@@ -378,7 +378,7 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
       <Space wrap>
         <Button icon={<EyeOutlined />} aria-pressed={contrast || largeText} onClick={() => { setContrast(value => !value); setLargeText(value => !value); }}>{contrast ? 'Обычный вид' : 'Крупно и контрастно'}</Button>
         <Button onClick={() => void refreshData(true)} loading={loading}>Обновить данные</Button>
-        {apiEnabled && <Button type="primary" onClick={onLogin}>Личный кабинет <ArrowRightOutlined /></Button>}
+        <Button type="primary" onClick={onLogin}>Личный кабинет <ArrowRightOutlined /></Button>
       </Space>
     </header>
     {loadError && <div className="public-refresh-error" role="status"><Alert type="warning" showIcon message="Не удалось обновить данные. Показана последняя загруженная версия." description={loadError} /></div>}
@@ -389,7 +389,7 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
         <Title level={1} className="public-hero-title">СПК «ХОРОШОВО-1»</Title>
         <Paragraph>Место, где важны земля, природа и люди рядом. Открытая информация о жизни СПК «Хорошово-1» — для каждого садовода.</Paragraph>
         <Space wrap className="public-hero-actions">
-          {apiEnabled ? <Button className="public-cta-primary" type="primary" size="large" onClick={onLogin}>Войти в кабинет <ArrowRightOutlined /></Button> : <Button className="public-cta-primary" type="primary" size="large" href="#demo-cabinets">Демо-кабинеты <ArrowRightOutlined /></Button>}
+          <Button className="public-cta-primary" type="primary" size="large" onClick={onLogin}>Войти в кабинет <ArrowRightOutlined /></Button>
           <Button size="large" href="#open-info">Узнать о кооперативе</Button>
         </Space>
         <div className="public-location"><EnvironmentOutlined /> {content.location} <a href={`https://yandex.ru/maps/?text=${encodeURIComponent(content.location)}`} target="_blank" rel="noopener noreferrer">Открыть поиск на карте</a></div>
@@ -408,24 +408,9 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
       <div><strong>{content.territoryStats.ownedPlots}</strong><span>участков с правообладателями</span></div>
     </section>
 
-    <section className="public-section public-reveal public-demo-section" id="demo-cabinets">
-      <div className="public-section-heading"><div><Text className="public-eyebrow">ОЗНАКОМЛЕНИЕ С ПОРТАЛОМ</Text><Title level={2}>Демо-кабинеты</Title></div><Text type="secondary">Обезличенные примеры интерфейса и полномочий</Text></div>
-      <Card className="public-demo-card">
-        <p className="public-demo-intro">Выбери роль, чтобы посмотреть её рабочую панель. Данные демонстрационные, без персональных сведений.</p>
-        <div className="demo-preview-tabs" role="group" aria-label="Выбор демо-кабинета">
-          {demoRoles.map(item => <Button key={item.role} type={selectedDemoRole === item.role ? 'primary' : 'default'} aria-pressed={selectedDemoRole === item.role} onClick={() => { setSelectedDemoRole(item.role); setDemoSpentRub(''); }}>{item.label}</Button>)}
-        </div>
-        {selectedDemo ? <div className="demo-preview-panel">
-          <div className="public-demo-title-row"><div><Text className="public-eyebrow">{selectedDemo.role}</Text><Title level={3}>{selectedDemo.title}</Title><p>{selectedDemo.description}</p></div><Tag color="processing">ДЕМО</Tag></div>
-          <div className="demo-preview-grid">{selectedDemo.panels.map(panel => <div key={panel.label}><small>{panel.label}</small><strong>{panel.value}</strong><span>{panel.detail}</span></div>)}</div>
-          <div className="public-demo-permissions"><strong>Полномочия роли</strong><ul>{selectedDemo.permissions.map(permission => <li key={permission}>{permission}</li>)}</ul></div>
-          {demoBudgetLine && <div className="public-demo-spent">
-            <div><strong>Фактические расходы · spentRub</strong><p>Статья: {demoBudgetLine.label}. План: {demoBudgetLine.planRub === null ? '—' : formatRub(demoBudgetLine.planRub)}.</p></div>
-            {selectedDemo.role === 'ACCOUNTANT' ? <label>Демо-значение (₽)<Input type="number" min="0" value={demoSpentRub} onChange={event => setDemoSpentRub(event.target.value)} placeholder="Введите сумму для просмотра" /></label> : <div className="public-demo-locked"><strong>Изменение заблокировано</strong><span>{selectedDemo.role === 'CHAIRMAN' || selectedDemo.role === 'BOARD' ? 'Председатель и правление могут работать с плановыми разделами, но фактическое исполнение spentRub в этой демо-модели изменяет только бухгалтер.' : 'Для этой роли доступен просмотр, но не изменение фактических расходов.'}</span></div>}
-          </div>}
-          <div className="public-demo-upload"><strong>Прикрепить документ для проверки</strong><p>PDF, XLSX, DOCX, PNG или JPG · не более 15 МБ.</p><input type="file" accept=".pdf,.xlsx,.docx,.png,.jpg,.jpeg,application/pdf,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.openxmlformats-officedocument.wordprocessingml.document,image/png,image/jpeg" disabled={demoFileBusy} onChange={event => { void addDemoDocument(event.currentTarget.files?.[0]); event.currentTarget.value = ''; }} />{demoFileError && <Alert type="error" showIcon message={demoFileError} />}{demoDocuments.filter(doc => doc.role === selectedDemoRole).map(doc => <div className="public-demo-file" key={doc.id}><strong>{doc.fileName}</strong><span>{doc.sizeLabel} · SHA-256: {doc.sha256}</span><small>Проверен в браузере · не загружен на сервер</small></div>)}</div>\n          <div className="public-demo-notice"><strong>Демо-режим: файл проверен в браузере и не загружен на сервер</strong><span>SHA-256 рассчитан локально. После закрытия или перезагрузки вкладки файл и карточка исчезнут.</span></div>
-        </div> : <p className="public-empty-state">Не удалось загрузить данные демо-кабинетов. Проверь файл public/data/role-demos.json.</p>}
-      </Card>
+    <section className="public-section public-reveal public-demo-section" id="cabinet-access">
+      <div className="public-section-heading"><div><Text className="public-eyebrow">СЕРВИСЫ КООПЕРАТИВА</Text><Title level={2}>Личные кабинеты</Title></div><Text type="secondary">Рабочие инструменты для органов управления и садоводов</Text></div>
+      <Card className="public-demo-card"><p className="public-demo-intro">Выбери «Личный кабинет», чтобы открыть рабочие разделы: сметы, документы, календарь, обращения, голосование, форум и чат.</p><Button type="primary" size="large" onClick={onLogin}>Открыть личный кабинет <ArrowRightOutlined /></Button></Card>
     </section>
 
     <section className="public-section public-reveal" id="open-info">
