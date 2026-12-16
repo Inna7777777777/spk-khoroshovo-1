@@ -76,6 +76,23 @@ function splitSections(text:string):Record<string,unknown> {
   flush(); return sections;
 }
 function moscowNow():string { return new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Moscow',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'}).format(new Date()).replace(' ','T')+'+03:00'; }
+async function extractPdfText(buffer:ArrayBuffer):Promise<string> {
+  const raw=new TextDecoder('latin1').decode(buffer);
+  const streams:string[]=[];
+  const re=/stream\r?\n([\s\S]*?)\r?\nendstream/g; let match:RegExpExecArray|null;
+  while((match=re.exec(raw))!==null) {
+    const start=match.index+match[0].indexOf(match[1]);
+    const bytes=new Uint8Array(buffer.slice(start,start+match[1].length));
+    const header=raw.slice(Math.max(0,match.index-300),match.index);
+    if(/FlateDecode/.test(header) && typeof DecompressionStream!=='undefined') {
+      try { const stream=new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate')); streams.push(await new Response(stream).text()); } catch { /* retain other readable streams */ }
+    } else streams.push(match[1]);
+  }
+  const source=streams.join('\n')+'\n'+raw;
+  const literal=[...source.matchAll(/\(((?:\\.|[^\\)])*)\)\s*Tj/g)].map(m=>m[1].replace(/\\n/g,'\n').replace(/\\r/g,'\n').replace(/\\([()\\])/g,'$1'));
+  const arrays=[...source.matchAll(/\[((?:[^\]]|\\.)*)\]\s*TJ/g)].flatMap(m=>[...m[1].matchAll(/\(((?:\\.|[^\\)])*)\)/g)].map(x=>x[1]));
+  return [...literal,...arrays].join('\n').replace(/\u0000/g,'').trim();
+}
 export async function parseBulkFile(file:File,role='RESIDENT'):Promise<BulkImportResult> {
   const name=file.name; const ext=name.split('.').pop()?.toLowerCase()??''; const warnings:ImportWarning[]=[]; let text=''; let sections:Record<string,unknown>={}; let document:ImportedDocument|undefined;
   if(ext==='txt'||ext==='md') text=await file.text();
@@ -92,8 +109,7 @@ export async function parseBulkFile(file:File,role='RESIDENT'):Promise<BulkImpor
   else if(ext==='csv') { const rows=parseCsv(await file.text()); const budget=parseBudgetRows(rows,role);warnings.push(...budget.warnings);sections={membershipBudget:{lines:budget.lines},targetBudget:{lines:budget.lines}};text=rows.map(r=>Object.values(r).join('\t')).join('\n'); }
   else if(ext==='json') { const parsed=JSON.parse(await file.text()) as Record<string,unknown>; sections=parsed.sections&&typeof parsed.sections==='object'?parsed.sections as Record<string,unknown>:parsed; }
   else if(ext==='pdf') {
-    const bytes=new Uint8Array(await file.arrayBuffer()); const raw=new TextDecoder('latin1').decode(bytes);
-    text=[...raw.matchAll(/\(([^()]*(?:\\.[^()]*)*)\)\s*Tj/g)].map(m=>m[1].replace(/\\([()\\])/g,'$1')).join('\n');
+    text=await extractPdfText(await file.arrayBuffer());
     if(!text.trim())warnings.push({code:'PDF_SCAN',message:'В PDF не найден текстовый слой. Вероятно, это скан: нужен OCR или исходный DOCX/TXT.'});
   } else throw new Error('Формат не поддерживается. Используй XLSX, CSV, DOCX, TXT, MD, текстовый PDF или JSON.');
   if(text.trim()&&!Object.keys(sections).length)sections=splitSections(text);
