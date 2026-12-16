@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Button, Card, Col, Row, Space, Tag, Typography } from 'antd';
+import { Button, Card, Col, Progress, Row, Space, Tag, Typography } from 'antd';
 import { ArrowRightOutlined, CalendarOutlined, CheckCircleOutlined, EnvironmentOutlined, EyeOutlined, SafetyCertificateOutlined, ThunderboltOutlined, WifiOutlined } from '@ant-design/icons';
 import { api } from '../lib/api';
 import { SITE_CONTENT, type NetworkStatus } from '../data/siteContent';
@@ -14,7 +14,7 @@ type ApiMeeting = { id: string; title: string; startsAt: string; form?: string; 
 type PublicMeeting = { id: string; title: string; date: string; detail?: string };
 
 const statusColors: Record<NetworkStatus, string> = { ok: 'green', seasonal: 'blue', warning: 'orange', pending: 'gold' };
-const formatRub = (value: number) => value.toLocaleString('ru-RU', { style: 'currency', currency: 'RUB', maximumFractionDigits: 0 });
+const formatRub = (value: number) => value.toLocaleString('ru-RU', { style: 'currency', currency: 'RUB', maximumFractionDigits: 2 });
 
 const channels = [
   { key: 'max', label: 'MAX' },
@@ -143,12 +143,16 @@ export default function PublicLanding({ onLogin }: { onLogin: () => void }) {
           <Text type="secondary">План за год · {formatRub(SITE_CONTENT.budgetTotals.membershipPlanMonthRub)} в месяц</Text>
         </div>
         <div className="public-budget-lines">
-          {SITE_CONTENT.budget.map(item => <div className="public-budget-line" key={item.id}>
-            <div className="public-budget-line-heading"><strong>{item.label}</strong></div>
-            <div className="public-budget-values"><span>План: <b className="tabular-nums">{formatRub(item.planRub!)}</b></span><span>Факт: <b className="tabular-nums">Ожидает сверки</b></span></div>
-            <Tag color="gold">Фактическое исполнение по статье не опубликовано</Tag>
-            {item.note && <Text type="secondary">{item.note}</Text>}
-          </div>)}
+          {SITE_CONTENT.budget.map(item => {
+            const ready = typeof item.planRub === 'number' && item.planRub > 0 && typeof item.spentRub === 'number' && item.spentRub >= 0;
+            const percent = ready ? Math.round((item.spentRub! / item.planRub!) * 1000) / 10 : 0;
+            return <div className="public-budget-line" key={item.id}>
+              <div className="public-budget-line-heading"><strong>{item.label}</strong></div>
+              <div className="public-budget-values"><span>План: <b className="tabular-nums">{item.planRub === null ? '—' : formatRub(item.planRub)}</b></span><span>Факт: <b className="tabular-nums">{ready ? formatRub(item.spentRub!) : 'Ожидает сверки'}</b></span>{ready && <span>Исполнение: <b className="tabular-nums">{percent.toLocaleString('ru-RU')}%</b></span>}</div>
+              {ready ? <Progress percent={Math.min(percent, 100)} status={percent > 100 ? 'exception' : 'normal'} showInfo={false}/> : <Tag color="gold">Фактическое исполнение по статье не опубликовано</Tag>}
+              {item.note && <Text type="secondary">{item.note}</Text>}
+            </div>;
+          })}
         </div>
         <div className="public-budget-copy">
           <Title level={3}>Целевая смета</Title>
@@ -157,12 +161,16 @@ export default function PublicLanding({ onLogin }: { onLogin: () => void }) {
           <Text type="secondary">Расчётный целевой взнос на участок: {formatRub(SITE_CONTENT.budgetTotals.targetPerPlotCalculatedRub)}</Text>
         </div>
         <div className="public-budget-lines">
-          {SITE_CONTENT.targetBudget.map(item => <div className="public-budget-line" key={item.id}>
-            <div className="public-budget-line-heading"><strong>{item.label}</strong></div>
-            <div className="public-budget-values"><span>План: <b className="tabular-nums">{formatRub(item.planRub!)}</b></span><span>Факт: <b className="tabular-nums">Ожидает сверки</b></span></div>
-            <Tag color="gold">Фактическое исполнение по статье не опубликовано</Tag>
-            {item.note && <Text type="secondary">{item.note}</Text>}
-          </div>)}
+          {SITE_CONTENT.targetBudget.map(item => {
+            const ready = typeof item.planRub === 'number' && item.planRub > 0 && typeof item.spentRub === 'number' && item.spentRub >= 0;
+            const percent = ready ? Math.round((item.spentRub! / item.planRub!) * 1000) / 10 : 0;
+            return <div className="public-budget-line" key={item.id}>
+              <div className="public-budget-line-heading"><strong>{item.label}</strong></div>
+              <div className="public-budget-values"><span>План: <b className="tabular-nums">{item.planRub === null ? '—' : formatRub(item.planRub)}</b></span><span>Факт: <b className="tabular-nums">{ready ? formatRub(item.spentRub!) : 'Ожидает сверки'}</b></span>{ready && <span>Исполнение: <b className="tabular-nums">{percent.toLocaleString('ru-RU')}%</b></span>}</div>
+              {ready ? <Progress percent={Math.min(percent, 100)} status={percent > 100 ? 'exception' : 'normal'} showInfo={false}/> : <Tag color="gold">Фактическое исполнение по статье не опубликовано</Tag>}
+              {item.note && <Text type="secondary">{item.note}</Text>}
+            </div>;
+          })}
         </div>
         <div className="public-budget-copy">
           <Title level={3}>Сводные показатели бухгалтерской отчётности · ГИР БО</Title>
