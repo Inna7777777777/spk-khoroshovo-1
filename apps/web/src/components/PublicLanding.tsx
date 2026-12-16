@@ -23,6 +23,37 @@ const channels = [
   { key: 'whatsapp', label: 'WhatsApp' },
 ] as const;
 
+const demoPreviews: Record<string, { metrics: string[]; rows: string[] }> = {
+  'Кабинет садовода': {
+    metrics: ['Лицевой счёт · демонстрация', 'Начисления · условные', 'Обращения · пример'],
+    rows: ['Сводка по участку: демонстрационная запись', 'История начислений: условный период', 'Документы и уведомления: макет списка'],
+  },
+  'Правление': {
+    metrics: ['Повестка · пример', 'Поручения · условные', 'Документы · макет'],
+    rows: ['Проект решения: демонстрационная карточка', 'Контроль исполнения: условный статус', 'Протокол заседания: пример структуры'],
+  },
+  'Бухгалтерия': {
+    metrics: ['Поступления · пример', 'Платежи · условные', 'Сверка · макет'],
+    rows: ['Реестр операций: обезличенные строки', 'Сверка платежей: демонстрационный статус', 'Отчётный период: пример представления'],
+  },
+  'Ревизионная комиссия': {
+    metrics: ['Проверки · пример', 'Замечания · условные', 'Отчёты · макет'],
+    rows: ['План проверки: демонстрационная запись', 'Результат сверки: условный статус', 'Заключение: пример структуры'],
+  },
+  'Календарь': {
+    metrics: ['События · пример', 'Заседания · условные', 'Напоминания · макет'],
+    rows: ['Общее событие: демонстрационная карточка', 'Заседание: условная запись', 'Уведомление: пример интерфейса'],
+  },
+  'Обращения': {
+    metrics: ['Открытые · пример', 'В работе · условные', 'Ответы · макет'],
+    rows: ['Обращение № DEMO-01: демонстрационный статус', 'Ответ правления: условная запись', 'История: обезличенный пример'],
+  },
+  'Чат': {
+    metrics: ['Каналы · пример', 'Сообщения · условные', 'Участники · не отображаются'],
+    rows: ['Общий канал: демонстрационное сообщение', 'Объявления: пример карточки', 'Личные данные участников скрыты'],
+  },
+};
+
 export default function PublicLanding({ onLogin }: { onLogin: () => void }) {
   const [contrast, setContrast] = useState(false);
   const [channel, setChannel] = useState<(typeof channels)[number]['key']>('max');
@@ -35,6 +66,7 @@ export default function PublicLanding({ onLogin }: { onLogin: () => void }) {
   const [selectedPoint, setSelectedPoint] = useState(SITE_CONTENT.territoryPoints[0]?.id ?? '');
   const [demoOpen, setDemoOpen] = useState(false);
   const [demoSection, setDemoSection] = useState('Кабинет садовода');
+  const activeDemo = demoPreviews[demoSection] ?? demoPreviews['Кабинет садовода'];
 
   useEffect(() => {
     document.documentElement.dataset.contrast = contrast ? 'high' : 'normal';
@@ -268,11 +300,10 @@ export default function PublicLanding({ onLogin }: { onLogin: () => void }) {
           <Text className="public-eyebrow">ПРИМЕР ЭКРАНА · ДАННЫЕ УСЛОВНЫЕ</Text>
           <Title level={4}>{demoSection}</Title>
           <div className="demo-preview-grid">
-            <div><small>Статус</small><strong>Демонстрационные данные</strong></div>
-            <div><small>Персональные сведения</small><strong>Не используются</strong></div>
-            <div><small>Действия</small><strong>Только просмотр макета</strong></div>
+            {activeDemo.metrics.map((metric,index) => <div key={metric}><small>Показатель {index+1}</small><strong>{metric}</strong></div>)}
           </div>
-          <Paragraph>Здесь показана структура раздела «{demoSection}»: сводные карточки, списки и статусы. Реальные сведения и операции доступны только после входа через штатную авторизацию портала.</Paragraph>
+          <div className="demo-preview-rows">{activeDemo.rows.map(row => <div key={row}>{row}</div>)}</div>
+          <Paragraph>Это макет раздела «{demoSection}» на условных данных. Реальные сведения и операции доступны только после входа через штатную авторизацию портала.</Paragraph>
         </div>
       </div>
     </Modal>
