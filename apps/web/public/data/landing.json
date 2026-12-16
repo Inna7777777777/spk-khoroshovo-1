@@ -1,0 +1,92 @@
+{
+  "organization": "СПК «ХОРОШОВО-1»",
+  "legal": {
+    "fullName": "Садоводческий потребительский кооператив «Хорошово-1»",
+    "ogrn": "1167746829579",
+    "registeredAt": "05.09.2016",
+    "inn": "7720352009",
+    "kpp": "772401001",
+    "okpo": "04404906",
+    "okved": "68.32.2",
+    "charterApprovedAt": "29.08.2016 (протокол № 2016-1)",
+    "cadastralArray": "50:34:0010510:677",
+    "planningOrder": "Распоряжение Минстройкомплекса МО от 13.11.2015 № П09/2075"
+  },
+  "location": "Московская область, Коломенский округ, вблизи с. Чанки и с. Нижнее Хорошово",
+  "territoryStats": {
+    "arrayAreaHa": 94.5,
+    "siteAreaHa": 47.96,
+    "commonLandSqm": 140022,
+    "individualLandSqm": 339600,
+    "plotAreaSqm": "1 200 ± 24 м²",
+    "plannedPlots": 283,
+    "ownedPlots": 273,
+    "unownedPlots": 10
+  },
+  "contributionsPolicy": {
+    "period": "2025–2026 гг. (12 мес.; проект ФЭО без заполненных даты и номера протокола утверждения)",
+    "membershipFeeMonthRub": 1000,
+    "membershipFeeYearRub": 12000,
+    "membershipDueDay": "Ежемесячно, не позднее 10-го числа следующего месяца (п. 6.3 Устава)",
+    "targetFeeYearRub": 5000,
+    "targetFeeDueDate": "Единоразово, до 30.06.2025 (по тексту проекта ФЭО)",
+    "entranceFeeRub": 1000,
+    "shareFeeRub": 200000,
+    "reserveFundRule": "15% от паевого взноса (п. 5.8 Устава)",
+    "electricityDueDay": "Ежемесячно до 15-го числа следующего месяца (п. 6.5 Устава)"
+  },
+  "budgetPeriod": "2025–2026 гг. (план по проектам ФЭО; фактическое исполнение по статьям ожидает сверки)",
+  "budgetTotals": {
+    "membershipPlanYearRub": 3277839.76,
+    "membershipPlanMonthRub": 273153.31,
+    "targetPlanYearRub": 1370370.2,
+    "targetPerPlotCalculatedRub": 5019.67
+  },
+  "accountingSummaryGirBo": [
+    {
+      "year": 2021,
+      "receivedRub": 5200000,
+      "spentRub": 5763000,
+      "cashEndRub": 410000
+    },
+    {
+      "year": 2022,
+      "receivedRub": 2316000,
+      "spentRub": 789000,
+      "cashEndRub": 1928000
+    },
+    {
+      "year": 2023,
+      "receivedRub": 1634000,
+      "spentRub": 1861000,
+      "cashEndRub": 1700000
+    },
+    {
+      "year": 2024,
+      "receivedRub": 1984000,
+      "spentRub": 84000,
+      "cashEndRub": 1900000
+    },
+    {
+      "year": 2025,
+      "receivedRub": 1217000,
+      "spentRub": 948000,
+      "cashEndRub": 2168000
+    }
+  ],
+  "accountingNote": "Сводные показатели приведены по справке ГИР БО и не являются постатейной расшифровкой сметы. Требуется сверка межформенных и межпериодных расхождений: в том числе 1 700 тыс. ₽ на стыке 2023/2024 гг. и 1 тыс. ₽ за 2025 г.",
+  "localHelpers": [
+    {
+      "id": "snow",
+      "role": "Расчистка проездов от снега",
+      "contact": "Телефон через правление",
+      "note": "Плановая смена по ФЭО: подача техники + 4 часа работы (13 500 ₽/смена)"
+    },
+    {
+      "id": "guard",
+      "role": "Круглосуточная охрана (сторожка)",
+      "contact": "Корпоративный номер ожидает публикации",
+      "note": "2 ставки, сменный график 15/15"
+    }
+  ]
+}
