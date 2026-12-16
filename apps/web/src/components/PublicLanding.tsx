@@ -178,7 +178,7 @@ export default function PublicLanding({ onLogin }: { onLogin: () => void }) {
         <div className="public-location"><EnvironmentOutlined /> Вблизи сёл Чанки и Нижнее Хорошово</div>
       </div>
       <div className="public-hero-art">
-        <img className="public-hero-image" src={`${imageBase}hero-forest.png`} alt="Природный пейзаж территории Хорошово" width="1600" height="1000" loading="eager" decoding="async" />
+        <img className="public-hero-image" src={`${imageBase}hero-forest.webp`} alt="Природный пейзаж территории Хорошово" width="1600" height="1000" loading="eager" decoding="async" />
         <div className="public-hero-image-shade" />
         <div className="public-art-caption">ХОРОШОВО · НАШЕ МЕСТО</div>
       </div>
@@ -299,7 +299,7 @@ export default function PublicLanding({ onLogin }: { onLogin: () => void }) {
 
     <section className="public-help public-reveal" id="help">
       <div><Text className="public-eyebrow">СОСЕДСКАЯ ПОМОЩЬ</Text>
-        <img className="public-help-meadow-image" src={`${imageBase}meadow-bright.png`} alt="Зелёный луг и деревья" width="1200" height="525" loading="lazy" decoding="async" />
+        <img className="public-help-meadow-image" src={`${imageBase}meadow-bright.webp`} alt="Зелёный луг и деревья" width="1200" height="525" loading="lazy" decoding="async" />
         <Title level={2}>Хорошово начинается с участия</Title>
         <Paragraph>Есть вопрос, идея или желание помочь? Выбери удобный канал связи или направь обращение через личный кабинет.</Paragraph>
         <div className="public-helper-list">{content.localHelpers.map(helper => <div className="public-helper" key={helper.id}>
