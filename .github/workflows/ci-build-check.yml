@@ -46,5 +46,8 @@ jobs:
       - name: Run API unit tests
         run: pnpm --filter @spk/api test
 
+      - name: Run web unit tests
+        run: pnpm --filter @spk/web test:unit
+
       - name: Build web frontend
         run: pnpm --filter @spk/web build
