@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://inna7777777777.github.io/spk-khoroshovo-1/sitemap.xml
