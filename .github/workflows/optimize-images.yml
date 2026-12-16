@@ -5,6 +5,7 @@ on:
 
 permissions:
   contents: write
+  actions: write
 
 concurrency:
   group: optimize-public-images-main
@@ -101,8 +102,64 @@ jobs:
 
           if git diff --cached --quiet; then
             echo "No PNG became smaller; no commit created."
-            exit 0
+          else
+            git commit -m "Optimize public PNG images"
+            git push origin HEAD:main
           fi
 
-          git commit -m "Optimize public PNG images"
-          git push origin HEAD:main
+      - name: Dispatch and wait for required checks
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          workflows=(ci-build-check.yml ci-db-check.yml deploy-pages.yml)
+          for workflow in "${workflows[@]}"; do
+            gh api --method POST "repos/${GH_REPO}/actions/workflows/${workflow}/dispatches" -f ref=main
+            echo "Dispatched ${workflow} on main."
+          done
+
+          declare -A run_ids
+          for workflow in "${workflows[@]}"; do
+            echo "Waiting for ${workflow}..."
+            run_id=""
+            for attempt in $(seq 1 360); do
+              run_id=$(gh api "repos/${GH_REPO}/actions/workflows/${workflow}/runs?branch=main&event=workflow_dispatch&per_page=20" \
+                --jq '.workflow_runs[0].id // empty')
+              if [[ -n "$run_id" ]]; then
+                status=$(gh api "repos/${GH_REPO}/actions/runs/${run_id}" --jq '.status')
+                if [[ "$status" == "completed" ]]; then
+                  conclusion=$(gh api "repos/${GH_REPO}/actions/runs/${run_id}" --jq '.conclusion')
+                  echo "${workflow}: ${conclusion} (run ${run_id})"
+                  if [[ "$conclusion" != "success" ]]; then
+                    echo "::error::${workflow} did not succeed."
+                    exit 1
+                  fi
+                  run_ids["$workflow"]="$run_id"
+                  break
+                fi
+              fi
+              sleep 10
+            done
+            if [[ -z "$run_id" || -z "${run_ids[$workflow]:-}" ]]; then
+              echo "::error::Timed out waiting for ${workflow}."
+              exit 1
+            fi
+          done
+
+          deploy_run="${run_ids[deploy-pages.yml]}"
+          artifact=$(gh api "repos/${GH_REPO}/actions/runs/${deploy_run}/artifacts" \
+            --jq '.artifacts[] | select(.name == "github-pages") | [.size_in_bytes, .expired] | @tsv' | head -n1)
+          if [[ -n "$artifact" ]]; then
+            size_bytes=$(cut -f1 <<< "$artifact")
+            expired=$(cut -f2 <<< "$artifact")
+            if [[ "$expired" == "false" ]]; then
+              awk -v bytes="$size_bytes" 'BEGIN { printf "github-pages artifact: %d bytes (%.2f MiB)\\n", bytes, bytes/1048576 }'
+            else
+              echo "github-pages artifact exists but is expired."
+            fi
+          else
+            echo "github-pages artifact was not found for deploy run ${deploy_run}."
+          fi
