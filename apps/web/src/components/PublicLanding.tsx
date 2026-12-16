@@ -49,11 +49,12 @@ export default function PublicLanding({ onLogin }: { onLogin: () => void }) {
             .sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt)).slice(0, 3)
             .map(m => ({ id: m.id, title: m.title, date: new Date(m.startsAt).toLocaleString('ru-RU'), detail: m.form }))
           : [];
-        setMeetings(upcoming);
+        const publishedRecords = SITE_CONTENT.meetings.map(m => ({ id: m.id, title: m.title, date: m.date, detail: [m.quorum, ...m.points].join(' · ') }));
+        setMeetings([...publishedRecords, ...upcoming]);
       })
       .catch(() => {
         if (!active) return;
-        setMeetings(SITE_CONTENT.meetings.map(m => ({ id: m.id, title: m.title, date: m.date, detail: m.quorum })));
+        setMeetings(SITE_CONTENT.meetings.map(m => ({ id: m.id, title: m.title, date: m.date, detail: [m.quorum, ...m.points].join(' · ') })));
         setMeetingsUnavailable(true);
       });
     return () => { active = false; };
