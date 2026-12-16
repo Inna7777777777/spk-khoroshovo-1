@@ -328,7 +328,7 @@ export default function PublicLanding({ onLogin, initialData = getPrerenderedDat
     </main>;
   }
 
-  return <main className="public-landing" id="main-content" tabIndex={-1}>\n    <a className="public-skip-link" href="#main-content">Перейти к основному содержимому</a>
+  return <><a className="public-skip-link" href="#main-content">Перейти к основному содержимому</a><main className="public-landing" id="main-content" tabIndex={-1}>
     <header className="public-topbar">
       <a className="public-brand" href="#top" aria-label="СПК Хорошово-1 — главная">
         <img className="public-brand-logo" src={`${imageBase}logo-khoroshovo-1.png`} alt="" />
