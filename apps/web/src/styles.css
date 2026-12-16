@@ -568,3 +568,32 @@ html[data-contrast="high"] .public-mobile-nav { background:#fff; border:2px soli
  .public-reveal,.public-landing .ant-card,.territory-point { transition:none!important; transform:none!important; }
  .public-reveal { opacity:1; }
 }
+
+
+/* WCAG 2.2 AA enhancements for public landing */
+.public-skip-link { position:fixed; z-index:2000; top:8px; left:8px; padding:12px 18px; transform:translateY(-160%); border-radius:8px; color:#fff; background:#000; font-weight:800; }
+.public-skip-link:focus { transform:translateY(0); }
+.public-landing :focus-visible { outline:3px solid #9a3d1c!important; outline-offset:3px!important; box-shadow:0 0 0 2px #fff!important; }
+.public-landing a,.public-landing button { touch-action:manipulation; }
+.public-landing h1,.public-landing h2,.public-landing h3 { text-wrap:balance; }
+html[data-large-text="true"] .public-landing { font-size:1.2rem; }
+html[data-large-text="true"] .public-landing p,
+html[data-large-text="true"] .public-landing small,
+html[data-large-text="true"] .public-landing span,
+html[data-large-text="true"] .public-landing a,
+html[data-large-text="true"] .public-landing button,
+html[data-large-text="true"] .public-landing .ant-typography { font-size:1.12em; }
+html[data-large-text="true"] .public-landing .public-hero h1.ant-typography { font-size:clamp(42px,6.4vw,82px); }
+html[data-large-text="true"] .public-landing .public-mobile-nav { min-height:76px; }
+html[data-contrast="high"] .public-landing .public-status-row .ant-tag,
+html[data-contrast="high"] .public-landing .public-kicker,
+html[data-contrast="high"] .public-landing .public-eyebrow { color:#000!important; background:#fff!important; border:1px solid #000!important; }
+@media (max-width:760px) {
+ .public-landing .public-topbar .ant-space { display:flex; flex-wrap:wrap; }
+ .public-landing .public-topbar .ant-btn { white-space:normal; height:auto; min-height:42px; padding-block:8px; }
+ .public-landing .public-mobile-nav a { min-height:42px; }
+}
+@media (forced-colors:active) {
+ .public-landing .public-reveal { opacity:1; transform:none; }
+ .public-landing :focus-visible { outline:3px solid Highlight!important; }
+}
