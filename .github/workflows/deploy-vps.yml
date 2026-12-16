@@ -1,0 +1,72 @@
+name: Deploy full stack to Russian VPS
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-vps
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out SHA-256 repository
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          git init --object-format=sha256 .
+          git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}.git"
+          git fetch --depth=1 origin "refs/heads/${{ github.ref_name || 'main' }}"
+          git checkout --force FETCH_HEAD
+      - name: Prepare SSH
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ vars.VPS_USER }}
+          VPS_PORT: ${{ vars.VPS_PORT }}
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+        run: |
+          test -n "$VPS_HOST" -a -n "$VPS_USER" -a -n "$VPS_SSH_KEY" || { echo "VPS_HOST, VPS_USER and VPS_SSH_KEY are required"; exit 1; }
+          mkdir -p ~/.ssh && chmod 700 ~/.ssh
+          printf '%s\n' "$VPS_SSH_KEY" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          PORT="${VPS_PORT:-22}"
+          ssh-keyscan -p "$PORT" -H "$VPS_HOST" >> ~/.ssh/known_hosts
+          echo "VPS_PORT=$PORT" >> "$GITHUB_ENV"
+      - name: Update stack over SSH
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ vars.VPS_USER }}
+          VPS_APP_DIR: ${{ vars.VPS_APP_DIR }}
+          REPOSITORY: ${{ github.repository }}
+          REF_NAME: ${{ github.ref_name }}
+          COMMIT_SHA: ${{ github.sha }}
+        run: |
+          test -n "$VPS_APP_DIR" || { echo "vars.VPS_APP_DIR is required"; exit 1; }
+          ssh -p "$VPS_PORT" "$VPS_USER@$VPS_HOST" "REPOSITORY='$REPOSITORY' REF_NAME='$REF_NAME' COMMIT_SHA='$COMMIT_SHA' APP_DIR='$VPS_APP_DIR' bash -s" <<'REMOTE'
+          set -euo pipefail
+          if [ ! -d "$APP_DIR/.git" ]; then
+            mkdir -p "$(dirname "$APP_DIR")"
+            git init --object-format=sha256 "$APP_DIR"
+            git -C "$APP_DIR" remote add origin "https://github.com/$REPOSITORY.git"
+          fi
+          cd "$APP_DIR"
+          git remote set-url origin "https://github.com/$REPOSITORY.git"
+          git fetch --depth=1 origin "$REF_NAME"
+          git checkout -B "$REF_NAME" FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$COMMIT_SHA"
+          test -f .env || { echo "Create $APP_DIR/.env from .env.example before first deployment"; exit 1; }
+          docker compose --env-file .env -f deploy/docker-compose.prod.yml build
+          docker compose --env-file .env -f deploy/docker-compose.prod.yml up -d postgres livekit
+          docker compose --env-file .env -f deploy/docker-compose.prod.yml run --rm --no-deps api pnpm --filter @spk/db exec prisma migrate deploy --schema prisma/schema.prisma
+          docker compose --env-file .env -f deploy/docker-compose.prod.yml up -d --remove-orphans
+          for attempt in $(seq 1 30); do
+            if curl -fsS "https://$(grep '^APP_DOMAIN=' .env | cut -d= -f2-)/health" >/dev/null; then exit 0; fi
+            sleep 10
+          done
+          echo "HTTPS API health check failed"
+          exit 1
+          REMOTE

@@ -1,79 +1,68 @@
-# Production deployment (Russian VPS)
+# Публикация СПК «Хорошово-1»
 
-The production Compose stack runs the Vite web build, Fastify API, PostgreSQL 16,
-LiveKit and Caddy on one public domain. Caddy terminates HTTPS and routes
-`/api/*` to the API and `/livekit/*` (WebSocket signaling) to LiveKit.
-The browser uses same-origin API requests; the API returns the LiveKit URL
-`wss://<APP_DOMAIN>/livekit`.
+Все GitHub Actions workflow ниже запускаются вручную через **Actions → нужный workflow → Run workflow**. Они не запускаются на обычный `push`. GitHub Pages остаётся существующим бесплатным вариантом.
 
-## Requirements
+## Выбор режима
 
-- Linux VPS with Docker Engine and the Docker Compose v2 plugin.
-- A domain with A/AAAA records pointing to the VPS.
-- TCP ports 80, 443 and 7881 open; UDP ports 50000–50100 open for LiveKit media.
-- A strong unique PostgreSQL password, authentication/JWT secret and LiveKit key pair.
+| Режим | Площадка | Что публикуется | Ограничения / запуск |
+|---|---|---|---|
+| Бесплатно, без сервера | [GitHub Pages](https://inna7777777777.github.io/spk-khoroshovo-1/) | Статическая витрина из `apps/web/dist` | Уже работает; текущий `deploy-pages.yml` не изменён |
+| Бесплатно, РФ без VPN | Yandex Cloud Free Tier | Статика в Object Storage; опционально API в Serverless Containers | `deploy-yandex-cloud.yml`; API требует отдельного ключа сервисного аккаунта и настройки контейнера |
+| Бесплатно, РФ без VPN | Cloud.ru Evolution / Selectel / Timeweb Cloud S3 | Статическая витрина в S3-совместимом бакете | `deploy-s3-static.yml`; нужны endpoint, регион, бакет и S3-ключи |
+| Бесплатно, РФ без VPN | Layero | Витрина + Node API по готовому `layero.json` | Подключить репозиторий в панели Layero; внешняя PostgreSQL оплачивается отдельно, LiveKit UDP не входит в бесплатный runtime |
+| Платно, полный портал в РФ без VPN | Российский VPS | `@spk/web` + `@spk/api` + PostgreSQL 16 + LiveKit + Caddy/HTTPS | `deploy-vps.yml`; рекомендуемая стартовая конфигурация 2 vCPU / 4 ГБ RAM / 40 ГБ NVMe и домен `.ru` или `.рф` |
 
-## Configure and start
+## Переменные и секреты GitHub Actions
 
-From the repository root:
+Добавляйте их в **Settings → Secrets and variables → Actions**. Значения ключей, паролей и токенов храните только в Secrets. В репозиторий помещайте только имена переменных и инструкции.
 
-1. Create the deployment environment file:
+### `deploy-yandex-cloud.yml`
 
-   ```sh
-   cp .env.example .env
-   ```
+**Repository variables:**
+- `YC_BUCKET` — имя бакета Object Storage (обязательно).
+- `YC_API_URL` — публичный URL API; если задан, frontend собирается с `VITE_USE_API=true` и `VITE_DATA_SOURCE=api`, иначе — со статическим источником.
+- `YC_REGISTRY_ID`, `YC_CONTAINER_ID` — оба задаются для необязательной публикации API.
+- `YC_FOLDER_ID` — folder ID для Serverless Containers (обязательно при публикации API).
 
-2. Set at least these values in `.env` (use real secrets; do not commit this file):
+**Repository secrets:**
+- `YC_SA_KEY_ID`, `YC_SA_SECRET_KEY` — статический ключ Object Storage.
+- `YC_SERVICE_ACCOUNT_KEY_JSON` — JSON-ключ сервисного аккаунта для Yandex Cloud CLI; требуется только для необязательного Serverless Container. Он не заменяет ключи Object Storage.
 
-   ```dotenv
-   APP_DOMAIN=portal.example.ru
-   ACME_EMAIL=admin@example.ru
-   POSTGRES_DB=spk
-   POSTGRES_USER=spk
-   POSTGRES_PASSWORD=replace-with-a-long-random-alphanumeric-password
-   AUTH_JWT_SECRET=replace-with-at-least-32-random-bytes
-   JWT_SECRET=replace-with-at-least-32-random-bytes
-   AUTH_COOKIE_SECURE=true
-   LIVEKIT_API_KEY=replace-with-a-unique-key
-   LIVEKIT_API_SECRET=replace-with-at-least-32-random-bytes
-   ```
+Бакет должен быть настроен для публичной раздачи сайта (или за CDN). API-контейнеру отдельно задаются необходимые переменные окружения и доступ к БД; публикация образа сама по себе не создаёт БД и не настраивает секреты приложения.
 
-   Keep `POSTGRES_PASSWORD` URL-safe (letters and digits) because Compose
-   constructs `DATABASE_URL` from it. Also populate the remaining required
-   application settings from `.env.example` (for example the cooperative
-   coordinates and any integrations you actually enable).
+### `deploy-s3-static.yml`
 
-3. Validate and launch:
+**Repository variables:**
+- `S3_DEPLOY_ENDPOINT` — полный HTTPS endpoint S3 API (например, endpoint выбранного российского провайдера).
+- `S3_DEPLOY_REGION` — регион, требуемый провайдером.
+- `S3_DEPLOY_BUCKET` — имя бакета.
 
-   ```sh
-   docker compose --env-file .env -f deploy/docker-compose.prod.yml config
-   docker compose --env-file .env -f deploy/docker-compose.prod.yml up -d --build
-   ```
+**Repository secrets:**
+- `S3_DEPLOY_KEY_ID`
+- `S3_DEPLOY_SECRET_KEY`
 
-   The API container applies checked-in Prisma migrations before starting.
-   PostgreSQL data and Caddy certificates are stored in named Docker volumes.
+Бакет и домен/CDN должны быть заранее настроены для публичной раздачи статических файлов.
 
-4. Check service health and logs:
+### `deploy-vps.yml`
 
-   ```sh
-   docker compose --env-file .env -f deploy/docker-compose.prod.yml ps
-   docker compose --env-file .env -f deploy/docker-compose.prod.yml logs -f caddy api livekit
-   curl -fsS https://$APP_DOMAIN/health
-   ```
+**Repository variables:**
+- `VPS_USER` — SSH-пользователь на сервере.
+- `VPS_PORT` — SSH-порт (необязательно; по умолчанию 22).
+- `VPS_APP_DIR` — абсолютный каталог checkout на VPS.
 
-## Operations
+**Repository secrets:**
+- `VPS_HOST` — IP-адрес или DNS-имя VPS.
+- `VPS_SSH_KEY` — приватный SSH-ключ пользователя деплоя.
 
-- Update: `git pull --ff-only && docker compose --env-file .env -f deploy/docker-compose.prod.yml up -d --build`.
-- Stop without deleting data: `docker compose --env-file .env -f deploy/docker-compose.prod.yml down`.
-- Back up PostgreSQL before upgrades or migration changes:
+**Однократная подготовка VPS:** установить Git с поддержкой SHA-256 object format, Docker Engine и Compose v2; создать `.env` в `VPS_APP_DIR` по образцу `.env.example`; указать домен, ACME email, PostgreSQL password, JWT secrets и LiveKit key/secret; направить DNS A/AAAA на VPS; открыть TCP 80/443/7881 и UDP 50000–50100. Workflow не создаёт DNS, домен, VPS или секреты и не копирует локальный `.env`. Проверка здоровья выполняется по `https://<APP_DOMAIN>/health`.
 
-  ```sh
-  docker compose --env-file .env -f deploy/docker-compose.prod.yml exec -T postgres \
-    pg_dump -U "$POSTGRES_USER" "$POSTGRES_DB" > spk-backup.sql
-  ```
+## Существующий Layero
 
-- Do not run `docker compose down -v` unless intentionally deleting database
-  and certificate volumes. Restrict access to `.env` and backups.
+Корневой `layero.json` уже описывает fullstack-сборку. Подключайте GitHub-репозиторий с корнем монорепозитория и production branch `main`; не создавайте параллельную конфигурацию. Бесплатный runtime ограничен ресурсами и засыпает после простоя; для звонков используйте VPS с UDP-доступом. См. [deploy/layero/README.md](./layero/README.md).
 
-The static jury demo on the public page is presentation-only. It does not create
-a login session or replace API-side authentication and role authorization.
+## Важные ограничения
+
+- Ни один workflow не содержит реальных ключей, паролей или токенов.
+- Yandex/S3 публикация витрины не равна развёртыванию полного портала с общей БД.
+- Для VPS сохранность PostgreSQL и сертификатов обеспечивают именованные Docker volumes; настройте отдельные резервные копии.
+- Статические демо-кабинеты не заменяют серверную авторизацию и проверку полномочий.
