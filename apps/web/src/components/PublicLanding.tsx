@@ -284,6 +284,19 @@ export default function PublicLanding({ onLogin }: { onLogin: () => void }) {
           <img src={`${imageBase}topo-plan.png`} alt="Инженерная схема территории и отметки рельефа" loading="lazy" />
         </details>
       </Card>
+      <figure className="public-nature-panel">
+        <div className="public-nature-heading">
+          <Text className="public-eyebrow">ПЕЙЗАЖИ И ВПЕЧАТЛЕНИЯ</Text>
+          <Title level={3}>Природа и настроение</Title>
+        </div>
+        <img
+          className="public-nature-image"
+          src={`${import.meta.env.BASE_URL}images/Cartina.png`}
+          alt="Художественный пейзаж: река и деревянный мостик"
+          loading="lazy"
+        />
+        <figcaption>Художественный пейзаж: река и деревянный мостик (Dejan Trajkovic, Connecting People)</figcaption>
+      </figure>
       <Modal open={territoryPlanOpen} onCancel={() => setTerritoryPlanOpen(false)} footer={null} title="План территории СПК «Хорошово-1»" width="min(1100px, 96vw)">
         <img className="territory-plan-modal-image" src={`${imageBase}territory-plan.png`} alt="Увеличенный план территории с точками доступа" />
         <div className="territory-plan-modal-legend">
