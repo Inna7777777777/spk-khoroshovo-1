@@ -75,9 +75,12 @@ export default function PublicLanding({ onLogin }: { onLogin: () => void }) {
 
   useEffect(() => {
     let active = true;
+    api<{ esiaEnabled: boolean }>('auth/esia/status')
+      .then(() => { if (active) setApiUnavailable(false); })
+      .catch(() => { if (active) setApiUnavailable(true); });
     api<WeatherData>('weather')
       .then(value => { if (active) setWeather(value); })
-      .catch(() => { if (active) { setWeatherUnavailable(true); setApiUnavailable(true); } });
+      .catch(() => { if (active) setWeatherUnavailable(true); });
     api<ApiMeeting[]>('meetings')
       .then(value => {
         if (!active) return;
@@ -93,7 +96,6 @@ export default function PublicLanding({ onLogin }: { onLogin: () => void }) {
         if (!active) return;
         setMeetings(SITE_CONTENT.meetings.map(m => ({ id: m.id, title: m.title, date: m.date, detail: [m.quorum, ...m.points].join(' · ') })));
         setMeetingsUnavailable(true);
-        setApiUnavailable(true);
       });
     return () => { active = false; };
   }, []);
