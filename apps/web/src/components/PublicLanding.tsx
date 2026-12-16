@@ -139,7 +139,7 @@ function readImportedSections(): Record<string, unknown> {
   try { return JSON.parse(localStorage.getItem(IMPORT_STORAGE_KEY) ?? '{}') as Record<string, unknown>; } catch { return {}; }
 }
 type LandingApiPayload = {
-  landing: Omit<PublicContent, 'infrastructure' | 'budget' | 'targetBudget' | 'accessPoints' | 'messengerLinks'>;
+  landing: Omit<PublicContent, 'infrastructure' | 'budget' | 'targetBudget' | 'accessPoints' | 'messengerLinks'>;\n  content?: Record<string, any>;
   infrastructure?: InfrastructureItem[];
   budgetMembership?: BudgetLine[];
   budgetTarget?: BudgetLine[];
