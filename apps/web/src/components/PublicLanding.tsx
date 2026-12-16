@@ -146,6 +146,7 @@ export default function PublicLanding({ onLogin }: { onLogin: () => void }) {
         <div className="public-location"><EnvironmentOutlined /> Вблизи сёл Чанки и Нижнее Хорошово</div>
       </div>
       <div className="public-hero-art" aria-hidden="true">
+        <img className="public-hero-image" src={`${import.meta.env.BASE_URL}images/hero-forest.png`} alt="" />
         <div className="public-sun"/>
         <div className="public-hill public-hill-back"/>
         <div className="public-hill public-hill-front"/>

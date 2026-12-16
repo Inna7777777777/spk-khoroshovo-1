@@ -1,3 +1,4 @@
+import { buildMaxCommandReply } from './max-bot-commands.js';
 import { timingSafeEqual } from 'node:crypto';
 import { appendAuditLog } from '@spk/audit';
 import type { PrismaClient } from '@spk/db';
@@ -78,6 +79,12 @@ type MaxWebhookUpdate = {
   chat_id?: unknown;
   user?: { user_id?: unknown; id?: unknown } | null;
   payload?: unknown;
+  message?: {
+    sender?: { user_id?: unknown } | null;
+    recipient?: { chat_id?: unknown } | null;
+    body?: { text?: unknown } | null;
+    text?: unknown;
+  } | null;
 };
 
 export async function handleMaxWebhook(
@@ -87,16 +94,16 @@ export async function handleMaxWebhook(
 ): Promise<{ status: 'PROCESSED' | 'IGNORED' | 'MAX_NOT_CONFIGURED' | 'INVALID_WEBHOOK_SECRET' }> {
   if (!isMaxBotEnabled()) return { status: 'MAX_NOT_CONFIGURED' };
   if (!verifyMaxWebhookSecret(secretHeader)) return { status: 'INVALID_WEBHOOK_SECRET' };
-  if (!linkStore) throw new Error('MAX_BINDING_STORE_NOT_CONFIGURED');
   if (!rawUpdate || typeof rawUpdate !== 'object' || Array.isArray(rawUpdate)) throw new Error('MAX_WEBHOOK_BODY_INVALID');
   const update = rawUpdate as MaxWebhookUpdate;
   const chatId = update.chat_id;
   const maxUserId = update.user?.user_id ?? update.user?.id;
-  if ((typeof chatId !== 'string' && typeof chatId !== 'number') || (typeof maxUserId !== 'string' && typeof maxUserId !== 'number')) {
-    return { status: 'IGNORED' };
-  }
-  const identity = { chatId: String(chatId), maxUserId: String(maxUserId) };
-  if (update.update_type === 'bot_started' && typeof update.payload === 'string' && update.payload.length > 0) {
+  if (update.update_type === 'bot_started') {
+    if ((typeof chatId !== 'string' && typeof chatId !== 'number') ||
+        (typeof maxUserId !== 'string' && typeof maxUserId !== 'number') ||
+        typeof update.payload !== 'string' || update.payload.length === 0) return { status: 'IGNORED' };
+    if (!linkStore) throw new Error('MAX_BINDING_STORE_NOT_CONFIGURED');
+    const identity = { chatId: String(chatId), maxUserId: String(maxUserId) };
     const binding = await linkStore.consumeBindingChallenge(update.payload, identity);
     if (!binding) return { status: 'IGNORED' };
     await appendAuditLog(db, {
@@ -109,6 +116,10 @@ export async function handleMaxWebhook(
     return { status: 'PROCESSED' };
   }
   if (update.update_type === 'bot_stopped' || update.update_type === 'dialog_removed') {
+    if ((typeof chatId !== 'string' && typeof chatId !== 'number') ||
+        (typeof maxUserId !== 'string' && typeof maxUserId !== 'number')) return { status: 'IGNORED' };
+    if (!linkStore) throw new Error('MAX_BINDING_STORE_NOT_CONFIGURED');
+    const identity = { chatId: String(chatId), maxUserId: String(maxUserId) };
     const revoked = await linkStore.revokeByMaxIdentity({ ...identity, revokedAt: new Date() });
     if (revoked) {
       await appendAuditLog(db, {
@@ -120,6 +131,41 @@ export async function handleMaxWebhook(
       });
     }
     return { status: revoked ? 'PROCESSED' : 'IGNORED' };
+  }
+  if (update.update_type === 'message_created') {
+    const message = update.message;
+    const senderId = message?.sender?.user_id;
+    const rawText = message?.body?.text ?? message?.text;
+    if ((typeof senderId === 'string' || typeof senderId === 'number') && typeof rawText === 'string') {
+      const command = rawText.trim().split(/\s+/, 1)[0] ?? '';
+      const normalized = command.toLowerCase().replace(/@[\w.]+$/, '');
+      if (['/start', '/help', '/status', '/budget', '/links'].includes(normalized)) {
+        let infrastructure: unknown;
+        if (normalized === '/status') {
+          const section = await db.publicLandingSection.findUnique({ where: { section: 'infrastructure' }, select: { content: true } });
+          infrastructure = section?.content ?? null;
+        }
+        const replyText = buildMaxCommandReply(rawText, { infrastructure, siteUrl: process.env.APP_ORIGIN?.trim() || undefined });
+        const config = apiConfig();
+        if (!config) return { status: 'IGNORED' };
+        const endpoint = new URL('/messages', config.baseUrl);
+        const recipientChatId = message?.recipient?.chat_id;
+        if ((typeof recipientChatId === 'string' && recipientChatId.trim() !== '' && recipientChatId !== '0') ||
+            (typeof recipientChatId === 'number' && recipientChatId > 0)) {
+          endpoint.searchParams.set('chat_id', String(recipientChatId));
+        } else {
+          endpoint.searchParams.set('user_id', String(senderId));
+        }
+        const response = await fetch(endpoint, {
+          method: 'POST',
+          headers: { Authorization: config.token, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ text: replyText }),
+          signal: AbortSignal.timeout(10000),
+        });
+        if (!response.ok) throw new Error('MAX_API_REJECTED:' + response.status);
+        return { status: 'PROCESSED' };
+      }
+    }
   }
   return { status: 'IGNORED' };
 }

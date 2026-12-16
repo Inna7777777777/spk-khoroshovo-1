@@ -304,7 +304,7 @@ app.setErrorHandler((error, request, reply) => {
 });
 
 app.addHook('onClose', async () => { await prisma.$disconnect(); });
-const port = Number(process.env.API_PORT ?? 4000);
-const host = process.env.API_HOST ?? '0.0.0.0';
+const port = Number(process.env.PORT ?? process.env.API_PORT ?? 4000);
+const host = process.env.HOST ?? process.env.API_HOST ?? '0.0.0.0';
 try { await app.listen({ port, host }); }
 catch (error) { app.log.error(error); await prisma.$disconnect(); process.exitCode = 1; }

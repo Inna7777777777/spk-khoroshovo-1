@@ -1,0 +1,23 @@
+{
+  "$schema": "https://layero.ru/schema/layero-v2.json",
+  "layout": "fullstack",
+  "frontend": {
+    "root": "apps/web",
+    "framework": "vite",
+    "build": "VITE_BASE_PATH=/ pnpm --filter @spk/web build",
+    "output": "dist",
+    "node": "22"
+  },
+  "backend": {
+    "root": "apps/api",
+    "runtime": "node_web",
+    "build": "pnpm --filter @spk/api build",
+    "start": "node --import tsx src/index.ts",
+    "port": 3000,
+    "node": "22",
+    "env": {
+      "API_HOST": "0.0.0.0"
+    }
+  },
+  "apiPrefix": "/api"
+}
