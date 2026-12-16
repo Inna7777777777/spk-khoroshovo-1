@@ -292,6 +292,7 @@ export default function PublicLanding({ onLogin }: { onLogin: () => void }) {
         <Button type="primary" onClick={onLogin}>Личный кабинет <ArrowRightOutlined /></Button>
       </Space>
     </header>
+    {loadError && <div className="public-refresh-error" role="status"><Alert type="warning" showIcon message="Не удалось обновить данные. Показана последняя загруженная версия." description={loadError} /></div>}
 
     <section className="public-hero" id="top">
       <div className="public-hero-copy">
