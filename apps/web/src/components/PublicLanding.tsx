@@ -50,19 +50,6 @@ type LoadedPublicData = {
   weatherFallback: string;
   updatedAt: string;
 };
-type ApiPublicResponse = {
-  landing: Omit<PublicContent, 'infrastructure' | 'budget' | 'targetBudget' | 'accessPoints' | 'messengerLinks'>;
-  infrastructure: InfrastructureItem[];
-  budgetMembership: BudgetLine[];
-  budgetTarget: BudgetLine[];
-  announcements: Announcement[];
-  meetings: MeetingData[];
-  messengers: MessengerLink[];
-  accessPoints: AccessPoint[];
-  weather?: WeatherData | null;
-  weatherFallback?: string;
-};
-
 const DATA_SOURCE = import.meta.env.VITE_DATA_SOURCE === 'api' ? 'api' : 'static';
 const API_BASE_URL = (import.meta.env.VITE_API_URL ?? '').replace(/\/$/, '');
 const CACHE_KEY = `spk-public-data:v2:${DATA_SOURCE}:${API_BASE_URL}:${import.meta.env.BASE_URL}`;
