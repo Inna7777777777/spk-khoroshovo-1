@@ -293,7 +293,8 @@ export default function PublicLanding({ onLogin }: { onLogin: () => void }) {
     </section>
 
     <section className="public-help public-bento-card">
-      <div><Text className="public-eyebrow">СОСЕДСКАЯ ПОМОЩЬ</Text><Title level={2}>Хорошово начинается с участия</Title><Paragraph>Нужно сообщить о проблеме, предложить помощь или задать вопрос правлению? Используй обращение и чат в личном кабинете.</Paragraph>
+      <div><Text className="public-eyebrow">СОСЕДСКАЯ ПОМОЩЬ</Text>
+        <img className="public-help-meadow-image" src={`${imageBase}meadow-bright.png`} alt="Солнечный цветущий луг среди берёз и сосен Хорошовского леса" /><Title level={2}>Хорошово начинается с участия</Title><Paragraph>Нужно сообщить о проблеме, предложить помощь или задать вопрос правлению? Используй обращение и чат в личном кабинете.</Paragraph>
         {landingContent.localHelpers.length > 0 ? <div className="public-helper-list">{landingContent.localHelpers.map(helper => <div className="public-helper" key={helper.id}><strong>{helper.role}</strong><span>{helper.contact}</span>{helper.note && <small>{helper.note}</small>}</div>)}</div> : <Text type="secondary">Контакты соседской помощи пока не опубликованы.</Text>}
       </div>
       <div className="public-help-action">
