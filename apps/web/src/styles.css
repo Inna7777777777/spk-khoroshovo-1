@@ -174,3 +174,20 @@ html[data-contrast="high"] .public-mobile-nav { background:#fff; border:2px soli
 
 .demo-preview-rows { display:grid; gap:7px; margin:12px 0 16px; }
 .demo-preview-rows>div { padding:11px 13px; border:1px solid var(--color-line); border-radius:11px; background:#fff; color:var(--color-pine); font-size:13px; }
+
+
+/* Static territory drawings and image preview. */
+.public-brand-logo { display:block; width:54px; height:54px; object-fit:contain; border-radius:12px; }
+.territory-plan-preview { display:grid; grid-template-columns:minmax(0,1.35fr) minmax(260px,.8fr); gap:20px; align-items:start; }
+.territory-plan-image-button { position:relative; display:block; width:100%; padding:0; overflow:hidden; border:1px solid var(--color-line); border-radius:16px; background:#fff; cursor:zoom-in; }
+.territory-plan-image-button img { display:block; width:100%; height:auto; }
+.territory-plan-image-button span { position:absolute; right:12px; bottom:12px; padding:7px 10px; border-radius:9px; background:rgba(29,55,43,.88); color:#fff; font-size:12px; }
+.topo-plan-details { margin-top:22px; padding:15px 17px; border:1px solid var(--color-line); border-radius:14px; background:var(--color-paper); }
+.topo-plan-details summary { color:var(--color-pine); font-weight:800; cursor:pointer; }
+.topo-plan-details img { display:block; width:100%; height:auto; margin-top:16px; border-radius:10px; }
+.territory-plan-modal-image { display:block; width:100%; max-height:70vh; object-fit:contain; }
+.territory-plan-modal-legend { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; margin-top:16px; }
+.territory-plan-modal-legend>div { display:grid; gap:4px; padding:10px; border:1px solid var(--color-line); border-radius:10px; }
+.territory-plan-modal-legend span { color:var(--color-muted); font-size:12px; }
+html[data-contrast="high"] .territory-plan-image-button, html[data-contrast="high"] .topo-plan-details { border:2px solid #111; }
+@media(max-width:800px) { .territory-plan-preview { grid-template-columns:1fr; } .territory-plan-modal-legend { grid-template-columns:1fr; } }
