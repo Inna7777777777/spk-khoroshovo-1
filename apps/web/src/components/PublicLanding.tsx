@@ -43,7 +43,6 @@ export default function PublicLanding({ onLogin }: { onLogin: () => void }) {
   const [channel, setChannel] = useState('max');
   const [selectedPoint, setSelectedPoint] = useState(0);
   const [territoryPlanOpen, setTerritoryPlanOpen] = useState(false);
-  const [revealed, setRevealed] = useState(false);
   const imageBase = `${import.meta.env.BASE_URL}images/`;
 
   useEffect(() => {
