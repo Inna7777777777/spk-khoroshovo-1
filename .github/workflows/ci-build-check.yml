@@ -15,6 +15,7 @@ jobs:
       cancel-in-progress: true
     runs-on: ubuntu-latest
     steps:
+      # SHA-256 object format is not handled by the standard checkout action.
       - name: Check out SHA-256 repository
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -25,12 +26,13 @@ jobs:
           git checkout --force FETCH_HEAD
 
       - name: Set up Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: 22
+          package-manager-cache: false
 
       - name: Set up pnpm
-        uses: pnpm/action-setup@v4
+        uses: pnpm/action-setup@v6
         with:
           version: 9.15.0
 
