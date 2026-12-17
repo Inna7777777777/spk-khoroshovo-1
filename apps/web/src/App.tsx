@@ -156,6 +156,8 @@ function CalendarPage(){
  const r=useResource<EventItem[]>('calendar/events');
  const [selected,setSelected]=useState<EventItem|null>(null);
  const safeLink=(raw:string)=>{try{const url=new URL(raw,window.location.origin);if(url.protocol!=='https:'&&url.protocol!=='http:')return null;if(url.origin===window.location.origin){const base=import.meta.env.BASE_URL||'/';return url.pathname.startsWith(base)?url.pathname+url.search+url.hash:base+url.pathname.replace(/^\\//,'')+url.search+url.hash;}return url.href;}catch{return null;}};
+ const navigateInternal=(raw:string)=>{const path=raw.toLowerCase();const target=path.includes('meeting')||path.includes('собран')?'meetings':path.includes('appeal')||path.includes('обращ')?'appeals':path.includes('document')||path.includes('документ')?'documents':null;if(target)window.dispatchEvent(new CustomEvent('spk:navigate',{detail:target}));return !!target;};
+ const linkProps=(raw:string)=>({onClick:(event:React.MouseEvent<HTMLAnchorElement>)=>{if(navigateInternal(raw))event.preventDefault();}});
  if(r.loading)return <Spin/>;
  if(r.error)return <Alert type="info" showIcon message="События пока недоступны" description={r.error}/>;
  const events=r.data??[];
@@ -168,8 +170,8 @@ function CalendarPage(){
  <Text strong>Описание</Text><Paragraph>{selected.description||'Описание не опубликовано.'}</Paragraph>
  <Text strong>Место / точка доступа</Text><Text>{selected.location??selected.accessPoint??'Не указано'}</Text>
  <Text strong>Статус</Text><Text>{selected.status??'Не указан'}</Text>
- <Text strong>Прикреплённые документы</Text>{selected.documents?.length?<List size="small" dataSource={selected.documents} renderItem={d=>{const href=safeLink(d.url??d.path??'');return <List.Item>{href?<a href={href} target={href.startsWith('http')?'_blank':undefined} rel={href.startsWith('http')?'noopener noreferrer':undefined}>{d.title}</a>:<Text>{d.title} · ссылка ожидает публикации</Text>}</List.Item>}}/>:<Text type="secondary">Документы не прикреплены.</Text>}
- {selected.links?.length>0&&<><Text strong>Ссылки</Text>{selected.links.map((l,i)=>{const href=safeLink(l.url);return <div key={i}>{href?<a href={href} target={href.startsWith('http')?'_blank':undefined} rel={href.startsWith('http')?'noopener noreferrer':undefined}>{l.label}</a>:<Text type="secondary">{l.label} · небезопасная или некорректная ссылка скрыта</Text>}</div>})}</>}
+ <Text strong>Прикреплённые документы</Text>{selected.documents?.length?<List size="small" dataSource={selected.documents} renderItem={d=>{const href=safeLink(d.url??d.path??'');return <List.Item>{href?<a href={href} {...linkProps(d.url??d.path??'')} target={href.startsWith('http')?'_blank':undefined} rel={href.startsWith('http')?'noopener noreferrer':undefined}>{d.title}</a>:<Text>{d.title} · ссылка ожидает публикации</Text>}</List.Item>}}/>:<Text type="secondary">Документы не прикреплены.</Text>}
+ {selected.links?.length>0&&<><Text strong>Ссылки</Text>{selected.links.map((l,i)=>{const href=safeLink(l.url);return <div key={i}>{href?<a href={href} {...linkProps(l.url)} target={href.startsWith('http')?'_blank':undefined} rel={href.startsWith('http')?'noopener noreferrer':undefined}>{l.label}</a>:<Text type="secondary">{l.label} · небезопасная или некорректная ссылка скрыта</Text>}</div>})}</>}
  </Space>}
  </Modal></>;
 }
@@ -251,7 +253,7 @@ export default function App(){
  const visibleNav=useMemo(()=>nav.filter(n=>!n.permission&&!n.anyPermission||(n.permission?hasPermission(session?.assignedRoles??[],n.permission):n.anyPermission?.some(p=>hasPermission(session?.assignedRoles??[],p)))),[session]);
  const menuItems=useMemo<MenuProps['items']>(()=>visibleNav.map(n=>({key:n.key,icon:n.icon,label:n.label})),[visibleNav]);
  useEffect(()=>{if(!visibleNav.some(n=>n.key===page))setPage('overview');},[visibleNav,page]);
- useEffect(()=>{const open=()=>setPage('landing');window.addEventListener('spk:open-landing-editor',open);return()=>window.removeEventListener('spk:open-landing-editor',open);},[]);
+ useEffect(()=>{const open=()=>setPage('landing');const navigate=(event:Event)=>{const target=(event as CustomEvent<NavKey>).detail;if(['meetings','documents','appeals'].includes(target))setPage(target);};window.addEventListener('spk:open-landing-editor',open);window.addEventListener('spk:navigate',navigate);return()=>{window.removeEventListener('spk:open-landing-editor',open);window.removeEventListener('spk:navigate',navigate);};},[]);
  if(!USE_API)return localMode?<LocalCabinet onExit={()=>setLocalMode(false)}/>:<PublicLanding onLogin={()=>setLocalMode(true)} apiEnabled={false}/>;
  if(checking)return <div className="portal-login-wrap"><Spin size="large"/></div>;if(!session)return loginMode ? <Login onLogin={setSession}/> : <PublicLanding onLogin={()=>setLoginMode(true)}/>;
  async function logout(){try{await api('auth/logout',{method:'POST'});}finally{setSession(null);}}
