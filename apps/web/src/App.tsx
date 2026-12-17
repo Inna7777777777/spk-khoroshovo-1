@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { MouseEvent, ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { Room, RoomEvent } from 'livekit-client';
 import { Alert, App as AntApp, Avatar, Button, Card, Col, Empty, Form, Input, Layout, List, Menu, Modal, Row, Select, Space, Spin, Statistic, Table, Tag, Typography } from 'antd';
 import type { MenuProps } from 'antd';
@@ -7,6 +7,8 @@ import { AppstoreOutlined, ArrowRightOutlined, CalendarOutlined, CommentOutlined
 import { api } from './lib/api';
 import PublicLanding from './components/PublicLanding';
 import LocalCabinet from './components/LocalCabinet';
+import AccountingCabinet from './components/AccountingCabinet';
+import AdminConsole from './components/AdminConsole';
 import LandingEditor from './components/LandingEditor';
 import RecordTools from './components/RecordTools';
 import { dataAdapter } from './lib/dataAdapter';
@@ -21,12 +23,13 @@ const { Header, Sider, Content } = Layout;
 const USE_API = import.meta.env.VITE_DATA_SOURCE === 'api' || (import.meta.env.VITE_DATA_SOURCE !== 'static' && import.meta.env.VITE_USE_API !== 'false');
 const { Title, Text, Paragraph } = Typography;
 type Session = SessionContextResponse & { user?: { fullName?: string } };
-type NavKey = 'overview'|'member'|'chair'|'board'|'accounting'|'audit'|'calendar'|'billing'|'plots'|'chat'|'documents'|'meetings'|'appeals'|'landing'|'weather'|'calls'|'forum'|'integrations'|'contacts';
+type NavKey = 'admin'|'overview'|'member'|'chair'|'board'|'accounting'|'audit'|'calendar'|'billing'|'plots'|'chat'|'documents'|'meetings'|'appeals'|'landing'|'weather'|'calls'|'forum'|'integrations'|'contacts';
 type Plot = { id: string; plotNumber: string; areaSotka?: string|number; status: PlotLegalStatus; cadastralNumber?: string|null };
 type EventItem = { id: string; title: string; kind?: string; type?: string; startsAt: string; endsAt?: string; description?: string|null; location?: string|null; accessPoint?: string|null; status?: string|null; documents?: Array<{id?:string;title:string;url?:string;path?:string}>; links?: Array<{label:string;url:string}> };
 type MessageItem = { id: string; body: string; createdAt: string; author?: { fullName?: string } };
 type NavItem = { key: NavKey; label: string; icon: ReactNode; permission?: Permission; anyPermission?: Permission[] };
 const nav: NavItem[] = [
+ {key:'admin',label:'Администратор',icon:<SafetyCertificateOutlined/>,permission:'cabinet:admin'},
  {key:'overview',label:'Обзор',icon:<DashboardOutlined/>},
  {key:'member',label:'Кабинет садовода',icon:<UserOutlined/>,permission:'cabinet:member'},
  {key:'chair',label:'Кабинет председателя',icon:<SafetyCertificateOutlined/>,permission:'cabinet:chairman'},
@@ -155,23 +158,40 @@ function Plots(){return <><Title level={2}>Реестр участков</Title>
 function CalendarPage(){
  const r=useResource<EventItem[]>('calendar/events');
  const [selected,setSelected]=useState<EventItem|null>(null);
- const safeLink=(raw:string)=>{try{const url=new URL(raw,window.location.origin);if(url.protocol!=='https:'&&url.protocol!=='http:')return null;if(url.origin===window.location.origin){const base=import.meta.env.BASE_URL||'/';return url.pathname.startsWith(base)?url.pathname+url.search+url.hash:base+url.pathname.replace(/^\//,'')+url.search+url.hash;}return url.href;}catch{return null;}};
- const navigateInternal=(raw:string)=>{const path=raw.split(/[?#]/)[0]!.replace(/^\//,'').replace(/\/$/,'').toLowerCase();const target=path==='meetings'||path==='meeting'?'meetings':path==='appeals'||path==='appeal'?'appeals':path==='documents'||path==='document'?'documents':null;if(target)window.dispatchEvent(new CustomEvent('spk:navigate',{detail:target}));return !!target;};
- const linkProps=(raw:string)=>({onClick:(event:MouseEvent<HTMLAnchorElement>)=>{if(navigateInternal(raw))event.preventDefault();}});
+ const seasonal:EventItem[]=[
+  {id:'season-01-15',title:'Снегозадержание',kind:'Сезонные работы',startsAt:'2027-01-15T09:00:00+03:00',description:'Проверить снегозадерживающие щиты и распределить снег по участкам. Осмотреть крепления и устойчивость щитов; убедиться, что снег не перекрывает водоотводы, проезды и доступ к общему имуществу; зафиксировать повреждения и передать заявку правлению.'},
+  {id:'season-02-15',title:'Зимняя обрезка',kind:'Сезонные работы',startsAt:'2027-02-15T09:00:00+03:00',description:'Санитарная обрезка. До начала работ оценить состояние деревьев, удалить сухие и повреждённые ветви с соблюдением требований безопасности и сезонных ограничений; не проводить работы в мороз, сильный ветер и период неблагоприятных погодных условий.'},
+  {id:'season-03-15',title:'Подготовка мелиоративных каналов',kind:'Сезонные работы',startsAt:'2027-03-15T09:00:00+03:00',description:'Осмотреть водоотводы, очистить решётки и определить участки, требующие ремонта. Не изменять направление стока без согласования.'},
+  {id:'season-04-15',title:'Весенний осмотр территории',kind:'Сезонные работы',startsAt:'2027-04-15T09:00:00+03:00',description:'Проверить дороги, канавы и общее имущество после схода снега; зафиксировать повреждения и опасные места.'},
+  {id:'season-05-15',title:'Весенние работы и взносы',kind:'Сезонные работы',startsAt:'2027-05-15T09:00:00+03:00',description:'Подготовить участки и проверить оплату ежемесячных взносов. Срок оплаты членского взноса — до 10-го числа следующего месяца.'},
+  {id:'season-06-15',title:'Покос общих территорий',kind:'Сезонные работы',startsAt:'2027-06-15T09:00:00+03:00',description:'Провести сезонный покос общих территорий и очистить обочины; обеспечить безопасное складирование и вывоз растительных остатков.'},
+  {id:'season-07-15',title:'Уход за каналами',kind:'Сезонные работы',startsAt:'2027-07-15T09:00:00+03:00',description:'Проверить зарастание и проходимость мелиоративных каналов, не допускать засорения водопропускных сооружений.'},
+  {id:'season-08-15',title:'Покос и уборка',kind:'Сезонные работы',startsAt:'2027-08-15T09:00:00+03:00',description:'Повторный покос и уборка растительных остатков на общих территориях.'},
+  {id:'season-09-15',title:'Осенний осмотр',kind:'Сезонные работы',startsAt:'2027-09-15T09:00:00+03:00',description:'Проверить водоотводы и подготовить территорию к осенним осадкам.'},
+  {id:'season-10-15',title:'Консервация водопровода',kind:'Сезонные работы',startsAt:'2027-10-15T09:00:00+03:00',description:'Подготовить сезонные линии к холодам и слить воду до устойчивых заморозков.'},
+  {id:'season-11-15',title:'Подготовка к зиме',kind:'Сезонные работы',startsAt:'2027-11-15T09:00:00+03:00',description:'Убрать территорию, проверить запорную арматуру и водоотводы.'},
+  {id:'season-12-15',title:'Зимний режим',kind:'Сезонные работы',startsAt:'2027-12-15T09:00:00+03:00',description:'Контролировать снег, наледь и доступность проездов; сообщать о препятствиях и опасных участках.'},
+ ];
+ const events=[...(r.data??[])];
+ for(const item of seasonal)if(!events.some(e=>e.id===item.id||e.title===item.title))events.push(item);
+ const safeLink=(raw:string)=>{try{const url=new URL(raw);return url.protocol==='https:'&&!url.username&&!url.password?url.href:null;}catch{return null;}};
  if(r.loading)return <Spin/>;
- if(r.error)return <Alert type="info" showIcon message="События пока недоступны" description={r.error}/>;
- const events=r.data??[];
+ if(r.error&&!events.length)return <Alert type="info" showIcon message="События пока недоступны" description={r.error}/>;
+ const openTask=(kind:'appeals'|'forum')=>{setSelected(null);window.dispatchEvent(new CustomEvent('spk:navigate',{detail:kind}));};
  return <><Title level={2}>Календарь работ и событий</Title>
- <Card title="Календарь СПК"><List dataSource={events} locale={{emptyText:'Опубликованных событий пока нет'}} renderItem={e=><List.Item onClick={()=>setSelected(e)} style={{cursor:'pointer'}} actions={[<Button type="link" key="open" onClick={()=>setSelected(e)}>Подробнее</Button>]}><List.Item.Meta title={<Button type="link" style={{padding:0,height:'auto'}} onClick={()=>setSelected(e)}>{e.title}</Button>} description={<>{new Date(e.startsAt).toLocaleString('ru-RU')}{e.endsAt?' – '+new Date(e.endsAt).toLocaleString('ru-RU'):''} · {e.kind??e.type??'Событие'}{e.status?' · '+e.status:''}</>}/></List.Item>}/></Card>
- <Modal open={!!selected} onCancel={()=>setSelected(null)} footer={<Button onClick={()=>setSelected(null)}>Закрыть</Button>} title={selected?.title} width={720}>
+ <Card title="Календарь СПК"><List dataSource={events.sort((a,b)=>a.startsAt.localeCompare(b.startsAt))} locale={{emptyText:'Опубликованных событий пока нет'}} renderItem={e=><List.Item actions={[<Button type="link" key="open" onClick={()=>setSelected(e)}>Открыть карточку</Button>]}><List.Item.Meta title={<Button type="link" style={{padding:0,height:'auto',whiteSpace:'normal',textAlign:'left'}} onClick={()=>setSelected(e)} onKeyDown={event=>{if(event.key===' '){event.preventDefault();setSelected(e);}}}>{e.title}</Button>} description={<>{new Date(e.startsAt).toLocaleString('ru-RU')}{e.endsAt?' – '+new Date(e.endsAt).toLocaleString('ru-RU'):''} · {e.kind??e.type??'Событие'}{e.status?' · '+e.status:''}</>}/></List.Item>}/></Card>
+ <Modal open={!!selected} onCancel={()=>setSelected(null)} footer={null} title={selected?.title} width={720}>
  {selected&&<Space direction="vertical" size="middle" style={{width:'100%'}}>
  <Text strong>Дата и время</Text><Text>{new Date(selected.startsAt).toLocaleString('ru-RU')}{selected.endsAt?' – '+new Date(selected.endsAt).toLocaleString('ru-RU'):''}</Text>
- <Text strong>Тип события</Text><Text>{selected.kind??selected.type??'Событие'}</Text>
- <Text strong>Описание</Text><Paragraph>{selected.description||'Описание не опубликовано.'}</Paragraph>
- <Text strong>Место / точка доступа</Text><Text>{selected.location??selected.accessPoint??'Не указано'}</Text>
- <Text strong>Статус</Text><Text>{selected.status??'Не указан'}</Text>
- <Text strong>Прикреплённые документы</Text>{selected.documents?.length?<List size="small" dataSource={selected.documents} renderItem={d=>{const href=safeLink(d.url??d.path??'');return <List.Item>{href?<a href={href} {...linkProps(d.url??d.path??'')} target={href.startsWith('http')?'_blank':undefined} rel={href.startsWith('http')?'noopener noreferrer':undefined}>{d.title}</a>:<Text>{d.title} · ссылка ожидает публикации</Text>}</List.Item>}}/>:<Text type="secondary">Документы не прикреплены.</Text>}
- {selected.links&&selected.links.length>0&&<><Text strong>Ссылки</Text>{selected.links.map((l,i)=>{const href=safeLink(l.url);return <div key={i}>{href?<a href={href} {...linkProps(l.url)} target={href.startsWith('http')?'_blank':undefined} rel={href.startsWith('http')?'noopener noreferrer':undefined}>{l.label}</a>:<Text type="secondary">{l.label} · небезопасная или некорректная ссылка скрыта</Text>}</div>})}</>}
+ <Text strong>Категория</Text><Text>{selected.kind??selected.type??'Событие'}</Text>
+ <Text strong>Полная памятка</Text><Paragraph>{selected.description||'Подробная памятка пока не опубликована. Уточни порядок работ у правления до начала выполнения.'}</Paragraph>
+ <Text strong>Место / точка доступа</Text><Text>{selected.location??selected.accessPoint??'Территория СПК «Хорошово-1»'}</Text>
+ {selected.documents?.length ? <><Text strong>Документы</Text>{selected.documents.map((d,i)=>{const href=safeLink(d.url??d.path??'');return <div key={d.id??i}>{href?<a href={href} target="_blank" rel="noopener noreferrer">{d.title}</a>:<Text>{d.title}</Text>}</div>})}</>:null}
+ <Text strong>Полезные ссылки</Text>
+ <a href="https://www.mos.ru/" target="_blank" rel="noopener noreferrer">Официальный портал Москвы — справочная информация</a>
+ <a href="https://mchs.gov.ru/" target="_blank" rel="noopener noreferrer">МЧС России — рекомендации по безопасности</a>
+ {selected.links?.map((link,i)=>{const href=safeLink(link.url);return href?<a key={i} href={href} target="_blank" rel="noopener noreferrer">{link.label}</a>:null})}
+ <Space wrap><Button type="primary" onClick={()=>openTask('appeals')}>Создать обращение по задаче</Button><Button onClick={()=>openTask('forum')}>Создать тему форума</Button></Space>
  </Space>}
  </Modal></>;
 }
@@ -242,20 +262,20 @@ function ContactsPage({session,onEdit}:{session:Session;onEdit:()=>void}){
  </>;
 }
 function Page({page,session}:{page:NavKey;session:Session}) {
- switch(page){case 'overview':return <Overview/>;case 'weather':return <WeatherWidget/>;case 'calls':return <CallsPanel/>;case 'forum':return <ForumPage session={session}/>;case 'plots':return <Plots/>;case 'calendar':return <CalendarPage/>;case 'contacts':return <ContactsPage session={session} onEdit={()=>{window.dispatchEvent(new CustomEvent('spk:open-landing-editor'));}}/>;case 'chat':return <ChatPage/>;case 'documents':return <Documents session={session}/>;case 'audit':return <AuditLogPage/>;case 'meetings':return <Meetings session={session}/>;case 'appeals':return <AppealsPage session={session}/>;case 'integrations':return <IntegrationsPanel role={session.activeRole}/>;case 'landing':return <LandingEditor role={session.activeRole}/>
- case 'member':return <Generic title="Кабинет садовода" path="cabinet/member"/>;case 'chair':return <Generic title="Кабинет председателя" path="cabinet/chair"/>;case 'board':return <Generic title="Кабинет правления" path="cabinet/board"/>;case 'accounting':return <Generic title="Кабинет бухгалтера" path="cabinet/accounting"/>;case 'billing':return <Generic title="Начисления и оплаты" path="billing/charges"/>;}
+ switch(page){case 'admin':return hasPermission(session.assignedRoles,'cabinet:admin')?<AdminConsole onOpen={key=>window.dispatchEvent(new CustomEvent('spk:navigate',{detail:key}))}/>:<Alert type="error" message="Доступ запрещён"/>;case 'overview':return <Overview/>;case 'weather':return <WeatherWidget/>;case 'calls':return <CallsPanel/>;case 'forum':return <ForumPage session={session}/>;case 'plots':return <Plots/>;case 'calendar':return <CalendarPage/>;case 'contacts':return <ContactsPage session={session} onEdit={()=>{window.dispatchEvent(new CustomEvent('spk:open-landing-editor'));}}/>;case 'chat':return <ChatPage/>;case 'documents':return <Documents session={session}/>;case 'audit':return <AuditLogPage/>;case 'meetings':return <Meetings session={session}/>;case 'appeals':return <AppealsPage session={session}/>;case 'integrations':return <IntegrationsPanel role={session.activeRole}/>;case 'landing':return <LandingEditor role={session.activeRole}/>
+ case 'member':return <Generic title="Кабинет садовода" path="cabinet/member"/>;case 'chair':return <Generic title="Кабинет председателя" path="cabinet/chair"/>;case 'board':return <Generic title="Кабинет правления" path="cabinet/board"/>;case 'accounting':return <AccountingCabinet role={session.activeRole}/>;case 'billing':return <Generic title="Начисления и оплаты" path="billing/charges"/>;}
 }
 export default function App(){
- const [session,setSession]=useState<Session|null>(null);const [checking,setChecking]=useState(true);const [page,setPage]=useState<NavKey>('overview');const [collapsed,setCollapsed]=useState(false);const [loginMode,setLoginMode]=useState(window.location.hash==='#admin-access');const [localMode,setLocalMode]=useState(false);
+ const [session,setSession]=useState<Session|null>(null);const [checking,setChecking]=useState(true);const [page,setPage]=useState<NavKey>('overview');const [pendingPage,setPendingPage]=useState<NavKey|null>(null);const [collapsed,setCollapsed]=useState(false);const [loginMode,setLoginMode]=useState(window.location.hash==='#admin-access');const [localMode,setLocalMode]=useState(false);
  useEffect(()=>{if(!USE_API){setChecking(false);return;}api<Session>('auth/session').then(setSession).catch(()=>setSession(null)).finally(()=>setChecking(false));},[]);
  useEffect(()=>{const sync=()=>setLoginMode(window.location.hash==='#admin-access');window.addEventListener('hashchange',sync);return()=>window.removeEventListener('hashchange',sync);},[]);
  useEffect(()=>{const sync=()=>setLoginMode(window.location.hash==='#admin-access');window.addEventListener('hashchange',sync);return()=>window.removeEventListener('hashchange',sync);},[]);
  const visibleNav=useMemo(()=>nav.filter(n=>!n.permission&&!n.anyPermission||(n.permission?hasPermission(session?.assignedRoles??[],n.permission):n.anyPermission?.some(p=>hasPermission(session?.assignedRoles??[],p)))),[session]);
  const menuItems=useMemo<MenuProps['items']>(()=>visibleNav.map(n=>({key:n.key,icon:n.icon,label:n.label})),[visibleNav]);
  useEffect(()=>{if(!visibleNav.some(n=>n.key===page))setPage('overview');},[visibleNav,page]);
- useEffect(()=>{const open=()=>setPage('landing');const navigate=(event:Event)=>{const target=(event as CustomEvent<NavKey>).detail;if(['meetings','documents','appeals'].includes(target))setPage(target);};window.addEventListener('spk:open-landing-editor',open);window.addEventListener('spk:navigate',navigate);return()=>{window.removeEventListener('spk:open-landing-editor',open);window.removeEventListener('spk:navigate',navigate);};},[]);
- if(!USE_API)return localMode?<LocalCabinet onExit={()=>setLocalMode(false)}/>:<PublicLanding onLogin={()=>setLocalMode(true)} apiEnabled={false}/>;
- if(checking)return <div className="portal-login-wrap"><Spin size="large"/></div>;if(!session)return loginMode ? <Login onLogin={setSession}/> : <PublicLanding onLogin={()=>setLoginMode(true)}/>;
+ useEffect(()=>{const open=()=>setPage('landing');const navigate=(event:Event)=>{const target=(event as CustomEvent<NavKey>).detail;if(['meetings','documents','appeals','chat','forum','calendar','accounting','landing','contacts','admin','member','chair','board','audit','integrations','weather','calls','billing','plots'].includes(target))setPage(target);};window.addEventListener('spk:open-landing-editor',open);window.addEventListener('spk:navigate',navigate);return()=>{window.removeEventListener('spk:open-landing-editor',open);window.removeEventListener('spk:navigate',navigate);};},[]);
+ if(!USE_API)return localMode?<LocalCabinet initialTab={pendingPage??'overview'} onExit={()=>{setLocalMode(false);setPendingPage(null);}}/>:<PublicLanding onLogin={target=>{setPendingPage(target??null);setLocalMode(true);}} apiEnabled={false}/>;
+ if(checking)return <div className="portal-login-wrap"><Spin size="large"/></div>;if(!session)return loginMode ? <Login onLogin={value=>{setSession(value);if(pendingPage)setPage(pendingPage);setPendingPage(null);}}/> : <PublicLanding onLogin={target=>{setPendingPage(target??null);setLoginMode(true);}}/>;
  async function logout(){try{await api('auth/logout',{method:'POST'});}finally{setSession(null);}}
  return <AntApp><Layout className="portal-shell"><Sider collapsible collapsed={collapsed} onCollapse={setCollapsed} breakpoint="lg" theme="dark" width={260}>
   <div className="portal-brand"><div className="portal-mark">Х1</div>{!collapsed&&<div><div className="portal-brand-title">СПК «Хорошово-1»</div><div className="portal-brand-subtitle">Официальный портал</div></div>}</div>

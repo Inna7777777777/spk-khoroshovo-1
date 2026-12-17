@@ -10,6 +10,8 @@ const { Title, Text, Paragraph } = Typography;
 type NetworkStatus = 'ok' | 'seasonal' | 'warning' | 'pending';
 type WeatherData = {
   current: { temperatureC: number; windSpeedKmh: number; precipitationMm: number };
+  daily?: Array<{date:string;minC:number;maxC:number;precipitationMm:number;snowfallCm:number;maxWindKmh:number;weatherCode?:number}>;
+  sourceAvailable?: boolean;
   flags?: { frost?: boolean; strongWind?: boolean; snowfall?: boolean; rain?: boolean };
 };
 type Announcement = { id?: string; title: string; body: string; publishedAt?: string };
@@ -189,7 +191,7 @@ async function fetchApiData(force: boolean): Promise<LoadedPublicData> {
         ...normaliseMeetings(Array.isArray(landing.meetings)?landing.meetings:[]),
         ...sectionItems('meetings',[]).map((m:any,i:number)=>({id:String(m.id??'import-'+i),title:String(m.title??'Собрание'),date:String(m.date??m.body??'Дата не указана')})),
       ],
-      weather:landing.weather??null,
+      weather:landing.weather??await fetchJson<WeatherData>(API_BASE_URL ? `${API_BASE_URL}/weather` : '/api/weather',force).catch(()=>null),
       weatherFallback:weatherFallbackData.message??'',
       updatedAt:new Date().toISOString(),
     };
@@ -209,7 +211,7 @@ async function fetchApiData(force: boolean): Promise<LoadedPublicData> {
     optional('/meetings', landing.meetings ?? []),
     optional('/messengers', landing.messengers ?? []),
     optional('/access-points', landing.accessPoints ?? []),
-    optional<WeatherData | null>('/weather', landing.weather ?? null),
+    fetchJson<WeatherData>(API_BASE_URL ? `${API_BASE_URL}/weather` : '/api/weather',force).catch(()=>landing.weather??null),
   ]);
 
   if (!landing.landing || !Array.isArray(infrastructure) || !Array.isArray(budgetMembership) ||
@@ -293,7 +295,7 @@ function getPrerenderedData(): LoadedPublicData | undefined {
   return (window as Window & { __SPK_PUBLIC_INITIAL_DATA__?: LoadedPublicData }).__SPK_PUBLIC_INITIAL_DATA__;
 }
 
-export default function PublicLanding({ onLogin, apiEnabled = true, initialData = getPrerenderedData() }: { onLogin: () => void; apiEnabled?: boolean; initialData?: LoadedPublicData }) {
+export default function PublicLanding({ onLogin, apiEnabled = true, initialData = getPrerenderedData() }: { onLogin: (target?: 'chat'|'forum') => void; apiEnabled?: boolean; initialData?: LoadedPublicData }) {
   const [contrast, setContrast] = useState(false);
   const [largeText, setLargeText] = useState(false);
   const [content, setContent] = useState<PublicContent | null>(initialData?.content ?? null);
@@ -311,6 +313,7 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
   const [selectedPoint, setSelectedPoint] = useState(0);
   const [territoryPlanOpen, setTerritoryPlanOpen] = useState(false);
   const [documentCategory, setDocumentCategory] = useState('all');
+  const [mapUnavailable, setMapUnavailable] = useState(false);
   
   const imageBase = `${import.meta.env.BASE_URL}images/`;
 
@@ -366,6 +369,28 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
   useEffect(() => {
     void refreshData(false);
   }, [refreshData, initialData]);
+
+  useEffect(() => {
+    if (DATA_SOURCE !== 'static') return;
+    const controller = new AbortController();
+    const params = new URLSearchParams({
+      latitude: '55.1417', longitude: '38.8144',
+      current: 'temperature_2m,wind_speed_10m,precipitation,snowfall',
+      daily: 'temperature_2m_min,temperature_2m_max,precipitation_sum,snowfall_sum,wind_speed_10m_max,weather_code',
+      forecast_days: '7', timezone: 'Europe/Moscow', wind_speed_unit: 'kmh',
+    });
+    fetch('https://api.open-meteo.com/v1/forecast?' + params.toString(), {signal:controller.signal,headers:{Accept:'application/json'}})
+      .then(response => { if (!response.ok) throw new Error('WEATHER_UNAVAILABLE'); return response.json(); })
+      .then(raw => {
+        const current = raw.current ?? {};
+        const daily = raw.daily ?? {};
+        const dates: string[] = daily.time ?? [];
+        const values = (key:string) => Array.isArray(daily[key]) ? daily[key] as number[] : [];
+        const forecast = dates.map((date,index)=>({date,minC:values('temperature_2m_min')[index]??0,maxC:values('temperature_2m_max')[index]??0,precipitationMm:values('precipitation_sum')[index]??0,snowfallCm:values('snowfall_sum')[index]??0,maxWindKmh:values('wind_speed_10m_max')[index]??0,weatherCode:values('weather_code')[index]??0}));
+        setWeather({current:{temperatureC:Number(current.temperature_2m??0),windSpeedKmh:Number(current.wind_speed_10m??0),precipitationMm:Number(current.precipitation??0)},daily:forecast,sourceAvailable:true,flags:{frost:Number(current.temperature_2m??0)<=0||forecast.some(x=>x.minC<=0),strongWind:Number(current.wind_speed_10m??0)>=40||forecast.some(x=>x.maxWindKmh>=40),snowfall:Number(current.snowfall??0)>0||forecast.some(x=>x.snowfallCm>0),rain:Number(current.precipitation??0)>0||forecast.some(x=>x.precipitationMm>0)}});
+      }).catch(()=>setWeather(current=>current?{...current,sourceAvailable:false}:null));
+    return () => controller.abort();
+  }, []);
 
   useEffect(() => {
     const refreshBudget = () => { void refreshData(true); };
@@ -444,7 +469,7 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
       <Space wrap>
         <Button icon={<EyeOutlined />} aria-pressed={contrast || largeText} onClick={() => { setContrast(value => !value); setLargeText(value => !value); }}>{contrast ? 'Обычный вид' : 'Крупно и контрастно'}</Button>
         <Button onClick={() => void refreshData(true)} loading={loading}>Обновить данные</Button>
-        <Button type="primary" onClick={onLogin}>Личный кабинет <ArrowRightOutlined /></Button>
+        <Button type="primary" onClick={()=>onLogin()}>Личный кабинет <ArrowRightOutlined /></Button>
       </Space>
     </header>
     {loadError && <div className="public-refresh-error" role="status"><Alert type="warning" showIcon message="Не удалось обновить данные. Показана последняя загруженная версия." description={loadError} /></div>}
@@ -455,7 +480,7 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
         <Title level={1} className="public-hero-title">СПК&nbsp;<span className="hero-title-last">«Хорошово‑1»</span></Title>
         <Paragraph>Место, где важны земля, природа и люди рядом. Открытая информация о жизни СПК «Хорошово-1» — для каждого садовода.</Paragraph>
         <Space wrap className="public-hero-actions">
-          <Button className="public-cta-primary" type="primary" size="large" onClick={onLogin}>Войти в кабинет <ArrowRightOutlined /></Button>
+          <Button className="public-cta-primary" type="primary" size="large" onClick={()=>onLogin()}>Войти в кабинет <ArrowRightOutlined /></Button>
           <Button size="large" href="#open-info">Узнать о кооперативе</Button>
         </Space>
         <div className="public-location"><EnvironmentOutlined /> {content.location} <a href={`https://yandex.ru/maps/?text=${encodeURIComponent(content.location)}`} target="_blank" rel="noopener noreferrer">Открыть поиск на карте</a></div>
@@ -477,7 +502,7 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
 
     <section className="public-section public-reveal public-demo-section" id="cabinet-access">
       <div className="public-section-heading"><div><Text className="public-eyebrow">СЕРВИСЫ КООПЕРАТИВА</Text><Title level={2}>Личные кабинеты</Title></div><Text type="secondary">Рабочие инструменты для органов управления и садоводов</Text></div>
-      <Card className="public-demo-card"><p className="public-demo-intro">Выбери «Личный кабинет», чтобы открыть рабочие разделы: сметы, документы, календарь, обращения, голосование, форум и чат.</p><Button type="primary" size="large" onClick={onLogin}>Открыть личный кабинет <ArrowRightOutlined /></Button></Card>
+      <Card className="public-demo-card"><p className="public-demo-intro">Выбери «Личный кабинет», чтобы открыть рабочие разделы: сметы, документы, календарь, обращения, голосование, форум и чат.</p><Button type="primary" size="large" onClick={()=>onLogin()}>Открыть личный кабинет <ArrowRightOutlined /></Button></Card>
     </section>
 
     <section className="public-section public-reveal" id="open-info">
@@ -498,6 +523,8 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
               <div className="public-weather-main"><strong>{weather.current.temperatureC}°</strong><span>Текущая температура</span></div>
               <div className="public-weather-stats"><span>Ветер <b>{weather.current.windSpeedKmh} км/ч</b></span><span>Осадки <b>{weather.current.precipitationMm} мм</b></span></div>
               <Space wrap>{weather.flags?.frost && <Tag color="blue">Заморозки</Tag>}{weather.flags?.strongWind && <Tag color="orange">Сильный ветер</Tag>}{weather.flags?.snowfall && <Tag color="blue">Снег</Tag>}{weather.flags?.rain && <Tag color="cyan">Дождь</Tag>}</Space>
+              {weather.daily?.length ? <div className="public-weather-forecast" aria-label="Прогноз на ближайшие дни">{weather.daily.slice(0,7).map(day=><div key={day.date}><strong>{new Intl.DateTimeFormat('ru-RU',{weekday:'short',day:'numeric',month:'short'}).format(new Date(day.date+'T12:00:00'))}</strong><span>{Math.round(day.minC)}…{Math.round(day.maxC)}°</span><small>Осадки {day.precipitationMm} мм · ветер {Math.round(day.maxWindKmh)} км/ч</small></div>)}</div> : null}
+              {weather.sourceAvailable===false&&<Text type="secondary">Показаны последние доступные данные.</Text>}
             </> : <div className="public-weather-fallback"><span className="weather-sun">☀</span><strong>Погода меняется — планы остаются</strong><p>{weatherFallbackText}</p></div>}
             <p><a href="https://yandex.ru/pogoda/?lat=55.1417&lon=38.8144" target="_blank" rel="noopener noreferrer">Прогноз Яндекс Погоды по координатам СПК</a></p>
           </Card>
@@ -562,7 +589,7 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
           <CalendarOutlined /><div><strong>{item.title}</strong><span>{item.date}{item.detail ? ` · ${item.detail}` : ''}</span></div>
         </article>)}</div>
         <p className="public-source-note">В списке могут отображаться как опубликованные сведения, так и действующие регламентные положения. Проект протокола не означает, что документ подписан.</p>
-        {apiEnabled && <Button type="link" onClick={onLogin}>Документы и решения в кабинете <ArrowRightOutlined /></Button>}
+        {apiEnabled && <Button type="link" onClick={()=>onLogin()}>Документы и решения в кабинете <ArrowRightOutlined /></Button>}
       </Card>
     </section>
 
@@ -599,9 +626,13 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
         <img className="public-help-meadow-image" src={`${imageBase}meadow-bright.webp`} alt="Зелёный луг и деревья" width="1200" height="525" loading="lazy" decoding="async" />
         <Title level={2}>Хорошово начинается с участия</Title>
         <Paragraph>Есть вопрос, идея или желание помочь? Выбери удобный канал связи или направь обращение через личный кабинет.</Paragraph>
-        <div className="public-helper-list">{content.localHelpers.map(helper => <div className="public-helper" key={helper.id}>
+        <div className="public-helper-list">{content.localHelpers.filter(helper => !/снег|охран|сторож/i.test(helper.role+' '+helper.contact+' '+helper.note)).map(helper => <div className="public-helper" key={helper.id}>
           <strong>{helper.role}</strong><span>{helper.contact}</span>{helper.note && <small>{helper.note}</small>}
         </div>)}</div>
+        <div className="public-help-shortcuts" aria-label="Разделы общения">
+          <Button type="primary" size="large" onClick={() => onLogin('chat')}>Чат</Button>
+          <Button size="large" onClick={() => onLogin('forum')}>Форум</Button>
+        </div>
       </div>
       <div className="public-help-action"><strong>Нужна помощь или хочешь связаться с соседями?</strong>
         <Button type="primary" size="large" href="#contacts">Перейти к контактам <ArrowRightOutlined /></Button>
@@ -620,22 +651,26 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
         <Col xs={24} md={12} xl={6}><Card className="public-info-card" title="Часы работы"><Tag color="gold">Ожидает публикации</Tag><Paragraph>График приёма правления пока не подтверждён.</Paragraph></Card></Col>
         <Col xs={24} md={12} xl={6}><Card className="public-info-card" title="Местоположение"><Paragraph>Территория СПК «Хорошово-1»</Paragraph><a href="https://yandex.ru/maps/?ll=38.8144%2C55.1417&z=14" target="_blank" rel="noopener noreferrer">Открыть карту <ArrowRightOutlined /></a></Card></Col>
       </Row>
+      <div className="public-osm-map">
+        {mapUnavailable ? <div className="public-map-fallback">Встроенная карта временно недоступна. <a href="https://www.openstreetmap.org/?mlat=55.1417&mlon=38.8144#map=15/55.1417/38.8144" target="_blank" rel="noopener noreferrer">Открыть карту OpenStreetMap</a></div> :
+          <iframe title="Карта территории СПК «Хорошово-1»" loading="lazy" src="https://www.openstreetmap.org/export/embed.html?bbox=38.7944%2C55.1317%2C38.8344%2C55.1517&layer=mapnik&marker=55.1417%2C38.8144" onError={()=>setMapUnavailable(true)} />}
+      </div>
       <Card className="public-info-card" title="Официальные каналы и чаты" style={{marginTop:16}}>
         <Row gutter={[12,12]}>{content.messengerLinks.map(item=><Col xs={24} sm={12} lg={6} key={item.id}>
-          <div className="public-helper"><strong>{item.label}</strong><span>{item.note}</span>{isSafeExternalUrl(item.url)?<a href={item.url} target="_blank" rel="noopener noreferrer">Перейти в {item.label} <ArrowRightOutlined /></a>:<Tag color="gold">Ожидает публикации</Tag>}</div>
+          <div className="public-helper"><strong className="public-messenger-name">{item.label}</strong><span>{item.note}</span>{isSafeExternalUrl(item.url)?<a href={item.url} target="_blank" rel="noopener noreferrer">Перейти в {item.label} <ArrowRightOutlined /></a>:<Tag color="gold">Ожидает публикации</Tag>}</div>
         </Col>)}</Row>
       </Card>
       <Row gutter={[16,16]} style={{marginTop:16}}>
         <Col xs={24} md={12}><Card className="public-info-card" title="Вывоз ТКО"><strong>ООО «Каширский региональный оператор»</strong><Paragraph>Договор № КРО2019-9003083. График вывоза: лето (01.05–31.10) — 3 контейнера 1,1 м³ три раза в неделю; зима (01.11–30.04) — 2 контейнера по понедельникам; сетка сухих отходов — два раза в месяц. Телефон диспетчерской ООО «Каширский региональный оператор» ожидает публикации.</Paragraph></Card></Col>
-        <Col xs={24} md={12}><Card className="public-info-card" title="Расчистка снега"><Paragraph>Связь по вопросам расчистки — через правление. Прямой номер подрядчика ожидает публикации.</Paragraph></Card></Col>
+        
       </Row>
-      {apiEnabled && <Button type="primary" size="large" style={{marginTop:16}} onClick={onLogin}>Направить обращение <ArrowRightOutlined /></Button>}
+      {apiEnabled && <Button type="primary" size="large" style={{marginTop:16}} onClick={()=>onLogin()}>Направить обращение <ArrowRightOutlined /></Button>}
     </section>
 
     <footer className="public-footer"><div><strong>{content.organization}</strong><span>{content.legal.fullName}</span></div>
       <span>Открытость · Ответственность · Соседство</span>
       <span className="public-updated-at" aria-live="polite">Данные обновлены: {lastUpdated ? formatUpdatedTime(lastUpdated) : '—'}</span>
-      {apiEnabled && <Button type="link" onClick={onLogin}>Войти в кабинет <ArrowRightOutlined /></Button>}
+      {apiEnabled && <Button type="link" onClick={()=>onLogin()}>Войти в кабинет <ArrowRightOutlined /></Button>}
     </footer>
   </main></>;
 }
