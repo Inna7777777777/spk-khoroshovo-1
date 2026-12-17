@@ -59,7 +59,6 @@ const DATA_SOURCE = import.meta.env.VITE_DATA_SOURCE === 'api' ? 'api' : 'static
 const API_BASE_URL = (import.meta.env.VITE_API_URL ?? '').replace(/\/$/, '');
 const CACHE_KEY = `spk-public-data:v2:${DATA_SOURCE}:${API_BASE_URL}:${import.meta.env.BASE_URL}`;
 const CACHE_TTL_MS = 5 * 60 * 1000;
-const statusColors: Record<NetworkStatus, string> = { ok: 'green', seasonal: 'blue', warning: 'orange', pending: 'gold' };
 const formatRub = (value: number | null) => value===null?'—':value.toLocaleString('ru-RU', { style: 'currency', currency: 'RUB', maximumFractionDigits: 2 });
 const isSafeExternalUrl = (value: string | null | undefined): value is string => { if (!value) return false; try { const url = new URL(value); return url.protocol === 'https:' && !url.username && !url.password; } catch { return false; } };
 
@@ -307,6 +306,7 @@ function getPrerenderedData(): LoadedPublicData | undefined {
 
 export default function PublicLanding({ onLogin, apiEnabled = true, initialData = getPrerenderedData() }: { onLogin: (target?: 'chat'|'forum'|'calls'|'calendar'|'meetings'|'billing'|'contacts') => void; apiEnabled?: boolean; initialData?: LoadedPublicData }) {
   const [contrast, setContrast] = useState(false);
+  const [isScrolled, setIsScrolled] = useState(false);
   const [largeText, setLargeText] = useState(false);
   const [content, setContent] = useState<PublicContent | null>(initialData?.content ?? null);
   const [loading, setLoading] = useState(!initialData);
@@ -333,6 +333,18 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
   const mapLon = hasAccessPointCoordinates ? activeAccessPoint!.lon! : 38.8144;
   const osmEmbed = `https://www.openstreetmap.org/export/embed.html?bbox=${mapLon-0.0025}%2C${mapLat-0.0018}%2C${mapLon+0.0025}%2C${mapLat+0.0018}&layer=mapnik&marker=${mapLat}%2C${mapLon}`;
   const osmPointUrl = `https://www.openstreetmap.org/?mlat=${mapLat}&mlon=${mapLon}#map=18/${mapLat}/${mapLon}`;
+
+  useEffect(() => {
+    const updateScrollState = () => setIsScrolled(window.scrollY > 18);
+    updateScrollState();
+    window.addEventListener('scroll', updateScrollState, { passive: true });
+    return () => window.removeEventListener('scroll', updateScrollState);
+  }, []);
+
+  useEffect(() => {
+    document.documentElement.dataset.revealReady = 'true';
+    return () => { delete document.documentElement.dataset.revealReady; };
+  }, []);
 
   useEffect(() => {
     document.documentElement.dataset.contrast = contrast ? 'high' : 'normal';
@@ -496,7 +508,7 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
   }
 
   return <><a className="public-skip-link" href="#main-content">Перейти к основному содержимому</a><main className="public-landing" id="main-content" tabIndex={-1}>
-    <header className="public-topbar">
+    <header className={`public-topbar ${isScrolled ? 'is-scrolled' : ''}`}>
       <a className="public-brand" href="#top" aria-label="СПК ХОРОШОВО-1 — главная">
         <img className="public-brand-logo" src={`${imageBase}logo-khoroshovo-1.png`} alt="" />
         <span><strong>{content.organization}</strong><small>Официальный портал кооператива</small></span>
@@ -550,7 +562,7 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
           <Card className="public-info-card public-infrastructure-card" title={<><ThunderboltOutlined /> Инфраструктура</>}>
             {content.infrastructure.map(item => <div className="public-status-row" key={item.id}>
               <div><strong>{item.title}</strong><p>{item.detail}</p></div>
-              <Tag color={statusColors[item.status]}>{item.stateLabel}</Tag>
+              <span className="public-evidence-label">По опубликованным материалам: {item.stateLabel}</span>
             </div>)}
             <p className="public-source-note">Статусы и пояснения приведены по имеющимся документам и обращениям. Это не онлайн-мониторинг оборудования.</p>
           </Card>
@@ -576,7 +588,7 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
     </section>
 
     <section className="public-section public-budget-section public-reveal" id="budget">
-      <div className="public-section-heading"><div><Text className="public-eyebrow">ФИНАНСОВАЯ ОТКРЫТОСТЬ</Text><Title level={2}>Сметы и отчётность</Title></div><Tag color="green">Плановые показатели</Tag></div>
+      <div className="public-section-heading"><div><Text className="public-eyebrow">ФИНАНСОВАЯ ОТКРЫТОСТЬ</Text><Title level={2}>Сметы и отчётность</Title></div>{budgetLines.length ? <Tag color="blue">По загруженному документу</Tag> : <Tag>Смета не загружена</Tag>}</div>
       <Card className="public-budget-card">
         <div className="budget-period-switch"><label htmlFor="budget-period">Период сметы</label><select id="budget-period" value={budgetPeriodId} onChange={event=>setBudgetPeriodId(event.target.value as typeof budgetPeriodId)}>{budgetPeriods.map(period=><option key={period.id} value={period.id}>{period.label}</option>)}</select></div>
         {budgetLines.length ? <Alert type="success" showIcon message="Показатели рассчитаны по загруженному документу выбранного периода." /> : <Alert type="info" showIcon message="Документ сметы за выбранный период ещё не загружен — показатели появятся автоматически после загрузки файла" />}
@@ -603,14 +615,14 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
             {item.note && <small>{item.note}</small>}
           </div>;
         })}</div>
-        <div className="budget-accounting-summary"><Title level={4}>Сводные показатели ГИР БО</Title>
+        <details className="budget-accounting-details"><summary>Сводка по опубликованным формам ГИР БО · 2021–2025</summary><div className="budget-accounting-summary"><Title level={4}>Исторические показатели по опубликованной выгрузке</Title><Alert type="warning" showIcon message="Данные содержат расхождения и не подтверждают текущее состояние денежных средств или исполнение смет." description={content.accountingNote} />
           <p>Сводные строки бухгалтерской отчётности — отдельно от постатейного исполнения смет.</p>
           <div className="accounting-years">{content.accountingSummaryGirBo.map(row => <div key={row.year}>
             <strong>{row.year}</strong><span>Поступления <b>{formatRub(row.receivedRub)}</b></span>
             <span>Расходы <b>{formatRub(row.spentRub)}</b></span><span>Остаток <b>{formatRub(row.cashEndRub)}</b></span>
           </div>)}</div>
-          <p className="public-source-note">При сверке выявлены расхождения: 10 тыс. ₽, 1 тыс. ₽, 1 700 тыс. ₽ и 1 тыс. ₽. <a href={publicAssetUrl('data/gir-bo-anonymized-2021-2025.txt')} target="_blank" rel="noopener noreferrer">Полный текст сверки ГИР БО</a>.</p>
-        </div>
+          <p className="public-source-note">Постатейная и помесячная расшифровка расходов в выгрузках ГИР БО отсутствует. <a href={publicAssetUrl('data/gir-bo-anonymized-2021-2025.txt')} target="_blank" rel="noopener noreferrer">Открыть текст сверки ГИР БО</a>.</p>
+        </div></details>
       </Card>
     </section>
 

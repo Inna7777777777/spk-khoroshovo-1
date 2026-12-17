@@ -157,4 +157,16 @@ describe('fanOutExternalMessengers', () => {
       { channel: 'whatsapp', status: 'SENT' },
     ]);
   });
+  it('reports a missing transport result with a stable error code', async () => {
+    const send = (async () => undefined) as unknown as SendMessageFn;
+    const results = await fanOutExternalMessengers(
+      { ...baseInput, channels: ['telegram'] },
+      send,
+    );
+
+    assert.deepEqual(results, [
+      { channel: 'telegram', status: 'FAILED', reason: 'MESSENGER_CHANNEL_RESULT_MISSING' },
+    ]);
+  });
+
 });

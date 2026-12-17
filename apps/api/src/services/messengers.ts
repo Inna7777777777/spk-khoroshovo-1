@@ -384,20 +384,32 @@ export async function fanOutExternalMessengers(
   const { channels: requestedChannels, ...context } = input;
   const channels = [...(requestedChannels ?? ['max', 'vk', 'telegram', 'whatsapp'])];
 
-  return Promise.all(
-    channels.map(async (channel): Promise<MessengerSendResult> => {
+  const settled = await Promise.allSettled(
+    channels.map((channel): Promise<MessengerSendResult> => {
       try {
-        const result = await send(channel, context);
-        return { ...result, channel };
+        return Promise.resolve(send(channel, context));
       } catch (error) {
-        return {
-          channel,
-          status: 'FAILED',
-          reason: error instanceof Error ? error.message : 'MESSENGER_SEND_FAILED',
-        };
+        return Promise.reject(error);
       }
-    }),
+    },
+    ),
   );
+
+  return channels.map((channel, index): MessengerSendResult => {
+    try {
+      const result = settled[index];
+      if (!result) throw new Error('MESSENGER_CHANNEL_RESULT_MISSING');
+      if (result.status === 'rejected') throw result.reason;
+      if (!result.value) throw new Error('MESSENGER_CHANNEL_RESULT_MISSING');
+      return { ...result.value, channel };
+    } catch (error) {
+      return {
+        channel,
+        status: 'FAILED',
+        reason: error instanceof Error ? error.message : 'MESSENGER_SEND_FAILED',
+      };
+    }
+  });
 }
 
 

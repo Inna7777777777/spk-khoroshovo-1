@@ -35,7 +35,7 @@ try {
     announcements, meetings: normaliseMeetings(meetings), weather: null,
     weatherFallback: weatherFallback.message, updatedAt: new Date().toISOString(),
   };
-  const markup = renderToString(React.createElement(PublicLanding, { onLogin: () => {}, initialData }));
+  const markup = renderToString(React.createElement(PublicLanding, { onLogin: () => {}, initialData, apiEnabled: process.env.VITE_DATA_SOURCE !== 'static' }));
   const htmlPath = resolve(root, 'dist/index.html');
   const html = await readFile(htmlPath, 'utf8');
   const safeInitialData = JSON.stringify(initialData).replace(/</g, '\\u003c');
