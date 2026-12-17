@@ -21,7 +21,7 @@ const { Header, Sider, Content } = Layout;
 const USE_API = import.meta.env.VITE_DATA_SOURCE === 'api' || (import.meta.env.VITE_DATA_SOURCE !== 'static' && import.meta.env.VITE_USE_API !== 'false');
 const { Title, Text, Paragraph } = Typography;
 type Session = SessionContextResponse & { user?: { fullName?: string } };
-type NavKey = 'overview'|'member'|'chair'|'board'|'accounting'|'audit'|'calendar'|'billing'|'plots'|'chat'|'documents'|'meetings'|'appeals'|'landing'|'weather'|'calls'|'forum'|'integrations';
+type NavKey = 'overview'|'member'|'chair'|'board'|'accounting'|'audit'|'calendar'|'billing'|'plots'|'chat'|'documents'|'meetings'|'appeals'|'landing'|'weather'|'calls'|'forum'|'integrations'|'contacts';
 type Plot = { id: string; plotNumber: string; areaSotka?: string|number; status: PlotLegalStatus; cadastralNumber?: string|null };
 type EventItem = { id: string; title: string; kind?: string; type?: string; startsAt: string; endsAt?: string; description?: string|null; location?: string|null; accessPoint?: string|null; status?: string|null; documents?: Array<{id?:string;title:string;url?:string;path?:string}>; links?: Array<{label:string;url:string}> };
 type MessageItem = { id: string; body: string; createdAt: string; author?: { fullName?: string } };
@@ -34,6 +34,7 @@ const nav: NavItem[] = [
  {key:'accounting',label:'Бухгалтерия',icon:<WalletOutlined/>,permission:'cabinet:accountant'},
  {key:'audit',label:'Ревизионная комиссия и аудит',icon:<FileTextOutlined/>,anyPermission:['cabinet:auditor','audit:read']},
  {key:'calendar',label:'Календарь',icon:<CalendarOutlined/>,permission:'calendar:read'},
+ {key:'contacts',label:'Контакты',icon:<MessageOutlined/>},
  {key:'weather',label:'Погода',icon:<WifiOutlined/>},
  {key:'calls',label:'Аудио- и видеозвонки',icon:<MessageOutlined/>},
  {key:'forum',label:'Форум',icon:<CommentOutlined/>},
@@ -222,8 +223,24 @@ function ForumPage({session}:{session:Session}){
  const shown=USE_API?remoteTopics:topics;
  return <><Title level={2}>Форум кооператива</Title>{error&&<Alert type="error" message={error} style={{marginBottom:12}}/>}{USE_API&&remote.error&&<Alert type="warning" message="Не удалось загрузить обсуждения" description={remote.error}/>}<Card title={editingId?'Редактирование темы':'Новая тема'}><Space direction="vertical" style={{width:'100%'}}><Input value={title} onChange={e=>setTitle(e.target.value)} placeholder="Название темы"/><Input.TextArea value={body} onChange={e=>setBody(e.target.value)} rows={3} placeholder="Сообщение"/><Space><Button type="primary" onClick={()=>void add()} disabled={!title.trim()||!body.trim()}>{editingId?'Сохранить тему':'Создать тему'}</Button>{editingId&&<Button onClick={()=>{setEditingId(null);setTitle('');setBody('');}}>Отмена</Button>}</Space></Space></Card><Card title="Обсуждения" style={{marginTop:16}}>{USE_API&&remote.loading?<Spin/>:<List dataSource={shown} locale={{emptyText:'Тем пока нет'}} renderItem={t=><List.Item actions={(USE_API?remoteTopics.find(m=>m.id===t.id)?.id===t.id&&(remote.data??[]).some(m=>m.id===t.id&&(m.author?.id===session.userId||hasPermission(session.assignedRoles,'chat:moderate'))):hasPermission(session.assignedRoles,'chat:moderate')||session.activeRole==='CHAIRMAN'||session.activeRole==='BOARD')?[<Button key="edit" size="small" onClick={()=>{setEditingId(t.id);setTitle(t.title);setBody(t.body);}}>Изменить</Button>]:[]}><div style={{width:'100%'}}><Text strong>{t.title}</Text><Paragraph>{t.body}</Paragraph>{t.replies.map(r=><Paragraph key={r.id}>↳ {r.body}{r.author?' · '+r.author:''}</Paragraph>)}<Space.Compact style={{width:'100%'}}><Input value={replies[t.id]??''} onChange={e=>setReplies(v=>({...v,[t.id]:e.target.value}))} placeholder="Ответить"/><Button onClick={()=>void reply(t)}>Ответить</Button></Space.Compact></div></List.Item>}/>}</Card>{!USE_API&&<Alert type="info" showIcon style={{marginTop:12}} message="Темы и ответы хранятся локально в этом браузере и не синхронизируются с другими устройствами."/>}</>;
 }
+function ContactsPage({session,onEdit}:{session:Session;onEdit:()=>void}){
+ const channels=useResource<Array<{id:string;label:string;url:string|null;note:string}>>('messengers');
+ const canEdit=hasPermission(session.assignedRoles,'landing:edit_messengers');
+ const safeExternal=(value:string|null)=>{if(!value)return false;try{return ['http:','https:'].includes(new URL(value).protocol)}catch{return false}};
+ return <><Title level={2}>Контакты СПК «Хорошово-1»</Title>
+ <Row gutter={[16,16]}>
+ <Col xs={24} md={12}><Card title="Рабочий телефон"><Title level={4}><a href={`tel:${SPK_REQUISITES.phone.replace(/[^+0-9]/g,'')}`}>{SPK_REQUISITES.phone}</a></Title><Text type="secondary">Служебный телефон из реквизитов кооператива.</Text></Card></Col>
+ <Col xs={24} md={12}><Card title="Электронная почта"><Tag color="gold">Ожидает публикации</Tag><Paragraph>В старых репозиториях обнаружены разные адреса. До подтверждения актуального адреса ссылка не размещается.</Paragraph></Card></Col>
+ <Col xs={24} md={12}><Card title="График работы"><Tag color="gold">Ожидает публикации</Tag></Card></Col>
+ <Col xs={24} md={12}><Card title="Местоположение"><a href="https://yandex.ru/maps/?ll=38.8144%2C55.1417&z=14" target="_blank" rel="noopener noreferrer">Открыть карту территории <ArrowRightOutlined/></a></Card></Col>
+ </Row>
+ <Card title="Официальные каналы и чаты" style={{marginTop:16}}>{channels.error?<Alert type="info" message="Ссылки на каналы пока недоступны"/>:<List loading={channels.loading} dataSource={channels.data??[]} renderItem={c=><List.Item>{safeExternal(c.url)?<a href={c.url!} target="_blank" rel="noopener noreferrer">{c.label} — {c.note}</a>:<span>{c.label} · Ожидает публикации</span>}</List.Item>}/>}</Card>
+ <Row gutter={[16,16]} style={{marginTop:16}}><Col xs={24} md={12}><Card title="Вывоз ТКО"><Text strong>ООО «Каширский региональный оператор»</Text><Paragraph>Договор № КРО2019-9003083. Телефон диспетчерской и часы работы ожидают подтверждения.</Paragraph><Tag color="gold">Ожидает публикации</Tag></Card></Col><Col xs={24} md={12}><Card title="Расчистка снега"><Paragraph>Подрядчик и служебный контакт в проверенных материалах не найдены.</Paragraph><Tag color="gold">Ожидает публикации</Tag></Card></Col></Row>
+ <Space style={{marginTop:16}}><Button type="primary" onClick={()=>setPage('appeals')}>Направить обращение</Button>{canEdit&&<Button onClick={onEdit}>Редактировать ссылки и каналы</Button>}</Space>
+ </>;
+}
 function Page({page,session}:{page:NavKey;session:Session}) {
- switch(page){case 'overview':return <Overview/>;case 'weather':return <WeatherWidget/>;case 'calls':return <CallsPanel/>;case 'forum':return <ForumPage session={session}/>;case 'plots':return <Plots/>;case 'calendar':return <CalendarPage/>;case 'chat':return <ChatPage/>;case 'documents':return <Documents session={session}/>;case 'audit':return <AuditLogPage/>;case 'meetings':return <Meetings session={session}/>;case 'appeals':return <AppealsPage session={session}/>;case 'integrations':return <IntegrationsPanel role={session.activeRole}/>;case 'landing':return <LandingEditor role={session.activeRole}/>
+ switch(page){case 'overview':return <Overview/>;case 'weather':return <WeatherWidget/>;case 'calls':return <CallsPanel/>;case 'forum':return <ForumPage session={session}/>;case 'plots':return <Plots/>;case 'calendar':return <CalendarPage/>;case 'contacts':return <ContactsPage session={session} onEdit={()=>{window.dispatchEvent(new CustomEvent('spk:open-landing-editor'));}}/>;case 'chat':return <ChatPage/>;case 'documents':return <Documents session={session}/>;case 'audit':return <AuditLogPage/>;case 'meetings':return <Meetings session={session}/>;case 'appeals':return <AppealsPage session={session}/>;case 'integrations':return <IntegrationsPanel role={session.activeRole}/>;case 'landing':return <LandingEditor role={session.activeRole}/>
  case 'member':return <Generic title="Кабинет садовода" path="cabinet/member"/>;case 'chair':return <Generic title="Кабинет председателя" path="cabinet/chair"/>;case 'board':return <Generic title="Кабинет правления" path="cabinet/board"/>;case 'accounting':return <Generic title="Кабинет бухгалтера" path="cabinet/accounting"/>;case 'billing':return <Generic title="Начисления и оплаты" path="billing/charges"/>;}
 }
 export default function App(){
@@ -234,6 +251,7 @@ export default function App(){
  const visibleNav=useMemo(()=>nav.filter(n=>!n.permission&&!n.anyPermission||(n.permission?hasPermission(session?.assignedRoles??[],n.permission):n.anyPermission?.some(p=>hasPermission(session?.assignedRoles??[],p)))),[session]);
  const menuItems=useMemo<MenuProps['items']>(()=>visibleNav.map(n=>({key:n.key,icon:n.icon,label:n.label})),[visibleNav]);
  useEffect(()=>{if(!visibleNav.some(n=>n.key===page))setPage('overview');},[visibleNav,page]);
+ useEffect(()=>{const open=()=>setPage('landing');window.addEventListener('spk:open-landing-editor',open);return()=>window.removeEventListener('spk:open-landing-editor',open);},[]);
  if(!USE_API)return localMode?<LocalCabinet onExit={()=>setLocalMode(false)}/>:<PublicLanding onLogin={()=>setLocalMode(true)} apiEnabled={false}/>;
  if(checking)return <div className="portal-login-wrap"><Spin size="large"/></div>;if(!session)return loginMode ? <Login onLogin={setSession}/> : <PublicLanding onLogin={()=>setLoginMode(true)}/>;
  async function logout(){try{await api('auth/logout',{method:'POST'});}finally{setSession(null);}}
