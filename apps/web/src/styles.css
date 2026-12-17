@@ -970,3 +970,16 @@ html[data-contrast="high"] .portal-content .ant-typography-secondary,
 html[data-contrast="high"] .local-cabinet .ant-typography-secondary,
 html[data-contrast="high"] .accounting-cabinet .ant-typography-secondary,
 html[data-contrast="high"] .admin-console .ant-typography-secondary { color:#111!important; opacity:1!important; }
+
+/* Gate camera cards use the cooperative turquoise / ochre visual system. */
+.gate-cameras { margin: 1.25rem 0; }
+.gate-cameras .ant-card { border: 1px solid rgba(18, 126, 126, .22); border-radius: 18px; background: linear-gradient(145deg, #f1fffc 0%, #fffaf0 100%); }
+.gate-cameras .ant-card-head { border-bottom-color: rgba(180, 130, 40, .28); }
+.gate-cameras video, .gate-cameras iframe, .gate-cameras img { display: block; border-radius: 12px; overflow: hidden; }
+.gate-cameras .ant-tag { font-weight: 700; }
+.gate-camera-placeholder { min-height: 120px; display: grid; place-items: center; border-radius: 12px; color: #145c5b; background: #e5f7f3; }
+.local-cabinet, .accounting-cabinet, .admin-console { --cabinet-accent: #087f83; --cabinet-ochre: #a66a12; }
+.local-cabinet .ant-card-head-title, .accounting-cabinet .ant-card-head-title, .admin-console .ant-card-head-title { color: #075f63; }
+.local-cabinet .ant-btn-primary, .accounting-cabinet .ant-btn-primary, .admin-console .ant-btn-primary { background: #087f83; border-color: #087f83; color: #fff; }
+.local-cabinet .ant-btn-primary:hover, .accounting-cabinet .ant-btn-primary:hover, .admin-console .ant-btn-primary:hover { background: #06696c; border-color: #06696c; }
+.local-cabinet .ant-tag-gold, .accounting-cabinet .ant-tag-gold, .admin-console .ant-tag-gold { color: #714608; background: #fff0c7; border-color: #c28a2b; }
