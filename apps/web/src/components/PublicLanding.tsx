@@ -419,6 +419,9 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
   const budgetLines = budgetPeriodId === '2025-2026' ? (budgetMode === 'membership' ? content?.budget??[] : content?.targetBudget??[]) : (budgetMode === 'membership' ? activeBudgetPeriod.membershipLines : activeBudgetPeriod.targetLines);
   const displayedBudgetLines = useMemo(() => budgetLines.filter(item => (item.label + ' ' + (item.note ?? '')).toLocaleLowerCase('ru-RU').includes(budgetQuery.trim().toLocaleLowerCase('ru-RU'))).sort((a,b) => budgetSort === 'label' ? a.label.localeCompare(b.label,'ru') : (b.planRub ?? -1) - (a.planRub ?? -1)), [budgetLines,budgetQuery,budgetSort]);
   const budgetTotal = budgetMode === 'membership' ? activeBudgetPeriod.membershipTotal : activeBudgetPeriod.targetTotal;
+  const budgetPeriodTotal = budgetLines.length ? budgetLines.reduce((sum,line)=>sum+(Number(line.planRub)||0),0) : (budgetMode==='membership' ? activeBudgetPeriod.membershipTotal * (budgetPeriodId==='2026-2027'?17/12:1) : activeBudgetPeriod.targetTotal ?? 0);
+  const budgetYearTotal = budgetPeriodId==='2026-2027' ? budgetPeriodTotal*12/17 : budgetPeriodTotal;
+  const budgetPerPlotPeriod = budgetPeriodTotal / (budgetPeriods.find(period=>period.id===budgetPeriodId)?.id==='2024-2025'?267:budgetPeriodId==='2025-2026'?273:267);
   const exportBudget = (format: 'csv' | 'json') => {
     const title = budgetMode === 'membership' ? 'Смета по членским взносам' : 'Смета по целевым взносам';
     const payload = { title, period: content?.budgetPeriod ?? '', exportedAt: new Date().toISOString(), lines: displayedBudgetLines };
@@ -538,7 +541,7 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
         </div>
         <div className="budget-total-panel">
           <div><Text className="public-eyebrow">{budgetMode === 'membership' ? 'СМЕТА ПО ЧЛЕНСКИМ ВЗНОСАМ' : 'СМЕТА ПО ЦЕЛЕВЫМ ВЗНОСАМ'}</Text>
-            <Title level={2}>{formatRub(budgetTotal)}</Title><Text>Плановая сумма за год</Text>
+            <Title level={2}>{formatRub(budgetYearTotal)}</Title><Text>Плановая сумма за год</Text><div className="budget-period-calculated"><Text>В месяц: <strong>{formatRub(budgetPeriodTotal/(budgetPeriodId==='2026-2027'?17:12))}</strong></Text><Text>За период ({budgetPeriodId==='2026-2027'?17:12} мес.): <strong>{formatRub(budgetPeriodTotal)}</strong></Text><Text>На участок: <strong>{formatRub(budgetPerPlotPeriod)}</strong> за период</Text></div>
           </div><SafetyCertificateOutlined className="public-large-icon" />
         </div>
         <Paragraph className="budget-disclaimer">{budgetPeriodId==='2025-2026' ? (budgetMode==='membership' ? 'Принятая и действующая смета. Установленный членский взнос — 12 000,00 ₽/год (1 000,00 ₽/мес.), ежемесячно не позднее 10-го числа следующего месяца по п. 6.3 Устава.' : 'Принятая и действующая целевая смета: 9 статей; установленный целевой взнос — 5 000,00 ₽ с участка, единоразово до 30.06.2025.') : budgetPeriodId==='2024-2025' ? 'Показаны итоговые показатели периода; детализация статей в доступном наборе данных отсутствует.' : 'Предложенный проект ФЭО не является утверждённой сметой до представления документов и принятия решения Общим собранием.'}</Paragraph>
