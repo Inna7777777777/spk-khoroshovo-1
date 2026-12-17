@@ -56,7 +56,8 @@ const CACHE_KEY = `spk-public-data:v2:${DATA_SOURCE}:${API_BASE_URL}:${import.me
 const CACHE_TTL_MS = 5 * 60 * 1000;
 const statusColors: Record<NetworkStatus, string> = { ok: 'green', seasonal: 'blue', warning: 'orange', pending: 'gold' };
 const formatRub = (value: number | null) => value===null?'—':value.toLocaleString('ru-RU', { style: 'currency', currency: 'RUB', maximumFractionDigits: 2 });
-const isSafeExternalUrl = (value: string | null | undefined): value is string => { if (!value) return false; try { return new URL(value).protocol === 'https:'; } catch { return false; } };
+const isSafeExternalUrl = (value: string | null | undefined): value is string => { if (!value) return false; try { const url = new URL(value); return url.protocol === 'https:' && !url.username && !url.password; } catch { return false; } };
+const publicAssetUrl = (path: string) => `${import.meta.env.BASE_URL}${path.startsWith('/') ? path.slice(1) : path}`;
 const formatUpdatedTime = (value: string) => new Intl.DateTimeFormat('ru-RU', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Moscow' }).format(new Date(value));
 const navItems = [
   ['#open-info', 'Новости'], ['#weather', 'Погода'], ['#budget', 'Сметы'], ['#meetings', 'Собрания'],
@@ -308,7 +309,6 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
   const [budgetPeriodId, setBudgetPeriodId] = useState<'2024-2025' | '2025-2026' | '2026-2027'>('2025-2026');
   const [budgetQuery, setBudgetQuery] = useState('');
   const [budgetSort, setBudgetSort] = useState<'label' | 'plan'>('label');
-  const [channel, setChannel] = useState('max');
   const [selectedPoint, setSelectedPoint] = useState(0);
   const [territoryPlanOpen, setTerritoryPlanOpen] = useState(false);
   const [documentCategory, setDocumentCategory] = useState('all');
@@ -387,7 +387,6 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
     return () => { window.removeEventListener('spk-imported-data-changed', sync); window.removeEventListener('storage', sync); };
   }, [announcements, meetings, weather, weatherFallbackText, lastUpdated]);
 
-  const selectedMessenger = content?.messengerLinks.find(item => item.id === channel);
   const publicDocuments = (content?.documents ?? []).filter(doc => doc.isPublic !== false);
   const visibleDocuments = documentCategory === 'all' ? publicDocuments : publicDocuments.filter(doc => (doc.category ?? 'other') === documentCategory);
   const documentCategoryLabels: Record<string, string> = { charter: 'Устав и положения', meetings: 'Собрания и протоколы', finance: 'Сметы и финансы', revision: 'Ревизия', infrastructure: 'Инфраструктура', other: 'Прочее' };
@@ -516,7 +515,7 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
       <div className="public-section-heading"><div><Text className="public-eyebrow">ФИНАНСОВАЯ ОТКРЫТОСТЬ</Text><Title level={2}>Сметы и отчётность</Title></div><Tag color="green">Плановые показатели</Tag></div>
       <Card className="public-budget-card">
         <div className="budget-period-switch"><label htmlFor="budget-period">Период сметы</label><select id="budget-period" value={budgetPeriodId} onChange={event=>setBudgetPeriodId(event.target.value as typeof budgetPeriodId)}>{budgetPeriods.map(period=><option key={period.id} value={period.id}>{period.label}</option>)}</select></div>
-        <Alert type="info" showIcon message="Сметы" description={budgetLines.length ? 'Показатели рассчитаны по загруженному документу выбранного периода.' : 'Документ сметы за выбранный период ещё не загружен — показатели появятся автоматически после загрузки файла'} />
+        {budgetLines.length ? <Alert type="success" showIcon message="Показатели рассчитаны по загруженному документу выбранного периода." /> : <Alert type="info" showIcon message="Документ сметы за выбранный период ещё не загружен — показатели появятся автоматически после загрузки файла" />}
         <div className="budget-switch-row">
           <Segmented size="large" block value={budgetMode} onChange={value => setBudgetMode(value as 'membership' | 'target')}
             options={[{ label: 'Смета по членским взносам', value: 'membership' }, { label: 'Смета по целевым взносам', value: 'target' }]} />
@@ -525,7 +524,7 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
           <div><Text className="public-eyebrow">{budgetMode === 'membership' ? 'СМЕТА ПО ЧЛЕНСКИМ ВЗНОСАМ' : 'СМЕТА ПО ЦЕЛЕВЫМ ВЗНОСАМ'}</Text>
             <Title level={2}>{formatRub(budgetYearTotal)}</Title><Text>Плановая сумма за год</Text><div className="budget-period-calculated"><Text>В месяц: <strong>{formatRub(savedBudgetPeriod?.[budgetMode]?.monthTotalRub ?? null)}</strong></Text><Text>За период: <strong>{formatRub(budgetPeriodTotal)}</strong></Text><Text>На участок: <strong>{formatRub(savedBudgetPeriod?.[budgetMode]?.perPlotPeriodRub ?? null)}</strong> за период</Text></div>
           </div><SafetyCertificateOutlined className="public-large-icon" />
-        </div> : <p className="public-empty-state">Документ сметы за выбранный период ещё не загружен — показатели появятся автоматически после загрузки файла</p>}
+        </div> : null}
         {budgetLines.length > 0 && <Paragraph className="budget-disclaimer">Показатели рассчитаны автоматически по загруженному документу сметы.</Paragraph>}
         <div className="public-budget-tools"><input type="search" value={budgetQuery} onChange={event=>setBudgetQuery(event.target.value)} placeholder="Поиск по статьям сметы" aria-label="Поиск по статьям сметы"/><select value={budgetSort} onChange={event=>setBudgetSort(event.target.value as 'label'|'plan')} aria-label="Сортировка статей"><option value="label">По названию</option><option value="plan">По плановой сумме</option></select><Button onClick={()=>exportBudget('csv')}>CSV</Button><Button onClick={()=>exportBudget('json')}>JSON</Button><Button onClick={()=>window.print()}>Печать</Button></div>
         <div className="public-budget-lines">{displayedBudgetLines.map(item => {
@@ -546,7 +545,7 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
             <strong>{row.year}</strong><span>Поступления <b>{formatRub(row.receivedRub)}</b></span>
             <span>Расходы <b>{formatRub(row.spentRub)}</b></span><span>Остаток <b>{formatRub(row.cashEndRub)}</b></span>
           </div>)}</div>
-          <Alert type="info" showIcon message="Пояснение к сводным данным" description={content.accountingNote} />
+          <p className="public-source-note">При сверке выявлены расхождения: 10 тыс. ₽, 1 тыс. ₽, 1 700 тыс. ₽ и 1 тыс. ₽. <a href={publicAssetUrl('data/gir-bo-anonymized-2021-2025.txt')} target="_blank" rel="noopener noreferrer">Полный текст сверки ГИР БО</a>.</p>
         </div>
       </Card>
     </section>
@@ -570,29 +569,29 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
 
     <section className="public-section public-reveal public-documents-section" id="public-documents">
       <div className="public-section-heading"><div><Text className="public-eyebrow">ОТКРЫТЫЕ МАТЕРИАЛЫ</Text><Title level={2}>Публичные документы</Title></div></div>
-      <Card className="public-info-card"><Space wrap style={{marginBottom:16}}><Button type={documentCategory==='all'?'primary':'default'} onClick={()=>setDocumentCategory('all')}>Все</Button>{[...new Set(publicDocuments.map(doc=>doc.category??'other'))].map(category=><Button key={category} type={documentCategory===category?'primary':'default'} onClick={()=>setDocumentCategory(category)}>{documentCategoryLabels[category]??category}</Button>)}</Space>{visibleDocuments.length ? visibleDocuments.map(doc => <div className="public-document-row" key={doc.id}><div><strong>{doc.title}</strong><small>{doc.fileName}{doc.sizeLabel ? ` · ${doc.sizeLabel}` : ''}{doc.uploadedAt ? ` · Загружен ${new Intl.DateTimeFormat('ru-RU',{dateStyle:'short',timeStyle:'short',timeZone:'Europe/Moscow'}).format(new Date(doc.uploadedAt))}` : ''}</small>{doc.showTextPreview && doc.extractedText && <details style={{marginTop:8}}><summary>Читать текст документа</summary><div style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere',padding:12}}>{doc.extractedText}</div></details>}</div>{doc.path && <a href={`${import.meta.env.BASE_URL}${doc.path}`} target="_blank" rel="noopener noreferrer">Открыть / скачать <ArrowRightOutlined /></a>}</div>) : <p className="public-empty-state">Публичные документы пока не опубликованы.</p>}</Card>
+      <Card className="public-info-card"><Space wrap style={{marginBottom:16}}><Button type={documentCategory==='all'?'primary':'default'} onClick={()=>setDocumentCategory('all')}>Все</Button>{[...new Set(publicDocuments.map(doc=>doc.category??'other'))].map(category=><Button key={category} type={documentCategory===category?'primary':'default'} onClick={()=>setDocumentCategory(category)}>{documentCategoryLabels[category]??category}</Button>)}</Space>{visibleDocuments.length ? visibleDocuments.map(doc => <div className="public-document-row" key={doc.id}><div><strong>{doc.title}</strong><small>{doc.fileName}{doc.sizeLabel ? ` · ${doc.sizeLabel}` : ''}{doc.uploadedAt ? ` · Загружен ${new Intl.DateTimeFormat('ru-RU',{dateStyle:'short',timeStyle:'short',timeZone:'Europe/Moscow'}).format(new Date(doc.uploadedAt))}` : ''}</small>{doc.showTextPreview && doc.extractedText && <details style={{marginTop:8}}><summary>Читать текст документа</summary><div style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere',padding:12}}>{doc.extractedText}</div></details>}</div>{doc.path && <a href={publicAssetUrl(doc.path)} target="_blank" rel="noopener noreferrer">Открыть / скачать <ArrowRightOutlined /></a>}</div>) : <p className="public-empty-state">Публичные документы пока не опубликованы.</p>}</Card>
     </section>\n\n    <section className="public-section public-reveal" id="territory">
       <div className="public-section-heading"><div><Text className="public-eyebrow">НАША ТЕРРИТОРИЯ</Text><Title level={2}>Ключевые точки</Title></div><Text type="secondary">План территории и точки доступа</Text></div>
       <Card className="territory-map-card">
         <div className="territory-plan-preview">
           <button type="button" className="territory-plan-image-button" onClick={() => setTerritoryPlanOpen(true)} aria-label="Увеличить план территории">
-            <img src={`${imageBase}territory-plan.png`} alt="План территории СПК Хорошово-1" width="1600" height="1100" loading="lazy" decoding="async" /><span>Открыть крупнее</span>
+            <img src={publicAssetUrl('images/territory-plan.png')} alt="План территории СПК Хорошово-1" width="1600" height="1100" loading="lazy" decoding="async" /><span>Открыть крупнее</span>
           </button>
           <div className="territory-map-details">{content.accessPoints.map((point, index) => <button type="button"
             className={`territory-point ${selectedPoint === index ? 'is-active' : ''}`} key={point.id}
             onClick={() => setSelectedPoint(index)} aria-pressed={selectedPoint === index}>
-            <span className="territory-point-number">{index + 1}</span><span><strong>{point.name}</strong><small>{point.detail}</small></span>
+            <span className="territory-point-number">{index + 1}</span><span><strong>{point.name}</strong> — {point.detail}</span>
           </button>)}</div>
         </div>
         <details className="topo-plan-details"><summary>Инженерная схема и отметки рельефа</summary>
-          <img src={`${imageBase}topo-plan.png`} alt="Инженерная схема территории и отметки рельефа" width="1600" height="1100" loading="lazy" decoding="async" /></details>
+          <img src={publicAssetUrl('images/topo-plan.png')} alt="Инженерная схема территории и отметки рельефа" width="1600" height="1100" loading="lazy" decoding="async" /></details>
       </Card>
       <figure className="public-nature-panel"><Text className="public-eyebrow">ПЕЙЗАЖИ И ВПЕЧАТЛЕНИЯ</Text><Title level={3}>Природа и настроение</Title>
         <img className="public-nature-image" src={`${imageBase}Cartina.png`} alt="Художественный пейзаж: река и деревянный мостик" width="1200" height="675" loading="lazy" decoding="async" />
         <figcaption>Художественный пейзаж: река и деревянный мостик (Dejan Trajkovic, Connecting People)</figcaption>
       </figure>
       <Modal open={territoryPlanOpen} onCancel={() => setTerritoryPlanOpen(false)} footer={null} title="План территории СПК «Хорошово-1»" width="min(1100px, 96vw)">
-        <img className="territory-plan-modal-image" src={`${imageBase}territory-plan.png`} alt="Увеличенный план территории" />
+        <img className="territory-plan-modal-image" src={publicAssetUrl('images/territory-plan.png')} alt="Увеличенный план территории" />
       </Modal>
     </section>
 
@@ -605,24 +604,19 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
           <strong>{helper.role}</strong><span>{helper.contact}</span>{helper.note && <small>{helper.note}</small>}
         </div>)}</div>
       </div>
-      <div className="public-help-action"><strong>Чаты и каналы кооператива</strong>
-        <div className="public-channel-switch" role="group" aria-label="Выбор канала связи">
-          {content.messengerLinks.map(item => <Button key={item.id} className="public-channel-button" type={channel === item.id ? 'primary' : 'default'} onClick={() => setChannel(item.id)}>{item.label}</Button>)}
-        </div>
-        <p>{selectedMessenger?.note}</p>
-        {isSafeExternalUrl(selectedMessenger?.url) && <a className="public-external-link" href={selectedMessenger.url} target="_blank" rel="noopener noreferrer">Открыть {selectedMessenger.label} <ArrowRightOutlined /></a>}
-        {apiEnabled && <Button type="primary" size="large" onClick={onLogin}>Обратиться в правление <ArrowRightOutlined /></Button>}
+      <div className="public-help-action"><strong>Нужна помощь или хочешь связаться с соседями?</strong>
+        <Button type="primary" size="large" href="#contacts">Перейти к контактам <ArrowRightOutlined /></Button>
       </div>
     </section>
 
     <nav className="public-mobile-nav" aria-label="Быстрая навигация">
       <a href="#top"><span>⌂</span>Главная</a><a href="#open-info"><span>◈</span>Новости</a><a href="#budget"><span>₽</span>Сметы</a>
-      <a href="#meetings"><span>▦</span>Собрания</a><a href="#territory"><span>⌖</span>План</a>
+      <a href="#meetings"><span>▦</span>Собрания</a><a href="#territory"><span>⌖</span>План</a><a href="#contacts"><span>☎</span>Контакты</a>
     </nav>
     <section className="public-section public-reveal" id="contacts">
       <div className="public-section-heading"><div><Text className="public-eyebrow">ОФИЦИАЛЬНЫЕ КАНАЛЫ</Text><Title level={2}>Контакты СПК «Хорошово-1»</Title></div></div>
       <Row gutter={[16,16]}>
-        <Col xs={24} md={12} xl={6}><Card className="public-info-card" title="Рабочий телефон"><Title level={4}><a href={`tel:${SPK_REQUISITES.phone.replace(/[^+0-9]/g,'')}`}>{SPK_REQUISITES.phone}</a></Title><Text type="secondary">Служебный контакт, опубликованный в реквизитах проекта.</Text></Card></Col>
+        <Col xs={24} md={12} xl={6}><Card className="public-info-card" title="Рабочий телефон"><Title level={4}><a href="tel:+79778285015">+7 977 828 50 15</a></Title><Text type="secondary">Служебный контакт, опубликованный в реквизитах проекта.</Text></Card></Col>
         <Col xs={24} md={12} xl={6}><Card className="public-info-card" title="Электронная почта"><Tag color="gold">Ожидает публикации</Tag><Paragraph>Адреса из старых репозиториев расходятся; до подтверждения актуального адреса почта не публикуется.</Paragraph></Card></Col>
         <Col xs={24} md={12} xl={6}><Card className="public-info-card" title="Часы работы"><Tag color="gold">Ожидает публикации</Tag><Paragraph>График приёма правления пока не подтверждён.</Paragraph></Card></Col>
         <Col xs={24} md={12} xl={6}><Card className="public-info-card" title="Местоположение"><Paragraph>Территория СПК «Хорошово-1»</Paragraph><a href="https://yandex.ru/maps/?ll=38.8144%2C55.1417&z=14" target="_blank" rel="noopener noreferrer">Открыть карту <ArrowRightOutlined /></a></Card></Col>
@@ -633,8 +627,8 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
         </Col>)}</Row>
       </Card>
       <Row gutter={[16,16]} style={{marginTop:16}}>
-        <Col xs={24} md={12}><Card className="public-info-card" title="Вывоз ТКО"><strong>ООО «Каширский региональный оператор»</strong><Paragraph>Договор № КРО2019-9003083. Телефон диспетчерской и график вывоза ожидают публикации.</Paragraph><Tag color="gold">Ожидает публикации</Tag></Card></Col>
-        <Col xs={24} md={12}><Card className="public-info-card" title="Расчистка снега"><Paragraph>Служебный контакт подрядчика и порядок вызова техники пока не найдены в проверенных материалах.</Paragraph><Tag color="gold">Ожидает публикации</Tag></Card></Col>
+        <Col xs={24} md={12}><Card className="public-info-card" title="Вывоз ТКО"><strong>ООО «Каширский региональный оператор»</strong><Paragraph>Договор № КРО2019-9003083. График вывоза: лето (01.05–31.10) — 3 контейнера 1,1 м³ три раза в неделю; зима (01.11–30.04) — 2 контейнера по понедельникам; сетка сухих отходов — два раза в месяц. Телефон диспетчерской ООО «Каширский региональный оператор» ожидает публикации.</Paragraph></Card></Col>
+        <Col xs={24} md={12}><Card className="public-info-card" title="Расчистка снега"><Paragraph>Связь по вопросам расчистки — через правление. Прямой номер подрядчика ожидает публикации.</Paragraph></Card></Col>
       </Row>
       {apiEnabled && <Button type="primary" size="large" style={{marginTop:16}} onClick={onLogin}>Направить обращение <ArrowRightOutlined /></Button>}
     </section>

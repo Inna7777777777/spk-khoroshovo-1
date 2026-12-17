@@ -808,3 +808,12 @@ html[data-contrast="high"] body,html[data-contrast="high"] .public-landing,html[
 .record-tools .ant-space {
   align-items: center;
 }
+
+/* Декоративные слои не должны перехватывать клики по навигации и ссылкам. */
+.public-landing a,
+.public-landing button,
+.public-landing .ant-btn { position:relative; z-index:1; pointer-events:auto; }
+.public-landing .public-hero-image-shade,
+.public-landing .public-hero-image-shade::before,
+.public-landing .public-hero-image-shade::after { pointer-events:none; }
+.public-mobile-nav { z-index:20; pointer-events:auto; }
