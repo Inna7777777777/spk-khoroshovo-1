@@ -392,11 +392,29 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
   const visibleDocuments = documentCategory === 'all' ? publicDocuments : publicDocuments.filter(doc => (doc.category ?? 'other') === documentCategory);
   const documentCategoryLabels: Record<string, string> = { charter: 'Устав и положения', meetings: 'Собрания и протоколы', finance: 'Сметы и финансы', revision: 'Ревизия', infrastructure: 'Инфраструктура', other: 'Прочее' };
 
-  const budgetPeriods = [
+  const baseBudgetPeriods = [
     { id:'2024-2025' as const, label:'2024–2025 гг. (19.10.2024–19.10.2025, 12 мес.)', status:'Смета периода 2024–2025 гг.', description:'267 участков с правообладателями; 16 участков без правообладателя. Итого: 2 313 587,60 ₽/год (192 798,97 ₽/мес.). Базовый взнос: 8 665,12 ₽/год (722,09 ₽/мес.). Резерв 10% — 220 577 ₽/год; с резервом — 9 531,63 ₽/год (794,30 ₽/мес.).', membershipTotal:2313587.60, membershipMonth:192798.97, targetTotal:null as number|null, perPlot:'8 665,12 ₽/год; с резервом 9 531,63 ₽/год', membershipLines:[] as BudgetLine[], targetLines:[] as BudgetLine[] },
     { id:'2025-2026' as const, label:'2025–2026 гг. (12 мес.)', status:'ПРИНЯТАЯ И ДЕЙСТВУЮЩАЯ смета', description:'273 участка с правообладателями, 10 без правообладателя, 283 проектируемых участка. ЗОП — 140 022 м²; индивидуальные участки — 339 600 м².', membershipTotal:3277839.76, membershipMonth:273153.31, targetTotal:1370370.20, perPlot:'12 006,74 ₽/год (1 000,56 ₽/мес.); установленный взнос 12 000,00 ₽/год (1 000,00 ₽/мес.)', membershipLines:content?.budget??[], targetLines:content?.targetBudget??[] },
     { id:'2026-2027' as const, label:'01.08.2026–31.12.2027 (17 мес. + расчёт на 12 мес.)', status:'Предложенный проект ФЭО членов Правления — требуются документы и утверждение Общим собранием', description:'267 участков с правообладателями (после сверки реестра подлежит уточнению). Членская смета: 249 051,58 ₽/мес.; 2 988 618,96 ₽ за 12 мес.; 4 233 876,86 ₽ за 17 мес. Округлённый взнос на участок: 933 ₽/мес., 11 193 ₽ за 12 мес., 15 857 ₽ за 17 мес. Для нечленов — плата по ч. 3 ст. 5 ФЗ-217 без уставных пеней. Ц.1: устройство / ремонт / очистка ливневых канав — 25 м/час, предварительный расчёт 791 545,45 ₽ (2 964,59 ₽/уч.); требуются обмеры, КП и решение Общего собрания.', membershipTotal:2988618.96, membershipMonth:249051.58, targetTotal:791545.45, perPlot:'933 ₽/мес.; 11 193 ₽ за 12 мес.; 15 857 ₽ за 17 мес.', membershipLines:[{id:'debt-period',label:'1.1. Погашение задолженности за бездоговорный период',planRub:0,spentRub:null,note:'0 ₽; вне взноса.'},{id:'reserve-9',label:'Пункты 9.1–9.5 — резервные статьи',planRub:0,spentRub:null,note:'Резервные статьи, 0 ₽.'}], targetLines:[{id:'C1',label:'Ц.1. Устройство / ремонт / очистка ливневых канав (25 м/час)',planRub:791545.45,spentRub:null,note:'2 964,59 ₽/уч. Предварительный расчёт; требуются обмеры, коммерческие предложения и решение Общего собрания.'}] }
   ];
+  const budgetPeriods = baseBudgetPeriods.map(period => {
+    const saved = content?.budgetPeriods?.[period.id as BudgetPeriodId];
+    if (!saved) return period;
+    const membership = saved.membership.lines.length ? calculateBudgetPeriod(period.id as BudgetPeriodId, saved.membership.lines) : saved.membership;
+    const target = saved.target.lines.length ? calculateBudgetPeriod(period.id as BudgetPeriodId, saved.target.lines) : saved.target;
+    const membershipTotal = membership.months === 17 ? membership.yearTotalRub : membership.periodTotalRub;
+    return {
+      ...period,
+      membershipLines: membership.lines,
+      targetLines: target.lines,
+      membershipTotal,
+      membershipMonth: membership.monthTotalRub,
+      targetTotal: target.lines.length ? target.periodTotalRub : period.targetTotal,
+      perPlot: membership.months === 17
+        ? (membership.perPlotYearRub.toLocaleString('ru-RU',{maximumFractionDigits:2})+' ₽/год; '+membership.perPlotPeriodRub.toLocaleString('ru-RU',{maximumFractionDigits:2})+' ₽ за 17 мес.')
+        : membership.perPlotYearRub.toLocaleString('ru-RU',{maximumFractionDigits:2})+' ₽/год',
+    };
+  });
   const activeBudgetPeriod = budgetPeriods.find(period => period.id === budgetPeriodId)!;
   const budgetLines = budgetPeriodId === '2025-2026' ? (budgetMode === 'membership' ? content?.budget??[] : content?.targetBudget??[]) : (budgetMode === 'membership' ? activeBudgetPeriod.membershipLines : activeBudgetPeriod.targetLines);
   const displayedBudgetLines = useMemo(() => budgetLines.filter(item => (item.label + ' ' + (item.note ?? '')).toLocaleLowerCase('ru-RU').includes(budgetQuery.trim().toLocaleLowerCase('ru-RU'))).sort((a,b) => budgetSort === 'label' ? a.label.localeCompare(b.label,'ru') : (b.planRub ?? -1) - (a.planRub ?? -1)), [budgetLines,budgetQuery,budgetSort]);
