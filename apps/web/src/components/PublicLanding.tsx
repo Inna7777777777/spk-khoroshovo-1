@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Alert, Button, Card, Col, Modal, Progress, Row, Segmented, Skeleton, Space, Tag, Typography } from 'antd';
-import { BUDGET_PERIODS, calculateBudgetPeriod, dataAdapter, type BudgetPeriod, type BudgetPeriodId } from '../lib/dataAdapter';
+import { BUDGET_PERIODS, calculateBudgetPeriod, dataAdapter, isValidAccessPointCoordinates, type AccessPoint, type BudgetPeriod, type BudgetPeriodId } from '../lib/dataAdapter';
 import PublicCalendarRadio from './PublicCalendarRadio';
 import SiteContacts from './SiteContacts';
 import GateCameras from './GateCameras';
@@ -22,7 +22,7 @@ type PublicMeeting = { id: string; title: string; date: string; detail?: string;
 type MeetingData = { id: string; title: string; date?: string; quorum?: string; points?: string[]; startsAt?: string; form?: string; documents?: PublicDocument[] };
 type BudgetLine = { id: string; label: string; planRub: number | null; spentRub: number | null; note?: string; documents?: PublicDocument[] };
 type InfrastructureItem = { id: string; title: string; status: NetworkStatus; stateLabel: string; detail: string };
-type AccessPoint = { id: string; name: string; detail: string };
+
 type MessengerLink = { id: string; label: string; url: string | null; note: string };
 type LocalHelper = { id: string; role: string; contact: string; note: string };
 type AccountingYear = { year: number; receivedRub: number; spentRub: number; cashEndRub: number };
@@ -326,6 +326,12 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
   const [selectedPublicEvent, setSelectedPublicEvent] = useState<{id:string;title:string;date:string;category:string;description:string;target:'calendar'|'meetings'|'billing'|'contacts'}|null>(null);
   
   const imageBase = `${import.meta.env.BASE_URL}images/`;
+  const activeAccessPoint = content?.accessPoints?.[selectedPoint];
+  const hasExactAccessPoint = !!activeAccessPoint && isValidAccessPointCoordinates(activeAccessPoint.lat, activeAccessPoint.lon);
+  const mapLat = hasExactAccessPoint ? activeAccessPoint!.lat! : 55.1417;
+  const mapLon = hasExactAccessPoint ? activeAccessPoint!.lon! : 38.8144;
+  const osmEmbed = `https://www.openstreetmap.org/export/embed.html?bbox=${mapLon-0.008}%2C${mapLat-0.005}%2C${mapLon+0.008}%2C${mapLat+0.005}&layer=mapnik&marker=${mapLat}%2C${mapLon}`;
+  const osmPointUrl = `https://www.openstreetmap.org/?mlat=${mapLat}&mlon=${mapLon}#map=18/${mapLat}/${mapLon}`;
 
   useEffect(() => {
     document.documentElement.dataset.contrast = contrast ? 'high' : 'normal';
@@ -642,9 +648,12 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
         <details className="topo-plan-details"><summary>Инженерная схема и отметки рельефа</summary>
           <button type="button" className="territory-plan-image-button" onClick={() => { setSelectedPlan('topo'); setTerritoryPlanOpen(true); }} aria-label="Увеличить инженерную схему"><img src={publicAssetUrl('images/topo-plan.png')} alt="Инженерная схема территории и отметки рельефа" width="1600" height="1100" loading="lazy" decoding="async" /><span>Открыть крупнее</span></button></details>
         <div className="public-osm-territory" id="territory-osm-map">
-          <iframe title="Расположение массива СПК «ХОРОШОВО-1» на OpenStreetMap" loading="lazy" src="https://www.openstreetmap.org/export/embed.html?bbox=38.7944%2C55.1317%2C38.8344%2C55.1517&layer=mapnik&marker=55.1417%2C38.8144" />
-          <a href="https://www.openstreetmap.org/?mlat=55.1417&mlon=38.8144#map=16/55.1417/38.8144" target="_blank" rel="noopener noreferrer">Открыть точку массива на OpenStreetMap</a>
-          <span>Все точки доступа привязаны к общей точке массива; точные координаты отдельных калиток не задаются.</span>
+          <iframe title={`Точка доступа: ${activeAccessPoint?.name ?? 'массив СПК ХОРОШОВО-1'}`} loading="lazy" src={osmEmbed} />
+          <a href={osmPointUrl} target="_blank" rel="noopener noreferrer">{hasExactAccessPoint ? 'Открыть выбранную точку на OpenStreetMap' : 'Открыть точку массива на OpenStreetMap'}</a>
+          {' '}
+          {!hasExactAccessPoint && <span>Координаты точки не заданы — показана общая точка массива. </span>}
+          <span>Выбрана точка: {activeAccessPoint?.name ?? 'общая точка массива'}.</span>
+          {!hasExactAccessPoint && apiEnabled && <Button type="link" onClick={() => onLogin('landing')}>Настроить точку доступа</Button>}
         </div>
       </Card>
       <GateCameras />
@@ -654,7 +663,7 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
       </figure>
       <Modal open={territoryPlanOpen} onCancel={() => setTerritoryPlanOpen(false)} footer={null} title={selectedPlan==='topo'?"Инженерная схема территории":"План территории СПК «ХОРОШОВО-1»"} width="min(1100px, 96vw)">
         <img className="territory-plan-modal-image" src={publicAssetUrl(selectedPlan==='topo'?'images/topo-plan.png':'images/territory-plan.png')} alt={selectedPlan==='topo'?"Увеличенная инженерная схема":"Увеличенный план территории"} />
-        <p>Расположение массива: 55.1417, 38.8144. <a href="https://www.openstreetmap.org/?mlat=55.1417&mlon=38.8144#map=16/55.1417/38.8144" target="_blank" rel="noopener noreferrer">Открыть на OpenStreetMap</a></p>
+        <p>{activeAccessPoint?.name ?? 'Расположение массива'}: {mapLat.toFixed(6)}, {mapLon.toFixed(6)}. <a href={osmPointUrl} target="_blank" rel="noopener noreferrer">Открыть на OpenStreetMap</a></p>
       </Modal>
     </section>
 

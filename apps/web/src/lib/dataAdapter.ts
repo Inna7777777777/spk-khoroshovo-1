@@ -6,6 +6,8 @@
 export type DataMode = 'static' | 'api';
 type JsonRecord = Record<string, unknown>;
 export type BudgetPeriodId = '2025-2026' | '2026-2027';
+export type AccessPoint = { id: string; name: string; detail: string; lat?: number | null; lon?: number | null };
+export function isValidAccessPointCoordinates(lat: unknown, lon: unknown): lat is number { return typeof lat === 'number' && Number.isFinite(lat) && lat >= -90 && lat <= 90 && typeof lon === 'number' && Number.isFinite(lon) && lon >= -180 && lon <= 180; }
 export type BudgetLine = { id: string; label: string; planRub: number | null; spentRub: number | null; note?: string };
 export type BudgetPeriod = { periodId: BudgetPeriodId; label: string; ownerPlots: number; months: number; lines: BudgetLine[]; yearTotalRub: number; periodTotalRub: number; monthTotalRub: number; perPlotYearRub: number; perPlotPeriodRub: number };
 export const BUDGET_PERIODS: Record<BudgetPeriodId, Omit<BudgetPeriod, 'lines' | 'yearTotalRub' | 'periodTotalRub' | 'monthTotalRub' | 'perPlotYearRub' | 'perPlotPeriodRub'>> = {

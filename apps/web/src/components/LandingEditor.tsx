@@ -146,6 +146,9 @@ export default function LandingEditor({ role }: { role: RoleCode }) {
         {kind === 'accessPoints' && <>
           <Form.Item name={[field.name, 'name']} label="Название" rules={[{ required: true }]}><Input maxLength={120} /></Form.Item>
           <Form.Item name={[field.name, 'detail']} label="Описание"><Input maxLength={500} /></Form.Item>
+          <Form.Item name={[field.name, 'lat']} label="Широта (lat)" rules={[{ type: 'number', min: -90, max: 90, message: 'Допустимый диапазон: −90…90' }]}><InputNumber style={{width:'100%'}} min={-90} max={90} precision={7} placeholder="Не задана — общая точка массива" /></Form.Item>
+          <Form.Item name={[field.name, 'lon']} label="Долгота (lon)" rules={[{ type: 'number', min: -180, max: 180, message: 'Допустимый диапазон: −180…180' }]}><InputNumber style={{width:'100%'}} min={-180} max={180} precision={7} placeholder="Не задана — общая точка массива" /></Form.Item>
+          <Text type="secondary">Координаты можно оставить пустыми: тогда на карте будет показана общая точка массива.</Text>
         </>}
         {(kind === 'announcements' || kind === 'agendaProjects' || kind === 'revisionNotes') && <>
           <Form.Item name={[field.name, 'title']} label={kind === 'revisionNotes' ? 'Заголовок заключения / расхождения' : 'Заголовок'} rules={[{ required: true, whitespace: true }]}><Input maxLength={200} /></Form.Item>
