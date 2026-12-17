@@ -11,18 +11,18 @@ const defaults:Contact[]=[
  {id:'board-member',role:'Член правления',phone:'+7 915 414 61 61'}
 ];
 const fallbackMessengers:Messenger[]=[
- {id:'max',label:'MAX',url:null,note:'Группа СПК «Хорошово-1» в MAX'},
- {id:'whatsapp',label:'WhatsApp',url:null,note:'Чат СПК «Хорошово-1» в WhatsApp'},
- {id:'vk',label:'VK',url:null,note:'Сообщество СПК «Хорошово-1» во ВКонтакте'},
- {id:'telegram',label:'Telegram',url:null,note:'Канал СПК «Хорошово-1» в Telegram'}
+ {id:'max',label:'MAX',url:null,note:'Группа СПК «ХОРОШОВО-1» в MAX'},
+ {id:'whatsapp',label:'WhatsApp',url:null,note:'Чат СПК «ХОРОШОВО-1» в WhatsApp'},
+ {id:'vk',label:'VK',url:null,note:'Сообщество СПК «ХОРОШОВО-1» во ВКонтакте'},
+ {id:'telegram',label:'Telegram',url:null,note:'Канал СПК «ХОРОШОВО-1» в Telegram'}
 ];
 const isHttps=(value:string)=>{try{const u=new URL(value);return u.protocol==='https:'&&!u.username&&!u.password;}catch{return false;}};
 function ChannelIcon({id}:{id:Messenger['id']}) {
- const common={width:34,height:34,viewBox:'0 0 40 40',role:'img' as const,'aria-label':id};
- if(id==='max')return <svg {...common}><rect x="2" y="2" width="36" height="36" rx="11" fill="#168f91"/><path d="M9 27V13l11 9 11-9v14" fill="none" stroke="#fff" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round"/></svg>;
- if(id==='whatsapp')return <svg {...common}><circle cx="20" cy="20" r="18" fill="#168b55"/><path d="M11 30l1.5-5A12 12 0 1 1 17 29z" fill="none" stroke="#fff" strokeWidth="2.4" strokeLinejoin="round"/><path d="M15 14c1-1 2 0 2.5 1.5l1 2-1.2 1.4c1 2 2.5 3 4.5 3.8l1.5-1.5c1-.5 2.8.7 3 1.8.2 1.3-1.2 2.5-2.6 2.5-5.5-.3-11.2-6-10.7-10.2z" fill="#fff"/></svg>;
- if(id==='vk')return <svg {...common}><rect x="2" y="2" width="36" height="36" rx="10" fill="#2876c7"/><path d="M9 14h4c.8 5 3.3 8 5 8v-8h4v5c2-.2 3.5-2.3 4.4-5H31c-.7 3-2.3 5.2-4.5 6.7 2.3 1.2 4 3 5 5.3h-4.7c-1.2-2-2.7-3.3-4.8-3.7V28h-1.5C14.3 28 10 22.5 9 14z" fill="#fff"/></svg>;
- return <svg {...common}><circle cx="20" cy="20" r="18" fill="#279bd7"/><path d="M9 19l21-8-5 20-6-6-4 4v-7z" fill="#fff"/><path d="M15 22l10-7-6 10" fill="none" stroke="#279bd7" strokeWidth="1.3"/></svg>;
+ const common={width:52,height:52,viewBox:'0 0 40 40',role:'img' as const,'aria-label':id};
+ if(id==='max')return <svg {...common}><rect x="2" y="2" width="36" height="36" rx="11" fill="#2b5cff"/><path d="M9 27V13l11 9 11-9v14" fill="none" stroke="#fff" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round"/></svg>;
+ if(id==='whatsapp')return <svg {...common}><circle cx="20" cy="20" r="18" fill="#128C7E"/><path d="M11 30l1.5-5A12 12 0 1 1 17 29z" fill="none" stroke="#fff" strokeWidth="2.4" strokeLinejoin="round"/><path d="M15 14c1-1 2 0 2.5 1.5l1 2-1.2 1.4c1 2 2.5 3 4.5 3.8l1.5-1.5c1-.5 2.8.7 3 1.8.2 1.3-1.2 2.5-2.6 2.5-5.5-.3-11.2-6-10.7-10.2z" fill="#fff"/></svg>;
+ if(id==='vk')return <svg {...common}><rect x="2" y="2" width="36" height="36" rx="10" fill="#0077FF"/><path d="M9 14h4c.8 5 3.3 8 5 8v-8h4v5c2-.2 3.5-2.3 4.4-5H31c-.7 3-2.3 5.2-4.5 6.7 2.3 1.2 4 3 5 5.3h-4.7c-1.2-2-2.7-3.3-4.8-3.7V28h-1.5C14.3 28 10 22.5 9 14z" fill="#fff"/></svg>;
+ return <svg {...common}><circle cx="20" cy="20" r="18" fill="#229ED9"/><path d="M9 19l21-8-5 20-6-6-4 4v-7z" fill="#fff"/><path d="M15 22l10-7-6 10" fill="none" stroke="#279bd7" strokeWidth="1.3"/></svg>;
 }
 const envBots=()=>{const env=import.meta.env as ImportMetaEnv&{VITE_MAX_BOT_PUBLIC_URL?:string;VITE_WHATSAPP_BOT_PUBLIC_URL?:string};return{maxUrl:env.VITE_MAX_BOT_PUBLIC_URL??'',whatsappUrl:env.VITE_WHATSAPP_BOT_PUBLIC_URL??''};};
 export default function SiteContacts({editable=false}:{editable?:boolean}){
