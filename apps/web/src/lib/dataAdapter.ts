@@ -149,6 +149,7 @@ export class DataAdapter {
     const rows = await this.list<T>(collection);
     const next = [...rows.filter(row => row.id !== value.id), value];
     await writeOverlay(collection, next);
+    notifyDataChanged(collection);
     return value;
   }
   async remove(collection: string, id: string): Promise<void> {
