@@ -24,6 +24,8 @@ export default function PublicCalendarRadio({events=[]}:{events?:CalendarEvent[]
   const [playing,setPlaying]=useState(false);
   const [volume,setVolume]=useState(35);
   const [streamError,setStreamError]=useState(false);
+  const [repeat,setRepeat]=useState(false);
+  const [shuffle,setShuffle]=useState(false);
   const audioRef=useRef<HTMLAudioElement|null>(null);
   const audioContextRef=useRef<AudioContext|null>(null);
   const oscillatorsRef=useRef<OscillatorNode[]>([]);
@@ -57,7 +59,8 @@ export default function PublicCalendarRadio({events=[]}:{events?:CalendarEvent[]
     {value:'classical',label:'Classical Radio — спокойная классика',url:'https://streams.ilovemusic.de/iloveradio17.mp3'},
     {value:'acoustic',label:'SomaFM — Folk Forward (акустика)',url:'https://ice1.somafm.com/folkfwd-128-mp3'},
     {value:'ambient',label:'SomaFM — Drone Zone (эмбиент)',url:'https://ice1.somafm.com/dronezone-128-mp3'},
-    {value:'instrumental',label:'SomaFM — Deep Space One',url:'https://ice1.somafm.com/deepspaceone-128-mp3'}
+    {value:'instrumental',label:'SomaFM — Deep Space One',url:'https://ice1.somafm.com/deepspaceone-128-mp3'},
+    {value:'dacha',label:'Радио Дача (92,4 FM)',url:''}
   ];
   function stopGenerated(){oscillatorsRef.current.forEach(o=>{try{o.stop();}catch{}});oscillatorsRef.current=[];gainRef.current?.disconnect();gainRef.current=null;}
   async function playGenerated(){
@@ -68,16 +71,18 @@ export default function PublicCalendarRadio({events=[]}:{events?:CalendarEvent[]
     await context.resume();
     stopGenerated();
     const gain=context.createGain();gain.gain.value=volume/100*0.12;gain.connect(context.destination);gainRef.current=gain;
-    const melodies:Record<string,number[]>={local:[174.61,220,261.63], 'local-piano':[261.63,329.63,392], 'local-bells':[523.25,659.25,783.99], 'local-rain':[146.83,196,246.94]};
-    (melodies[station]??melodies.local).forEach((frequency,index)=>{const oscillator=context.createOscillator();const voice=context.createGain();oscillator.type=station==='local-bells'?'triangle':'sine';oscillator.frequency.value=frequency;voice.gain.value=[0.35,0.22,0.16][index];oscillator.connect(voice);voice.connect(gain);oscillator.start();oscillatorsRef.current.push(oscillator);});
+    const melodies:Record<string,number[]>={local:[174.61,220,261.63,220,196,220,261.63,293.66],'local-piano':[261.63,329.63,392,329.63,293.66,349.23,440,392],'local-bells':[523.25,659.25,783.99,659.25,587.33,698.46,880,783.99],'local-rain':[146.83,196,246.94,196,164.81,220,261.63,220],'local-garden':[261.63,329.63,392,523.25,392,329.63,293.66,349.23],'local-pond':[196,246.94,293.66,392,293.66,246.94,220,261.63],'local-rain-warm':[174.61,207.65,261.63,311.13,261.63,207.65,196,233.08],'local-pine':[146.83,185,220,293.66,220,185,164.81,196],'local-breeze':[220,277.18,329.63,440,329.63,277.18,246.94,293.66]};
+    (melodies[station]??melodies.local).forEach((frequency,index)=>{const oscillator=context.createOscillator();const voice=context.createGain();oscillator.type=station==='local-bells'?'triangle':'sine';oscillator.frequency.value=frequency;const at=context.currentTime+index*0.72;voice.gain.setValueAtTime(0.0001,at);voice.gain.linearRampToValueAtTime(volume/100*0.10,at+0.08);voice.gain.exponentialRampToValueAtTime(0.0001,at+0.65);oscillator.connect(voice);voice.connect(gain);oscillator.start(at);oscillator.stop(at+0.7);oscillatorsRef.current.push(oscillator);});
     setPlaying(true);
   }
   async function togglePlayback(){
+    if(station==='dacha'){setStreamError(true);setPlaying(false);return;}
     if(station.startsWith('local')){if(playing){stopGenerated();setPlaying(false);}else await playGenerated();return;}
     if(!audioRef.current)return;
     if(playing){audioRef.current.pause();setPlaying(false);}else{try{await audioRef.current.play();setStreamError(false);setPlaying(true);}catch{setStreamError(true);setPlaying(false);}}
   }
   function chooseStation(value:string){if(audioRef.current)audioRef.current.pause();stopGenerated();setPlaying(false);setStreamError(false);setStation(value);}
+  function nextStation(){const options=[...streams.map(s=>s.value),'local-garden','local-pond','local-rain-warm','local-pine','local-breeze'];const current=options.indexOf(station);const next=shuffle?options[Math.floor(Math.random()*options.length)]!:options[(current+1)%options.length]!;chooseStation(next);}
   function changeVolume(value:number){setVolume(value);if(gainRef.current)gainRef.current.gain.value=value/100*0.12;if(audioRef.current)audioRef.current.volume=value/100;}
   return <section className="public-calendar-radio-grid">
     <Card className="public-calendar-card" title={<Title level={3}>Календарь событий</Title>}>
@@ -98,11 +103,11 @@ export default function PublicCalendarRadio({events=[]}:{events?:CalendarEvent[]
       {activeEvent&&<div className="public-calendar-detail"><Title level={4}>{activeEvent.title}</Title><Text strong>{activeEvent.date} · {activeEvent.category}</Text><Paragraph>{activeEvent.description}</Paragraph><a href={activeEvent.target==='billing'?'#budget':activeEvent.target==='contacts'?'#contacts':'#meetings'}>Перейти к разделу <span aria-hidden="true">→</span></a></div>}
     </Card>
     <Card className="public-radio-card" title={<Title level={3}>Радио и музыка</Title>}>
-      <audio ref={audioRef} src={station.startsWith('local')?undefined:streams.find(s=>s.value===station)?.url} preload="none" onError={()=>{setStreamError(true);setPlaying(false);}} onEnded={()=>setPlaying(false)}/>
+      <audio ref={audioRef} src={station.startsWith('local')||station==='dacha'?undefined:streams.find(s=>s.value===station)?.url} preload="none" onError={()=>{setStreamError(true);setPlaying(false);}} onEnded={()=>{if(repeat&&audioRef.current){audioRef.current.currentTime=0;void audioRef.current.play().catch(()=>setStreamError(true));}else{setPlaying(false);if(shuffle)nextStation();}}}/>
       <Space direction="vertical" size="middle" style={{width:'100%'}}>
-        <Select value={station} onChange={chooseStation} options={[...streams.map(s=>({value:s.value,label:s.label})),{value:'local',label:'Тёплый эмбиент (офлайн)'},{value:'local-piano',label:'Мягкие клавиши (офлайн)'},{value:'local-bells',label:'Хрустальные колокольчики (офлайн)'},{value:'local-rain',label:'Дождливый вечер (офлайн)'}]} />
-        <Button type="primary" onClick={()=>void togglePlayback()}>{playing?'Пауза':'Играть'}</Button>
-        {streamError&&<div className="public-radio-error" role="status">Этот поток временно недоступен в браузере. Выбери другую станцию или включи локальную фоновую музыку.</div>}
+        <Select value={station} onChange={chooseStation} options={[...streams.map(s=>({value:s.value,label:s.label})),{value:'local',label:'Тёплый эмбиент (офлайн)'},{value:'local-piano',label:'Мягкие клавиши (офлайн)'},{value:'local-bells',label:'Хрустальные колокольчики (офлайн)'},{value:'local-rain',label:'Дождливый вечер (офлайн)'},{value:'local-garden',label:'Утро в саду (офлайн)'},{value:'local-pond',label:'Вечер у пруда (офлайн)'},{value:'local-rain-warm',label:'Тёплый дождь (офлайн)'},{value:'local-pine',label:'Сосновый бор (офлайн)'},{value:'local-breeze',label:'Летний бриз (офлайн)'}]} />
+        <Space wrap><Button type="primary" onClick={()=>void togglePlayback()}>{playing?'Пауза':'Играть'}</Button><Button onClick={nextStation}>Следующая станция / мелодия</Button><Button type={repeat?'primary':'default'} onClick={()=>setRepeat(v=>!v)}>Повтор: {repeat?'вкл':'выкл'}</Button><Button type={shuffle?'primary':'default'} onClick={()=>setShuffle(v=>!v)}>Перемешивание: {shuffle?'вкл':'выкл'}</Button></Space>
+        {streamError&&<div className="public-radio-error" role="status">{station==='dacha'?'Для Радио Дача используй официальный веб-плеер: правообладатель запрещает стороннее встраивание и трансляцию прямого потока.':'Этот поток временно недоступен в браузере (возможны сеть, CORS или региональные ограничения). Переключись на соседнюю станцию или локальную мелодию.'}<Space wrap style={{marginTop:8}}>{station==='dacha'&&<a href="https://www.radiodacha.ru/player.htm" target="_blank" rel="noopener noreferrer"><Button type="primary">Открыть официальный плеер Радио Дача</Button></a>}<Button onClick={nextStation}>Переключиться на другую станцию</Button></Space></div>}
         <label className="public-radio-volume">Громкость <Slider min={0} max={100} value={volume} onChange={changeVolume}/></label>
         {station.startsWith('local')&&<Text type="secondary">Нежный оригинальный звуковой фон генерируется на устройстве после нажатия «Играть».</Text>}
       </Space>
