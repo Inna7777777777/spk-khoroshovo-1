@@ -770,3 +770,11 @@ html,body { background:#FAF7F0!important; }
 .public-help { background:#0B6E75!important; }
 .public-landing a { text-decoration-color:#D48A29; }
 html[data-contrast="high"] body,html[data-contrast="high"] .public-landing,html[data-contrast="high"] .portal-shell { background:#fff!important; color:#000!important; }
+
+
+.public-budget-tools { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin:14px 0; }
+.public-budget-tools input,.public-budget-tools select { min-height:36px; padding:7px 10px; border:1px solid var(--pub-line); border-radius:9px; background:#fff; color:var(--pub-ink); }
+.public-budget-tools input { flex:1 1 220px; min-width:160px; }
+.public-budget-tools select { flex:0 1 190px; }
+@media(max-width:560px) { .public-budget-tools>* { flex:1 1 100%; } }
+@media print { .public-budget-tools,.public-mobile-nav,.public-header-actions { display:none!important; } .public-budget-card { break-inside:avoid; box-shadow:none!important; } }
