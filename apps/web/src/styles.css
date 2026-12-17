@@ -946,3 +946,12 @@ html[data-contrast="high"] .public-landing .public-contact-card .ant-card-body {
 }
 html[data-contrast="high"] .public-calendar-card,html[data-contrast="high"] .public-radio-card { border:2px solid #111; }
 html[data-contrast="high"] .public-calendar-day.has-events { background:#fff!important; color:#111!important; border:2px solid #111; }
+
+.cabinet-widgets .ant-card { height:100%; border:1px solid #2ec4b6; border-top:4px solid #149e92; border-radius:15px; }
+.cabinet-calendar-grid { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:4px; margin:12px 0; }
+.cabinet-calendar-grid>button,.cabinet-calendar-grid>b { min-width:0; min-height:34px; display:grid; place-items:center; border:1px solid #83d8cf; border-radius:7px; background:#fff; color:#102b2a; }
+.cabinet-calendar-grid>button.selected { background:#149e92; color:#fff; border-color:#075b56; font-weight:800; }
+.cabinet-calendar-grid>button:disabled { visibility:hidden; }
+.cabinet-calendar-events { display:grid; gap:6px; }
+html[data-contrast="high"] .cabinet-calendar-grid>button,html[data-contrast="high"] .cabinet-calendar-grid>b { border:2px solid #000; color:#000; background:#fff; }
+html[data-contrast="high"] .cabinet-calendar-grid>button.selected { background:#000; color:#fff; }

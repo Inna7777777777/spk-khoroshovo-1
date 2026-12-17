@@ -3,7 +3,6 @@ import { Alert, Button, Card, Col, Row, Select, Space, Statistic, Table, Tag, Ty
 import type { ColumnsType } from 'antd/es/table';
 import BulkImportPanel from './BulkImportPanel';
 import IntegrationsPanel from './IntegrationsPanel';
-import CabinetWeatherCalendar from './CabinetWeatherCalendar';
 import { BUDGET_PERIODS, calculateBudgetPeriod, dataAdapter, type BudgetPeriod, type BudgetPeriodId } from '../lib/dataAdapter';
 
 const { Title, Text } = Typography;
@@ -41,7 +40,7 @@ export default function AccountingCabinet({role='ACCOUNTANT'}:{role?:string}){
  const exportJson=()=>download('spk-accounting-'+section+'-'+periodId+'.json',JSON.stringify({period,section,gir,documents},null,2),'application/json');
  const exportCsv=()=>{const rows=[['id','label','planRub','spentRub'],...period.lines.map(line=>[line.id,line.label,line.planRub??'',line.spentRub??''])];download('spk-budget-'+section+'-'+periodId+'.csv',rows.map(row=>row.map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(';')).join('\r\n'),'text/csv;charset=utf-8');};
  return <Space className="portal-content accounting-cabinet" direction="vertical" size="large" style={{width:'100%'}}>
-  <div><Title level={2}>Кабинет бухгалтера</Title><Text type="secondary">Сметы, фактическое исполнение, сверка ГИР БО и документы.</Text></div><CabinetWeatherCalendar/>
+  <div><Title level={2}>Кабинет бухгалтера</Title><Text type="secondary">Сметы, фактическое исполнение, сверка ГИР БО и документы.</Text></div>
   {error&&<Alert type="warning" showIcon message="Часть данных недоступна" description={error}/>}
   <Card title="Смета по периодам" loading={loading}>
    <Space wrap style={{marginBottom:16}}><Select value={section} onChange={setSection} options={[{value:'membershipBudget',label:'Членские взносы'},{value:'targetBudget',label:'Целевые взносы'}]} style={{minWidth:220}}/><Select value={periodId} onChange={setPeriodId} options={periods.map(p=>({value:p.periodId,label:p.label}))} style={{minWidth:220}}/><Button onClick={exportCsv}>Экспорт CSV</Button><Button onClick={exportJson}>Экспорт JSON</Button></Space>

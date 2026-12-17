@@ -5,13 +5,12 @@
  */
 export type DataMode = 'static' | 'api';
 type JsonRecord = Record<string, unknown>;
-export type BudgetPeriodId = '2024-2025' | '2025-2026' | '2026-2027';
+export type BudgetPeriodId = '2025-2026' | '2026-2027';
 export type BudgetLine = { id: string; label: string; planRub: number | null; spentRub: number | null; note?: string };
 export type BudgetPeriod = { periodId: BudgetPeriodId; label: string; ownerPlots: number; months: number; lines: BudgetLine[]; yearTotalRub: number; periodTotalRub: number; monthTotalRub: number; perPlotYearRub: number; perPlotPeriodRub: number };
 export const BUDGET_PERIODS: Record<BudgetPeriodId, Omit<BudgetPeriod, 'lines' | 'yearTotalRub' | 'periodTotalRub' | 'monthTotalRub' | 'perPlotYearRub' | 'perPlotPeriodRub'>> = {
-  '2024-2025': { periodId: '2024-2025', label: '2024–2025 гг.', ownerPlots: 267, months: 12 },
   '2025-2026': { periodId: '2025-2026', label: '2025–2026 гг.', ownerPlots: 267, months: 12 },
-  '2026-2027': { periodId: '2026-2027', label: '01.08.2026–31.12.2027', ownerPlots: 267, months: 17 },
+  '2026-2027': { periodId: '2026-2027', label: '2026–2027 гг.', ownerPlots: 267, months: 17 },
 };
 export function calculateBudgetPeriod(periodId: BudgetPeriodId, lines: BudgetLine[], annualFallbackRub = 0, periodFallbackRub = 0, ownerPlots = BUDGET_PERIODS[periodId].ownerPlots): BudgetPeriod {
   const meta = BUDGET_PERIODS[periodId];
@@ -29,7 +28,6 @@ const LS_PREFIX = 'spk-data-overlay:';
 const API_ROOT = (import.meta.env.VITE_API_URL ?? '/api').replace(/\/$/, '');
 const STATIC_FILES: Record<string, string> = {
   landing: 'landing.json', infrastructure: 'infrastructure.json',
-  membershipBudget: 'budget-membership.json', targetBudget: 'budget-target.json',
   announcements: 'announcements.json', meetings: 'meetings.json',
   accessPoints: 'access-points.json', messengers: 'messengers.json',
   weatherFallback: 'weather-fallback.json',

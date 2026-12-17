@@ -267,8 +267,8 @@ export async function loadPublicData(force = false): Promise<LoadedPublicData> {
   const [landing, infrastructure, budget, targetBudget, announcements, meetings, messengers, accessPoints, weatherFallbackData] = await Promise.all([
     fetchJson<Omit<PublicContent, 'infrastructure' | 'budget' | 'targetBudget' | 'accessPoints' | 'messengerLinks'>>(`${dataBase}landing.json`, force),
     fetchJson<InfrastructureItem[]>(`${dataBase}infrastructure.json`, force),
-    fetchJson<BudgetLine[]>(`${dataBase}budget-membership.json`, force),
-    fetchJson<BudgetLine[]>(`${dataBase}budget-target.json`, force),
+    Promise.resolve([] as BudgetLine[]),
+    Promise.resolve([] as BudgetLine[]),
     fetchJson<Announcement[]>(`${dataBase}announcements.json`, force),
     fetchJson<MeetingData[]>(`${dataBase}meetings.json`, force),
     fetchJson<MessengerLink[]>(`${dataBase}messengers.json`, force),
