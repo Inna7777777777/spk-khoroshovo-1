@@ -22,7 +22,6 @@ type NavKey = 'overview'|'member'|'chair'|'board'|'accounting'|'audit'|'calendar
 type Plot = { id: string; plotNumber: string; areaSotka?: string|number; status: PlotLegalStatus; cadastralNumber?: string|null };
 type EventItem = { id: string; title: string; kind: string; startsAt: string; description?: string|null };
 type MessageItem = { id: string; body: string; createdAt: string; author?: { fullName?: string } };
-type DocItem = { id: string; title: string; category: string };
 type NavItem = { key: NavKey; label: string; icon: ReactNode; permission?: Permission; anyPermission?: Permission[] };
 const nav: NavItem[] = [
  {key:'overview',label:'Обзор',icon:<DashboardOutlined/>},
