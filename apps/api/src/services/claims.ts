@@ -15,7 +15,7 @@ function parseDate(value: string | undefined, code: string): Date {
   return date;
 }
 function parsePeriod(value: string): { label: string; dueDate: Date } {
-  const match = /^(\\d{4})-(0[1-9]|1[0-2])$/.exec(value);
+  const match = /^(\d{4})-(0[1-9]|1[0-2])$/.exec(value);
   if (!match) throw new Error('CLAIM_PERIOD_MUST_BE_YYYY_MM');
   const year = Number(match[1]); const month = Number(match[2]);
   return { label: `${match[1]}-${match[2]}`, dueDate: new Date(Date.UTC(year, month, 10)) };
@@ -33,13 +33,13 @@ function bankDetails(): Record<string, string> | null {
 function formatBankDetails(details: Record<string, string> | null): string {
   if (!details) return 'Реквизиты расчётного счёта не заполнены в серверных настройках СПК. Запросите актуальные реквизиты у бухгалтерии; платёж по неподтверждённым реквизитам не производите.';
   const labels: Record<string, string> = { recipient: 'Получатель', bankName: 'Банк', account: 'Расчётный счёт', bik: 'БИК', correspondentAccount: 'Корреспондентский счёт', inn: 'ИНН', kpp: 'КПП' };
-  return Object.entries(details).map(([key, value]) => `${labels[key] ?? key}: ${value}`).join('\\n');
+  return Object.entries(details).map(([key, value]) => `${labels[key] ?? key}: ${value}`).join('\n');
 }
 function validateInput(input: ClaimDocumentInput) {
   if (!['PAYMENT_NOTICE', 'PRETRIAL_CLAIM'].includes(input.documentType)) throw new Error('CLAIM_DOCUMENT_TYPE_INVALID');
   if (!['SPK_MEMBER', 'NON_MEMBER_RIGHTHOLDER'].includes(input.recipientStatus)) throw new Error('CLAIM_RECIPIENT_STATUS_INVALID');
   if (!input.recipientName?.trim() || input.recipientName.trim().length > 240) throw new Error('CLAIM_RECIPIENT_NAME_REQUIRED');
-  if (!/^\\d+(?:[.,]\\d{1,2})?$/.test(input.principalRub)) throw new Error('CLAIM_AMOUNT_INVALID');
+  if (!/^\d+(?:[.,]\d{1,2})?$/.test(input.principalRub)) throw new Error('CLAIM_AMOUNT_INVALID');
   const principal = new Prisma.Decimal(input.principalRub.replace(',', '.'));
   if (!principal.isFinite() || principal.lessThanOrEqualTo(0)) throw new Error('CLAIM_AMOUNT_INVALID');
   const period = parsePeriod(input.period);
@@ -103,7 +103,7 @@ export async function previewClaimDocument(db: PrismaClient, actor: Authenticate
       `Просим добровольно погасить задолженность не позднее ${dateRu(voluntaryDueDate)}. При непогашении задолженности СПК оставляет за собой право обратиться в суд за защитой нарушенных прав и взысканием подтверждённой задолженности.`,
       '',
       'Председатель СПК «Хорошово-1»',
-    ].filter(Boolean).join('\\n');
+    ].filter(Boolean).join('\n');
     return { documentType: input.documentType, recipientStatus: input.recipientStatus, documentNumber: number, documentDate: documentDate.toISOString(), period: period.label, principalRub: money(principal), penaltyRub: money(penalty), totalRub: money(total), dueDate: dueDate.toISOString(), text, bankDetailsConfigured: Boolean(bank) };
   }
   const total = principal;
@@ -125,7 +125,7 @@ export async function previewClaimDocument(db: PrismaClient, actor: Authenticate
     formatBankDetails(bank),
     '',
     'При возникновении вопросов обратитесь в бухгалтерию СПК.',
-  ].filter(Boolean).join('\\n');
+  ].filter(Boolean).join('\n');
   return { documentType: input.documentType, recipientStatus: input.recipientStatus, documentNumber: number, documentDate: documentDate.toISOString(), period: period.label, principalRub: money(principal), penaltyRub: '0.00', totalRub: money(total), dueDate: dueDate.toISOString(), text, bankDetailsConfigured: Boolean(bank) };
 }
 
