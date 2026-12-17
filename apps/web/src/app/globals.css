@@ -61,4 +61,4 @@ html[data-contrast="high"] {
   --color-clay:#D48A29;
   --color-line:#D7E8E6;
 }
-html { background-color:var(--spk-pearl);color:var(--spk-ink); }
+html { background-color:var(--color-paper,var(--spk-pearl));color:var(--color-ink,var(--spk-ink)); }
