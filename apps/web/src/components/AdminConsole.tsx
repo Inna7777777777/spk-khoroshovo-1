@@ -1,5 +1,4 @@
 import { Button, Card, Col, Row, Space, Typography, Alert } from 'antd';
-import type { ReactNode } from 'react';
 const { Title, Text } = Typography;
 type Target={key:string;label:string;description:string};
 const targets:Target[]=[
