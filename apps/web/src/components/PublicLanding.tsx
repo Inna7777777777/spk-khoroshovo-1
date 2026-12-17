@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Alert, Button, Card, Col, Modal, Progress, Row, Segmented, Skeleton, Space, Tag, Typography } from 'antd';
 import { BUDGET_PERIODS, calculateBudgetPeriod, dataAdapter, type BudgetPeriod, type BudgetPeriodId } from '../lib/dataAdapter';
 import PublicCalendarRadio from './PublicCalendarRadio';
+import SiteContacts from './SiteContacts';
 import {
   ArrowRightOutlined, CalendarOutlined, EnvironmentOutlined,
   EyeOutlined, SafetyCertificateOutlined, ThunderboltOutlined, WifiOutlined,
@@ -681,30 +682,7 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
     </nav>
     <section className="public-section public-reveal" id="contacts">
       <div className="public-section-heading"><div><Text className="public-eyebrow">ОФИЦИАЛЬНЫЕ КАНАЛЫ</Text><Title level={2}>Контакты СПК «ХОРОШОВО-1»</Title></div></div>
-      <Row gutter={[16,16]}>
-        <Col xs={24} md={12} xl={6}><Card className="public-info-card" title="Рабочий телефон"><Title level={4}><a href="tel:+79778285015">+7 977 828 50 15</a></Title><Text type="secondary">Служебный контакт, опубликованный в реквизитах проекта.</Text></Card></Col>
-        <Col xs={24} md={12} xl={6}><Card className="public-info-card public-contact-card" title="Электронная почта"><Title level={5}><a href="mailto:spk.horoshovo-1@yandex.ru">spk.horoshovo-1@yandex.ru</a></Title><Paragraph>Официальная электронная почта СПК.</Paragraph><a className="public-messenger-action" href="mailto:spk.horoshovo-1@yandex.ru">Написать письмо <ArrowRightOutlined /></a></Card></Col>
-        <Col xs={24} md={12} xl={6}><Card className="public-info-card public-contact-card public-messenger-card telegram" title={<span><MessengerGlyph id="telegram"/>Telegram-бот</span>}><Title level={5}><a href="https://t.me/SPK_Khoroshovo_Bot" target="_blank" rel="noopener noreferrer">@SPK_Khoroshovo_Bot</a></Title><Paragraph>Официальный бот кооператива.</Paragraph><a className="public-messenger-action" href="https://t.me/SPK_Khoroshovo_Bot" target="_blank" rel="noopener noreferrer">Перейти в Telegram <ArrowRightOutlined /></a></Card></Col>
-        <Col xs={24} md={12} xl={6}><Card className="public-info-card public-messenger-card max" title={<span><svg className="messenger-icon" viewBox="0 0 32 32" aria-hidden="true"><defs><linearGradient id="maxg" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#2b5cff"/><stop offset="1" stop-color="#6c3bff"/></linearGradient></defs><rect x="1" y="1" width="30" height="30" rx="9" fill="url(#maxg)"/><path d="M8 22V10h3l5 6 5-6h3v12h-3v-7l-5 6-5-6v7z" fill="#fff"/></svg>MAX-бот</span>}><strong className="messenger-title">MAX</strong>{isSafeExternalUrl(content.messengerLinks.find(item=>item.id==='max')?.url??null)?<><Paragraph>Официальный канал кооператива.</Paragraph><a className="public-messenger-action" href={content.messengerLinks.find(item=>item.id==='max')!.url!} target="_blank" rel="noopener noreferrer">Перейти в MAX <ArrowRightOutlined /></a></>:<><Paragraph>Ссылка бота ожидает публикации.</Paragraph><span className="messenger-status">Ссылка бота ожидает публикации</span></>}</Card></Col>
-        <Col xs={24} md={12} xl={6}><Card className="public-info-card public-messenger-card whatsapp" title={<span><svg className="messenger-icon" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="15" r="13" fill="#25D366"/><path d="M9 25l1-4a10 10 0 1 1 4 3z" fill="none" stroke="#fff" stroke-width="2"/><path d="M12 11c1 4 3 6 7 7l2-2 2 1c0 3-2 4-4 4-5-1-9-5-9-9 0-2 1-3 3-3l1 2z" fill="#fff"/></svg>WhatsApp-бот</span>}><strong className="messenger-title">WhatsApp</strong>{isSafeExternalUrl(content.messengerLinks.find(item=>item.id==='whatsapp')?.url??null)?<><Paragraph>Официальный канал кооператива.</Paragraph><a className="public-messenger-action" href={content.messengerLinks.find(item=>item.id==='whatsapp')!.url!} target="_blank" rel="noopener noreferrer">Перейти в WhatsApp <ArrowRightOutlined /></a></>:<><Paragraph>Ссылка бота ожидает публикации.</Paragraph><span className="messenger-status">Ссылка бота ожидает публикации</span></>}</Card></Col>
-        <Col xs={24} md={12} xl={6}><Card className="public-info-card" title="Часы работы"><Tag color="gold">Ожидает публикации</Tag><Paragraph>График приёма правления пока не подтверждён.</Paragraph></Card></Col>
-        <Col xs={24} md={12} xl={6}><Card className="public-info-card" title="Местоположение"><Paragraph>Территория СПК «ХОРОШОВО-1»</Paragraph><a href="https://yandex.ru/maps/?ll=38.8144%2C55.1417&z=14" target="_blank" rel="noopener noreferrer">Открыть карту <ArrowRightOutlined /></a></Card></Col>
-      </Row>
-      <div className="public-osm-map">
-        {mapUnavailable ? <div className="public-map-fallback">Встроенная карта временно недоступна. <a href="https://www.openstreetmap.org/?mlat=55.1417&mlon=38.8144#map=15/55.1417/38.8144" target="_blank" rel="noopener noreferrer">Открыть карту OpenStreetMap</a></div> :
-          <iframe title="Карта территории СПК «ХОРОШОВО-1»" loading="lazy" src="https://www.openstreetmap.org/export/embed.html?bbox=38.7944%2C55.1317%2C38.8344%2C55.1517&layer=mapnik&marker=55.1417%2C38.8144" onError={()=>setMapUnavailable(true)} />}
-      </div>
-      
-      <Card className="public-info-card" title="Официальные каналы и чаты" style={{marginTop:16}}>
-        <Row gutter={[12,12]}>{content.messengerLinks.map(item=><Col xs={24} sm={12} lg={6} key={item.id}>
-          <div className={`public-helper public-messenger-card ${item.id}`}><strong className="public-messenger-name"><MessengerGlyph id={item.id}/>{isSafeExternalUrl(item.url)?<a href={item.url} target="_blank" rel="noopener noreferrer">{item.label}</a>:item.label}</strong><span>{item.note}</span>{isSafeExternalUrl(item.url)?<a className="public-messenger-action" href={item.url} target="_blank" rel="noopener noreferrer">Перейти в {item.label} <ArrowRightOutlined /></a>:<Tag color="gold">Ссылка ожидает публикации</Tag>}</div>
-        </Col>)}</Row>
-      </Card>
-      <Row gutter={[16,16]} style={{marginTop:16}}>
-        <Col xs={24} md={12}><Card className="public-info-card" title="Вывоз ТКО"><strong>ООО «Каширский региональный оператор»</strong><Paragraph>Договор № КРО2019-9003083. График вывоза: лето (01.05–31.10) — 3 контейнера 1,1 м³ три раза в неделю; зима (01.11–30.04) — 2 контейнера по понедельникам; сетка сухих отходов — два раза в месяц. Телефон диспетчерской ООО «Каширский региональный оператор» ожидает публикации.</Paragraph></Card></Col>
-        
-      </Row>
-      {apiEnabled && <Button type="primary" size="large" style={{marginTop:16}} onClick={()=>onLogin()}>Направить обращение <ArrowRightOutlined /></Button>}
+      <SiteContacts />
     </section>
 
     <footer className="public-footer"><div><strong>{content.organization}</strong><span>{content.legal.fullName}</span></div>
