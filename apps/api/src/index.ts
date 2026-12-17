@@ -201,6 +201,23 @@ app.get('/api/forum/topics', async (request) => {
   return listChannelMessages(prisma, actor(request), 'general', query.take ? Number(query.take) : 100);
 });
 app.post('/api/forum/topics', async (request) => createChannelMessage(prisma, actor(request), { ...body<{ body: string; replyToId?: string | null }>(request), channelSlug: 'general' }));
+app.patch('/api/forum/topics/:topicId', async (request) => {
+  const current = actor(request);
+  requirePermission(current, 'chat:use');
+  const { topicId } = request.params as { topicId: string };
+  const input = body<{ body: string }>(request);
+  const text = input.body?.trim() ?? '';
+  if (!text) throw new Error('MESSAGE_REQUIRED');
+  if (text.length > 10000) throw new Error('MESSAGE_TOO_LONG');
+  return prisma.$transaction(async tx => {
+    const topic = await tx.chatMessage.findFirst({ where: { id: topicId, replyToId: null, channel: { slug: 'general' } } });
+    if (!topic) throw new Error('FORUM_TOPIC_NOT_FOUND');
+    if (topic.authorId !== current.userId) requirePermission(current, 'chat:moderate');
+    const updated = await tx.chatMessage.update({ where: { id: topicId }, data: { body: text }, include: { author: { select: { id: true, fullName: true } } } });
+    await appendAuditLog(tx, { actorId: current.userId, action: 'FORUM_TOPIC_UPDATED', entity: 'ChatMessage', entityId: topicId, meta: { channelSlug: 'general' }, ip: request.ip });
+    return updated;
+  });
+});
 
 app.patch('/api/chat/messages/:messageId/pin', async (request) => {
   const { messageId } = request.params as { messageId: string };
