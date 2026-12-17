@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { ReactNode } from 'react';
+import type { MouseEvent, ReactNode } from 'react';
 import { Room, RoomEvent } from 'livekit-client';
 import { Alert, App as AntApp, Avatar, Button, Card, Col, Empty, Form, Input, Layout, List, Menu, Modal, Row, Select, Space, Spin, Statistic, Table, Tag, Typography } from 'antd';
 import type { MenuProps } from 'antd';
@@ -157,7 +157,7 @@ function CalendarPage(){
  const [selected,setSelected]=useState<EventItem|null>(null);
  const safeLink=(raw:string)=>{try{const url=new URL(raw,window.location.origin);if(url.protocol!=='https:'&&url.protocol!=='http:')return null;if(url.origin===window.location.origin){const base=import.meta.env.BASE_URL||'/';return url.pathname.startsWith(base)?url.pathname+url.search+url.hash:base+url.pathname.replace(/^\\//,'')+url.search+url.hash;}return url.href;}catch{return null;}};
  const navigateInternal=(raw:string)=>{const path=raw.toLowerCase();const target=path.includes('meeting')||path.includes('собран')?'meetings':path.includes('appeal')||path.includes('обращ')?'appeals':path.includes('document')||path.includes('документ')?'documents':null;if(target)window.dispatchEvent(new CustomEvent('spk:navigate',{detail:target}));return !!target;};
- const linkProps=(raw:string)=>({onClick:(event:React.MouseEvent<HTMLAnchorElement>)=>{if(navigateInternal(raw))event.preventDefault();}});
+ const linkProps=(raw:string)=>({onClick:(event:MouseEvent<HTMLAnchorElement>)=>{if(navigateInternal(raw))event.preventDefault();}});
  if(r.loading)return <Spin/>;
  if(r.error)return <Alert type="info" showIcon message="События пока недоступны" description={r.error}/>;
  const events=r.data??[];
