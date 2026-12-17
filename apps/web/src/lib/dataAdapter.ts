@@ -1,0 +1,125 @@
+/**
+ * Единый адаптер данных СПК.
+ * static: JSON из public/data + локальный overlay (IndexedDB, localStorage fallback).
+ * api: REST /api с HttpOnly JWT-cookie (credentials: include).
+ */
+export type DataMode = 'static' | 'api';
+type JsonRecord = Record<string, unknown>;
+const MODE: DataMode = import.meta.env.VITE_DATA_SOURCE === 'api' || import.meta.env.VITE_USE_API === 'true' ? 'api' : 'static';
+const DB_NAME = 'spk-khoroshovo-data-v1';
+const DB_VERSION = 1;
+const STORE = 'overlays';
+const LS_PREFIX = 'spk-data-overlay:';
+const API_ROOT = (import.meta.env.VITE_API_URL ?? '/api').replace(/\/$/, '');
+const STATIC_FILES: Record<string, string> = {
+  landing: 'landing.json', infrastructure: 'infrastructure.json',
+  membershipBudget: 'budget-membership.json', targetBudget: 'budget-target.json',
+  announcements: 'announcements.json', meetings: 'meetings.json',
+  accessPoints: 'access-points.json', messengers: 'messengers.json',
+  weatherFallback: 'weather-fallback.json',
+};
+let dbPromise: Promise<IDBDatabase | null> | undefined;
+
+function openDb(): Promise<IDBDatabase | null> {
+  if (typeof indexedDB === 'undefined') return Promise.resolve(null);
+  if (!dbPromise) dbPromise = new Promise(resolve => {
+    const request = indexedDB.open(DB_NAME, DB_VERSION);
+    request.onupgradeneeded = () => { if (!request.result.objectStoreNames.contains(STORE)) request.result.createObjectStore(STORE); };
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => resolve(null);
+    request.onblocked = () => resolve(null);
+  });
+  return dbPromise;
+}
+function readLs<T>(key: string): T | undefined {
+  try { const raw = localStorage.getItem(LS_PREFIX + key); return raw === null ? undefined : JSON.parse(raw) as T; } catch { return undefined; }
+}
+function writeLs(key: string, value: unknown): void {
+  try { localStorage.setItem(LS_PREFIX + key, JSON.stringify(value)); } catch { /* quota/privacy mode: IndexedDB may still work */ }
+}
+async function readOverlay<T>(key: string): Promise<T | undefined> {
+  const db = await openDb();
+  if (db) {
+    const value = await new Promise<T | undefined>(resolve => {
+      const request = db.transaction(STORE, 'readonly').objectStore(STORE).get(key);
+      request.onsuccess = () => resolve(request.result as T | undefined);
+      request.onerror = () => resolve(undefined);
+    });
+    if (value !== undefined) return value;
+  }
+  return readLs<T>(key);
+}
+async function writeOverlay(key: string, value: unknown): Promise<void> {
+  writeLs(key, value);
+  const db = await openDb();
+  if (!db) return;
+  await new Promise<void>(resolve => {
+    const tx = db.transaction(STORE, 'readwrite');
+    tx.objectStore(STORE).put(value, key);
+    tx.oncomplete = tx.onerror = tx.onabort = () => resolve();
+  });
+}
+async function deleteOverlays(): Promise<void> {
+  try { for (let i=localStorage.length-1;i>=0;i--) { const key=localStorage.key(i); if (key?.startsWith(LS_PREFIX)) localStorage.removeItem(key); } } catch { /* ignore */ }
+  const db = await openDb();
+  if (db) await new Promise<void>(resolve => { const tx=db.transaction(STORE,'readwrite');tx.objectStore(STORE).clear();tx.oncomplete=tx.onerror=tx.onabort=()=>resolve(); });
+}
+async function fetchBase<T>(collection: string): Promise<T> {
+  const file = STATIC_FILES[collection];
+  if (!file) return [] as T;
+  const response = await fetch(`${import.meta.env.BASE_URL}data/${file}`);
+  if (!response.ok) throw new Error(`STATIC_DATA_UNAVAILABLE:${file}`);
+  return response.json() as Promise<T>;
+}
+export class DataAdapter {
+  readonly mode = MODE;
+  get isStatic() { return this.mode === 'static'; }
+  async request<T>(path: string, init: RequestInit = {}): Promise<T> {
+    if (this.isStatic) throw new Error('API_OPERATION_UNAVAILABLE_IN_STATIC_MODE');
+    const relative = path.startsWith('/api/') ? path.slice(5) : path.replace(/^\//, '');
+    const headers = new Headers(init.headers);
+    if (init.body && !(init.body instanceof FormData) && !headers.has('Content-Type')) headers.set('Content-Type','application/json');
+    let response: Response;
+    try { response = await fetch(`${API_ROOT}/${relative}`, { ...init, headers, credentials: 'include' }); }
+    catch { throw new Error('NETWORK_UNAVAILABLE'); }
+    if (!response.ok) {
+      const payload = await response.json().catch(() => null) as { error?: string; message?: string } | null;
+      if (response.status === 401) throw new Error('SESSION_EXPIRED');
+      if (response.status === 403) throw new Error('ACCESS_DENIED');
+      throw new Error(payload?.message ?? payload?.error ?? `HTTP_${response.status}`);
+    }
+    if (response.status === 204) return undefined as T;
+    return response.json() as Promise<T>;
+  }
+  async list<T = JsonRecord>(collection: string): Promise<T[]> {
+    if (!this.isStatic) return this.request<T[]>(collection);
+    const [base, overlay] = await Promise.all([fetchBase<T[]>(collection), readOverlay<T[]>(collection)]);
+    return overlay ?? base;
+  }
+  async get<T = JsonRecord>(collection: string, id: string): Promise<T | undefined> {
+    const rows = await this.list<T & {id?: string}>(collection);
+    return rows.find(row => row.id === id);
+  }
+  async save<T extends {id: string}>(collection: string, value: T): Promise<T> {
+    if (!this.isStatic) return this.request<T>(collection, { method: 'POST', body: JSON.stringify(value) });
+    const rows = await this.list<T>(collection);
+    const next = [...rows.filter(row => row.id !== value.id), value];
+    await writeOverlay(collection, next);
+    return value;
+  }
+  async remove(collection: string, id: string): Promise<void> {
+    if (!this.isStatic) { await this.request(`${collection}/${encodeURIComponent(id)}`, { method: 'DELETE' }); return; }
+    const rows = await this.list<{id:string}>(collection);
+    await writeOverlay(collection, rows.filter(row => row.id !== id));
+  }
+  async saveSnapshot(key: string, value: unknown): Promise<void> { if (!this.isStatic) throw new Error('SNAPSHOT_ONLY_AVAILABLE_LOCALLY'); await writeOverlay(key, value); }
+  async readSnapshot<T>(key: string): Promise<T | undefined> { return readOverlay<T>(key); }
+  async exportLocal(): Promise<Blob> {
+    const entries: Record<string, unknown> = {};
+    for (const key of Object.keys(STATIC_FILES)) entries[key] = await readOverlay(key);
+    entries.cabinet = await readOverlay('cabinet');
+    return new Blob([JSON.stringify({schemaVersion:1, exportedAt:new Date().toISOString(), mode:'static-local', overlays:entries},null,2)],{type:'application/json'});
+  }
+  async resetLocal(): Promise<void> { await deleteOverlays(); }
+}
+export const dataAdapter = new DataAdapter();
