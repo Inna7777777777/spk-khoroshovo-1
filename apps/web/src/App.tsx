@@ -75,7 +75,7 @@ function WeatherWidget(){
  if(r.loading)return <Card title="Погода · Хорошово-1"><Spin size="small"/></Card>;
  if(r.error)return <Card title="Погода · Хорошово-1"><Alert type="info" showIcon message="Прогноз недоступен" description={r.error}/></Card>;
  const w=r.data!;
- if(w.sourceAvailable===false&&w.daily.length===0)return <Card title="Погода · Хорошово-1"><Alert type="warning" showIcon message="Внешний сервис прогноза временно недоступен" description={<a href={w.fallbackUrl??'https://yandex.ru/pogoda/?lat=55.1417&lon=38.8144'} target="_blank" rel="noreferrer">Открыть прогноз по координатам СПК</a>}/></Card>;
+ if(w.sourceAvailable===false&&w.daily.length===0)return <Card title="Погода · Хорошово-1"><Alert type="warning" showIcon message="Внешний сервис прогноза временно недоступен" description={<a href={w.fallbackUrl??'https://yandex.ru/pogoda/?lat=55.1417&lon=38.8144'} target="_blank" rel="noopener noreferrer">Открыть прогноз по координатам СПК</a>}/></Card>;
  return <Card title="Погода · Хорошово-1" size="small">
   {w.sourceAvailable===false&&<Alert type="info" showIcon message="Показываем последний доступный прогноз; данные могут быть устаревшими." style={{marginBottom:12}}/>}
   <Row gutter={12}><Col><Statistic title="Сейчас" value={w.current.temperatureC} suffix="°C"/></Col><Col><Statistic title="Ветер" value={w.current.windSpeedKmh} suffix="км/ч"/></Col><Col><Statistic title="Осадки" value={w.current.precipitationMm} suffix="мм"/></Col></Row>
