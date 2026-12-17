@@ -156,7 +156,9 @@ function AppealsPage({session}:{session:Session}) {
 
 function Plots(){return <><Title level={2}>Реестр участков</Title><Resource<Plot> path="plots" title="Участки кооператива" render={items=><Table rowKey="id" dataSource={items} pagination={{pageSize:10}} columns={[{title:'№ участка',dataIndex:'plotNumber'},{title:'Площадь, соток',dataIndex:'areaSotka'},{title:'Статус права',dataIndex:'status',render:(v:PlotLegalStatus)=><Tag color={v==='UNKNOWN'?'gold':'green'}>{v==='UNKNOWN'?'Требует проверки':v}</Tag>},{title:'Кадастровый номер',dataIndex:'cadastralNumber',render:(v:string|null)=>v??'Не указан'}]}/>} /></>;}
 function CalendarPage(){
- const r=useResource<EventItem[]>('calendar/events');
+ const [reload,setReload]=useState(0);const [updatedAt,setUpdatedAt]=useState<string|null>(null);
+ const r=useResource<EventItem[]>('calendar/events?refresh='+reload);
+ useEffect(()=>{const refresh=()=>{setReload(v=>v+1);setUpdatedAt(new Date().toISOString());};const unsubscribe=dataAdapter.subscribe('calendar/events',refresh,60_000);const onFocus=()=>{if(document.visibilityState==='visible')refresh();};window.addEventListener('focus',onFocus);document.addEventListener('visibilitychange',onFocus);return()=>{unsubscribe();window.removeEventListener('focus',onFocus);document.removeEventListener('visibilitychange',onFocus);};},[]);
  const [selected,setSelected]=useState<EventItem|null>(null);
  const seasonal:EventItem[]=[
   {id:'season-01-15',title:'Снегозадержание',kind:'Сезонные работы',startsAt:'2027-01-15T09:00:00+03:00',description:'Проверить снегозадерживающие щиты и распределить снег по участкам. Осмотреть крепления и устойчивость щитов; убедиться, что снег не перекрывает водоотводы, проезды и доступ к общему имуществу; зафиксировать повреждения и передать заявку правлению.'},
@@ -179,6 +181,7 @@ function CalendarPage(){
  if(r.error&&!events.length)return <Alert type="info" showIcon message="События пока недоступны" description={r.error}/>;
  const openTask=(kind:'appeals'|'forum')=>{setSelected(null);window.dispatchEvent(new CustomEvent('spk:navigate',{detail:kind}));};
  return <><Title level={2}>Календарь работ и событий</Title>
+ <Space style={{marginBottom:12}}><Button onClick={()=>{setReload(v=>v+1);setUpdatedAt(new Date().toISOString());}}>Обновить календарь</Button><Text type="secondary">Обновлено: {updatedAt?new Date(updatedAt).toLocaleTimeString('ru-RU'):'при загрузке'}</Text></Space>
  <Card title="Календарь СПК"><List dataSource={events.sort((a,b)=>a.startsAt.localeCompare(b.startsAt))} locale={{emptyText:'Опубликованных событий пока нет'}} renderItem={e=><List.Item actions={[<Button type="link" key="open" onClick={()=>setSelected(e)}>Открыть карточку</Button>]}><List.Item.Meta title={<Button type="link" style={{padding:0,height:'auto',whiteSpace:'normal',textAlign:'left'}} onClick={()=>setSelected(e)} onKeyDown={event=>{if(event.key===' '){event.preventDefault();setSelected(e);}}}>{e.title}</Button>} description={<>{new Date(e.startsAt).toLocaleString('ru-RU')}{e.endsAt?' – '+new Date(e.endsAt).toLocaleString('ru-RU'):''} · {e.kind??e.type??'Событие'}{e.status?' · '+e.status:''}</>}/></List.Item>}/></Card>
  <Modal open={!!selected} onCancel={()=>setSelected(null)} footer={null} title={selected?.title} width={720}>
  {selected&&<Space direction="vertical" size="middle" style={{width:'100%'}}>
