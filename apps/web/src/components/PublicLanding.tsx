@@ -315,7 +315,7 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
   const [weatherFallbackText, setWeatherFallbackText] = useState(initialData?.weatherFallback ?? '');
   const [meetings, setMeetings] = useState<PublicMeeting[]>(initialData?.meetings ?? []);
   const [budgetMode, setBudgetMode] = useState<'membership' | 'target'>('membership');
-  const [budgetPeriodId, setBudgetPeriodId] = useState<'2024-2025' | '2025-2026' | '2026-2027'>('2025-2026');
+  const [budgetPeriodId, setBudgetPeriodId] = useState<BudgetPeriodId>('2025-2026');
   const [budgetQuery, setBudgetQuery] = useState('');
   const [budgetSort, setBudgetSort] = useState<'label' | 'plan'>('label');
   const [selectedPoint, setSelectedPoint] = useState(0);
@@ -438,9 +438,8 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
   const documentCategoryLabels: Record<string, string> = { charter: 'Устав и положения', meetings: 'Собрания и протоколы', finance: 'Сметы и финансы', revision: 'Ревизия', infrastructure: 'Инфраструктура', other: 'Прочее' };
 
   const budgetPeriods = [
-    { id: '2024-2025' as const, label: '2024–2025 гг.' },
     { id: '2025-2026' as const, label: '2025–2026 гг.' },
-    { id: '2026-2027' as const, label: '01.08.2026–31.12.2027' },
+    { id: '2026-2027' as const, label: '2026–2027 гг.' },
   ];
   const activeBudgetPeriod = budgetPeriods.find(period => period.id === budgetPeriodId)!;
   const savedBudgetPeriod = content?.budgetPeriods?.[budgetPeriodId];
