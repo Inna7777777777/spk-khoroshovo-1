@@ -13,7 +13,7 @@ type HistoryRow = {id:string;documentNumber:string;documentType:DocType;recipien
 const labels:Record<string,string>={SENT:'Отправлено',NOT_CONFIGURED:'Канал не настроен',NOT_LINKED:'Нет добровольной привязки канала',FAILED:'Ошибка отправки',PREPARED_FOR_POST:'Подготовлено для печати'};
 const rub=(v:string)=>Number(v.replace(',','.')).toLocaleString('ru-RU',{minimumFractionDigits:2,maximumFractionDigits:2});
 function makeLocalPreview(input:{documentType:DocType;recipientStatus:RecipientStatus;recipientName:string;recipientAddress:string;period:string;principalRub:string;dueDate?:string;voluntaryDueDate?:string;documentNumber:string}):ClaimPreview{
- const date=new Date();const [y,m]=input.period.split('-').map(Number);const due=input.documentType==='PAYMENT_NOTICE'?new Date(y,m,10):new Date(input.dueDate);
+ const date=new Date();const [y,m]=input.period.split('-').map(Number);const due=input.documentType==='PAYMENT_NOTICE'?new Date(y,m,10):new Date(input.dueDate ?? '');
  const number=input.documentNumber.trim()||'ЛОК-'+date.toISOString().slice(0,10).replace(/-/g,'')+'-'+Math.random().toString(36).slice(2,7).toUpperCase();
  const member=input.recipientStatus==='SPK_MEMBER';
  const penalty='0.00';const principal=Number(input.principalRub.replace(',','.'));const total=principal;
