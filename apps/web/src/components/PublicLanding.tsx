@@ -57,7 +57,7 @@ const CACHE_TTL_MS = 5 * 60 * 1000;
 const statusColors: Record<NetworkStatus, string> = { ok: 'green', seasonal: 'blue', warning: 'orange', pending: 'gold' };
 const formatRub = (value: number | null) => value===null?'—':value.toLocaleString('ru-RU', { style: 'currency', currency: 'RUB', maximumFractionDigits: 2 });
 const isSafeExternalUrl = (value: string | null | undefined): value is string => { if (!value) return false; try { const url = new URL(value); return url.protocol === 'https:' && !url.username && !url.password; } catch { return false; } };
-const publicAssetUrl = (path: string) => `${import.meta.env.BASE_URL}${path.replace(/^\\/+/, '')}`;
+const publicAssetUrl = (path: string) => `${import.meta.env.BASE_URL}${path.startsWith('/') ? path.slice(1) : path}`;
 const formatUpdatedTime = (value: string) => new Intl.DateTimeFormat('ru-RU', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Moscow' }).format(new Date(value));
 const navItems = [
   ['#open-info', 'Новости'], ['#weather', 'Погода'], ['#budget', 'Сметы'], ['#meetings', 'Собрания'],
@@ -611,7 +611,7 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
 
     <nav className="public-mobile-nav" aria-label="Быстрая навигация">
       <a href="#top"><span>⌂</span>Главная</a><a href="#open-info"><span>◈</span>Новости</a><a href="#budget"><span>₽</span>Сметы</a>
-      <a href="#meetings"><span>▦</span>Собрания</a><a href="#territory"><span>⌖</span>План</a>
+      <a href="#meetings"><span>▦</span>Собрания</a><a href="#territory"><span>⌖</span>План</a><a href="#contacts"><span>☎</span>Контакты</a>
     </nav>
     <section className="public-section public-reveal" id="contacts">
       <div className="public-section-heading"><div><Text className="public-eyebrow">ОФИЦИАЛЬНЫЕ КАНАЛЫ</Text><Title level={2}>Контакты СПК «Хорошово-1»</Title></div></div>
