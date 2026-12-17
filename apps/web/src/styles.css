@@ -1297,3 +1297,29 @@ html[data-large-text="true"] .portal-content .ant-typography { opacity:1!importa
   .territory-map-card,.public-calendar-card,.public-radio-card,.public-contact-card,
   .gate-cameras .ant-card,.cabinet-widgets .ant-card { transition:none!important; }
 }
+
+
+/* WCAG AA safeguard: darken saturated turquoise stops beneath white foregrounds. */
+.public-topbar {
+  background-image:linear-gradient(rgba(0,43,48,.42),rgba(0,43,48,.42)),linear-gradient(112deg,#0d6e75 0%,#18b7ad 68%,#c97a16 125%)!important;
+}
+.public-hero {
+  background-image:linear-gradient(rgba(0,43,48,.42),rgba(0,43,48,.42)),
+    radial-gradient(ellipse at 88% 10%,rgba(232,168,56,.42),transparent 38%),
+    radial-gradient(ellipse at 12% 92%,rgba(24,183,173,.36),transparent 44%),
+    linear-gradient(122deg,#0d6e75 0%,#18b7ad 65%,#0d6e75 100%)!important;
+}
+.portal-header,.local-cabinet-header {
+  background-image:linear-gradient(rgba(0,43,48,.42),rgba(0,43,48,.42)),linear-gradient(112deg,#0d6e75 0%,#18b7ad 68%,#c97a16 125%)!important;
+}
+.public-landing .ant-btn-primary,.portal-shell .ant-btn-primary,
+.local-cabinet .ant-btn-primary,.accounting-cabinet .ant-btn-primary,.admin-console .ant-btn-primary {
+  background-image:linear-gradient(rgba(0,43,48,.42),rgba(0,43,48,.42)),linear-gradient(115deg,#18b7ad 0%,#0d6e75 100%)!important;
+}
+.public-landing .public-hero-actions .ant-btn-primary,.public-landing .public-cta-primary {
+  background-image:linear-gradient(rgba(65,31,0,.3),rgba(65,31,0,.3)),linear-gradient(115deg,#c97a16 0%,#d96248 100%)!important;
+}
+html[data-contrast="high"] .public-topbar,html[data-contrast="high"] .public-hero,
+html[data-contrast="high"] .portal-header,html[data-contrast="high"] .local-cabinet-header {
+  background-image:none!important;
+}
