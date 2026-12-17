@@ -399,3 +399,29 @@ export async function fanOutExternalMessengers(
     }),
   );
 }
+
+
+/** Public bot links contain no credentials. Missing or invalid HTTPS URLs are explicitly not_configured. */
+export type PublicMessengerBotId = 'max' | 'whatsapp';
+export interface PublicMessengerBotConfig {
+  id: PublicMessengerBotId;
+  url: string | null;
+  status: 'configured' | 'not_configured';
+}
+function publicHttpsUrl(value: string | undefined): string | null {
+  if (!value?.trim()) return null;
+  try {
+    const url = new URL(value.trim());
+    return url.protocol === 'https:' && !url.username && !url.password ? url.toString() : null;
+  } catch { return null; }
+}
+export function getPublicMessengerBotConfig(): PublicMessengerBotConfig[] {
+  const candidates: Array<[PublicMessengerBotId, string | undefined]> = [
+    ['max', process.env.MAX_BOT_PUBLIC_URL],
+    ['whatsapp', process.env.WHATSAPP_BOT_PUBLIC_URL],
+  ];
+  return candidates.map(([id, raw]) => {
+    const url = publicHttpsUrl(raw);
+    return { id, url, status: url ? 'configured' : 'not_configured' };
+  });
+}
