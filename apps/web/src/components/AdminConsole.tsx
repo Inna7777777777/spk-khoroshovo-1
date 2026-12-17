@@ -18,7 +18,7 @@ const targets:Target[]=[
  {key:'contacts',label:'Контакты',description:'Контакты и каналы связи'},
 ];
 export default function AdminConsole({onOpen}:{onOpen:(key:string)=>void}){
- return <Space direction="vertical" size="large" style={{width:'100%'}}>
+ return <Space className="portal-content admin-console" direction="vertical" size="large" style={{width:'100%'}}>
   <div><Title level={2}>Кабинет администратора</Title><Text type="secondary">Доступ предоставлен сервером по действующей сессии с ролью ADMIN.</Text></div>
   <Alert type="info" showIcon message="Административный режим" description="Выбирай кабинет для просмотра и редактирования. Серверные операции должны проходить через проверки полномочий и журнал аудита; переключение не подменяет личность другого пользователя."/>
   <Card title="Просмотр кабинетов и разделов"><Row gutter={[12,12]}>{targets.map(target=><Col xs={24} sm={12} lg={8} key={target.key}><Card size="small" title={target.label} extra={<Button type="link" onClick={()=>onOpen(target.key)}>Открыть</Button>}><Text type="secondary">{target.description}</Text></Card></Col>)}</Row></Card>
