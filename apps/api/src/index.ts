@@ -333,6 +333,25 @@ app.post('/api/payments/:paymentId/confirm-manual', async (request) => {
   const { paymentId } = request.params as { paymentId: string };
   return confirmManualPayment(prisma, actor(request), paymentId, body<{ fiscalReceiptId?: string; fiscalUrl?: string }>(request), request.ip);
 });
+app.get('/api/meetings', async (request) => {
+  const current = actor(request);
+  requirePermission(current, 'meetings:read');
+  const meetings = await prisma.meeting.findMany({
+    orderBy: { startsAt: 'desc' }, take: 50,
+    include: { agendaItems: { orderBy: { orderNo: 'asc' }, include: { ballots: { select: { choice: true, voterId: true } } } } },
+  });
+  return Promise.all(meetings.map(async meeting => {
+    const eligibleVoters = await prisma.meetingEligibilitySnapshot.count({ where: { meetingId: meeting.id, canVote: true } });
+    const agendaItems = meeting.agendaItems.map(item => {
+      const counts = { FOR: 0, AGAINST: 0, ABSTAIN: 0 };
+      for (const ballot of item.ballots) counts[ballot.choice] += 1;
+      const total = item.ballots.length;
+      return { id: item.id, orderNo: item.orderNo, question: item.question, counts, total, hasVoted: item.ballots.some(ballot => ballot.voterId === current.userId), quorumReached: eligibleVoters > 0 && total > eligibleVoters / 2 };
+    });
+    return { id: meeting.id, title: meeting.title, startsAt: meeting.startsAt, endsAt: meeting.endsAt, form: meeting.form, eligibleVoters, agendaItems };
+  }));
+});
+
 app.get('/api/meetings/:meetingId/protocol-draft', async (request) => {
   const { meetingId } = request.params as { meetingId: string };
   return generateMeetingProtocolDraft(prisma, actor(request), meetingId);
