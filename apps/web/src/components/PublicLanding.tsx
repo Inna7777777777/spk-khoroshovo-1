@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Alert, Button, Card, Col, Modal, Progress, Row, Segmented, Skeleton, Space, Tag, Typography } from 'antd';
-import { dataAdapter } from '../lib/dataAdapter';
+import { BUDGET_PERIODS, calculateBudgetPeriod, dataAdapter, type BudgetPeriod, type BudgetPeriodId } from '../lib/dataAdapter';
 import {
   ArrowRightOutlined, CalendarOutlined, EnvironmentOutlined,
   EyeOutlined, SafetyCertificateOutlined, ThunderboltOutlined, WifiOutlined,
@@ -41,6 +41,7 @@ type PublicContent = {
   infrastructure: InfrastructureItem[];
   budget: BudgetLine[];
   targetBudget: BudgetLine[];
+  budgetPeriods?: Partial<Record<BudgetPeriodId, { membership: BudgetPeriod; target: BudgetPeriod }>>;
   accessPoints: AccessPoint[];
   messengerLinks: MessengerLink[];
   documents?: PublicDocument[];
@@ -177,12 +178,14 @@ async function fetchApiData(force: boolean): Promise<LoadedPublicData> {
       fetchJson<{message?:string}>(`${dataBase}weather-fallback.json`,force),
     ]);
     const sectionItems=(key:string,fallback:unknown[])=>Array.isArray(sections[key]?.items)?sections[key].items:fallback;
+    const budgetPeriods = Object.fromEntries((Object.keys(BUDGET_PERIODS) as BudgetPeriodId[]).map(periodId => { const membershipSection=sections.membershipBudget??{}; const targetSection=sections.targetBudget??{}; const membershipSaved=membershipSection.periods?.[periodId]; const targetSaved=targetSection.periods?.[periodId]; const membershipLines=Array.isArray(membershipSaved?.lines)?membershipSaved.lines:periodId==='2025-2026'?(membershipSection.lines??membershipFallback):[]; const targetLines=Array.isArray(targetSaved?.lines)?targetSaved.lines:periodId==='2025-2026'?(targetSection.lines??targetFallback):[]; return [periodId,{membership:membershipSaved??calculateBudgetPeriod(periodId,membershipLines),target:targetSaved??calculateBudgetPeriod(periodId,targetLines)}]; })) as PublicContent['budgetPeriods'];
     const result:LoadedPublicData={
       content:{
         ...base,
         infrastructure:sectionItems('infrastructure',infrastructureFallback) as InfrastructureItem[],
         budget:Array.isArray(sections.membershipBudget?.lines)?sections.membershipBudget.lines:membershipFallback,
         targetBudget:Array.isArray(sections.targetBudget?.lines)?sections.targetBudget.lines:targetFallback,
+        budgetPeriods,
         accessPoints:sectionItems('accessPoints',accessFallback) as AccessPoint[],
         messengerLinks:sectionItems('messengerLinks',messengersFallback) as MessengerLink[],
         documents:sectionItems('documents',base.documents??[]) as PublicDocument[],
@@ -220,12 +223,14 @@ async function fetchApiData(force: boolean): Promise<LoadedPublicData> {
       !Array.isArray(messengers) || !Array.isArray(accessPoints)) {
     throw new Error('Ответ API не соответствует контракту публичных данных');
   }
+  const budgetPeriods = Object.fromEntries((Object.keys(BUDGET_PERIODS) as BudgetPeriodId[]).map(periodId => [periodId,{membership:calculateBudgetPeriod(periodId,periodId==='2025-2026'?budgetMembership:[]),target:calculateBudgetPeriod(periodId,periodId==='2025-2026'?budgetTarget:[])}])) as PublicContent['budgetPeriods'];
   const result: LoadedPublicData = {
     content: {
       ...landing.landing,
       infrastructure,
       budget: budgetMembership,
       targetBudget: budgetTarget,
+      budgetPeriods,
       accessPoints,
       messengerLinks: messengers,
     },
@@ -274,8 +279,10 @@ export async function loadPublicData(force = false): Promise<LoadedPublicData> {
     fetchJson<{ message?: string }>(`${dataBase}weather-fallback.json`, force),
   ]);
 
+  const periodPairs = await Promise.all((Object.keys(BUDGET_PERIODS) as BudgetPeriodId[]).map(async periodId => [periodId,{membership:await dataAdapter.getBudgetPeriod('membershipBudget',periodId),target:await dataAdapter.getBudgetPeriod('targetBudget',periodId)}] as const));
+  const budgetPeriods = Object.fromEntries(periodPairs) as PublicContent['budgetPeriods'];
   const result: LoadedPublicData = {
-    content: { ...landing, infrastructure, budget, targetBudget, accessPoints, messengerLinks: messengers },
+    content: { ...landing, infrastructure, budget, targetBudget, budgetPeriods, accessPoints, messengerLinks: messengers },
     announcements,
     meetings: normaliseMeetings(meetings),
     weather: null,
