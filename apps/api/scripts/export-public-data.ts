@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 
 const prisma = new PrismaClient();
 const outputDir = resolve(dirname(fileURLToPath(import.meta.url)), '../../web/public/data');
-const privateKey = /^(?:phone|email|fullName|passwordHash|password|userId|authorId|memberId|ownerId|plotNumber|cadastralNumber|ip|totpSecret)$/i;
+const privateKey = /^(?:phone|email|fullName|passwordHash|password|userId|authorId|memberId|ownerId|plotNumber|cadastralNumber|ip|ipAddress|totpSecret|author|user|owner|member)$/i;
 
 function anonymise(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(anonymise);
