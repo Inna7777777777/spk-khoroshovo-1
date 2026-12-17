@@ -1586,3 +1586,49 @@ html[data-contrast="high"] .public-facts strong,html[data-contrast="high"] .publ
 .gate-cameras .device-camera-card video{max-height:280px}
 .contact-phone-link{color:#0d6e75!important;font-weight:800}.contact-email-link{color:#1d4ed8!important;font-weight:750;overflow-wrap:anywhere}
 @media(max-width:700px){.public-facts{grid-template-columns:repeat(2,minmax(0,1fr))}.public-facts>div:last-child{grid-column:1/-1}}
+
+
+/* Individual messenger identities: scoped above the generic public-card rules. */
+.public-landing .public-messenger-grid .public-messenger-card.messenger-max,
+.public-landing .public-bot-grid .public-messenger-card.messenger-max {
+  background:linear-gradient(145deg,#f0f2ff 0%,#e6eaff 100%)!important;
+  border:1px solid #b9c7ff!important;
+}
+.public-landing .public-messenger-grid .public-messenger-card.messenger-whatsapp,
+.public-landing .public-bot-grid .public-messenger-card.messenger-whatsapp {
+  background:linear-gradient(145deg,#eafff1 0%,#dcf8e9 100%)!important;
+  border:1px solid #a8e7c0!important;
+}
+.public-landing .public-messenger-grid .public-messenger-card.messenger-vk {
+  background:linear-gradient(145deg,#edf5ff 0%,#e1efff 100%)!important;
+  border:1px solid #a9ceff!important;
+}
+.public-landing .public-messenger-grid .public-messenger-card.messenger-telegram {
+  background:linear-gradient(145deg,#eaf8ff 0%,#dff3ff 100%)!important;
+  border:1px solid #a6dcf5!important;
+}
+.public-landing :is(.public-messenger-grid,.public-bot-grid) .public-messenger-card.messenger-max .ant-card-head-title { color:#34258f!important;opacity:1!important; }
+.public-landing :is(.public-messenger-grid,.public-bot-grid) .public-messenger-card.messenger-whatsapp .ant-card-head-title { color:#075c43!important;opacity:1!important; }
+.public-landing .public-messenger-grid .public-messenger-card.messenger-vk .ant-card-head-title { color:#064b9e!important;opacity:1!important; }
+.public-landing .public-messenger-grid .public-messenger-card.messenger-telegram .ant-card-head-title { color:#07547a!important;opacity:1!important; }
+.public-landing :is(.public-messenger-grid,.public-bot-grid) .public-messenger-card:is(.messenger-max,.messenger-whatsapp,.messenger-vk,.messenger-telegram) .ant-card-body,
+.public-landing :is(.public-messenger-grid,.public-bot-grid) .public-messenger-card:is(.messenger-max,.messenger-whatsapp,.messenger-vk,.messenger-telegram) .ant-typography,
+.public-landing :is(.public-messenger-grid,.public-bot-grid) .public-messenger-card:is(.messenger-max,.messenger-whatsapp,.messenger-vk,.messenger-telegram) .public-bot-status {
+  color:#17251f!important;opacity:1!important;font-weight:650;
+}
+.public-landing .public-messenger-grid .public-messenger-card.messenger-max .ant-btn,
+.public-landing .public-bot-grid .public-messenger-card.messenger-max .ant-btn { background:linear-gradient(120deg,#2b5cff,#6c3bff)!important;border-color:#4c45d8!important;color:#fff!important; }
+.public-landing .public-messenger-grid .public-messenger-card.messenger-whatsapp .ant-btn,
+.public-landing .public-bot-grid .public-messenger-card.messenger-whatsapp .ant-btn { background:linear-gradient(120deg,#25D366,#128C7E)!important;border-color:#128C7E!important;color:#082f24!important; }
+.public-landing .public-messenger-grid .public-messenger-card.messenger-vk .ant-btn { background:linear-gradient(120deg,#0077FF,#0057CC)!important;border-color:#0057CC!important;color:#fff!important; }
+.public-landing .public-messenger-grid .public-messenger-card.messenger-telegram .ant-btn { background:linear-gradient(120deg,#2AABEE,#229ED9)!important;border-color:#229ED9!important;color:#073b57!important; }
+.public-landing :is(.public-messenger-grid,.public-bot-grid) .public-messenger-card .ant-btn { opacity:1!important;font-weight:800; }
+html[data-contrast="high"] .public-landing :is(.public-messenger-grid,.public-bot-grid) .public-messenger-card:is(.messenger-max,.messenger-whatsapp,.messenger-vk,.messenger-telegram) {
+  background:#fff!important;border:2px solid #000!important;box-shadow:none!important;
+}
+html[data-contrast="high"] .public-landing :is(.public-messenger-grid,.public-bot-grid) .public-messenger-card:is(.messenger-max,.messenger-whatsapp,.messenger-vk,.messenger-telegram) :is(.ant-card-head-title,.ant-card-body,.ant-typography,.public-bot-status) {
+  color:#000!important;opacity:1!important;
+}
+html[data-contrast="high"] .public-landing :is(.public-messenger-grid,.public-bot-grid) .public-messenger-card:is(.messenger-max,.messenger-whatsapp,.messenger-vk,.messenger-telegram) .ant-btn {
+  background:#000!important;border:2px solid #000!important;color:#fff!important;opacity:1!important;
+}
