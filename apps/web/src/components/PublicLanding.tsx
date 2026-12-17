@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Alert, Button, Card, Col, Modal, Progress, Row, Segmented, Skeleton, Space, Tag, Typography } from 'antd';
 import { BUDGET_PERIODS, calculateBudgetPeriod, dataAdapter, type BudgetPeriod, type BudgetPeriodId } from '../lib/dataAdapter';
+import { SPK_REQUISITES } from '@spk/config';
 import {
   ArrowRightOutlined, CalendarOutlined, EnvironmentOutlined,
   EyeOutlined, SafetyCertificateOutlined, ThunderboltOutlined, WifiOutlined,
@@ -59,7 +60,7 @@ const isSafeExternalUrl = (value: string | null | undefined): value is string =>
 const formatUpdatedTime = (value: string) => new Intl.DateTimeFormat('ru-RU', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Moscow' }).format(new Date(value));
 const navItems = [
   ['#open-info', 'Новости'], ['#weather', 'Погода'], ['#budget', 'Сметы'], ['#meetings', 'Собрания'],
-  ['#territory', 'Территория'], ['#help', 'Помощь'],
+  ['#territory', 'Территория'], ['#help', 'Помощь'], ['#contacts', 'Контакты'],
 ] as const;
 
 
@@ -617,6 +618,26 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
       <a href="#top"><span>⌂</span>Главная</a><a href="#open-info"><span>◈</span>Новости</a><a href="#budget"><span>₽</span>Сметы</a>
       <a href="#meetings"><span>▦</span>Собрания</a><a href="#territory"><span>⌖</span>План</a>
     </nav>
+    <section className="public-section public-reveal" id="contacts">
+      <div className="public-section-heading"><div><Text className="public-eyebrow">ОФИЦИАЛЬНЫЕ КАНАЛЫ</Text><Title level={2}>Контакты СПК «Хорошово-1»</Title></div></div>
+      <Row gutter={[16,16]}>
+        <Col xs={24} md={12} xl={6}><Card className="public-info-card" title="Рабочий телефон"><Title level={4}><a href={`tel:${SPK_REQUISITES.phone.replace(/[^+0-9]/g,'')}`}>{SPK_REQUISITES.phone}</a></Title><Text type="secondary">Служебный контакт, опубликованный в реквизитах проекта.</Text></Card></Col>
+        <Col xs={24} md={12} xl={6}><Card className="public-info-card" title="Электронная почта"><Tag color="gold">Ожидает публикации</Tag><Paragraph>Адреса из старых репозиториев расходятся; до подтверждения актуального адреса почта не публикуется.</Paragraph></Card></Col>
+        <Col xs={24} md={12} xl={6}><Card className="public-info-card" title="Часы работы"><Tag color="gold">Ожидает публикации</Tag><Paragraph>График приёма правления пока не подтверждён.</Paragraph></Card></Col>
+        <Col xs={24} md={12} xl={6}><Card className="public-info-card" title="Местоположение"><Paragraph>Территория СПК «Хорошово-1»</Paragraph><a href="https://yandex.ru/maps/?ll=38.8144%2C55.1417&z=14" target="_blank" rel="noopener noreferrer">Открыть карту <ArrowRightOutlined /></a></Card></Col>
+      </Row>
+      <Card className="public-info-card" title="Официальные каналы и чаты" style={{marginTop:16}}>
+        <Row gutter={[12,12]}>{content.messengerLinks.map(item=><Col xs={24} sm={12} lg={6} key={item.id}>
+          <div className="public-helper"><strong>{item.label}</strong><span>{item.note}</span>{isSafeExternalUrl(item.url)?<a href={item.url} target="_blank" rel="noopener noreferrer">Перейти в {item.label} <ArrowRightOutlined /></a>:<Tag color="gold">Ожидает публикации</Tag>}</div>
+        </Col>)}</Row>
+      </Card>
+      <Row gutter={[16,16]} style={{marginTop:16}}>
+        <Col xs={24} md={12}><Card className="public-info-card" title="Вывоз ТКО"><strong>ООО «Каширский региональный оператор»</strong><Paragraph>Договор № КРО2019-9003083. Телефон диспетчерской и график вывоза ожидают публикации.</Paragraph><Tag color="gold">Ожидает публикации</Tag></Card></Col>
+        <Col xs={24} md={12}><Card className="public-info-card" title="Расчистка снега"><Paragraph>Служебный контакт подрядчика и порядок вызова техники пока не найдены в проверенных материалах.</Paragraph><Tag color="gold">Ожидает публикации</Tag></Card></Col>
+      </Row>
+      {apiEnabled && <Button type="primary" size="large" style={{marginTop:16}} onClick={onLogin}>Направить обращение <ArrowRightOutlined /></Button>}
+    </section>
+
     <footer className="public-footer"><div><strong>{content.organization}</strong><span>{content.legal.fullName}</span></div>
       <span>Открытость · Ответственность · Соседство</span>
       <span className="public-updated-at" aria-live="polite">Данные обновлены: {lastUpdated ? formatUpdatedTime(lastUpdated) : '—'}</span>
