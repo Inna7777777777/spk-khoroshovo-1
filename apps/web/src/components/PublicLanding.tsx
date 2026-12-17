@@ -191,7 +191,7 @@ async function fetchApiData(force: boolean): Promise<LoadedPublicData> {
         ...normaliseMeetings(Array.isArray(landing.meetings)?landing.meetings:[]),
         ...sectionItems('meetings',[]).map((m:any,i:number)=>({id:String(m.id??'import-'+i),title:String(m.title??'Собрание'),date:String(m.date??m.body??'Дата не указана')})),
       ],
-      weather:landing.weather??null,
+      weather:landing.weather??await fetchJson<WeatherData>(API_BASE_URL ? `${API_BASE_URL}/weather` : '/api/weather',force).catch(()=>null),
       weatherFallback:weatherFallbackData.message??'',
       updatedAt:new Date().toISOString(),
     };
