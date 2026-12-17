@@ -58,7 +58,7 @@ const API_BASE_URL = (import.meta.env.VITE_API_URL ?? '').replace(/\/$/, '');
 const CACHE_KEY = `spk-public-data:v2:${DATA_SOURCE}:${API_BASE_URL}:${import.meta.env.BASE_URL}`;
 const CACHE_TTL_MS = 5 * 60 * 1000;
 const statusColors: Record<NetworkStatus, string> = { ok: 'green', seasonal: 'blue', warning: 'orange', pending: 'gold' };
-const formatRub = (value: number) => value.toLocaleString('ru-RU', { style: 'currency', currency: 'RUB', maximumFractionDigits: 2 });
+const formatRub = (value: number | null) => value===null?'—':value.toLocaleString('ru-RU', { style: 'currency', currency: 'RUB', maximumFractionDigits: 2 });
 const isSafeExternalUrl = (value: string | null | undefined): value is string => { if (!value) return false; try { return new URL(value).protocol === 'https:'; } catch { return false; } };
 const formatUpdatedTime = (value: string) => new Intl.DateTimeFormat('ru-RU', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Moscow' }).format(new Date(value));
 const navItems = [
@@ -304,6 +304,7 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
   const [weatherFallbackText, setWeatherFallbackText] = useState(initialData?.weatherFallback ?? '');
   const [meetings, setMeetings] = useState<PublicMeeting[]>(initialData?.meetings ?? []);
   const [budgetMode, setBudgetMode] = useState<'membership' | 'target'>('membership');
+  const [budgetPeriodId, setBudgetPeriodId] = useState<'2024-2025' | '2025-2026' | '2026-2027'>('2025-2026');
   const [budgetQuery, setBudgetQuery] = useState('');
   const [budgetSort, setBudgetSort] = useState<'label' | 'plan'>('label');
   const [channel, setChannel] = useState('max');
@@ -384,9 +385,15 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
   const visibleDocuments = documentCategory === 'all' ? publicDocuments : publicDocuments.filter(doc => (doc.category ?? 'other') === documentCategory);
   const documentCategoryLabels: Record<string, string> = { charter: 'Устав и положения', meetings: 'Собрания и протоколы', finance: 'Сметы и финансы', revision: 'Ревизия', infrastructure: 'Инфраструктура', other: 'Прочее' };
 
-  const budgetLines = content ? (budgetMode === 'membership' ? content.budget : content.targetBudget) : [];
+  const budgetPeriods = [
+    { id:'2024-2025' as const, label:'2024–2025 гг. (19.10.2024–19.10.2025, 12 мес.)', status:'Смета периода 2024–2025 гг.', description:'267 участков с правообладателями; 16 участков без правообладателя. Итого: 2 313 587,60 ₽/год (192 798,97 ₽/мес.). Базовый взнос: 8 665,12 ₽/год (722,09 ₽/мес.). Резерв 10% — 220 577 ₽/год; с резервом — 9 531,63 ₽/год (794,30 ₽/мес.).', membershipTotal:2313587.60, membershipMonth:192798.97, targetTotal:null as number|null, perPlot:'8 665,12 ₽/год; с резервом 9 531,63 ₽/год', membershipLines:[] as BudgetLine[], targetLines:[] as BudgetLine[] },
+    { id:'2025-2026' as const, label:'2025–2026 гг. (12 мес.)', status:'ПРИНЯТАЯ И ДЕЙСТВУЮЩАЯ смета', description:'273 участка с правообладателями, 10 без правообладателя, 283 проектируемых участка. ЗОП — 140 022 м²; индивидуальные участки — 339 600 м².', membershipTotal:3277839.76, membershipMonth:273153.31, targetTotal:1370370.20, perPlot:'12 006,74 ₽/год (1 000,56 ₽/мес.); установленный взнос 12 000,00 ₽/год (1 000,00 ₽/мес.)', membershipLines:content?.budget??[], targetLines:content?.targetBudget??[] },
+    { id:'2026-2027' as const, label:'01.08.2026–31.12.2027 (17 мес. + расчёт на 12 мес.)', status:'Предложенный проект ФЭО членов Правления — требуются документы и утверждение Общим собранием', description:'267 участков с правообладателями (после сверки реестра подлежит уточнению). Членская смета: 249 051,58 ₽/мес.; 2 988 618,96 ₽ за 12 мес.; 4 233 876,86 ₽ за 17 мес. Округлённый взнос на участок: 933 ₽/мес., 11 193 ₽ за 12 мес., 15 857 ₽ за 17 мес. Для нечленов — плата по ч. 3 ст. 5 ФЗ-217 без уставных пеней. Ц.1: устройство / ремонт / очистка ливневых канав — 25 м/час, предварительный расчёт 791 545,45 ₽ (2 964,59 ₽/уч.); требуются обмеры, КП и решение Общего собрания.', membershipTotal:2988618.96, membershipMonth:249051.58, targetTotal:791545.45, perPlot:'933 ₽/мес.; 11 193 ₽ за 12 мес.; 15 857 ₽ за 17 мес.', membershipLines:[{id:'debt-period',label:'1.1. Погашение задолженности за бездоговорный период',planRub:0,spentRub:null,note:'0 ₽; вне взноса.'},{id:'reserve-9',label:'Пункты 9.1–9.5 — резервные статьи',planRub:0,spentRub:null,note:'Резервные статьи, 0 ₽.'}], targetLines:[{id:'C1',label:'Ц.1. Устройство / ремонт / очистка ливневых канав (25 м/час)',planRub:791545.45,spentRub:null,note:'2 964,59 ₽/уч. Предварительный расчёт; требуются обмеры, коммерческие предложения и решение Общего собрания.'}] }
+  ];
+  const activeBudgetPeriod = budgetPeriods.find(period => period.id === budgetPeriodId)!;
+  const budgetLines = budgetPeriodId === '2025-2026' ? (budgetMode === 'membership' ? content?.budget??[] : content?.targetBudget??[]) : (budgetMode === 'membership' ? activeBudgetPeriod.membershipLines : activeBudgetPeriod.targetLines);
   const displayedBudgetLines = useMemo(() => budgetLines.filter(item => (item.label + ' ' + (item.note ?? '')).toLocaleLowerCase('ru-RU').includes(budgetQuery.trim().toLocaleLowerCase('ru-RU'))).sort((a,b) => budgetSort === 'label' ? a.label.localeCompare(b.label,'ru') : (b.planRub ?? -1) - (a.planRub ?? -1)), [budgetLines,budgetQuery,budgetSort]);
-  const budgetTotal = content ? (budgetMode === 'membership' ? content.budgetTotals.membershipPlanYearRub : content.budgetTotals.targetPlanYearRub) : 0;
+  const budgetTotal = budgetMode === 'membership' ? activeBudgetPeriod.membershipTotal : activeBudgetPeriod.targetTotal;
   const exportBudget = (format: 'csv' | 'json') => {
     const title = budgetMode === 'membership' ? 'Смета по членским взносам' : 'Смета по целевым взносам';
     const payload = { title, period: content?.budgetPeriod ?? '', exportedAt: new Date().toISOString(), lines: displayedBudgetLines };
@@ -405,7 +412,7 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
   if (!content) {
     return <main className="public-landing public-loading-page" id="main-content" aria-busy={loading}>
       <div className="public-loading-shell">
-        <div className="public-loading-brand"><span className="public-live-dot" /> СПК&nbsp;«ХОРОШОВО‑1»</div>
+        <div className="public-loading-brand"><span className="public-live-dot" /> СПК&nbsp;«Хорошово‑1»</div>
         {loading ? <>
           <Skeleton active title={{ width: '58%' }} paragraph={{ rows: 2 }} />
           <div className="public-loading-grid">
@@ -438,7 +445,7 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
     <section className="public-hero" id="top">
       <div className="public-hero-copy">
         <Tag className="public-kicker"><span className="public-live-dot" /> МОСКОВСКАЯ ОБЛАСТЬ · КОЛОМЕНСКИЙ ОКРУГ</Tag>
-        <Title level={1} className="public-hero-title">СПК&nbsp;<span className="hero-title-last">«ХОРОШОВО‑1»</span></Title>
+        <Title level={1} className="public-hero-title">СПК&nbsp;<span className="hero-title-last">«Хорошово‑1»</span></Title>
         <Paragraph>Место, где важны земля, природа и люди рядом. Открытая информация о жизни СПК «Хорошово-1» — для каждого садовода.</Paragraph>
         <Space wrap className="public-hero-actions">
           <Button className="public-cta-primary" type="primary" size="large" onClick={onLogin}>Войти в кабинет <ArrowRightOutlined /></Button>
@@ -449,7 +456,7 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
       <div className="public-hero-art">
         <img className="public-hero-image" src={`${imageBase}hero-forest.webp`} alt="Природный пейзаж территории Хорошово" width="1600" height="1000" loading="eager" decoding="async" />
         <div className="public-hero-image-shade" />
-        <div className="public-art-caption">ХОРОШОВО · НАШЕ МЕСТО</div>
+        <div className="public-art-caption">Хорошово · НАШЕ МЕСТО</div>
       </div>
     </section>
 
@@ -498,6 +505,8 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
     <section className="public-section public-budget-section public-reveal" id="budget">
       <div className="public-section-heading"><div><Text className="public-eyebrow">ФИНАНСОВАЯ ОТКРЫТОСТЬ</Text><Title level={2}>Сметы и отчётность</Title></div><Tag color="green">Плановые показатели</Tag></div>
       <Card className="public-budget-card">
+        <div className="budget-period-switch"><label htmlFor="budget-period">Период сметы</label><select id="budget-period" value={budgetPeriodId} onChange={event=>setBudgetPeriodId(event.target.value as typeof budgetPeriodId)}>{budgetPeriods.map(period=><option key={period.id} value={period.id}>{period.label}</option>)}</select></div>
+        <Alert type={budgetPeriodId==='2026-2027'?'warning':'info'} showIcon message={activeBudgetPeriod.status} description={activeBudgetPeriod.description} />
         <div className="budget-switch-row">
           <Segmented size="large" block value={budgetMode} onChange={value => setBudgetMode(value as 'membership' | 'target')}
             options={[{ label: 'Смета по членским взносам', value: 'membership' }, { label: 'Смета по целевым взносам', value: 'target' }]} />
@@ -507,12 +516,8 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
             <Title level={2}>{formatRub(budgetTotal)}</Title><Text>Плановая сумма за год</Text>
           </div><SafetyCertificateOutlined className="public-large-icon" />
         </div>
-        <Paragraph className="budget-disclaimer">{budgetMode === 'membership'
-          ? 'Показатели приведены по проекту ФЭО 2025–2026 гг. Дата и номер протокола утверждения в представленном проекте не заполнены; план не следует считать утверждённой сметой.'
-          : 'Плановые расходы приведены по проекту ФЭО. Расчёт целевого взноса на участок — ориентир проекта, а не подтверждение фактического начисления.'}</Paragraph>
-        <div className="public-budget-meta">{budgetMode === 'membership'
-          ? <>План в месяц: <strong>{formatRub(content.budgetTotals.membershipPlanMonthRub)}</strong></>
-          : <>Расчётный целевой взнос на участок: <strong>{formatRub(content.budgetTotals.targetPerPlotCalculatedRub)}</strong></>}</div>
+        <Paragraph className="budget-disclaimer">{budgetPeriodId==='2025-2026' ? (budgetMode==='membership' ? 'Принятая и действующая смета. Установленный членский взнос — 12 000,00 ₽/год (1 000,00 ₽/мес.), ежемесячно не позднее 10-го числа следующего месяца по п. 6.3 Устава.' : 'Принятая и действующая целевая смета: 9 статей; установленный целевой взнос — 5 000,00 ₽ с участка, единоразово до 30.06.2025.') : budgetPeriodId==='2024-2025' ? 'Показаны итоговые показатели периода; детализация статей в доступном наборе данных отсутствует.' : 'Предложенный проект ФЭО не является утверждённой сметой до представления документов и принятия решения Общим собранием.'}</Paragraph>
+        <div className="public-budget-meta">{budgetMode==='membership' ? <>План: <strong>{formatRub(activeBudgetPeriod.membershipMonth)} /мес.</strong> · расчёт на участок: <strong>{activeBudgetPeriod.perPlot}</strong></> : <>Целевой итог: <strong>{activeBudgetPeriod.targetTotal===null?'не представлен':formatRub(activeBudgetPeriod.targetTotal)}</strong> · расчёт на участок: <strong>{budgetPeriodId==='2025-2026'?'5 019,67 ₽; установленный взнос 5 000,00 ₽':budgetPeriodId==='2026-2027'?'2 964,59 ₽':'не представлен'}</strong></>}</div>
         <div className="public-budget-tools"><input type="search" value={budgetQuery} onChange={event=>setBudgetQuery(event.target.value)} placeholder="Поиск по статьям сметы" aria-label="Поиск по статьям сметы"/><select value={budgetSort} onChange={event=>setBudgetSort(event.target.value as 'label'|'plan')} aria-label="Сортировка статей"><option value="label">По названию</option><option value="plan">По плановой сумме</option></select><Button onClick={()=>exportBudget('csv')}>CSV</Button><Button onClick={()=>exportBudget('json')}>JSON</Button><Button onClick={()=>window.print()}>Печать</Button></div>
         <div className="public-budget-lines">{displayedBudgetLines.map(item => {
           const hasFact = typeof item.spentRub === 'number' && typeof item.planRub === 'number' && item.planRub > 0;
