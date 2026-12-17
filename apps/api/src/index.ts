@@ -20,6 +20,7 @@ import { createPaymentReceipt, confirmManualPayment, applyAcquiringWebhook, impo
 import { createVotingReceipt } from './services/voting-receipts.js';
 import { queueMeetingAgendaNotice, generateMeetingProtocolDraft, deliverAgendaNotice, type AgendaNoticeQueue } from './services/meeting-docs.js';
 import { handleMaxWebhook, createMaxBindingChallenge, configureMaxConversationLinkStore } from './services/max-notifier.js';
+import { getPublicMessengerBotConfig } from './services/messengers.js';
 import { PrismaMaxConversationLinkStore } from './services/max-link-store.js';
 import { oneCStatus, parseOneCFile, syncOneC } from './services/oneC.js';
 import { konturStatus, readKonturReports, syncKontur } from './services/kontur.js';
@@ -37,7 +38,7 @@ app.get('/ready', async (_request, reply) => {
   catch { return reply.code(503).send({ status: 'not_ready', database: 'unavailable' }); }
 });
 
-const publicPaths = new Set(['/api/public/landing','/health', '/ready', '/api/auth/login', '/api/auth/logout', '/api/auth/esia/status', '/api/auth/esia/start', '/api/auth/esia/callback', '/api/integrations/max/webhook']);
+const publicPaths = new Set(['/api/public/landing','/api/public/messengers','/health', '/ready', '/api/auth/login', '/api/auth/logout', '/api/auth/esia/status', '/api/auth/esia/start', '/api/auth/esia/callback', '/api/integrations/max/webhook']);
 app.addHook('preHandler', async (request, reply) => {
   if (publicPaths.has(request.url.split('?')[0] ?? '')) return;
   try { request.actor = await authenticateSession(prisma, request); }
@@ -417,6 +418,7 @@ app.post('/api/integrations/kontur/receipts', async (request, reply) => {
   return result;
 });
 
+app.get('/api/public/messengers', async () => ({ bots: getPublicMessengerBotConfig() }));
 app.get('/api/public/landing',async()=>{const [stored,weather,meetings]=await Promise.all([
  prisma.publicLandingSection.findMany({where:{section:{in:[...LANDING_SECTIONS]}},select:{section:true,content:true,updatedAt:true}}),
  getSpkWeatherSafe(),
