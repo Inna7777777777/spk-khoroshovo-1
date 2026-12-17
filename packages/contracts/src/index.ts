@@ -42,6 +42,7 @@ export interface ClaimDocumentInput {
   recipientStatus: ClaimRecipientStatus;
   recipientUserId?: string;
   recipientName: string;
+  recipientEmail?: string;
   recipientAddress?: string;
   period: string;
   principalRub: string;
