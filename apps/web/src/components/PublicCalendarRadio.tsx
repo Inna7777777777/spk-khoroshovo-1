@@ -53,7 +53,7 @@ export default function PublicCalendarRadio({events=[]}:{events?:CalendarEvent[]
     {value:'paradise',label:'Radio Paradise',url:'https://stream.radioparadise.com/aac-320'},
     {value:'groovesalad',label:'SomaFM — Groove Salad',url:'https://ice1.somafm.com/groovesalad-128-mp3'},
     {value:'missioncontrol',label:'SomaFM — Mission Control',url:'https://ice1.somafm.com/missioncontrol-128-mp3'},
-    {value:'jazz',label:'SomaFM — Smooth Jazz',url:'https://ice1.somafm.com/ fluid-128-mp3'.replace(' ', '')},
+    {value:'jazz',label:'SomaFM — Smooth Jazz',url:'https://ice1.somafm.com/fluid-128-mp3},
     {value:'classical',label:'Classical Radio — спокойная классика',url:'https://streams.ilovemusic.de/iloveradio17.mp3'},
     {value:'acoustic',label:'SomaFM — Folk Forward (акустика)',url:'https://ice1.somafm.com/folkfwd-128-mp3'},
     {value:'ambient',label:'SomaFM — Drone Zone (эмбиент)',url:'https://ice1.somafm.com/dronezone-128-mp3'},
@@ -68,11 +68,12 @@ export default function PublicCalendarRadio({events=[]}:{events?:CalendarEvent[]
     await context.resume();
     stopGenerated();
     const gain=context.createGain();gain.gain.value=volume/100*0.12;gain.connect(context.destination);gainRef.current=gain;
-    [174.61,220,261.63].forEach((frequency,index)=>{const oscillator=context.createOscillator();const voice=context.createGain();oscillator.type='sine';oscillator.frequency.value=frequency;voice.gain.value=[0.35,0.22,0.16][index];oscillator.connect(voice);voice.connect(gain);oscillator.start();oscillatorsRef.current.push(oscillator);});
+    const melodies:Record<string,number[]>={local:[174.61,220,261.63], 'local-piano':[261.63,329.63,392], 'local-bells':[523.25,659.25,783.99], 'local-rain':[146.83,196,246.94]};
+    (melodies[station]??melodies.local).forEach((frequency,index)=>{const oscillator=context.createOscillator();const voice=context.createGain();oscillator.type=station==='local-bells'?'triangle':'sine';oscillator.frequency.value=frequency;voice.gain.value=[0.35,0.22,0.16][index];oscillator.connect(voice);voice.connect(gain);oscillator.start();oscillatorsRef.current.push(oscillator);});
     setPlaying(true);
   }
   async function togglePlayback(){
-    if(station==='local'){if(playing){stopGenerated();setPlaying(false);}else await playGenerated();return;}
+    if(station.startsWith('local')){if(playing){stopGenerated();setPlaying(false);}else await playGenerated();return;}
     if(!audioRef.current)return;
     if(playing){audioRef.current.pause();setPlaying(false);}else{try{await audioRef.current.play();setStreamError(false);setPlaying(true);}catch{setStreamError(true);setPlaying(false);}}
   }
@@ -97,13 +98,13 @@ export default function PublicCalendarRadio({events=[]}:{events?:CalendarEvent[]
       {activeEvent&&<div className="public-calendar-detail"><Title level={4}>{activeEvent.title}</Title><Text strong>{activeEvent.date} · {activeEvent.category}</Text><Paragraph>{activeEvent.description}</Paragraph><a href={activeEvent.target==='billing'?'#budget':activeEvent.target==='contacts'?'#contacts':'#meetings'}>Перейти к разделу <span aria-hidden="true">→</span></a></div>}
     </Card>
     <Card className="public-radio-card" title={<Title level={3}>Радио и музыка</Title>}>
-      <audio ref={audioRef} src={station==='local'?undefined:streams.find(s=>s.value===station)?.url} preload="none" onError={()=>{setStreamError(true);setPlaying(false);}} onEnded={()=>setPlaying(false)}/>
+      <audio ref={audioRef} src={station.startsWith('local')?undefined:streams.find(s=>s.value===station)?.url} preload="none" onError={()=>{setStreamError(true);setPlaying(false);}} onEnded={()=>setPlaying(false)}/>
       <Space direction="vertical" size="middle" style={{width:'100%'}}>
-        <Select value={station} onChange={chooseStation} options={[...streams.map(s=>({value:s.value,label:s.label})),{value:'local',label:'Спокойная фоновая музыка (офлайн)'}]} />
+        <Select value={station} onChange={chooseStation} options={[...streams.map(s=>({value:s.value,label:s.label})),{value:'local',label:'Тёплый эмбиент (офлайн)'},{value:'local-piano',label:'Мягкие клавиши (офлайн)'},{value:'local-bells',label:'Хрустальные колокольчики (офлайн)'},{value:'local-rain',label:'Дождливый вечер (офлайн)'}]} />
         <Button type="primary" onClick={()=>void togglePlayback()}>{playing?'Пауза':'Играть'}</Button>
         {streamError&&<div className="public-radio-error" role="status">Этот поток временно недоступен в браузере. Выбери другую станцию или включи локальную фоновую музыку.</div>}
         <label className="public-radio-volume">Громкость <Slider min={0} max={100} value={volume} onChange={changeVolume}/></label>
-        {station==='local'&&<Text type="secondary">Нежный оригинальный звуковой фон генерируется на устройстве после нажатия «Играть».</Text>}
+        {station.startsWith('local')&&<Text type="secondary">Нежный оригинальный звуковой фон генерируется на устройстве после нажатия «Играть».</Text>}
       </Space>
     </Card>
   </section>;
