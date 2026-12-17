@@ -19,7 +19,8 @@
     "@spk/contracts": "workspace:*",
     "bcryptjs": "^2.4.3",
     "livekit-server-sdk": "^2.20.2",
-    "@spk/config": "workspace:*"
+    "@spk/config": "workspace:*",
+    "nodemailer": "^6.9.16"
   },
   "devDependencies": {
     "@types/node": "^22.10.2",
