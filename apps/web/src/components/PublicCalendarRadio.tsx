@@ -30,6 +30,7 @@ export default function PublicCalendarRadio({events=[]}:{events?:CalendarEvent[]
   const audioContextRef=useRef<AudioContext|null>(null);
   const oscillatorsRef=useRef<OscillatorNode[]>([]);
   const gainRef=useRef<GainNode|null>(null);
+  const melodyTimerRef=useRef<number|undefined>(undefined);
   const years=Array.from({length:11},(_,i)=>today.getFullYear()-3+i);
   const calendarEvents=useMemo(()=>{
     const result=new Map<string,CalendarEvent[]>();
@@ -62,7 +63,7 @@ export default function PublicCalendarRadio({events=[]}:{events?:CalendarEvent[]
     {value:'instrumental',label:'SomaFM — Deep Space One',url:'https://ice1.somafm.com/deepspaceone-128-mp3'},
     {value:'dacha',label:'Радио Дача (92,4 FM)',url:''}
   ];
-  function stopGenerated(){oscillatorsRef.current.forEach(o=>{try{o.stop();}catch{}});oscillatorsRef.current=[];gainRef.current?.disconnect();gainRef.current=null;}
+  function stopGenerated(){if(melodyTimerRef.current!==undefined)window.clearTimeout(melodyTimerRef.current);melodyTimerRef.current=undefined;oscillatorsRef.current.forEach(o=>{try{o.stop();}catch{}});oscillatorsRef.current=[];gainRef.current?.disconnect();gainRef.current=null;}
   async function playGenerated(){
     const AudioContextClass=window.AudioContext;
     if(!AudioContextClass)return;
@@ -72,8 +73,10 @@ export default function PublicCalendarRadio({events=[]}:{events?:CalendarEvent[]
     stopGenerated();
     const gain=context.createGain();gain.gain.value=volume/100*0.12;gain.connect(context.destination);gainRef.current=gain;
     const melodies:Record<string,number[]>={local:[174.61,220,261.63,220,196,220,261.63,293.66],'local-piano':[261.63,329.63,392,329.63,293.66,349.23,440,392],'local-bells':[523.25,659.25,783.99,659.25,587.33,698.46,880,783.99],'local-rain':[146.83,196,246.94,196,164.81,220,261.63,220],'local-garden':[261.63,329.63,392,523.25,392,329.63,293.66,349.23],'local-pond':[196,246.94,293.66,392,293.66,246.94,220,261.63],'local-rain-warm':[174.61,207.65,261.63,311.13,261.63,207.65,196,233.08],'local-pine':[146.83,185,220,293.66,220,185,164.81,196],'local-breeze':[220,277.18,329.63,440,329.63,277.18,246.94,293.66]};
-    (melodies[station]??melodies.local).forEach((frequency,index)=>{const oscillator=context.createOscillator();const voice=context.createGain();oscillator.type=station==='local-bells'?'triangle':'sine';oscillator.frequency.value=frequency;const at=context.currentTime+index*0.72;voice.gain.setValueAtTime(0.0001,at);voice.gain.linearRampToValueAtTime(volume/100*0.10,at+0.08);voice.gain.exponentialRampToValueAtTime(0.0001,at+0.65);oscillator.connect(voice);voice.connect(gain);oscillator.start(at);oscillator.stop(at+0.7);oscillatorsRef.current.push(oscillator);});
+    const notes=melodies[station]??melodies.local;
+    notes.forEach((frequency,index)=>{const oscillator=context.createOscillator();const voice=context.createGain();oscillator.type=station==='local-bells'?'triangle':'sine';oscillator.frequency.value=frequency;const at=context.currentTime+index*0.72;voice.gain.setValueAtTime(0.0001,at);voice.gain.linearRampToValueAtTime(volume/100*0.10,at+0.08);voice.gain.exponentialRampToValueAtTime(0.0001,at+0.65);oscillator.connect(voice);voice.connect(gain);oscillator.start(at);oscillator.stop(at+0.7);oscillatorsRef.current.push(oscillator);});
     setPlaying(true);
+    melodyTimerRef.current=window.setTimeout(()=>{if(repeat)void playGenerated();else if(shuffle)nextStation();else setPlaying(false);},notes.length*720);
   }
   async function togglePlayback(){
     if(station==='dacha'){setStreamError(true);setPlaying(false);return;}
