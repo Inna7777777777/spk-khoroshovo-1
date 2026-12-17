@@ -161,7 +161,13 @@ export class DataAdapter {
   async getBudgetPeriod(section: 'membershipBudget' | 'targetBudget', periodId: BudgetPeriodId): Promise<BudgetPeriod> {
     let periods: Record<string, any> = {};
     if (this.isStatic) {
-      periods = (await readOverlay<Record<string, any>>(section + ':periods')) ?? {};
+      // Budget periods are browser-local in static mode. Missing or unavailable
+      // storage means an empty period, never a request for retired JSON files.
+      try {
+        periods = (await readOverlay<Record<string, any>>(section + ':periods')) ?? {};
+      } catch {
+        periods = {};
+      }
     } else {
       const response = await this.request<{content?: Record<string, any>}>('public/landing');
       const stored = response.content?.[section] as Record<string, any> | undefined;
