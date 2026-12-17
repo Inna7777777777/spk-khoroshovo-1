@@ -32,3 +32,33 @@ html[data-contrast="high"] {
 .tabular-nums {
   font-variant-numeric: tabular-nums;
 }
+
+/* SPK shared brand tokens: turquoise + ochre. */
+:root {
+  --spk-turquoise:#0F8A92;
+  --spk-turquoise-deep:#0B6E75;
+  --spk-turquoise-soft:#E2F4F3;
+  --spk-ochre:#D48A29;
+  --spk-ochre-deep:#B4690E;
+  --spk-ochre-soft:#FFF3DF;
+  --spk-pearl:#FAF7F0;
+  --spk-ink:#1A2422;
+  --spk-muted:#4A5D58;
+  --spk-white:#FFFFFF;
+  --spk-gradient-hero:linear-gradient(135deg,#0B6E75 0%,#0F8A92 45%,#1A9A8A 100%);
+  --spk-gradient-cta:linear-gradient(135deg,#D48A29 0%,#E09A3A 100%);
+  --spk-gradient-card:linear-gradient(145deg,#FFFFFF 0%,#E2F4F3 100%);
+  --spk-gradient-ochre-card:linear-gradient(145deg,#FFFFFF 0%,#FFF3DF 100%);
+}
+@theme inline {
+  --color-paper:#FAF7F0;
+  --color-surface:#FFFFFF;
+  --color-sage:#E2F4F3;
+  --color-pine:#0B6E75;
+  --color-pine-soft:#0F8A92;
+  --color-ink:#1A2422;
+  --color-muted:#4A5D58;
+  --color-clay:#D48A29;
+  --color-line:#D7E8E6;
+}
+html { background-color:var(--spk-pearl);color:var(--spk-ink); }
