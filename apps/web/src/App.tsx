@@ -29,7 +29,7 @@ const nav: NavItem[] = [
  {key:'chair',label:'Кабинет председателя',icon:<SafetyCertificateOutlined/>,permission:'cabinet:chairman'},
  {key:'board',label:'Правление',icon:<TeamOutlined/>,permission:'cabinet:board'},
  {key:'accounting',label:'Бухгалтерия',icon:<WalletOutlined/>,permission:'cabinet:accountant'},
- {key:'audit',label:'Журнал аудита',icon:<FileTextOutlined/>,permission:'audit:read'},
+ {key:'audit',label:'Ревизионная комиссия и аудит',icon:<FileTextOutlined/>,anyPermission:['cabinet:auditor','audit:read']},
  {key:'calendar',label:'Календарь',icon:<CalendarOutlined/>,permission:'calendar:read'},
  {key:'weather',label:'Погода',icon:<WifiOutlined/>},
  {key:'calls',label:'Аудио- и видеозвонки',icon:<MessageOutlined/>},
@@ -166,7 +166,7 @@ type DocumentView = { id:string; title:string; category:string; versions:Documen
 type AuditEntry = {id:string;actorId:string|null;action:string;entity:string;entityId:string|null;metaJson:unknown;createdAt:string;actor?:{fullName:string}|null};
 function AuditLogPage(){
  const r=useResource<AuditEntry[]>('audit?take=200');
- return <><Title level={2}>Неизменяемый журнал аудита</Title><Alert type="info" showIcon message="Журнал доступен только для чтения. Изменение и удаление записей не предусмотрены." style={{marginBottom:16}}/>{r.loading?<Spin/>:r.error?<Alert type="warning" message="Журнал аудита недоступен" description={r.error}/>:<Card title="Последние операции"><List dataSource={r.data??[]} locale={{emptyText:'Записей пока нет'}} renderItem={entry=><List.Item><List.Item.Meta title={entry.action+' · '+entry.entity} description={<><Text>{entry.actor?.fullName??entry.actorId??'Системная операция'}</Text><br/><Text type="secondary">{new Date(entry.createdAt).toLocaleString('ru-RU')} · {entry.entityId??'без ID сущности'}</Text></>}/></List.Item>}/></Card>}</>;
+ return <><Generic title="Кабинет ревизионной комиссии" path="cabinet/audit"/><Title level={2}>Неизменяемый журнал аудита</Title><Alert type="info" showIcon message="Журнал доступен только для чтения. Изменение и удаление записей не предусмотрены." style={{marginBottom:16}}/>{r.loading?<Spin/>:r.error?<Alert type="warning" message="Журнал аудита недоступен" description={r.error}/>:<Card title="Последние операции"><List dataSource={r.data??[]} locale={{emptyText:'Записей пока нет'}} renderItem={entry=><List.Item><List.Item.Meta title={entry.action+' · '+entry.entity} description={<><Text>{entry.actor?.fullName??entry.actorId??'Системная операция'}</Text><br/><Text type="secondary">{new Date(entry.createdAt).toLocaleString('ru-RU')} · {entry.entityId??'без ID сущности'}</Text></>}/></List.Item>}/></Card>}</>;
 }
 function Documents({session}:{session:Session}){
  const [reload,setReload]=useState(0);const [file,setFile]=useState<File|null>(null);const [title,setTitle]=useState('');const [category,setCategory]=useState('PROTOCOL');const [busy,setBusy]=useState(false);const [error,setError]=useState('');
