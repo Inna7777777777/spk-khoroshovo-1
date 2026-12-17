@@ -59,6 +59,8 @@ const CACHE_TTL_MS = 5 * 60 * 1000;
 const statusColors: Record<NetworkStatus, string> = { ok: 'green', seasonal: 'blue', warning: 'orange', pending: 'gold' };
 const formatRub = (value: number | null) => value===null?'—':value.toLocaleString('ru-RU', { style: 'currency', currency: 'RUB', maximumFractionDigits: 2 });
 const isSafeExternalUrl = (value: string | null | undefined): value is string => { if (!value) return false; try { const url = new URL(value); return url.protocol === 'https:' && !url.username && !url.password; } catch { return false; } };
+
+function MessengerGlyph({id}:{id:string}){const color=id==='telegram'?'#229ED9':id==='vk'?'#0077FF':id==='whatsapp'?'#25D366':'#2b5cff';return <svg className="messenger-icon" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="15" fill={color}/>{id==='telegram'?<path d="M7 15l17-7-4 17-5-5-3 3v-5z" fill="#fff"/>:id==='vk'?<text x="16" y="21" textAnchor="middle" fontSize="13" fontWeight="800" fill="#fff">VK</text>:id==='whatsapp'?<path d="M10 8c-3 3 3 13 9 15l4-4-4-3-2 2c-2-1-4-3-5-5l2-2-4-3z" fill="#fff"/>:<path d="M8 16l16-7-4 16-5-5-4 2 1-5z" fill="#fff"/>}</svg>;}
 const publicAssetUrl = (path: string) => `${import.meta.env.BASE_URL}${path.startsWith('/') ? path.slice(1) : path}`;
 const formatUpdatedTime = (value: string) => new Intl.DateTimeFormat('ru-RU', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Moscow' }).format(new Date(value));
 const navItems = [
@@ -469,7 +471,7 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
   if (!content) {
     return <main className="public-landing public-loading-page" id="main-content" aria-busy={loading}>
       <div className="public-loading-shell">
-        <div className="public-loading-brand"><span className="public-live-dot" /> СПК&nbsp;«Хорошово‑1»</div>
+        <div className="public-loading-brand"><span className="public-live-dot" /> СПК&nbsp;«ХОРОШОВО-1»</div>
         {loading ? <>
           <Skeleton active title={{ width: '58%' }} paragraph={{ rows: 2 }} />
           <div className="public-loading-grid">
@@ -484,7 +486,7 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
 
   return <><a className="public-skip-link" href="#main-content">Перейти к основному содержимому</a><main className="public-landing" id="main-content" tabIndex={-1}>
     <header className="public-topbar">
-      <a className="public-brand" href="#top" aria-label="СПК Хорошово-1 — главная">
+      <a className="public-brand" href="#top" aria-label="СПК ХОРОШОВО-1 — главная">
         <img className="public-brand-logo" src={`${imageBase}logo-khoroshovo-1.png`} alt="" />
         <span><strong>{content.organization}</strong><small>Официальный портал кооператива</small></span>
       </a>
@@ -502,7 +504,7 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
     <section className="public-hero" id="top">
       <div className="public-hero-copy">
         <Tag className="public-kicker"><span className="public-live-dot" /> МОСКОВСКАЯ ОБЛАСТЬ · КОЛОМЕНСКИЙ ОКРУГ</Tag>
-        <Title level={1} className="public-hero-title">СПК&nbsp;<span className="hero-title-last">«Хорошово‑1»</span></Title>
+        <Title level={1} className="public-hero-title">СПК&nbsp;<span className="hero-title-last">«ХОРОШОВО-1»</span></Title>
         <Paragraph>Место, где важны земля, природа и люди рядом. Открытая информация о жизни СПК «ХОРОШОВО-1» — для каждого садовода.</Paragraph>
         <Space wrap className="public-hero-actions">
           <Button className="public-cta-primary" type="primary" size="large" onClick={()=>onLogin()}>Войти в кабинет <ArrowRightOutlined /></Button>
@@ -625,7 +627,7 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
       <Card className="territory-map-card">
         <div className="territory-plan-preview">
           <button type="button" className="territory-plan-image-button" onClick={() => { setSelectedPlan('territory'); setTerritoryPlanOpen(true); }} aria-label="Увеличить план территории">
-            <img src={publicAssetUrl('images/territory-plan.png')} alt="План территории СПК Хорошово-1" width="1600" height="1100" loading="lazy" decoding="async" /><span>Открыть крупнее</span>
+            <img src={publicAssetUrl('images/territory-plan.png')} alt="План территории СПК ХОРОШОВО-1" width="1600" height="1100" loading="lazy" decoding="async" /><span>Открыть крупнее</span>
           </button>
           <div className="territory-map-details">{content.accessPoints.map((point, index) => <button type="button"
             className={`territory-point ${selectedPoint === index ? 'is-active' : ''}`} key={point.id}
@@ -691,7 +693,7 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
       
       <Card className="public-info-card" title="Официальные каналы и чаты" style={{marginTop:16}}>
         <Row gutter={[12,12]}>{content.messengerLinks.map(item=><Col xs={24} sm={12} lg={6} key={item.id}>
-          <div className="public-helper"><strong className="public-messenger-name">{isSafeExternalUrl(item.url)?<a href={item.url} target="_blank" rel="noopener noreferrer">{item.label}</a>:item.label}</strong><span>{item.note}</span>{isSafeExternalUrl(item.url)?<a className="public-messenger-action" href={item.url} target="_blank" rel="noopener noreferrer">Перейти в {item.label} <ArrowRightOutlined /></a>:<Tag color="gold">Ссылка ожидает публикации</Tag>}</div>
+          <div className={`public-helper public-messenger-card ${item.id}`}><strong className="public-messenger-name"><MessengerGlyph id={item.id}/>{isSafeExternalUrl(item.url)?<a href={item.url} target="_blank" rel="noopener noreferrer">{item.label}</a>:item.label}</strong><span>{item.note}</span>{isSafeExternalUrl(item.url)?<a className="public-messenger-action" href={item.url} target="_blank" rel="noopener noreferrer">Перейти в {item.label} <ArrowRightOutlined /></a>:<Tag color="gold">Ссылка ожидает публикации</Tag>}</div>
         </Col>)}</Row>
       </Card>
       <Row gutter={[16,16]} style={{marginTop:16}}>
