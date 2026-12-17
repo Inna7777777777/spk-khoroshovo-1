@@ -10,16 +10,16 @@ export type BudgetLine = { id: string; label: string; planRub: number | null; sp
 export type BudgetPeriod = { periodId: BudgetPeriodId; label: string; ownerPlots: number; months: number; lines: BudgetLine[]; yearTotalRub: number; periodTotalRub: number; monthTotalRub: number; perPlotYearRub: number; perPlotPeriodRub: number };
 export const BUDGET_PERIODS: Record<BudgetPeriodId, Omit<BudgetPeriod, 'lines' | 'yearTotalRub' | 'periodTotalRub' | 'monthTotalRub' | 'perPlotYearRub' | 'perPlotPeriodRub'>> = {
   '2024-2025': { periodId: '2024-2025', label: '2024–2025 гг.', ownerPlots: 267, months: 12 },
-  '2025-2026': { periodId: '2025-2026', label: '2025–2026 гг.', ownerPlots: 273, months: 12 },
+  '2025-2026': { periodId: '2025-2026', label: '2025–2026 гг.', ownerPlots: 267, months: 12 },
   '2026-2027': { periodId: '2026-2027', label: '01.08.2026–31.12.2027', ownerPlots: 267, months: 17 },
 };
-export function calculateBudgetPeriod(periodId: BudgetPeriodId, lines: BudgetLine[], annualFallbackRub = 0, periodFallbackRub = 0): BudgetPeriod {
+export function calculateBudgetPeriod(periodId: BudgetPeriodId, lines: BudgetLine[], annualFallbackRub = 0, periodFallbackRub = 0, ownerPlots = BUDGET_PERIODS[periodId].ownerPlots): BudgetPeriod {
   const meta = BUDGET_PERIODS[periodId];
   const lineTotal = lines.reduce((sum, line) => sum + (Number.isFinite(line.planRub) ? Number(line.planRub) : 0), 0);
   const periodTotalRub = lines.length ? lineTotal : periodFallbackRub || annualFallbackRub * meta.months / 12;
   const yearTotalRub = meta.months === 17 ? (lines.length ? lineTotal * 12 / 17 : annualFallbackRub || periodTotalRub * 12 / 17) : (lines.length ? lineTotal : annualFallbackRub || periodTotalRub);
   const monthTotalRub = meta.months === 17 ? periodTotalRub / 17 : yearTotalRub / 12;
-  return { ...meta, lines, yearTotalRub, periodTotalRub, monthTotalRub, perPlotYearRub: yearTotalRub / meta.ownerPlots, perPlotPeriodRub: periodTotalRub / meta.ownerPlots };
+  return { ...meta, ownerPlots, lines, yearTotalRub, periodTotalRub, monthTotalRub, perPlotYearRub: yearTotalRub / ownerPlots, perPlotPeriodRub: periodTotalRub / ownerPlots };
 }
 const MODE: DataMode = import.meta.env.VITE_DATA_SOURCE === 'api' ? 'api' : import.meta.env.VITE_DATA_SOURCE === 'static' ? 'static' : import.meta.env.VITE_USE_API !== 'false' ? 'api' : 'static';
 const DB_NAME = 'spk-khoroshovo-data-v1';
@@ -149,10 +149,10 @@ export class DataAdapter {
     }
     const saved = periods[periodId] as Partial<BudgetPeriod> | undefined;
     const lines = Array.isArray(saved?.lines) ? saved.lines : [];
-    return calculateBudgetPeriod(periodId, lines, Number(saved?.yearTotalRub ?? 0), Number(saved?.periodTotalRub ?? 0));
+    return calculateBudgetPeriod(periodId, lines, Number(saved?.yearTotalRub ?? 0), Number(saved?.periodTotalRub ?? 0), Number(saved?.ownerPlots ?? BUDGET_PERIODS[periodId].ownerPlots));
   }
   async saveBudgetPeriod(section: 'membershipBudget' | 'targetBudget', period: BudgetPeriod): Promise<BudgetPeriod> {
-    const normalized = calculateBudgetPeriod(period.periodId, period.lines, period.yearTotalRub, period.periodTotalRub);
+    const normalized = calculateBudgetPeriod(period.periodId, period.lines, period.yearTotalRub, period.periodTotalRub, period.ownerPlots);
     if (this.isStatic) {
       const periods = (await readOverlay<Record<string, BudgetPeriod>>(section + ':periods')) ?? {};
       await writeOverlay(section + ':periods', { ...periods, [period.periodId]: normalized });

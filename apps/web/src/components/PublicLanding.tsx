@@ -474,6 +474,7 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
       <div><strong>{content.territoryStats.commonLandSqm.toLocaleString('ru-RU')} м²</strong><span>земли общего пользования</span></div>
       <div><strong>{content.territoryStats.plannedPlots}</strong><span>проектируемых участков</span></div>
       <div><strong>{content.territoryStats.ownedPlots}</strong><span>участков с правообладателями</span></div>
+      <div><strong>{content.territoryStats.unownedPlots}</strong><span>участков без правообладателей</span></div>
     </section>
 
     <section className="public-section public-reveal public-demo-section" id="cabinet-access">
