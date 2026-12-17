@@ -503,7 +503,7 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
       <div className="public-hero-copy">
         <Tag className="public-kicker"><span className="public-live-dot" /> МОСКОВСКАЯ ОБЛАСТЬ · КОЛОМЕНСКИЙ ОКРУГ</Tag>
         <Title level={1} className="public-hero-title">СПК&nbsp;<span className="hero-title-last">«Хорошово‑1»</span></Title>
-        <Paragraph>Место, где важны земля, природа и люди рядом. Открытая информация о жизни СПК «ХОРОШОВО-1» — для каждого садовода.</Paragraph>
+        <Paragraph>Место, где важны земля, природа и люди рядом. Открытая информация о жизни СПК «Хорошово-1» — для каждого садовода.</Paragraph>
         <Space wrap className="public-hero-actions">
           <Button className="public-cta-primary" type="primary" size="large" onClick={()=>onLogin()}>Войти в кабинет <ArrowRightOutlined /></Button>
           <Button size="large" href="#open-info">Узнать о кооперативе</Button>
@@ -636,7 +636,7 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
         <details className="topo-plan-details"><summary>Инженерная схема и отметки рельефа</summary>
           <button type="button" className="territory-plan-image-button" onClick={() => { setSelectedPlan('topo'); setTerritoryPlanOpen(true); }} aria-label="Увеличить инженерную схему"><img src={publicAssetUrl('images/topo-plan.png')} alt="Инженерная схема территории и отметки рельефа" width="1600" height="1100" loading="lazy" decoding="async" /><span>Открыть крупнее</span></button></details>
         <div className="public-osm-territory" id="territory-osm-map">
-          <iframe title="Расположение массива СПК «ХОРОШОВО-1» на OpenStreetMap" loading="lazy" src="https://www.openstreetmap.org/export/embed.html?bbox=38.7944%2C55.1317%2C38.8344%2C55.1517&layer=mapnik&marker=55.1417%2C38.8144" />
+          <iframe title="Расположение массива СПК «Хорошово-1» на OpenStreetMap" loading="lazy" src="https://www.openstreetmap.org/export/embed.html?bbox=38.7944%2C55.1317%2C38.8344%2C55.1517&layer=mapnik&marker=55.1417%2C38.8144" />
           <a href="https://www.openstreetmap.org/?mlat=55.1417&mlon=38.8144#map=16/55.1417/38.8144" target="_blank" rel="noopener noreferrer">Открыть точку массива на OpenStreetMap</a>
           <span>Все точки доступа привязаны к общей точке массива; точные координаты отдельных калиток не задаются.</span>
         </div>
@@ -645,7 +645,7 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
         <img className="public-nature-image" src={`${imageBase}Cartina.png`} alt="Художественный пейзаж: река и деревянный мостик" width="1200" height="675" loading="lazy" decoding="async" />
         <figcaption>Художественный пейзаж: река и деревянный мостик (Dejan Trajkovic, Connecting People)</figcaption>
       </figure>
-      <Modal open={territoryPlanOpen} onCancel={() => setTerritoryPlanOpen(false)} footer={null} title={selectedPlan==='topo'?"Инженерная схема территории":"План территории СПК «ХОРОШОВО-1»"} width="min(1100px, 96vw)">
+      <Modal open={territoryPlanOpen} onCancel={() => setTerritoryPlanOpen(false)} footer={null} title={selectedPlan==='topo'?"Инженерная схема территории":"План территории СПК «Хорошово-1»"} width="min(1100px, 96vw)">
         <img className="territory-plan-modal-image" src={publicAssetUrl(selectedPlan==='topo'?'images/topo-plan.png':'images/territory-plan.png')} alt={selectedPlan==='topo'?"Увеличенная инженерная схема":"Увеличенный план территории"} />
         <p>Расположение массива: 55.1417, 38.8144. <a href="https://www.openstreetmap.org/?mlat=55.1417&mlon=38.8144#map=16/55.1417/38.8144" target="_blank" rel="noopener noreferrer">Открыть на OpenStreetMap</a></p>
       </Modal>
@@ -674,19 +674,17 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
       <a href="#meetings"><span>▦</span>Собрания</a><a href="#territory"><span>⌖</span>План</a><a href="#contacts"><span>☎</span>Контакты</a>
     </nav>
     <section className="public-section public-reveal" id="contacts">
-      <div className="public-section-heading"><div><Text className="public-eyebrow">ОФИЦИАЛЬНЫЕ КАНАЛЫ</Text><Title level={2}>Контакты СПК «ХОРОШОВО-1»</Title></div></div>
+      <div className="public-section-heading"><div><Text className="public-eyebrow">ОФИЦИАЛЬНЫЕ КАНАЛЫ</Text><Title level={2}>Контакты СПК «Хорошово-1»</Title></div></div>
       <Row gutter={[16,16]}>
         <Col xs={24} md={12} xl={6}><Card className="public-info-card" title="Рабочий телефон"><Title level={4}><a href="tel:+79778285015">+7 977 828 50 15</a></Title><Text type="secondary">Служебный контакт, опубликованный в реквизитах проекта.</Text></Card></Col>
         <Col xs={24} md={12} xl={6}><Card className="public-info-card public-contact-card" title="Электронная почта"><Title level={5}><a href="mailto:spk.horoshovo-1@yandex.ru">spk.horoshovo-1@yandex.ru</a></Title><Paragraph>Официальная электронная почта СПК.</Paragraph><a className="public-messenger-action" href="mailto:spk.horoshovo-1@yandex.ru">Написать письмо <ArrowRightOutlined /></a></Card></Col>
         <Col xs={24} md={12} xl={6}><Card className="public-info-card public-contact-card" title="Telegram-бот"><Title level={5}><a href="https://t.me/SPK_Khoroshovo_Bot" target="_blank" rel="noopener noreferrer">@SPK_Khoroshovo_Bot</a></Title><Paragraph>Официальный бот кооператива.</Paragraph><a className="public-messenger-action" href="https://t.me/SPK_Khoroshovo_Bot" target="_blank" rel="noopener noreferrer">Перейти в Telegram <ArrowRightOutlined /></a></Card></Col>
-        <Col xs={24} md={12} xl={6}><Card className="public-info-card public-messenger-card max" title={<span><svg className="messenger-icon" viewBox="0 0 32 32" aria-hidden="true"><defs><linearGradient id="maxg" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#2b5cff"/><stop offset="1" stop-color="#6c3bff"/></linearGradient></defs><rect x="1" y="1" width="30" height="30" rx="9" fill="url(#maxg)"/><path d="M8 22V10h3l5 6 5-6h3v12h-3v-7l-5 6-5-6v7z" fill="#fff"/></svg>MAX-бот</span>}><strong className="messenger-title">MAX</strong><Paragraph>Ссылка бота ожидает публикации.</Paragraph><span className="messenger-status">Ссылка бота ожидает публикации</span></Card></Col>
-        <Col xs={24} md={12} xl={6}><Card className="public-info-card public-messenger-card whatsapp" title={<span><svg className="messenger-icon" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="15" r="13" fill="#25D366"/><path d="M9 25l1-4a10 10 0 1 1 4 3z" fill="none" stroke="#fff" stroke-width="2"/><path d="M12 11c1 4 3 6 7 7l2-2 2 1c0 3-2 4-4 4-5-1-9-5-9-9 0-2 1-3 3-3l1 2z" fill="#fff"/></svg>WhatsApp-бот</span>}><strong className="messenger-title">WhatsApp</strong><Paragraph>Ссылка бота ожидает публикации.</Paragraph><span className="messenger-status">Ссылка бота ожидает публикации</span></Card></Col>
         <Col xs={24} md={12} xl={6}><Card className="public-info-card" title="Часы работы"><Tag color="gold">Ожидает публикации</Tag><Paragraph>График приёма правления пока не подтверждён.</Paragraph></Card></Col>
-        <Col xs={24} md={12} xl={6}><Card className="public-info-card" title="Местоположение"><Paragraph>Территория СПК «ХОРОШОВО-1»</Paragraph><a href="https://yandex.ru/maps/?ll=38.8144%2C55.1417&z=14" target="_blank" rel="noopener noreferrer">Открыть карту <ArrowRightOutlined /></a></Card></Col>
+        <Col xs={24} md={12} xl={6}><Card className="public-info-card" title="Местоположение"><Paragraph>Территория СПК «Хорошово-1»</Paragraph><a href="https://yandex.ru/maps/?ll=38.8144%2C55.1417&z=14" target="_blank" rel="noopener noreferrer">Открыть карту <ArrowRightOutlined /></a></Card></Col>
       </Row>
       <div className="public-osm-map">
         {mapUnavailable ? <div className="public-map-fallback">Встроенная карта временно недоступна. <a href="https://www.openstreetmap.org/?mlat=55.1417&mlon=38.8144#map=15/55.1417/38.8144" target="_blank" rel="noopener noreferrer">Открыть карту OpenStreetMap</a></div> :
-          <iframe title="Карта территории СПК «ХОРОШОВО-1»" loading="lazy" src="https://www.openstreetmap.org/export/embed.html?bbox=38.7944%2C55.1317%2C38.8344%2C55.1517&layer=mapnik&marker=55.1417%2C38.8144" onError={()=>setMapUnavailable(true)} />}
+          <iframe title="Карта территории СПК «Хорошово-1»" loading="lazy" src="https://www.openstreetmap.org/export/embed.html?bbox=38.7944%2C55.1317%2C38.8344%2C55.1517&layer=mapnik&marker=55.1417%2C38.8144" onError={()=>setMapUnavailable(true)} />}
       </div>
       
       <Card className="public-info-card" title="Официальные каналы и чаты" style={{marginTop:16}}>

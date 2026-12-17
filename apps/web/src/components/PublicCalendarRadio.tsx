@@ -52,12 +52,7 @@ export default function PublicCalendarRadio({events=[]}:{events?:CalendarEvent[]
   const streams=[
     {value:'paradise',label:'Radio Paradise',url:'https://stream.radioparadise.com/aac-320'},
     {value:'groovesalad',label:'SomaFM — Groove Salad',url:'https://ice1.somafm.com/groovesalad-128-mp3'},
-    {value:'missioncontrol',label:'SomaFM — Mission Control',url:'https://ice1.somafm.com/missioncontrol-128-mp3'},
-    {value:'jazz',label:'SomaFM — Smooth Jazz',url:'https://ice1.somafm.com/ fluid-128-mp3'.replace(' ', '')},
-    {value:'classical',label:'Classical Radio — спокойная классика',url:'https://streams.ilovemusic.de/iloveradio17.mp3'},
-    {value:'acoustic',label:'SomaFM — Folk Forward (акустика)',url:'https://ice1.somafm.com/folkfwd-128-mp3'},
-    {value:'ambient',label:'SomaFM — Drone Zone (эмбиент)',url:'https://ice1.somafm.com/dronezone-128-mp3'},
-    {value:'instrumental',label:'SomaFM — Deep Space One',url:'https://ice1.somafm.com/deepspaceone-128-mp3'}
+    {value:'missioncontrol',label:'SomaFM — Mission Control',url:'https://ice1.somafm.com/missioncontrol-128-mp3'}
   ];
   function stopGenerated(){oscillatorsRef.current.forEach(o=>{try{o.stop();}catch{}});oscillatorsRef.current=[];gainRef.current?.disconnect();gainRef.current=null;}
   async function playGenerated(){
