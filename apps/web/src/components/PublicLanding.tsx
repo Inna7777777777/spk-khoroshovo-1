@@ -437,7 +437,6 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
     link.href = url; link.download = (budgetMode === 'membership' ? 'smeta-chlenskie-vznosy' : 'smeta-celevye-vznosy') + '.' + format;
     link.click(); URL.revokeObjectURL(url);
   };
-  const visibleMeetings = meetings;
   const upcomingMeetings = useMemo(() => meetings
     .filter(item => item.startsAt && Date.parse(item.startsAt) >= Date.now())
     .sort((a, b) => Date.parse(a.startsAt!) - Date.parse(b.startsAt!)), [meetings]);
