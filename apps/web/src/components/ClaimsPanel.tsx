@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Alert, Button, Card, Col, Input, List, Row, Select, Space, Table, Tag, Typography, message } from 'antd';
+import { Alert, Button, Card, Col, Input, Row, Select, Space, Table, Tag, Typography } from 'antd';
 import { api } from '../lib/api';
 import { dataAdapter } from '../lib/dataAdapter';
 
-const { Title, Text, Paragraph } = Typography;
+const { Title, Text } = Typography;
 type DocType = 'PAYMENT_NOTICE'|'PRETRIAL_CLAIM';
 type RecipientStatus = 'SPK_MEMBER'|'NON_MEMBER_RIGHTHOLDER';
 type Channel = 'MAX'|'VK'|'TELEGRAM'|'WHATSAPP'|'EMAIL'|'REGISTERED_MAIL';
@@ -12,7 +12,7 @@ type Recipient = {id:string;fullName:string;phone:string;recipientStatus:Recipie
 type HistoryRow = {id:string;documentNumber:string;documentType:DocType;recipientStatus:RecipientStatus;principalRub:string;penaltyRub:string;totalRub:string;channel:Channel;status:string;createdAt:string};
 const labels:Record<string,string>={SENT:'Отправлено',NOT_CONFIGURED:'Канал не настроен',NOT_LINKED:'Нет добровольной привязки канала',FAILED:'Ошибка отправки',PREPARED_FOR_POST:'Подготовлено для печати'};
 const rub=(v:string)=>Number(v.replace(',','.')).toLocaleString('ru-RU',{minimumFractionDigits:2,maximumFractionDigits:2});
-function makeLocalPreview(input:{documentType:DocType;recipientStatus:RecipientStatus;recipientName:string;recipientAddress:string;period:string;principalRub:string;dueDate:string;voluntaryDueDate:string;documentNumber:string}):ClaimPreview{
+function makeLocalPreview(input:{documentType:DocType;recipientStatus:RecipientStatus;recipientName:string;recipientAddress:string;period:string;principalRub:string;dueDate?:string;voluntaryDueDate?:string;documentNumber:string}):ClaimPreview{
  const date=new Date();const [y,m]=input.period.split('-').map(Number);const due=input.documentType==='PAYMENT_NOTICE'?new Date(y,m,10):new Date(input.dueDate);
  const number=input.documentNumber.trim()||'ЛОК-'+date.toISOString().slice(0,10).replace(/-/g,'')+'-'+Math.random().toString(36).slice(2,7).toUpperCase();
  const member=input.recipientStatus==='SPK_MEMBER';
@@ -78,16 +78,16 @@ export default function ClaimsPanel({staticMode=false}:{staticMode?:boolean}){
   {staticMode&&<Alert type="warning" showIcon message="Локальный режим" description="Документы и история сохраняются только в IndexedDB / localStorage этого браузера. Отправка сообщений без серверного API не выполняется." style={{marginBottom:16}}/>}
   <Card title="Формирование документа">
    <Row gutter={[12,12]}>
-    <Col xs={24} md={12}><Text strong>Тип документа</Text><Select block value={documentType} onChange={v=>{setDocumentType(v);setPreview(null);}} options={[{value:'PAYMENT_NOTICE',label:'Уведомление об оплате'},{value:'PRETRIAL_CLAIM',label:'Досудебная претензия о погашении задолженности'}]}/></Col>
-    <Col xs={24} md={12}><Text strong>Статус получателя</Text><Select block value={recipientStatus} onChange={v=>{setRecipientStatus(v);setPreview(null);}} options={[{value:'SPK_MEMBER',label:'Член СПК'},{value:'NON_MEMBER_RIGHTHOLDER',label:'Правообладатель, не являющийся членом СПК'}]}/></Col>
-    {!staticMode&&<Col span={24}><Text strong>Получатель из реестра (необязательно)</Text><Select showSearch allowClear block optionFilterProp="label" value={recipientUserId||undefined} placeholder="Выбрать получателя" options={recipients.map(r=>({value:r.id,label:r.fullName+' · '+r.phone,recipientStatus:r.recipientStatus}))} onChange={id=>{setRecipientUserId(id??'');const selected=recipients.find(r=>r.id===id);if(selected){setRecipientName(selected.fullName);setRecipientStatus(selected.recipientStatus);}}}/></Col>}
+    <Col xs={24} md={12}><Text strong>Тип документа</Text><Select style={{width:'100%'}} value={documentType} onChange={v=>{setDocumentType(v);setPreview(null);}} options={[{value:'PAYMENT_NOTICE',label:'Уведомление об оплате'},{value:'PRETRIAL_CLAIM',label:'Досудебная претензия о погашении задолженности'}]}/></Col>
+    <Col xs={24} md={12}><Text strong>Статус получателя</Text><Select style={{width:'100%'}} value={recipientStatus} onChange={v=>{setRecipientStatus(v);setPreview(null);}} options={[{value:'SPK_MEMBER',label:'Член СПК'},{value:'NON_MEMBER_RIGHTHOLDER',label:'Правообладатель, не являющийся членом СПК'}]}/></Col>
+    {!staticMode&&<Col span={24}><Text strong>Получатель из реестра (необязательно)</Text><Select showSearch allowClear style={{width:'100%'}} optionFilterProp="label" value={recipientUserId||undefined} placeholder="Выбрать получателя" options={recipients.map(r=>({value:r.id,label:r.fullName+' · '+r.phone,recipientStatus:r.recipientStatus}))} onChange={id=>{setRecipientUserId(id??'');const selected=recipients.find(r=>r.id===id);if(selected){setRecipientName(selected.fullName);setRecipientStatus(selected.recipientStatus);}}}/></Col>}
     <Col xs={24} md={12}><Text strong>ФИО / наименование получателя</Text><Input value={recipientName} onChange={e=>{setRecipientName(e.target.value);setRecipientUserId('');}} maxLength={240}/></Col>
     <Col xs={24} md={12}><Text strong>Почтовый адрес</Text><Input value={recipientAddress} onChange={e=>setRecipientAddress(e.target.value)} maxLength={500}/></Col>
     <Col xs={24} md={8}><Text strong>Период начисления / просрочки</Text><Input placeholder="YYYY-MM" value={period} onChange={e=>setPeriod(e.target.value)}/></Col>
     <Col xs={24} md={8}><Text strong>Основной долг / сумма, ₽</Text><Input inputMode="decimal" value={principalRub} onChange={e=>setPrincipalRub(e.target.value)}/></Col>
     <Col xs={24} md={8}><Text strong>Номер документа (необязательно)</Text><Input value={documentNumber} onChange={e=>setDocumentNumber(e.target.value)}/></Col>
     {documentType==='PRETRIAL_CLAIM'&&<><Col xs={24} md={12}><Text strong>Дата наступления просрочки</Text><Input type="date" value={dueDate} onChange={e=>setDueDate(e.target.value)}/></Col><Col xs={24} md={12}><Text strong>Срок добровольного погашения</Text><Input type="date" value={voluntaryDueDate} onChange={e=>setVoluntaryDueDate(e.target.value)}/></Col></>}
-    <Col xs={24} md={12}><Text strong>Канал</Text><Select block value={channel} onChange={setChannel} options={[{value:'MAX',label:'MAX'},{value:'VK',label:'VK'},{value:'TELEGRAM',label:'Telegram'},{value:'WHATSAPP',label:'WhatsApp'},{value:'EMAIL',label:'E-mail'},{value:'REGISTERED_MAIL',label:'Заказное письмо / печать'}]}/></Col>
+    <Col xs={24} md={12}><Text strong>Канал</Text><Select style={{width:'100%'}} value={channel} onChange={setChannel} options={[{value:'MAX',label:'MAX'},{value:'VK',label:'VK'},{value:'TELEGRAM',label:'Telegram'},{value:'WHATSAPP',label:'WhatsApp'},{value:'EMAIL',label:'E-mail'},{value:'REGISTERED_MAIL',label:'Заказное письмо / печать'}]}/></Col>
    </Row>
    <Space wrap style={{marginTop:16}}><Button type="primary" loading={busy} onClick={()=>void createPreview()}>Сформировать предпросмотр</Button><Button disabled={!preview} onClick={()=>window.print()}>Печать / сохранить в PDF</Button><Button disabled={!preview} loading={busy} onClick={()=>void send()}>{staticMode?'Сохранить локальный статус':'Отправить / подготовить'}</Button></Space>
   </Card>
