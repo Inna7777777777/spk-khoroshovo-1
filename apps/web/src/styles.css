@@ -1323,3 +1323,23 @@ html[data-contrast="high"] .public-topbar,html[data-contrast="high"] .public-her
 html[data-contrast="high"] .portal-header,html[data-contrast="high"] .local-cabinet-header {
   background-image:none!important;
 }
+
+/* Messenger and bot cards: distinct channel accents within the turquoise / ochre system. */
+.public-messenger-grid,.public-bot-grid { margin-top:18px; }
+.public-messenger-card { height:100%;min-height:156px;border:1px solid #c9e3df!important;border-radius:18px!important;overflow:hidden;background:linear-gradient(145deg,#fff 0%,#fff8ec 58%,#eefbfa 100%)!important;box-shadow:0 9px 24px rgba(13,110,117,.1)!important; }
+.public-messenger-card .ant-card-head { border-bottom:1px solid #d6e8e2!important;background:rgba(255,255,255,.72)!important; }
+.public-messenger-card .ant-card-head-title { color:#96590c!important;font-weight:850; }
+.public-messenger-card .ant-card-body { display:flex;flex-direction:column;gap:12px;color:#17383d!important;opacity:1!important; }
+.public-messenger-card .ant-card-body .ant-typography { color:#263f43!important;opacity:1!important; }
+.public-messenger-card .ant-btn-primary { margin-top:auto; }
+.messenger-max { border-top:4px solid #168f91!important;background:linear-gradient(145deg,#fff 0%,#e8f8f7 100%)!important; }
+.messenger-whatsapp { border-top:4px solid #168b55!important;background:linear-gradient(145deg,#fff 0%,#edf8ef 100%)!important; }
+.messenger-vk { border-top:4px solid #2876c7!important;background:linear-gradient(145deg,#fff 0%,#edf4ff 100%)!important; }
+.messenger-telegram { border-top:4px solid #279bd7!important;background:linear-gradient(145deg,#fff 0%,#edf8ff 100%)!important; }
+.public-bot-card { min-height:126px;border-top:4px solid #c97a16!important; }
+.public-bot-status { display:inline-flex;width:fit-content;padding:5px 10px;border-radius:999px;background:#fff0d4;color:#704308;font-weight:750;border:1px solid #c97a16; }
+.device-camera-card { margin-top:16px; }
+.device-camera-card video { display:block; }
+html[data-contrast="high"] .public-messenger-card,html[data-contrast="high"] .public-bot-card { background:#fff!important;color:#000!important;border:2px solid #000!important;box-shadow:none!important; }
+html[data-contrast="high"] .public-messenger-card :is(*),html[data-contrast="high"] .public-bot-card :is(*) { color:#000!important;opacity:1!important; }
+html[data-contrast="high"] .public-messenger-card .ant-btn-primary { color:#fff!important;background:#000!important; }

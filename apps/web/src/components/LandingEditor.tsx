@@ -59,7 +59,7 @@ export default function LandingEditor({ role }: { role: RoleCode }) {
   useEffect(() => {
     let active = true;
     Promise.resolve().then(async () => dataAdapter.isStatic
-      ? { content: { membershipBudget: { lines: await dataAdapter.list('membershipBudget') }, targetBudget: { lines: await dataAdapter.list('targetBudget') } } }
+      ? { content: { membershipBudget: { lines: await dataAdapter.list('membershipBudget') }, targetBudget: { lines: await dataAdapter.list('targetBudget') }, accessPoints: { items: await dataAdapter.list('accessPoints') }, messengerLinks: { items: await dataAdapter.list('messengers') } } }
       : await dataAdapter.request<LandingResponse>('public/landing'))
       .then(async (response) => {
         if (!active) return;
@@ -114,8 +114,14 @@ export default function LandingEditor({ role }: { role: RoleCode }) {
         savedContent = { ...previous, periods, ...(budgetPeriodId === '2025-2026' ? { lines: saved.lines } : {}) };
       } else {
         const payload = { ...previous, ...values };
-        const response: SavedResponse = await dataAdapter.request<SavedResponse>(`admin/landing/${section}`, { method: 'PATCH', body: JSON.stringify({ content: payload }) });
-        savedContent = response.content as Record<string, any>;
+        if (dataAdapter.isStatic && (section === 'accessPoints' || section === 'messengerLinks')) {
+          const collection = section === 'accessPoints' ? 'accessPoints' : 'messengers';
+          for (const item of (values.items ?? []) as Array<{id:string}>) await dataAdapter.save(collection, item);
+          savedContent = payload;
+        } else {
+          const response: SavedResponse = await dataAdapter.request<SavedResponse>(`admin/landing/${section}`, { method: 'PATCH', body: JSON.stringify({ content: payload }) });
+          savedContent = response.content as Record<string, any>;
+        }
       }
       setContent((current) => ({ ...current, [section]: savedContent }));
       form.setFieldsValue(section === 'membershipBudget' || section === 'targetBudget' ? { ...savedContent, lines: savedContent.periods?.[budgetPeriodId]?.lines ?? savedContent.lines ?? [] } : savedContent);
