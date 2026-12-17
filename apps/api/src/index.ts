@@ -20,6 +20,7 @@ import { createPaymentReceipt, confirmManualPayment, applyAcquiringWebhook, impo
 import { createVotingReceipt } from './services/voting-receipts.js';
 import { queueMeetingAgendaNotice, generateMeetingProtocolDraft, deliverAgendaNotice, type AgendaNoticeQueue } from './services/meeting-docs.js';
 import { handleMaxWebhook, createMaxBindingChallenge, configureMaxConversationLinkStore } from './services/max-notifier.js';
+import { getPublicMessengerBotConfig } from './services/messengers.js';
 import { PrismaMaxConversationLinkStore } from './services/max-link-store.js';
 import { oneCStatus, parseOneCFile, syncOneC } from './services/oneC.js';
 import { konturStatus, readKonturReports, syncKontur } from './services/kontur.js';
@@ -44,6 +45,7 @@ app.addHook('preHandler', async (request, reply) => {
   catch (error) { request.log.warn({ err: error }, 'Session authentication failed'); return reply.code(401).send({ error: 'UNAUTHENTICATED' }); }
 });
 
+function safePublicHttpsUrl(raw: string | undefined): string { try { const url = new URL(raw ?? ''); return url.protocol === 'https:' && !url.username && !url.password ? url.toString() : ''; } catch { return ''; } }
 function actor(request: FastifyRequest) {
   if (!request.actor) throw new Error('UNAUTHENTICATED');
   return request.actor;
@@ -268,6 +270,7 @@ app.post('/api/documents/upload', async (request, reply) => {
   const mimeByExt: Record<string, string> = {
     pdf: 'application/pdf',
     xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    csv: 'text/csv', json: 'application/json',
     docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
     png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg',
   };
@@ -420,7 +423,7 @@ app.get('/api/public/landing',async()=>{const [stored,weather,meetings]=await Pr
  prisma.publicLandingSection.findMany({where:{section:{in:[...LANDING_SECTIONS]}},select:{section:true,content:true,updatedAt:true}}),
  getSpkWeatherSafe(),
  prisma.meeting.findMany({where:{startsAt:{gte:new Date()}},orderBy:{startsAt:'asc'},take:10,select:{id:true,title:true,startsAt:true,endsAt:true,form:true}})
-]);return {content:Object.fromEntries(stored.map(x=>[x.section,x.content])),weather,meetings};});
+]);const content=Object.fromEntries(stored.map(x=>[x.section,x.content])) as Record<string,any>;if(!content.gateCameras){content.gateCameras={items:[{id:'central',label:'Центральные ворота',mode:'hls',url:safePublicHttpsUrl(process.env.CAM_CENTRAL_GATE_URL)},{id:'fire',label:'Пожарные ворота',mode:'hls',url:safePublicHttpsUrl(process.env.CAM_FIRE_GATE_URL)}]};}if(!content.contacts){content.contacts={items:[{id:'chair',role:'Председатель',phone:'+7 925 880-32-09',email:'spk_horoshovo-1@mail.ru'},{id:'board',role:'Правление',email:'spk.horoshovo-1@yandex.ru'},{id:'board-member',role:'Член правления',phone:'+7 915 414 61 61'}]};}return {content,weather,meetings,messengerBots:getPublicMessengerBotConfig()};});
 app.patch('/api/admin/landing/:section',async(request,reply)=>{const current=actor(request);const {section}=request.params as {section:string};
  if(!LANDING_SECTIONS.includes(section as (typeof LANDING_SECTIONS)[number]))return reply.code(404).send({error:'LANDING_SECTION_NOT_FOUND'});
  if(!canEditLandingSection(current.activeRole,section))return reply.code(403).send({error:'FORBIDDEN:landing_section'});

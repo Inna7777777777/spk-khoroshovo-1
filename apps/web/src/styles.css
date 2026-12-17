@@ -946,3 +946,141 @@ html[data-contrast="high"] .public-landing .public-contact-card .ant-card-body {
 }
 html[data-contrast="high"] .public-calendar-card,html[data-contrast="high"] .public-radio-card { border:2px solid #111; }
 html[data-contrast="high"] .public-calendar-day.has-events { background:#fff!important; color:#111!important; border:2px solid #111; }
+
+.cabinet-widgets .ant-card { height:100%; border:1px solid #2ec4b6; border-top:4px solid #149e92; border-radius:15px; }
+.cabinet-calendar-grid { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:4px; margin:12px 0; }
+.cabinet-calendar-grid>button,.cabinet-calendar-grid>b { min-width:0; min-height:34px; display:grid; place-items:center; border:1px solid #83d8cf; border-radius:7px; background:#fff; color:#102b2a; }
+.cabinet-calendar-grid>button.selected { background:#149e92; color:#fff; border-color:#075b56; font-weight:800; }
+.cabinet-calendar-grid>button:disabled { visibility:hidden; }
+.cabinet-calendar-events { display:grid; gap:6px; }
+html[data-contrast="high"] .cabinet-calendar-grid>button,html[data-contrast="high"] .cabinet-calendar-grid>b { border:2px solid #000; color:#000; background:#fff; }
+html[data-contrast="high"] .cabinet-calendar-grid>button.selected { background:#000; color:#fff; }
+
+.local-cabinet-header { padding:18px 20px; border:1px solid #2ec4b6; border-radius:16px; background:linear-gradient(110deg,#c7f2ee,#e6f9f7 60%,#e8a838 150%); }
+.local-nav { display:flex; flex-wrap:wrap; gap:8px; padding:12px; border:1px solid #83d8cf; border-radius:14px; background:#f7fffd; }
+.local-nav .ant-btn-primary { background:#149e92; border-color:#075b56; box-shadow:0 3px 10px rgba(20,158,146,.2); }
+.local-nav .ant-btn-default { border-color:#83d8cf; color:#075b56; background:#fff; }
+.local-cabinet .ant-tag { border-radius:999px; padding-inline:10px; }
+.admin-console .ant-card-head-title,.accounting-cabinet .ant-card-head-title { color:#075b56; font-weight:800; }
+.admin-console .ant-btn-primary,.accounting-cabinet .ant-btn-primary { background:#149e92; border-color:#075b56; }
+html[data-contrast="high"] .local-cabinet-header,html[data-contrast="high"] .local-nav { background:#fff; border:2px solid #000; }
+html[data-contrast="high"] .local-nav .ant-btn-primary { background:#000; color:#fff; border-color:#000; }
+
+html[data-contrast="high"] .portal-content .ant-typography-secondary,
+html[data-contrast="high"] .local-cabinet .ant-typography-secondary,
+html[data-contrast="high"] .accounting-cabinet .ant-typography-secondary,
+html[data-contrast="high"] .admin-console .ant-typography-secondary { color:#111!important; opacity:1!important; }
+
+/* Gate camera cards use the cooperative turquoise / ochre visual system. */
+.gate-cameras { margin: 1.25rem 0; }
+.gate-cameras .ant-card { border: 1px solid rgba(18, 126, 126, .22); border-radius: 18px; background: linear-gradient(145deg, #f1fffc 0%, #fffaf0 100%); }
+.gate-cameras .ant-card-head { border-bottom-color: rgba(180, 130, 40, .28); }
+.gate-cameras video, .gate-cameras iframe, .gate-cameras img { display: block; border-radius: 12px; overflow: hidden; }
+.gate-cameras .ant-tag { font-weight: 700; }
+.gate-camera-placeholder { min-height: 120px; display: grid; place-items: center; border-radius: 12px; color: #145c5b; background: #e5f7f3; }
+.local-cabinet, .accounting-cabinet, .admin-console { --cabinet-accent: #087f83; --cabinet-ochre: #a66a12; }
+.local-cabinet .ant-card-head-title, .accounting-cabinet .ant-card-head-title, .admin-console .ant-card-head-title { color: #075f63; }
+.local-cabinet .ant-btn-primary, .accounting-cabinet .ant-btn-primary, .admin-console .ant-btn-primary { background: #087f83; border-color: #087f83; color: #fff; }
+.local-cabinet .ant-btn-primary:hover, .accounting-cabinet .ant-btn-primary:hover, .admin-console .ant-btn-primary:hover { background: #06696c; border-color: #06696c; }
+.local-cabinet .ant-tag-gold, .accounting-cabinet .ant-tag-gold, .admin-console .ant-tag-gold { color: #714608; background: #fff0c7; border-color: #c28a2b; }
+
+/* Cabinet navigation replaces the legacy forest-green surfaces with turquoise and ochre. */
+.portal-shell .ant-layout-sider,
+.portal-shell .ant-menu-dark,
+.portal-shell .ant-menu-dark > .ant-menu { background: #087f83 !important; }
+.portal-shell .ant-menu-dark .ant-menu-item-selected { background: #a66a12 !important; color: #fff !important; }
+.portal-shell .ant-menu-dark .ant-menu-item:hover { background: #0b9693 !important; }
+.portal-shell .ant-menu-dark .ant-menu-item-selected:hover { background: #8f5b0c !important; }
+.portal-shell .portal-page-title { color: #075f63 !important; }
+.portal-shell .ant-btn-primary { background: #087f83; border-color: #087f83; }
+.portal-shell .ant-btn-primary:hover { background: #06696c !important; border-color: #06696c !important; }
+
+
+/* Unified bright turquoise / ochre / warm-cream system. */
+:root {
+  --color-paper:#fff8ec;
+  --color-surface:#fff8ec;
+  --color-sage:#dcf7f5;
+  --color-meadow:#dcf7f5;
+  --color-sun:#f7e5bd;
+  --color-pine:#0d6e75;
+  --color-pine-soft:#18b7ad;
+  --color-pine-bright:#0d6e75;
+  --color-ink:#183238;
+  --color-muted:#435d60;
+  --color-clay:#d96248;
+  --color-terracotta:#d96248;
+  --color-amber:#c97a16;
+  --color-gold:#e8a838;
+  --color-ochre-text:#96590c;
+  --color-line:#c8e6e2;
+}
+html,body,.portal-shell,.portal-content,.public-landing { background:#fff8ec; color:#183238; }
+.portal-shell .ant-layout-sider,.portal-shell .ant-menu-dark,.portal-shell .ant-menu-dark>.ant-menu { background:#0d6e75!important; }
+.portal-shell .ant-menu-dark .ant-menu-item-selected { background:#c97a16!important; color:#fff!important; }
+.portal-page-title,.portal-shell .portal-page-title { color:#0d6e75!important; }
+.portal-brand-mark { background:#18b7ad; color:#083f45; border-color:#e8a838; }
+.portal-stat-card,.public-info-card,.public-place-card,.public-budget-card,.territory-map-card,
+.gate-cameras .ant-card,.accounting-cabinet .ant-card,.admin-console .ant-card,.local-cabinet .ant-card {
+  background:#fff8ec!important; opacity:1;
+}
+.portal-shell .ant-btn-primary,.local-cabinet .ant-btn-primary,.accounting-cabinet .ant-btn-primary,
+.admin-console .ant-btn-primary,.public-landing .ant-btn-primary {
+  background:#0d6e75!important; border-color:#0d6e75!important; color:#fff!important;
+}
+.portal-shell .ant-btn-primary:hover,.local-cabinet .ant-btn-primary:hover,
+.accounting-cabinet .ant-btn-primary:hover,.admin-console .ant-btn-primary:hover,
+.public-landing .ant-btn-primary:hover { background:#09565c!important; border-color:#09565c!important; }
+.public-landing { --color-paper:#fff8ec; --color-surface:#fff8ec; --color-sage:#dcf7f5; }
+.public-topbar,.public-section-heading h2.ant-typography,.public-info-card .ant-card-head,
+.public-budget-line-heading,.public-budget-copy h3.ant-typography { color:#0d6e75; }
+.public-eyebrow,.public-heading-icon,.public-location .anticon { color:#96590c; }
+.public-hero { background:linear-gradient(120deg,#0d6e75 0%,#18b7ad 62%,#c97a16 140%); }
+.public-hero h1 em { color:#f5c36a; }
+.public-kicker { background:#dcf7f5; color:#0d6e75; }
+.public-budget-card,.public-audit-note { background:#dcf7f5!important; }
+.public-help { background:#0d6e75; }
+.public-help .public-eyebrow { color:#f5c36a; }
+.public-contact-card a,.public-calendar-detail a,.public-osm-territory a { color:#96590c; }
+.public-calendar-event { border-color:#e8a838; background:#fff8ec; color:#183238; }
+.public-calendar-event:hover,.public-calendar-event:focus-visible { border-color:#0d6e75; outline-color:#0d6e75; }
+.public-radio-error { background:#fff0ed; color:#702318; opacity:1; }
+.gate-cameras .ant-card { border-color:#18b7ad; background:#fff8ec!important; }
+.gate-camera-placeholder { color:#0d6e75; background:#dcf7f5; }
+.local-cabinet-header { background:linear-gradient(110deg,#dcf7f5,#fff8ec 65%,#f7e5bd 100%); border-color:#18b7ad; }
+.local-nav { background:#fff8ec; border-color:#18b7ad; }
+.local-nav .ant-btn-primary { background:#0d6e75; border-color:#0d6e75; }
+.local-nav .ant-btn-default { border-color:#c97a16; color:#96590c; }
+.local-cabinet,.accounting-cabinet,.admin-console { --cabinet-accent:#0d6e75; --cabinet-ochre:#96590c; }
+.local-cabinet .ant-card-head-title,.accounting-cabinet .ant-card-head-title,.admin-console .ant-card-head-title { color:#0d6e75; }
+.local-cabinet .ant-tag-gold,.accounting-cabinet .ant-tag-gold,.admin-console .ant-tag-gold { color:#96590c; background:#f7e5bd; border-color:#c97a16; }
+html[data-contrast="high"] {
+  --color-paper:#fff; --color-surface:#fff; --color-ink:#111; --color-muted:#111;
+  --color-line:#111; --color-pine:#06474c; --color-clay:#8e2d1b;
+}
+html[data-contrast="high"] .portal-content,html[data-contrast="high"] .public-landing,
+html[data-contrast="high"] .public-info-card,html[data-contrast="high"] .public-place-card,
+html[data-contrast="high"] .public-budget-card,html[data-contrast="high"] .gate-cameras .ant-card {
+  background:#fff!important; color:#111!important; opacity:1!important; border:2px solid #111!important;
+}
+html[data-contrast="high"] .public-landing .ant-typography-secondary,
+html[data-contrast="high"] .portal-content .ant-typography-secondary { color:#111!important; opacity:1!important; }
+.radio-equalizer { display:inline-flex; align-items:center; gap:3px; height:22px; margin-left:8px; vertical-align:middle; }
+.radio-equalizer span { display:block; width:3px; height:5px; border-radius:3px; background:#c97a16; transform-origin:center; }
+@media (prefers-reduced-motion:no-preference) {
+  .public-topbar { position:relative; isolation:isolate; overflow:hidden; }
+  .public-topbar::after { content:""; position:absolute; z-index:-1; inset:0; background:linear-gradient(110deg,transparent 25%,rgba(24,183,173,.12) 48%,rgba(232,168,56,.14) 58%,transparent 78%); transform:translateX(-100%); animation:spk-header-sheen 9s ease-in-out infinite; pointer-events:none; }
+  .public-info-card,.public-place-card,.public-budget-card,.gate-cameras .ant-card,.cabinet-widgets .ant-card { transition:transform .24s ease,box-shadow .24s ease; }
+  .public-info-card:hover,.public-place-card:hover,.gate-cameras .ant-card:hover,.cabinet-widgets .ant-card:hover { transform:translateY(-4px); box-shadow:0 16px 32px rgba(13,110,117,.14); }
+  .public-landing .public-section .ant-card { animation:spk-card-appear .55s ease both; }
+  .radio-equalizer.is-playing span:nth-child(1) { animation:spk-eq .55s ease-in-out infinite alternate; }
+  .radio-equalizer.is-playing span:nth-child(2) { animation:spk-eq .8s ease-in-out infinite alternate .1s; }
+  .radio-equalizer.is-playing span:nth-child(3) { animation:spk-eq .45s ease-in-out infinite alternate .2s; }
+  .radio-equalizer.is-playing span:nth-child(4) { animation:spk-eq .7s ease-in-out infinite alternate .05s; }
+  @keyframes spk-header-sheen { 0%,65%,100% { transform:translateX(-100%); } 82% { transform:translateX(100%); } }
+  @keyframes spk-card-appear { from { opacity:.65; transform:translateY(9px); } to { opacity:1; transform:translateY(0); } }
+  @keyframes spk-eq { from { height:4px; } to { height:19px; } }
+}
+@media (prefers-reduced-motion:reduce) {
+  .radio-equalizer span { animation:none!important; height:7px; }
+}

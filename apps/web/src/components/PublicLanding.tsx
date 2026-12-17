@@ -2,6 +2,8 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Alert, Button, Card, Col, Modal, Progress, Row, Segmented, Skeleton, Space, Tag, Typography } from 'antd';
 import { BUDGET_PERIODS, calculateBudgetPeriod, dataAdapter, type BudgetPeriod, type BudgetPeriodId } from '../lib/dataAdapter';
 import PublicCalendarRadio from './PublicCalendarRadio';
+import SiteContacts from './SiteContacts';
+import GateCameras from './GateCameras';
 import {
   ArrowRightOutlined, CalendarOutlined, EnvironmentOutlined,
   EyeOutlined, SafetyCertificateOutlined, ThunderboltOutlined, WifiOutlined,
@@ -59,6 +61,7 @@ const CACHE_TTL_MS = 5 * 60 * 1000;
 const statusColors: Record<NetworkStatus, string> = { ok: 'green', seasonal: 'blue', warning: 'orange', pending: 'gold' };
 const formatRub = (value: number | null) => value===null?'—':value.toLocaleString('ru-RU', { style: 'currency', currency: 'RUB', maximumFractionDigits: 2 });
 const isSafeExternalUrl = (value: string | null | undefined): value is string => { if (!value) return false; try { const url = new URL(value); return url.protocol === 'https:' && !url.username && !url.password; } catch { return false; } };
+
 const publicAssetUrl = (path: string) => `${import.meta.env.BASE_URL}${path.startsWith('/') ? path.slice(1) : path}`;
 const formatUpdatedTime = (value: string) => new Intl.DateTimeFormat('ru-RU', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Moscow' }).format(new Date(value));
 const navItems = [
@@ -163,6 +166,11 @@ async function fetchApiData(force: boolean): Promise<LoadedPublicData> {
   const request = <T,>(path: string) => fetchJson<T>(`${base}${path}`, force);
   const landingResponse = await request<LandingApiPayload>('/landing');
   const landing = landingResponse.data ?? landingResponse;
+  const serverBotConfig = { bots: Array.isArray((landing as any).messengerBots) ? (landing as any).messengerBots as Array<{id:string;url:string|null;status:string}> : [] };
+  const mergeServerBotUrls = (links:MessengerLink[]) => links.map(link => {
+    const configured = serverBotConfig.bots.find(bot => bot.id === link.id && bot.status === 'configured' && isSafeExternalUrl(bot.url));
+    return configured ? {...link,url:configured.url,note:link.note || 'Адрес получен из серверной конфигурации.'} : link;
+  });
   if (!landing.landing && landing.content && typeof landing.content === 'object') {
     const sections = landing.content as Record<string, any>;
     const dataBase = `${import.meta.env.BASE_URL}data/`;
@@ -184,7 +192,7 @@ async function fetchApiData(force: boolean): Promise<LoadedPublicData> {
         targetBudget:[],
         budgetPeriods,
         accessPoints:sectionItems('accessPoints',accessFallback) as AccessPoint[],
-        messengerLinks:sectionItems('messengerLinks',messengersFallback) as MessengerLink[],
+        messengerLinks:mergeServerBotUrls(sectionItems('messengerLinks',messengersFallback) as MessengerLink[]),
         documents:sectionItems('documents',base.documents??[]) as PublicDocument[],
       },
       announcements:sectionItems('announcements',announcementsFallback) as Announcement[],
@@ -229,7 +237,7 @@ async function fetchApiData(force: boolean): Promise<LoadedPublicData> {
       targetBudget: budgetTarget,
       budgetPeriods,
       accessPoints,
-      messengerLinks: messengers,
+      messengerLinks: mergeServerBotUrls(messengers),
     },
     announcements,
     meetings: normaliseMeetings(meetings),
@@ -267,8 +275,8 @@ export async function loadPublicData(force = false): Promise<LoadedPublicData> {
   const [landing, infrastructure, budget, targetBudget, announcements, meetings, messengers, accessPoints, weatherFallbackData] = await Promise.all([
     fetchJson<Omit<PublicContent, 'infrastructure' | 'budget' | 'targetBudget' | 'accessPoints' | 'messengerLinks'>>(`${dataBase}landing.json`, force),
     fetchJson<InfrastructureItem[]>(`${dataBase}infrastructure.json`, force),
-    fetchJson<BudgetLine[]>(`${dataBase}budget-membership.json`, force),
-    fetchJson<BudgetLine[]>(`${dataBase}budget-target.json`, force),
+    Promise.resolve([] as BudgetLine[]),
+    Promise.resolve([] as BudgetLine[]),
     fetchJson<Announcement[]>(`${dataBase}announcements.json`, force),
     fetchJson<MeetingData[]>(`${dataBase}meetings.json`, force),
     fetchJson<MessengerLink[]>(`${dataBase}messengers.json`, force),
@@ -308,14 +316,13 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
   const [weatherFallbackText, setWeatherFallbackText] = useState(initialData?.weatherFallback ?? '');
   const [meetings, setMeetings] = useState<PublicMeeting[]>(initialData?.meetings ?? []);
   const [budgetMode, setBudgetMode] = useState<'membership' | 'target'>('membership');
-  const [budgetPeriodId, setBudgetPeriodId] = useState<'2024-2025' | '2025-2026' | '2026-2027'>('2025-2026');
+  const [budgetPeriodId, setBudgetPeriodId] = useState<BudgetPeriodId>('2025-2026');
   const [budgetQuery, setBudgetQuery] = useState('');
   const [budgetSort, setBudgetSort] = useState<'label' | 'plan'>('label');
   const [selectedPoint, setSelectedPoint] = useState(0);
   const [territoryPlanOpen, setTerritoryPlanOpen] = useState(false);
   const [selectedPlan, setSelectedPlan] = useState<'territory'|'topo'>('territory');
   const [documentCategory, setDocumentCategory] = useState('all');
-  const [mapUnavailable, setMapUnavailable] = useState(false);
   const [selectedPublicEvent, setSelectedPublicEvent] = useState<{id:string;title:string;date:string;category:string;description:string;target:'calendar'|'meetings'|'billing'|'contacts'}|null>(null);
   
   const imageBase = `${import.meta.env.BASE_URL}images/`;
@@ -431,9 +438,8 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
   const documentCategoryLabels: Record<string, string> = { charter: 'Устав и положения', meetings: 'Собрания и протоколы', finance: 'Сметы и финансы', revision: 'Ревизия', infrastructure: 'Инфраструктура', other: 'Прочее' };
 
   const budgetPeriods = [
-    { id: '2024-2025' as const, label: '2024–2025 гг.' },
     { id: '2025-2026' as const, label: '2025–2026 гг.' },
-    { id: '2026-2027' as const, label: '01.08.2026–31.12.2027' },
+    { id: '2026-2027' as const, label: '2026–2027 гг.' },
   ];
   const activeBudgetPeriod = budgetPeriods.find(period => period.id === budgetPeriodId)!;
   const savedBudgetPeriod = content?.budgetPeriods?.[budgetPeriodId];
@@ -469,7 +475,7 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
   if (!content) {
     return <main className="public-landing public-loading-page" id="main-content" aria-busy={loading}>
       <div className="public-loading-shell">
-        <div className="public-loading-brand"><span className="public-live-dot" /> СПК&nbsp;«Хорошово‑1»</div>
+        <div className="public-loading-brand"><span className="public-live-dot" /> СПК&nbsp;«ХОРОШОВО-1»</div>
         {loading ? <>
           <Skeleton active title={{ width: '58%' }} paragraph={{ rows: 2 }} />
           <div className="public-loading-grid">
@@ -484,7 +490,7 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
 
   return <><a className="public-skip-link" href="#main-content">Перейти к основному содержимому</a><main className="public-landing" id="main-content" tabIndex={-1}>
     <header className="public-topbar">
-      <a className="public-brand" href="#top" aria-label="СПК Хорошово-1 — главная">
+      <a className="public-brand" href="#top" aria-label="СПК ХОРОШОВО-1 — главная">
         <img className="public-brand-logo" src={`${imageBase}logo-khoroshovo-1.png`} alt="" />
         <span><strong>{content.organization}</strong><small>Официальный портал кооператива</small></span>
       </a>
@@ -502,8 +508,8 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
     <section className="public-hero" id="top">
       <div className="public-hero-copy">
         <Tag className="public-kicker"><span className="public-live-dot" /> МОСКОВСКАЯ ОБЛАСТЬ · КОЛОМЕНСКИЙ ОКРУГ</Tag>
-        <Title level={1} className="public-hero-title">СПК&nbsp;<span className="hero-title-last">«Хорошово‑1»</span></Title>
-        <Paragraph>Место, где важны земля, природа и люди рядом. Открытая информация о жизни СПК «Хорошово-1» — для каждого садовода.</Paragraph>
+        <Title level={1} className="public-hero-title">СПК&nbsp;<span className="hero-title-last">«ХОРОШОВО-1»</span></Title>
+        <Paragraph>Место, где важны земля, природа и люди рядом. Открытая информация о жизни СПК «ХОРОШОВО-1» — для каждого садовода.</Paragraph>
         <Space wrap className="public-hero-actions">
           <Button className="public-cta-primary" type="primary" size="large" onClick={()=>onLogin()}>Войти в кабинет <ArrowRightOutlined /></Button>
           <Button size="large" href="#open-info">Узнать о кооперативе</Button>
@@ -625,7 +631,7 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
       <Card className="territory-map-card">
         <div className="territory-plan-preview">
           <button type="button" className="territory-plan-image-button" onClick={() => { setSelectedPlan('territory'); setTerritoryPlanOpen(true); }} aria-label="Увеличить план территории">
-            <img src={publicAssetUrl('images/territory-plan.png')} alt="План территории СПК Хорошово-1" width="1600" height="1100" loading="lazy" decoding="async" /><span>Открыть крупнее</span>
+            <img src={publicAssetUrl('images/territory-plan.png')} alt="План территории СПК ХОРОШОВО-1" width="1600" height="1100" loading="lazy" decoding="async" /><span>Открыть крупнее</span>
           </button>
           <div className="territory-map-details">{content.accessPoints.map((point, index) => <button type="button"
             className={`territory-point ${selectedPoint === index ? 'is-active' : ''}`} key={point.id}
@@ -636,16 +642,17 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
         <details className="topo-plan-details"><summary>Инженерная схема и отметки рельефа</summary>
           <button type="button" className="territory-plan-image-button" onClick={() => { setSelectedPlan('topo'); setTerritoryPlanOpen(true); }} aria-label="Увеличить инженерную схему"><img src={publicAssetUrl('images/topo-plan.png')} alt="Инженерная схема территории и отметки рельефа" width="1600" height="1100" loading="lazy" decoding="async" /><span>Открыть крупнее</span></button></details>
         <div className="public-osm-territory" id="territory-osm-map">
-          <iframe title="Расположение массива СПК «Хорошово-1» на OpenStreetMap" loading="lazy" src="https://www.openstreetmap.org/export/embed.html?bbox=38.7944%2C55.1317%2C38.8344%2C55.1517&layer=mapnik&marker=55.1417%2C38.8144" />
+          <iframe title="Расположение массива СПК «ХОРОШОВО-1» на OpenStreetMap" loading="lazy" src="https://www.openstreetmap.org/export/embed.html?bbox=38.7944%2C55.1317%2C38.8344%2C55.1517&layer=mapnik&marker=55.1417%2C38.8144" />
           <a href="https://www.openstreetmap.org/?mlat=55.1417&mlon=38.8144#map=16/55.1417/38.8144" target="_blank" rel="noopener noreferrer">Открыть точку массива на OpenStreetMap</a>
           <span>Все точки доступа привязаны к общей точке массива; точные координаты отдельных калиток не задаются.</span>
         </div>
       </Card>
+      <GateCameras />
       <figure className="public-nature-panel"><Text className="public-eyebrow">ПЕЙЗАЖИ И ВПЕЧАТЛЕНИЯ</Text><Title level={3}>Природа и настроение</Title>
         <img className="public-nature-image" src={`${imageBase}Cartina.png`} alt="Художественный пейзаж: река и деревянный мостик" width="1200" height="675" loading="lazy" decoding="async" />
         <figcaption>Художественный пейзаж: река и деревянный мостик (Dejan Trajkovic, Connecting People)</figcaption>
       </figure>
-      <Modal open={territoryPlanOpen} onCancel={() => setTerritoryPlanOpen(false)} footer={null} title={selectedPlan==='topo'?"Инженерная схема территории":"План территории СПК «Хорошово-1»"} width="min(1100px, 96vw)">
+      <Modal open={territoryPlanOpen} onCancel={() => setTerritoryPlanOpen(false)} footer={null} title={selectedPlan==='topo'?"Инженерная схема территории":"План территории СПК «ХОРОШОВО-1»"} width="min(1100px, 96vw)">
         <img className="territory-plan-modal-image" src={publicAssetUrl(selectedPlan==='topo'?'images/topo-plan.png':'images/territory-plan.png')} alt={selectedPlan==='topo'?"Увеличенная инженерная схема":"Увеличенный план территории"} />
         <p>Расположение массива: 55.1417, 38.8144. <a href="https://www.openstreetmap.org/?mlat=55.1417&mlon=38.8144#map=16/55.1417/38.8144" target="_blank" rel="noopener noreferrer">Открыть на OpenStreetMap</a></p>
       </Modal>
@@ -674,29 +681,8 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
       <a href="#meetings"><span>▦</span>Собрания</a><a href="#territory"><span>⌖</span>План</a><a href="#contacts"><span>☎</span>Контакты</a>
     </nav>
     <section className="public-section public-reveal" id="contacts">
-      <div className="public-section-heading"><div><Text className="public-eyebrow">ОФИЦИАЛЬНЫЕ КАНАЛЫ</Text><Title level={2}>Контакты СПК «Хорошово-1»</Title></div></div>
-      <Row gutter={[16,16]}>
-        <Col xs={24} md={12} xl={6}><Card className="public-info-card" title="Рабочий телефон"><Title level={4}><a href="tel:+79778285015">+7 977 828 50 15</a></Title><Text type="secondary">Служебный контакт, опубликованный в реквизитах проекта.</Text></Card></Col>
-        <Col xs={24} md={12} xl={6}><Card className="public-info-card public-contact-card" title="Электронная почта"><Title level={5}><a href="mailto:spk.horoshovo-1@yandex.ru">spk.horoshovo-1@yandex.ru</a></Title><Paragraph>Официальная электронная почта СПК.</Paragraph><a className="public-messenger-action" href="mailto:spk.horoshovo-1@yandex.ru">Написать письмо <ArrowRightOutlined /></a></Card></Col>
-        <Col xs={24} md={12} xl={6}><Card className="public-info-card public-contact-card" title="Telegram-бот"><Title level={5}><a href="https://t.me/SPK_Khoroshovo_Bot" target="_blank" rel="noopener noreferrer">@SPK_Khoroshovo_Bot</a></Title><Paragraph>Официальный бот кооператива.</Paragraph><a className="public-messenger-action" href="https://t.me/SPK_Khoroshovo_Bot" target="_blank" rel="noopener noreferrer">Перейти в Telegram <ArrowRightOutlined /></a></Card></Col>
-        <Col xs={24} md={12} xl={6}><Card className="public-info-card" title="Часы работы"><Tag color="gold">Ожидает публикации</Tag><Paragraph>График приёма правления пока не подтверждён.</Paragraph></Card></Col>
-        <Col xs={24} md={12} xl={6}><Card className="public-info-card" title="Местоположение"><Paragraph>Территория СПК «Хорошово-1»</Paragraph><a href="https://yandex.ru/maps/?ll=38.8144%2C55.1417&z=14" target="_blank" rel="noopener noreferrer">Открыть карту <ArrowRightOutlined /></a></Card></Col>
-      </Row>
-      <div className="public-osm-map">
-        {mapUnavailable ? <div className="public-map-fallback">Встроенная карта временно недоступна. <a href="https://www.openstreetmap.org/?mlat=55.1417&mlon=38.8144#map=15/55.1417/38.8144" target="_blank" rel="noopener noreferrer">Открыть карту OpenStreetMap</a></div> :
-          <iframe title="Карта территории СПК «Хорошово-1»" loading="lazy" src="https://www.openstreetmap.org/export/embed.html?bbox=38.7944%2C55.1317%2C38.8344%2C55.1517&layer=mapnik&marker=55.1417%2C38.8144" onError={()=>setMapUnavailable(true)} />}
-      </div>
-      
-      <Card className="public-info-card" title="Официальные каналы и чаты" style={{marginTop:16}}>
-        <Row gutter={[12,12]}>{content.messengerLinks.map(item=><Col xs={24} sm={12} lg={6} key={item.id}>
-          <div className="public-helper"><strong className="public-messenger-name">{isSafeExternalUrl(item.url)?<a href={item.url} target="_blank" rel="noopener noreferrer">{item.label}</a>:item.label}</strong><span>{item.note}</span>{isSafeExternalUrl(item.url)?<a className="public-messenger-action" href={item.url} target="_blank" rel="noopener noreferrer">Перейти в {item.label} <ArrowRightOutlined /></a>:<Tag color="gold">Ссылка ожидает публикации</Tag>}</div>
-        </Col>)}</Row>
-      </Card>
-      <Row gutter={[16,16]} style={{marginTop:16}}>
-        <Col xs={24} md={12}><Card className="public-info-card" title="Вывоз ТКО"><strong>ООО «Каширский региональный оператор»</strong><Paragraph>Договор № КРО2019-9003083. График вывоза: лето (01.05–31.10) — 3 контейнера 1,1 м³ три раза в неделю; зима (01.11–30.04) — 2 контейнера по понедельникам; сетка сухих отходов — два раза в месяц. Телефон диспетчерской ООО «Каширский региональный оператор» ожидает публикации.</Paragraph></Card></Col>
-        
-      </Row>
-      {apiEnabled && <Button type="primary" size="large" style={{marginTop:16}} onClick={()=>onLogin()}>Направить обращение <ArrowRightOutlined /></Button>}
+      <div className="public-section-heading"><div><Text className="public-eyebrow">ОФИЦИАЛЬНЫЕ КАНАЛЫ</Text><Title level={2}>Контакты СПК «ХОРОШОВО-1»</Title></div></div>
+      <SiteContacts />
     </section>
 
     <footer className="public-footer"><div><strong>{content.organization}</strong><span>{content.legal.fullName}</span></div>

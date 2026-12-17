@@ -7,26 +7,34 @@ import { createServer } from 'vite';
 const root = process.cwd();
 const readJson = async (name) => JSON.parse(await readFile(resolve(root, 'public/data', name), 'utf8'));
 const [
-  landing, infrastructure, budget, targetBudget, announcements, meetings, messengers, accessPoints, weatherFallback,
+  landing, infrastructure, announcements, meetings, messengers, accessPoints, weatherFallback,
 ] = await Promise.all([
-  readJson('landing.json'), readJson('infrastructure.json'), readJson('budget-membership.json'),
-  readJson('budget-target.json'), readJson('announcements.json'), readJson('meetings.json'),
-  readJson('messengers.json'), readJson('access-points.json'), readJson('weather-fallback.json'),
+  readJson('landing.json'), readJson('infrastructure.json'), readJson('announcements.json'),
+  readJson('meetings.json'), readJson('messengers.json'), readJson('access-points.json'),
+  readJson('weather-fallback.json'),
 ]);
+
 const normaliseMeetings = (items) => items.map((item) => ({
   id: item.id, title: item.title,
   date: item.startsAt ? new Intl.DateTimeFormat('ru-RU', { dateStyle: 'short', timeStyle: 'short', timeZone: 'Europe/Moscow' }).format(new Date(item.startsAt)) : (item.date ?? 'Дата не указана'),
   detail: item.form ?? item.quorum, startsAt: item.startsAt,
 }));
-const initialData = {
-  content: { ...landing, infrastructure, budget, targetBudget, accessPoints, messengerLinks: messengers },
-  announcements, meetings: normaliseMeetings(meetings), weather: null,
-  weatherFallback: weatherFallback.message, updatedAt: new Date().toISOString(),
-};
 
 const server = await createServer({ configFile: resolve(root, 'vite.config.ts'), optimizeDeps: { noDiscovery: true, include: [], entries: [] }, server: { middlewareMode: true }, appType: 'custom' });
 try {
-  const { default: PublicLanding } = await server.ssrLoadModule('/src/components/PublicLanding.tsx');
+  const [{ default: PublicLanding }, { BUDGET_PERIODS, calculateBudgetPeriod }] = await Promise.all([
+    server.ssrLoadModule('/src/components/PublicLanding.tsx'),
+    server.ssrLoadModule('/src/lib/dataAdapter.ts'),
+  ]);
+  const budgetPeriods = Object.fromEntries(Object.keys(BUDGET_PERIODS).map((periodId) => [
+    periodId,
+    { membership: calculateBudgetPeriod(periodId, []), target: calculateBudgetPeriod(periodId, []) },
+  ]));
+  const initialData = {
+    content: { ...landing, infrastructure, budget: [], targetBudget: [], budgetPeriods, accessPoints, messengerLinks: messengers },
+    announcements, meetings: normaliseMeetings(meetings), weather: null,
+    weatherFallback: weatherFallback.message, updatedAt: new Date().toISOString(),
+  };
   const markup = renderToString(React.createElement(PublicLanding, { onLogin: () => {}, initialData }));
   const htmlPath = resolve(root, 'dist/index.html');
   const html = await readFile(htmlPath, 'utf8');
