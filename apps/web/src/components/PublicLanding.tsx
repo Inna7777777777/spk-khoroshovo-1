@@ -211,7 +211,7 @@ async function fetchApiData(force: boolean): Promise<LoadedPublicData> {
     optional('/meetings', landing.meetings ?? []),
     optional('/messengers', landing.messengers ?? []),
     optional('/access-points', landing.accessPoints ?? []),
-    optional<WeatherData | null>('/weather', landing.weather ?? null),
+    fetchJson<WeatherData>(API_BASE_URL ? `${API_BASE_URL}/weather` : '/api/weather',force).catch(()=>landing.weather??null),
   ]);
 
   if (!landing.landing || !Array.isArray(infrastructure) || !Array.isArray(budgetMembership) ||
