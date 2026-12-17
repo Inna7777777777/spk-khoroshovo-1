@@ -91,6 +91,12 @@ export class DataAdapter {
     if (response.status === 204) return undefined as T;
     return response.json() as Promise<T>;
   }
+  async loadFile<T>(fileName: string): Promise<T> {
+    const collection = Object.keys(STATIC_FILES).find(key => STATIC_FILES[key] === fileName);
+    if (!collection) throw new Error('UNKNOWN_STATIC_DATA_FILE:' + fileName);
+    const [base, overlay] = await Promise.all([fetchBase<T>(collection), readOverlay<T>(collection)]);
+    return overlay ?? base;
+  }
   async list<T = JsonRecord>(collection: string): Promise<T[]> {
     if (!this.isStatic) return this.request<T[]>(collection);
     const [base, overlay] = await Promise.all([fetchBase<T[]>(collection), readOverlay<T[]>(collection)]);
