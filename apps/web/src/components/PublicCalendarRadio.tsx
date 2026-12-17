@@ -64,7 +64,7 @@ export default function PublicCalendarRadio({events=[]}:{events?:CalendarEvent[]
     {value:'dacha',label:'Радио Дача (92,4 FM)',url:''}
   ];
   function stopGenerated(){if(melodyTimerRef.current!==undefined)window.clearTimeout(melodyTimerRef.current);melodyTimerRef.current=undefined;oscillatorsRef.current.forEach(o=>{try{o.stop();}catch{}});oscillatorsRef.current=[];gainRef.current?.disconnect();gainRef.current=null;}
-  async function playGenerated(){
+  async function playGenerated(track:string=station){
     const AudioContextClass=window.AudioContext;
     if(!AudioContextClass)return;
     const context=audioContextRef.current??new AudioContextClass();
@@ -73,7 +73,7 @@ export default function PublicCalendarRadio({events=[]}:{events?:CalendarEvent[]
     stopGenerated();
     const gain=context.createGain();gain.gain.value=volume/100*0.12;gain.connect(context.destination);gainRef.current=gain;
     const melodies:Record<string,number[]>={local:[174.61,220,261.63,220,196,220,261.63,293.66],'local-piano':[261.63,329.63,392,329.63,293.66,349.23,440,392],'local-bells':[523.25,659.25,783.99,659.25,587.33,698.46,880,783.99],'local-rain':[146.83,196,246.94,196,164.81,220,261.63,220],'local-garden':[261.63,329.63,392,523.25,392,329.63,293.66,349.23],'local-pond':[196,246.94,293.66,392,293.66,246.94,220,261.63],'local-rain-warm':[174.61,207.65,261.63,311.13,261.63,207.65,196,233.08],'local-pine':[146.83,185,220,293.66,220,185,164.81,196],'local-breeze':[220,277.18,329.63,440,329.63,277.18,246.94,293.66]};
-    const notes=melodies[station]??melodies.local;
+    const notes=melodies[track]??melodies.local;
     notes.forEach((frequency,index)=>{const oscillator=context.createOscillator();const voice=context.createGain();oscillator.type=station==='local-bells'?'triangle':'sine';oscillator.frequency.value=frequency;const at=context.currentTime+index*0.72;voice.gain.setValueAtTime(0.0001,at);voice.gain.linearRampToValueAtTime(volume/100*0.10,at+0.08);voice.gain.exponentialRampToValueAtTime(0.0001,at+0.65);oscillator.connect(voice);voice.connect(gain);oscillator.start(at);oscillator.stop(at+0.7);oscillatorsRef.current.push(oscillator);});
     setPlaying(true);
     melodyTimerRef.current=window.setTimeout(()=>{if(repeat)void playGenerated();else if(shuffle)nextStation();else setPlaying(false);},notes.length*720);
@@ -85,7 +85,7 @@ export default function PublicCalendarRadio({events=[]}:{events?:CalendarEvent[]
     if(playing){audioRef.current.pause();setPlaying(false);}else{try{await audioRef.current.play();setStreamError(false);setPlaying(true);}catch{setStreamError(true);setPlaying(false);}}
   }
   function chooseStation(value:string){if(audioRef.current)audioRef.current.pause();stopGenerated();setPlaying(false);setStreamError(false);setStation(value);}
-  function nextStation(){const options=[...streams.map(s=>s.value),'local-garden','local-pond','local-rain-warm','local-pine','local-breeze'];const current=options.indexOf(station);const next=shuffle?options[Math.floor(Math.random()*options.length)]!:options[(current+1)%options.length]!;chooseStation(next);}
+  function nextStation(){const options=[...streams.map(s=>s.value),'local-garden','local-pond','local-rain-warm','local-pine','local-breeze'];const current=options.indexOf(station);const next=shuffle?options[Math.floor(Math.random()*options.length)]!:options[(current+1)%options.length]!;chooseStation(next);if(next.startsWith('local'))void playGenerated(next);else if(next==='dacha')setStreamError(true);}
   function changeVolume(value:number){setVolume(value);if(gainRef.current)gainRef.current.gain.value=value/100*0.12;if(audioRef.current)audioRef.current.volume=value/100;}
   return <section className="public-calendar-radio-grid">
     <Card className="public-calendar-card" title={<Title level={3}>Календарь событий</Title>}>
