@@ -54,7 +54,7 @@ type LoadedPublicData = {
   updatedAt: string;
 };
 const USE_API = import.meta.env.VITE_DATA_SOURCE === 'api' || (import.meta.env.VITE_DATA_SOURCE !== 'static' && import.meta.env.VITE_USE_API !== 'false');
-const DATA_SOURCE = USE_API && import.meta.env.VITE_DATA_SOURCE === 'api' ? 'api' : 'static';
+const DATA_SOURCE = import.meta.env.VITE_DATA_SOURCE === 'api' ? 'api' : 'static';
 const API_BASE_URL = (import.meta.env.VITE_API_URL ?? '').replace(/\/$/, '');
 const CACHE_KEY = `spk-public-data:v2:${DATA_SOURCE}:${API_BASE_URL}:${import.meta.env.BASE_URL}`;
 const CACHE_TTL_MS = 5 * 60 * 1000;
