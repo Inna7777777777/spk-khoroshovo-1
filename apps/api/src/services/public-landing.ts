@@ -22,7 +22,6 @@ export function validateLandingSectionPayload(section:string,payload:unknown):Re
  else if(section==='messengerLinks'){if(!Array.isArray(payload.items)||payload.items.length>4||!payload.items.every(x=>obj(x)&&['max','whatsapp','vk','telegram'].includes(String(x.id))&&typeof x.label==='string'&&(x.url===null||(typeof x.url==='string'&&/^https:\/\//.test(x.url)))&&typeof x.note==='string'))throw Error('INVALID_MESSENGER_LINKS');}
  else if(['announcements','agendaProjects','revisionNotes','meetings'].includes(section)){if(!Array.isArray(payload.items)||payload.items.length>200||!payload.items.every(x=>obj(x)&&typeof x.title==='string'&&!!x.title.trim()&&typeof x.body==='string'&&x.body.length<=10000))throw Error('INVALID_PUBLIC_ITEMS');}
  else if(section==='documents'){if(!Array.isArray(payload.items)||payload.items.length>200||!payload.items.every(x=>obj(x)&&typeof x.id==='string'&&typeof x.title==='string'&&typeof x.fileName==='string'&&typeof x.category==='string'&&typeof x.isPublic==='boolean'&&typeof x.showTextPreview==='boolean'&&typeof x.extractedText==='string'&&x.extractedText.length<=200000&&typeof x.uploadedAt==='string'))throw Error('INVALID_PUBLIC_DOCUMENTS');}
- else if(section==='contacts'){const allowed=['phone','email','hours','mapUrl','telegramBotUrl','snowPhone','wastePhone'];if(Object.keys(payload).some(key=>!allowed.includes(key))||!Object.entries(payload).every(([key,value])=>typeof value==='string'&&value.length<=500))throw Error('INVALID_CONTACTS');if(typeof payload.email==='string'&&payload.email&&!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(payload.email))throw Error('INVALID_CONTACT_EMAIL');for(const key of ['mapUrl','telegramBotUrl'])if(typeof payload[key]==='string'&&payload[key]&&!/^https?:\\/\\//i.test(payload[key] as string))throw Error('INVALID_CONTACT_URL');}\n else if(section==='budgetApproval'){if(typeof payload.approved!=='boolean')throw Error('INVALID_BUDGET_APPROVAL');if(payload.approved&&(typeof payload.protocolDate!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(payload.protocolDate)||typeof payload.protocolNumber!=='string'||!payload.protocolNumber.trim()))throw Error('ASSEMBLY_PROTOCOL_REQUIRED');}
  else if(section==='accountingSummary'){if(!Array.isArray(payload.rows)||payload.rows.length>50||!payload.rows.every(x=>obj(x)&&Number.isInteger(x.year)&&rub(x.receivedRub)&&rub(x.spentRub)&&rub(x.cashEndRub)))throw Error('INVALID_ACCOUNTING_SUMMARY');}
  else if(section==='financialNotes'){if(typeof payload.note!=='string'||payload.note.length>10000)throw Error('INVALID_FINANCIAL_NOTE');}return payload;
 }
@@ -45,3 +44,9 @@ export function assertLandingRoleConstraints(role:RoleCode,section:string,next:R
   for(const line of before){if(obj(line)&&(line.spentRub??null)!==null&&!afterIds.has(String(line.id)))throw Error('FORBIDDEN:cannot_remove_line_with_accountant_actuals');}
  }
 }
+ else if(section==='contacts'){
+  const allowed=['phone','email','hours','mapUrl','telegramBotUrl','snowPhone','wastePhone'];
+  if(Object.keys(payload).some(key=>!allowed.includes(key))||!Object.entries(payload).every(([,value])=>typeof value==='string'&&value.length<=500))throw Error('INVALID_CONTACTS');
+  if(typeof payload.email==='string'&&payload.email&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(payload.email))throw Error('INVALID_CONTACT_EMAIL');
+  for(const key of ['mapUrl','telegramBotUrl'])if(typeof payload[key]==='string'&&payload[key]&&!/^https?:\/\//i.test(payload[key] as string))throw Error('INVALID_CONTACT_URL');
+ }
