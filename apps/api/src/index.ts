@@ -334,6 +334,52 @@ app.post('/api/payments/:paymentId/confirm-manual', async (request) => {
   const { paymentId } = request.params as { paymentId: string };
   return confirmManualPayment(prisma, actor(request), paymentId, body<{ fiscalReceiptId?: string; fiscalUrl?: string }>(request), request.ip);
 });
+app.post('/api/meetings', async (request) => {
+  const current = actor(request);
+  requirePermission(current, 'meetings:manage');
+  const input = body<{ title: string; form: 'IN_PERSON' | 'HYBRID' | 'ABSENTEE'; startsAt: string; endsAt: string; protocolDueAt?: string; noticeSentAt?: string; isExtraordinary?: boolean; agendaQuestions?: string[] }>(request);
+  const startsAt = dateValue(input.startsAt);
+  const endsAt = dateValue(input.endsAt);
+  const protocolDueAt = dateValue(input.protocolDueAt) ?? new Date((endsAt?.getTime() ?? Date.now()) + 30 * 86400000);
+  const noticeSentAt = dateValue(input.noticeSentAt) ?? new Date();
+  if (!input.title?.trim() || !startsAt || !endsAt || startsAt >= endsAt || !['IN_PERSON', 'HYBRID', 'ABSENTEE'].includes(input.form)) throw new Error('INVALID_MEETING_DATA');
+  const questions = (input.agendaQuestions ?? []).map(value => value.trim()).filter(Boolean);
+  return prisma.$transaction(async tx => {
+    const meeting = await tx.meeting.create({ data: {
+      title: input.title.trim(), form: input.form as never, startsAt, endsAt, protocolDueAt, noticeSentAt,
+      isExtraordinary: input.isExtraordinary === true,
+      agendaItems: { create: questions.map((question, index) => ({ orderNo: index + 1, question })) },
+    }, include: { agendaItems: { orderBy: { orderNo: 'asc' } } } });
+    await appendAuditLog(tx, { actorId: current.userId, action: 'MEETING_CREATED', entity: 'Meeting', entityId: meeting.id, meta: { title: meeting.title, agendaCount: questions.length }, ip: request.ip });
+    return meeting;
+  });
+});
+app.patch('/api/meetings/:meetingId', async (request) => {
+  const current = actor(request);
+  requirePermission(current, 'meetings:manage');
+  const { meetingId } = request.params as { meetingId: string };
+  const input = body<{ title: string; form: 'IN_PERSON' | 'HYBRID' | 'ABSENTEE'; startsAt: string; endsAt: string; protocolDueAt?: string; noticeSentAt?: string; isExtraordinary?: boolean; agendaQuestions?: string[] }>(request);
+  const startsAt = dateValue(input.startsAt);
+  const endsAt = dateValue(input.endsAt);
+  const protocolDueAt = dateValue(input.protocolDueAt) ?? new Date((endsAt?.getTime() ?? Date.now()) + 30 * 86400000);
+  const noticeSentAt = dateValue(input.noticeSentAt) ?? new Date();
+  if (!input.title?.trim() || !startsAt || !endsAt || startsAt >= endsAt || !['IN_PERSON', 'HYBRID', 'ABSENTEE'].includes(input.form)) throw new Error('INVALID_MEETING_DATA');
+  const questions = (input.agendaQuestions ?? []).map(value => value.trim()).filter(Boolean);
+  return prisma.$transaction(async tx => {
+    const existing = await tx.meeting.findUnique({ where: { id: meetingId }, select: { id: true } });
+    if (!existing) throw new Error('MEETING_NOT_FOUND');
+    const ballots = await tx.ballot.count({ where: { agendaItem: { meetingId } } });
+    if (ballots > 0) throw new Error('MEETING_HAS_BALLOTS');
+    await tx.agendaItem.deleteMany({ where: { meetingId } });
+    const meeting = await tx.meeting.update({ where: { id: meetingId }, data: {
+      title: input.title.trim(), form: input.form as never, startsAt, endsAt, protocolDueAt, noticeSentAt,
+      isExtraordinary: input.isExtraordinary === true,
+      agendaItems: { create: questions.map((question, index) => ({ orderNo: index + 1, question })) },
+    }, include: { agendaItems: { orderBy: { orderNo: 'asc' } } } });
+    await appendAuditLog(tx, { actorId: current.userId, action: 'MEETING_UPDATED', entity: 'Meeting', entityId: meeting.id, meta: { title: meeting.title, agendaCount: questions.length }, ip: request.ip });
+    return meeting;
+  });
+});
 app.get('/api/meetings', async (request) => {
   const current = actor(request);
   requirePermission(current, 'meetings:read');
