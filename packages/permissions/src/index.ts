@@ -115,6 +115,7 @@ export const ROLE_PERMISSIONS: Record<RoleCode, readonly Permission[]> = {
   ],
   AUDITOR: [
     'cabinet:auditor',
+    'audit:read',
     'plots:read_all',
     'meters:read_all',
     'billing:read_all',
