@@ -5,7 +5,7 @@
  */
 export type DataMode = 'static' | 'api';
 type JsonRecord = Record<string, unknown>;
-const MODE: DataMode = import.meta.env.VITE_DATA_SOURCE === 'api' || import.meta.env.VITE_USE_API === 'true' ? 'api' : 'static';
+const MODE: DataMode = import.meta.env.VITE_DATA_SOURCE === 'api' ? 'api' : import.meta.env.VITE_DATA_SOURCE === 'static' ? 'static' : import.meta.env.VITE_USE_API !== 'false' ? 'api' : 'static';
 const DB_NAME = 'spk-khoroshovo-data-v1';
 const DB_VERSION = 1;
 const STORE = 'overlays';
