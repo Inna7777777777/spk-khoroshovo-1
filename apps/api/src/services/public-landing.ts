@@ -6,7 +6,9 @@ export function canEditLandingSection(role:RoleCode,section:string):boolean{retu
 const obj=(v:unknown):v is Record<string,unknown>=>!!v&&typeof v==='object'&&!Array.isArray(v);const rub=(v:unknown)=>v===null||(typeof v==='number'&&Number.isFinite(v)&&v>=0);
 function lines(v:unknown):boolean{return Array.isArray(v)&&v.length<=500&&v.every(x=>obj(x)&&typeof x.id==='string'&&typeof x.label==='string'&&!!x.label.trim()&&rub(x.planRub)&&rub(x.spentRub)&&(x.note===undefined||typeof x.note==='string'));}
 export function validateLandingSectionPayload(section:string,payload:unknown):Record<string,unknown>{
- if(!LANDING_SECTIONS.includes(section as LandingSection))throw Error('INVALID_LANDING_SECTION');if(!obj(payload))throw Error('INVALID_LANDING_CONTENT');if(JSON.stringify(payload).length>200000)throw Error('LANDING_CONTENT_TOO_LARGE');
+ if(!LANDING_SECTIONS.includes(section as LandingSection))throw Error('INVALID_LANDING_SECTION');
+ if(!obj(payload))throw Error('INVALID_LANDING_CONTENT');
+ if(JSON.stringify(payload).length>200000)throw Error('LANDING_CONTENT_TOO_LARGE');
  if(section==='membershipBudget'||section==='targetBudget'){
   if(payload.lines!==undefined&&!lines(payload.lines))throw Error('INVALID_BUDGET_LINES');
   if(payload.periods!==undefined){
@@ -16,16 +18,31 @@ export function validateLandingSectionPayload(section:string,payload:unknown):Re
    }
   }
   if(payload.lines===undefined&&payload.periods===undefined)throw Error('INVALID_BUDGET_LINES');
+ } else if(section==='infrastructure'){
+  if(!Array.isArray(payload.items)||payload.items.length>100||!payload.items.every(x=>obj(x)&&typeof x.id==='string'&&typeof x.title==='string'&&['ok','seasonal','warning','pending'].includes(String(x.status))&&typeof x.stateLabel==='string'&&typeof x.detail==='string'))throw Error('INVALID_INFRASTRUCTURE');
+ } else if(section==='accessPoints'){
+  if(!Array.isArray(payload.items)||payload.items.length!==6||!payload.items.every(x=>obj(x)&&typeof x.id==='string'&&typeof x.name==='string'&&typeof x.detail==='string'))throw Error('INVALID_ACCESS_POINTS');
+ } else if(section==='messengerLinks'){
+  if(!Array.isArray(payload.items)||payload.items.length>4||!payload.items.every(x=>obj(x)&&['max','whatsapp','vk','telegram'].includes(String(x.id))&&typeof x.label==='string'&&(x.url===null||(typeof x.url==='string'&&/^https:\/\//.test(x.url)))&&typeof x.note==='string'))throw Error('INVALID_MESSENGER_LINKS');
+ } else if(section==='contacts'){
+  const allowed=['phone','email','hours','mapUrl','telegramBotUrl','snowPhone','wastePhone'];
+  if(Object.keys(payload).some(key=>!allowed.includes(key))||!Object.entries(payload).every(([,value])=>typeof value==='string'&&value.length<=500))throw Error('INVALID_CONTACTS');
+  if(typeof payload.email==='string'&&payload.email&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(payload.email))throw Error('INVALID_CONTACT_EMAIL');
+  for(const key of ['mapUrl','telegramBotUrl'])if(typeof payload[key]==='string'&&payload[key]&&!/^https?:\/\//i.test(payload[key] as string))throw Error('INVALID_CONTACT_URL');
+ } else if(['announcements','agendaProjects','revisionNotes','meetings'].includes(section)){
+  if(!Array.isArray(payload.items)||payload.items.length>200||!payload.items.every(x=>obj(x)&&typeof x.title==='string'&&!!x.title.trim()&&typeof x.body==='string'&&x.body.length<=10000))throw Error('INVALID_PUBLIC_ITEMS');
+ } else if(section==='documents'){
+  if(!Array.isArray(payload.items)||payload.items.length>200||!payload.items.every(x=>obj(x)&&typeof x.id==='string'&&typeof x.title==='string'&&typeof x.fileName==='string'&&typeof x.category==='string'&&typeof x.isPublic==='boolean'&&typeof x.showTextPreview==='boolean'&&typeof x.extractedText==='string'&&x.extractedText.length<=200000&&typeof x.uploadedAt==='string'))throw Error('INVALID_PUBLIC_DOCUMENTS');
+ } else if(section==='budgetApproval'){
+  if(typeof payload.approved!=='boolean')throw Error('INVALID_BUDGET_APPROVAL');
+  if(payload.approved&&(typeof payload.protocolDate!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(payload.protocolDate)||typeof payload.protocolNumber!=='string'||!payload.protocolNumber.trim()))throw Error('ASSEMBLY_PROTOCOL_REQUIRED');
+ } else if(section==='accountingSummary'){
+  if(!Array.isArray(payload.rows)||payload.rows.length>50||!payload.rows.every(x=>obj(x)&&Number.isInteger(x.year)&&rub(x.receivedRub)&&rub(x.spentRub)&&rub(x.cashEndRub)))throw Error('INVALID_ACCOUNTING_SUMMARY');
+ } else if(section==='financialNotes'){
+  if(typeof payload.note!=='string'||payload.note.length>10000)throw Error('INVALID_FINANCIAL_NOTE');
  }
- else if(section==='infrastructure'){if(!Array.isArray(payload.items)||payload.items.length>100||!payload.items.every(x=>obj(x)&&typeof x.id==='string'&&typeof x.title==='string'&&['ok','seasonal','warning','pending'].includes(String(x.status))&&typeof x.stateLabel==='string'&&typeof x.detail==='string'))throw Error('INVALID_INFRASTRUCTURE');}
- else if(section==='accessPoints'){if(!Array.isArray(payload.items)||payload.items.length!==6||!payload.items.every(x=>obj(x)&&typeof x.id==='string'&&typeof x.name==='string'&&typeof x.detail==='string'))throw Error('INVALID_ACCESS_POINTS');}
- else if(section==='messengerLinks'){if(!Array.isArray(payload.items)||payload.items.length>4||!payload.items.every(x=>obj(x)&&['max','whatsapp','vk','telegram'].includes(String(x.id))&&typeof x.label==='string'&&(x.url===null||(typeof x.url==='string'&&/^https:\/\//.test(x.url)))&&typeof x.note==='string'))throw Error('INVALID_MESSENGER_LINKS');}
- else if(['announcements','agendaProjects','revisionNotes','meetings'].includes(section)){if(!Array.isArray(payload.items)||payload.items.length>200||!payload.items.every(x=>obj(x)&&typeof x.title==='string'&&!!x.title.trim()&&typeof x.body==='string'&&x.body.length<=10000))throw Error('INVALID_PUBLIC_ITEMS');}
- else if(section==='documents'){if(!Array.isArray(payload.items)||payload.items.length>200||!payload.items.every(x=>obj(x)&&typeof x.id==='string'&&typeof x.title==='string'&&typeof x.fileName==='string'&&typeof x.category==='string'&&typeof x.isPublic==='boolean'&&typeof x.showTextPreview==='boolean'&&typeof x.extractedText==='string'&&x.extractedText.length<=200000&&typeof x.uploadedAt==='string'))throw Error('INVALID_PUBLIC_DOCUMENTS');}
- else if(section==='accountingSummary'){if(!Array.isArray(payload.rows)||payload.rows.length>50||!payload.rows.every(x=>obj(x)&&Number.isInteger(x.year)&&rub(x.receivedRub)&&rub(x.spentRub)&&rub(x.cashEndRub)))throw Error('INVALID_ACCOUNTING_SUMMARY');}
- else if(section==='financialNotes'){if(typeof payload.note!=='string'||payload.note.length>10000)throw Error('INVALID_FINANCIAL_NOTE');}return payload;
+ return payload;
 }
-
 export function assertLandingRoleConstraints(role:RoleCode,section:string,next:Record<string,unknown>,previous:unknown):void{
  if(role==='ADMIN'||(section!=='membershipBudget'&&section!=='targetBudget')||(role!=='CHAIRMAN'&&role!=='BOARD'))return;
  const beforeSection=obj(previous)?previous:{};
