@@ -387,7 +387,6 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
     return () => { window.removeEventListener('spk-imported-data-changed', sync); window.removeEventListener('storage', sync); };
   }, [announcements, meetings, weather, weatherFallbackText, lastUpdated]);
 
-  const selectedMessenger = content?.messengerLinks.find(item => item.id === channel);
   const publicDocuments = (content?.documents ?? []).filter(doc => doc.isPublic !== false);
   const visibleDocuments = documentCategory === 'all' ? publicDocuments : publicDocuments.filter(doc => (doc.category ?? 'other') === documentCategory);
   const documentCategoryLabels: Record<string, string> = { charter: 'Устав и положения', meetings: 'Собрания и протоколы', finance: 'Сметы и финансы', revision: 'Ревизия', infrastructure: 'Инфраструктура', other: 'Прочее' };
