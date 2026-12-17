@@ -328,10 +328,10 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
   
   const imageBase = `${import.meta.env.BASE_URL}images/`;
   const activeAccessPoint = content?.accessPoints?.[selectedPoint];
-  const hasExactAccessPoint = !!activeAccessPoint && isValidAccessPointCoordinates(activeAccessPoint.lat, activeAccessPoint.lon);
-  const mapLat = hasExactAccessPoint ? activeAccessPoint!.lat! : 55.1417;
-  const mapLon = hasExactAccessPoint ? activeAccessPoint!.lon! : 38.8144;
-  const osmEmbed = `https://www.openstreetmap.org/export/embed.html?bbox=${mapLon-0.008}%2C${mapLat-0.005}%2C${mapLon+0.008}%2C${mapLat+0.005}&layer=mapnik&marker=${mapLat}%2C${mapLon}`;
+  const hasAccessPointCoordinates = !!activeAccessPoint && isValidAccessPointCoordinates(activeAccessPoint.lat, activeAccessPoint.lon);
+  const mapLat = hasAccessPointCoordinates ? activeAccessPoint!.lat! : 55.1417;
+  const mapLon = hasAccessPointCoordinates ? activeAccessPoint!.lon! : 38.8144;
+  const osmEmbed = `https://www.openstreetmap.org/export/embed.html?bbox=${mapLon-0.0025}%2C${mapLat-0.0018}%2C${mapLon+0.0025}%2C${mapLat+0.0018}&layer=mapnik&marker=${mapLat}%2C${mapLon}`;
   const osmPointUrl = `https://www.openstreetmap.org/?mlat=${mapLat}&mlon=${mapLon}#map=18/${mapLat}/${mapLon}`;
 
   useEffect(() => {
@@ -638,7 +638,7 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
       <Card className="territory-map-card">
         <div className="territory-plan-preview">
           <button type="button" className="territory-plan-image-button" onClick={() => { setSelectedPlan('territory'); setTerritoryPlanOpen(true); }} aria-label="Увеличить план территории">
-            <img src={publicAssetUrl('images/territory-plan.png')} alt="План территории СПК ХОРОШОВО-1" width="1600" height="1100" loading="lazy" decoding="async" /><span>Открыть крупнее</span>
+            <img src={publicAssetUrl('images/territory-plan.png')} alt="План территории СПК ХОРОШОВО-1" width="1600" height="1100" loading="lazy" decoding="async" /><div className="territory-plan-markers" aria-label="Маркеры точек доступа">{content.accessPoints.map((point, index) => <span key={point.id} className={`territory-plan-marker ${selectedPoint === index ? 'is-active' : ''}`} style={{ left: `${point.xPercent ?? 50}%`, top: `${point.yPercent ?? 50}%` }} aria-label={`${index + 1}. ${point.name}`}>{index + 1}</span>)}</div><span>Открыть крупнее</span>
           </button>
           <div className="territory-map-details">{content.accessPoints.map((point, index) => <button type="button"
             className={`territory-point ${selectedPoint === index ? 'is-active' : ''}`} key={point.id}
@@ -650,11 +650,11 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
           <button type="button" className="territory-plan-image-button" onClick={() => { setSelectedPlan('topo'); setTerritoryPlanOpen(true); }} aria-label="Увеличить инженерную схему"><img src={publicAssetUrl('images/topo-plan.png')} alt="Инженерная схема территории и отметки рельефа" width="1600" height="1100" loading="lazy" decoding="async" /><span>Открыть крупнее</span></button></details>
         <div className="public-osm-territory" id="territory-osm-map">
           <iframe title={`Точка доступа: ${activeAccessPoint?.name ?? 'массив СПК ХОРОШОВО-1'}`} loading="lazy" src={osmEmbed} />
-          <a href={osmPointUrl} target="_blank" rel="noopener noreferrer">{hasExactAccessPoint ? 'Открыть выбранную точку на OpenStreetMap' : 'Открыть точку массива на OpenStreetMap'}</a>
+          <a href={osmPointUrl} target="_blank" rel="noopener noreferrer">{hasAccessPointCoordinates ? 'Открыть выбранную точку на OpenStreetMap' : 'Открыть точку массива на OpenStreetMap'}</a>
           {' '}
-          {!hasExactAccessPoint && <span>Координаты точки не заданы — показана общая точка массива. </span>}
+          {activeAccessPoint?.approximate && <span className="territory-coordinate-note">{activeAccessPoint.coordinateNote ?? 'Ориентировочные координаты по адресу и схеме территории — при необходимости уточните в редакторе'}.</span>}
           <span>Выбрана точка: {activeAccessPoint?.name ?? 'общая точка массива'}.</span>
-          {!hasExactAccessPoint && apiEnabled && <Button type="link" onClick={() => onLogin()}>Настроить точку доступа</Button>}
+          {!hasAccessPointCoordinates && apiEnabled && <Button type="link" onClick={() => onLogin()}>Настроить точку доступа</Button>}
         </div>
       </Card>
       <GateCameras />
@@ -663,7 +663,7 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
         <figcaption>Художественный пейзаж: река и деревянный мостик (художник Екатерина Нуждина)</figcaption>
       </figure>
       <Modal open={territoryPlanOpen} onCancel={() => setTerritoryPlanOpen(false)} footer={null} title={selectedPlan==='topo'?"Инженерная схема территории":"План территории СПК «ХОРОШОВО-1»"} width="min(1100px, 96vw)">
-        <img className="territory-plan-modal-image" src={publicAssetUrl(selectedPlan==='topo'?'images/topo-plan.png':'images/territory-plan.png')} alt={selectedPlan==='topo'?"Увеличенная инженерная схема":"Увеличенный план территории"} />
+        <div className="territory-plan-modal-wrap"><img className="territory-plan-modal-image" src={publicAssetUrl(selectedPlan==='topo'?'images/topo-plan.png':'images/territory-plan.png')} alt={selectedPlan==='topo'?"Увеличенная инженерная схема":"Увеличенный план территории"} />{selectedPlan==='territory' && <div className="territory-plan-markers territory-plan-markers-modal" aria-label="Маркеры точек доступа">{content.accessPoints.map((point,index)=><span key={point.id} className={`territory-plan-marker ${selectedPoint===index?'is-active':''}`} style={{left:`${point.xPercent ?? 50}%`,top:`${point.yPercent ?? 50}%`}}>{index+1}</span>)}</div>}</div>
         <p>{activeAccessPoint?.name ?? 'Расположение массива'}: {mapLat.toFixed(6)}, {mapLon.toFixed(6)}. <a href={osmPointUrl} target="_blank" rel="noopener noreferrer">Открыть на OpenStreetMap</a></p>
       </Modal>
     </section>

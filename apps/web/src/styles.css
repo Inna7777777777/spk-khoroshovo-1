@@ -1385,3 +1385,13 @@ html[data-contrast="high"] .public-community-section .ant-typography { color:#00
 .public-external-music-card .ant-typography { opacity:1;color:#17383d; }
 html[data-contrast="high"] .external-music-open-card { background:#fff;border:2px solid #000;color:#000; }
 html[data-contrast="high"] .external-music-iframe { border:2px solid #000; }
+
+
+/* Numbered access-point overlays on the territory plan. */
+.territory-plan-markers,.territory-plan-markers-modal { position:absolute; inset:0; pointer-events:none; }
+.territory-plan-marker { position:absolute; display:grid; place-items:center; width:30px; height:30px; transform:translate(-50%,-50%); border:2px solid #fff; border-radius:50%; background:var(--color-pine); color:#fff; font-size:13px; font-weight:900; line-height:1; box-shadow:0 2px 8px rgba(0,0,0,.35); }
+.territory-plan-marker.is-active { width:38px; height:38px; background:var(--color-clay); outline:3px solid rgba(182,75,36,.25); box-shadow:0 0 0 3px #fff,0 3px 12px rgba(0,0,0,.45); z-index:2; }
+.territory-plan-modal-wrap { position:relative; width:100%; }
+.territory-plan-markers-modal .territory-plan-marker { width:34px; height:34px; }
+.territory-plan-markers-modal .territory-plan-marker.is-active { width:42px; height:42px; }
+.territory-coordinate-note { display:block; margin-top:7px; color:var(--color-muted); font-size:12px; }

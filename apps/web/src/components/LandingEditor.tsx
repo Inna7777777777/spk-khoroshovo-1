@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Alert, Button, Card, Divider, Form, Input, InputNumber, Select, Space, Spin, Tag, Typography, message } from 'antd';
+import { Alert, Button, Card, Checkbox, Divider, Form, Input, InputNumber, Select, Space, Spin, Tag, Typography, message } from 'antd';
 import { MinusCircleOutlined, PlusOutlined, SaveOutlined } from '@ant-design/icons';
 import { BUDGET_PERIODS, calculateBudgetPeriod, dataAdapter, type BudgetPeriodId } from '../lib/dataAdapter';
 import { hasPermission, type RoleCode } from '@spk/permissions';
@@ -152,9 +152,13 @@ export default function LandingEditor({ role }: { role: RoleCode }) {
         {kind === 'accessPoints' && <>
           <Form.Item name={[field.name, 'name']} label="Название" rules={[{ required: true }]}><Input maxLength={120} /></Form.Item>
           <Form.Item name={[field.name, 'detail']} label="Описание"><Input maxLength={500} /></Form.Item>
-          <Form.Item name={[field.name, 'lat']} label="Широта (lat)" rules={[{ type: 'number', min: -90, max: 90, message: 'Допустимый диапазон: −90…90' }]}><InputNumber style={{width:'100%'}} min={-90} max={90} precision={7} placeholder="Не задана — общая точка массива" /></Form.Item>
-          <Form.Item name={[field.name, 'lon']} label="Долгота (lon)" rules={[{ type: 'number', min: -180, max: 180, message: 'Допустимый диапазон: −180…180' }]}><InputNumber style={{width:'100%'}} min={-180} max={180} precision={7} placeholder="Не задана — общая точка массива" /></Form.Item>
-          <Text type="secondary">Координаты можно оставить пустыми: тогда на карте будет показана общая точка массива.</Text>
+          <Form.Item name={[field.name, 'lat']} label="Широта (lat)" rules={[{ type: 'number', min: -90, max: 90, message: 'Допустимый диапазон: −90…90' }]}><InputNumber style={{width:'100%'}} min={-90} max={90} precision={7} placeholder="Широта точки доступа" /></Form.Item>
+          <Form.Item name={[field.name, 'lon']} label="Долгота (lon)" rules={[{ type: 'number', min: -180, max: 180, message: 'Допустимый диапазон: −180…180' }]}><InputNumber style={{width:'100%'}} min={-180} max={180} precision={7} placeholder="Долгота точки доступа" /></Form.Item>
+          <Form.Item name={[field.name, 'xPercent']} label="Позиция на схеме по горизонтали (xPercent, %)" rules={[{ type: 'number', min: 0, max: 100 }]}><InputNumber style={{width:'100%'}} min={0} max={100} precision={2} /></Form.Item>
+          <Form.Item name={[field.name, 'yPercent']} label="Позиция на схеме по вертикали (yPercent, %)" rules={[{ type: 'number', min: 0, max: 100 }]}><InputNumber style={{width:'100%'}} min={0} max={100} precision={2} /></Form.Item>
+          <Form.Item name={[field.name, 'approximate']} valuePropName="checked"><Checkbox>Координаты ориентировочные (approximate)</Checkbox></Form.Item>
+          <Form.Item name={[field.name, 'coordinateNote']} label="Подпись к точности координат"><Input maxLength={240} /></Form.Item>
+          <Text type="secondary">ADMIN / правление может исправить lat, lon, xPercent и yPercent и сохранить точку. Для ориентировочных значений укажите необходимость уточнения.</Text>
         </>}
         {(kind === 'announcements' || kind === 'agendaProjects' || kind === 'revisionNotes') && <>
           <Form.Item name={[field.name, 'title']} label={kind === 'revisionNotes' ? 'Заголовок заключения / расхождения' : 'Заголовок'} rules={[{ required: true, whitespace: true }]}><Input maxLength={200} /></Form.Item>
