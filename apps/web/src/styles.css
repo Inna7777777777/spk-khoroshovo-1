@@ -965,3 +965,8 @@ html[data-contrast="high"] .cabinet-calendar-grid>button.selected { background:#
 .admin-console .ant-btn-primary,.accounting-cabinet .ant-btn-primary { background:#149e92; border-color:#075b56; }
 html[data-contrast="high"] .local-cabinet-header,html[data-contrast="high"] .local-nav { background:#fff; border:2px solid #000; }
 html[data-contrast="high"] .local-nav .ant-btn-primary { background:#000; color:#fff; border-color:#000; }
+
+html[data-contrast="high"] .portal-content .ant-typography-secondary,
+html[data-contrast="high"] .local-cabinet .ant-typography-secondary,
+html[data-contrast="high"] .accounting-cabinet .ant-typography-secondary,
+html[data-contrast="high"] .admin-console .ant-typography-secondary { color:#111!important; opacity:1!important; }
