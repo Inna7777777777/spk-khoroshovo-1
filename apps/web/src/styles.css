@@ -778,3 +778,33 @@ html[data-contrast="high"] body,html[data-contrast="high"] .public-landing,html[
 .public-budget-tools select { flex:0 1 190px; }
 @media(max-width:560px) { .public-budget-tools>* { flex:1 1 100%; } }
 @media print { .public-budget-tools,.public-mobile-nav,.public-header-actions { display:none!important; } .public-budget-card { break-inside:avoid; box-shadow:none!important; } }
+
+
+/* Общий вид переключателя периода публичной сметы и инструментов таблиц. */
+.budget-period-switch {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+.budget-period-switch label {
+  color: var(--text-secondary, #59645b);
+  font-weight: 600;
+}
+.budget-period-switch select {
+  flex: 1 1 320px;
+  min-width: min(100%, 280px);
+  max-width: 100%;
+  padding: 10px 12px;
+  border: 1px solid var(--border-color, #d8ded8);
+  border-radius: 10px;
+  background: var(--surface, #fff);
+  color: inherit;
+}
+.record-tools {
+  width: 100%;
+}
+.record-tools .ant-space {
+  align-items: center;
+}
