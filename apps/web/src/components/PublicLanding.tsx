@@ -305,6 +305,8 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
   const [weatherFallbackText, setWeatherFallbackText] = useState(initialData?.weatherFallback ?? '');
   const [meetings, setMeetings] = useState<PublicMeeting[]>(initialData?.meetings ?? []);
   const [budgetMode, setBudgetMode] = useState<'membership' | 'target'>('membership');
+  const [budgetQuery, setBudgetQuery] = useState('');
+  const [budgetSort, setBudgetSort] = useState<'label' | 'plan'>('label');
   const [channel, setChannel] = useState('max');
   const [selectedPoint, setSelectedPoint] = useState(0);
   const [territoryPlanOpen, setTerritoryPlanOpen] = useState(false);
@@ -384,7 +386,18 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
   const documentCategoryLabels: Record<string, string> = { charter: 'Устав и положения', meetings: 'Собрания и протоколы', finance: 'Сметы и финансы', revision: 'Ревизия', infrastructure: 'Инфраструктура', other: 'Прочее' };
 
   const budgetLines = content ? (budgetMode === 'membership' ? content.budget : content.targetBudget) : [];
+  const displayedBudgetLines = useMemo(() => budgetLines.filter(item => (item.label + ' ' + (item.note ?? '')).toLocaleLowerCase('ru-RU').includes(budgetQuery.trim().toLocaleLowerCase('ru-RU'))).sort((a,b) => budgetSort === 'label' ? a.label.localeCompare(b.label,'ru') : (b.planRub ?? -1) - (a.planRub ?? -1)), [budgetLines,budgetQuery,budgetSort]);
   const budgetTotal = content ? (budgetMode === 'membership' ? content.budgetTotals.membershipPlanYearRub : content.budgetTotals.targetPlanYearRub) : 0;
+  const exportBudget = (format: 'csv' | 'json') => {
+    const title = budgetMode === 'membership' ? 'Смета по членским взносам' : 'Смета по целевым взносам';
+    const payload = { title, period: content?.budgetPeriod ?? '', exportedAt: new Date().toISOString(), lines: displayedBudgetLines };
+    const csvCell = (value: unknown) => '"' + String(value ?? '').replace(/"/g, '""') + '"';
+    const csv = ['ID;Статья;План, ₽;Факт, ₽;Примечание', ...displayedBudgetLines.map(item => [item.id,item.label,item.planRub,item.spentRub,item.note].map(csvCell).join(';'))].join('\r\n');
+    const blob = new Blob([format === 'json' ? JSON.stringify(payload,null,2) : '\uFEFF' + csv], { type: format === 'json' ? 'application/json' : 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob); const link = document.createElement('a');
+    link.href = url; link.download = (budgetMode === 'membership' ? 'smeta-chlenskie-vznosy' : 'smeta-celevye-vznosy') + '.' + format;
+    link.click(); URL.revokeObjectURL(url);
+  };
   const visibleMeetings = meetings;
   const upcomingMeetings = useMemo(() => meetings
     .filter(item => item.startsAt && Date.parse(item.startsAt) >= Date.now())
@@ -501,7 +514,8 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
         <div className="public-budget-meta">{budgetMode === 'membership'
           ? <>План в месяц: <strong>{formatRub(content.budgetTotals.membershipPlanMonthRub)}</strong></>
           : <>Расчётный целевой взнос на участок: <strong>{formatRub(content.budgetTotals.targetPerPlotCalculatedRub)}</strong></>}</div>
-        <div className="public-budget-lines">{budgetLines.map(item => {
+        <div className="public-budget-tools"><input type="search" value={budgetQuery} onChange={event=>setBudgetQuery(event.target.value)} placeholder="Поиск по статьям сметы" aria-label="Поиск по статьям сметы"/><select value={budgetSort} onChange={event=>setBudgetSort(event.target.value as 'label'|'plan')} aria-label="Сортировка статей"><option value="label">По названию</option><option value="plan">По плановой сумме</option></select><Button onClick={()=>exportBudget('csv')}>CSV</Button><Button onClick={()=>exportBudget('json')}>JSON</Button><Button onClick={()=>window.print()}>Печать</Button></div>
+        <div className="public-budget-lines">{displayedBudgetLines.map(item => {
           const hasFact = typeof item.spentRub === 'number' && typeof item.planRub === 'number' && item.planRub > 0;
           const percent = hasFact ? Math.round((item.spentRub! / item.planRub!) * 1000) / 10 : 0;
           return <div className="public-budget-line" key={item.id}>
