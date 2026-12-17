@@ -9,6 +9,8 @@
 - **Публичная главная** — `apps/web/src/components/PublicLanding.tsx`: открытая информация о кооперативе, инфраструктуре, смете и собраниях. Предусмотрен режим крупного и контрастного отображения.
 - **Внутренний портал** — авторизация и ролевые кабинеты, реестры, обращения, собрания, чат, погода и аудио-/видеозвонки на базе LiveKit.
 - **Уведомления** — предусмотрен выбор каналов MAX, ВКонтакте, Telegram и WhatsApp; серверная логика интеграций находится в `apps/api/src/services/messengers.ts`.
+- **Единый адаптер данных** — `VITE_DATA_SOURCE=static` использует базовые JSON из `apps/web/public/data/` и локальные overlay в IndexedDB с fallback на localStorage; `VITE_DATA_SOURCE=api` использует `/api` и защищённую JWT-cookie.
+- **Документы** — проверка расширения, MIME-типа, размера до 15 МБ и SHA-256; серверные версии хранятся в PostgreSQL.
 - **Журнал аудита** — операции `UPDATE`, `DELETE` и `TRUNCATE` для журнала блокируются на уровне PostgreSQL. Проверка неизменяемости включена в CI.
 
 Публичная главная не должна выдавать неподтверждённые сведения за факты. Статусы инфраструктуры и финансовые показатели публикуются после подтверждения и подключения соответствующих данных.
@@ -72,6 +74,7 @@ pnpm --filter @spk/db seed
 ```bash
 pnpm --filter @spk/api dev
 pnpm --filter @spk/web dev
+pnpm --filter @spk/api export:public-data
 ```
 
 ## CI
@@ -110,7 +113,7 @@ VITE_USE_API=true pnpm --filter @spk/api dev
 VITE_USE_API=true pnpm --filter @spk/web dev
 ```
 
-API использует `DATABASE_URL` и `JWT_SECRET`; веб-приложение обращается к API по `/api` или по `VITE_API_URL`. Для публичных JSON-файлов оставьте `VITE_DATA_SOURCE=static`; для получения публичных данных через API задайте `VITE_DATA_SOURCE=api`.
+API использует `DATABASE_URL` и `JWT_SECRET`; веб-приложение обращается к API по `/api` или по `VITE_API_URL`. Для серверной сборки задайте `VITE_USE_API=true` и `VITE_DATA_SOURCE=api`; для GitHub Pages — `VITE_USE_API=false` и `VITE_DATA_SOURCE=static`. Экспорт обезличенных публичных JSON из PostgreSQL: `pnpm --filter @spk/api export:public-data` (скрипт не перезаписывает `accountingSummary`/`financialNotes` и сохраняет примечания сверки ГИР БО). Nginx reverse proxy из `deploy/nginx.conf` направляет `/api/` на `api:4000`, а неизвестные маршруты SPA — на `index.html`. Для публичных JSON-файлов оставьте `VITE_DATA_SOURCE=static`; для получения публичных данных через API задайте `VITE_DATA_SOURCE=api`.
 
 
 ## Публичные документы и администратор
