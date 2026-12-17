@@ -480,7 +480,7 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
         <Title level={1} className="public-hero-title">СПК&nbsp;<span className="hero-title-last">«Хорошово‑1»</span></Title>
         <Paragraph>Место, где важны земля, природа и люди рядом. Открытая информация о жизни СПК «Хорошово-1» — для каждого садовода.</Paragraph>
         <Space wrap className="public-hero-actions">
-          <Button className="public-cta-primary" type="primary" size="large" onClick={onLogin}>Войти в кабинет <ArrowRightOutlined /></Button>
+          <Button className="public-cta-primary" type="primary" size="large" onClick={()=>onLogin()}>Войти в кабинет <ArrowRightOutlined /></Button>
           <Button size="large" href="#open-info">Узнать о кооперативе</Button>
         </Space>
         <div className="public-location"><EnvironmentOutlined /> {content.location} <a href={`https://yandex.ru/maps/?text=${encodeURIComponent(content.location)}`} target="_blank" rel="noopener noreferrer">Открыть поиск на карте</a></div>
@@ -502,7 +502,7 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
 
     <section className="public-section public-reveal public-demo-section" id="cabinet-access">
       <div className="public-section-heading"><div><Text className="public-eyebrow">СЕРВИСЫ КООПЕРАТИВА</Text><Title level={2}>Личные кабинеты</Title></div><Text type="secondary">Рабочие инструменты для органов управления и садоводов</Text></div>
-      <Card className="public-demo-card"><p className="public-demo-intro">Выбери «Личный кабинет», чтобы открыть рабочие разделы: сметы, документы, календарь, обращения, голосование, форум и чат.</p><Button type="primary" size="large" onClick={onLogin}>Открыть личный кабинет <ArrowRightOutlined /></Button></Card>
+      <Card className="public-demo-card"><p className="public-demo-intro">Выбери «Личный кабинет», чтобы открыть рабочие разделы: сметы, документы, календарь, обращения, голосование, форум и чат.</p><Button type="primary" size="large" onClick={()=>onLogin()}>Открыть личный кабинет <ArrowRightOutlined /></Button></Card>
     </section>
 
     <section className="public-section public-reveal" id="open-info">
@@ -589,7 +589,7 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
           <CalendarOutlined /><div><strong>{item.title}</strong><span>{item.date}{item.detail ? ` · ${item.detail}` : ''}</span></div>
         </article>)}</div>
         <p className="public-source-note">В списке могут отображаться как опубликованные сведения, так и действующие регламентные положения. Проект протокола не означает, что документ подписан.</p>
-        {apiEnabled && <Button type="link" onClick={onLogin}>Документы и решения в кабинете <ArrowRightOutlined /></Button>}
+        {apiEnabled && <Button type="link" onClick={()=>onLogin()}>Документы и решения в кабинете <ArrowRightOutlined /></Button>}
       </Card>
     </section>
 
@@ -664,13 +664,13 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
         <Col xs={24} md={12}><Card className="public-info-card" title="Вывоз ТКО"><strong>ООО «Каширский региональный оператор»</strong><Paragraph>Договор № КРО2019-9003083. График вывоза: лето (01.05–31.10) — 3 контейнера 1,1 м³ три раза в неделю; зима (01.11–30.04) — 2 контейнера по понедельникам; сетка сухих отходов — два раза в месяц. Телефон диспетчерской ООО «Каширский региональный оператор» ожидает публикации.</Paragraph></Card></Col>
         <Col xs={24} md={12}><Card className="public-info-card" title="Расчистка снега"><Paragraph>Связь по вопросам расчистки — через правление. Прямой номер подрядчика ожидает публикации.</Paragraph></Card></Col>
       </Row>
-      {apiEnabled && <Button type="primary" size="large" style={{marginTop:16}} onClick={onLogin}>Направить обращение <ArrowRightOutlined /></Button>}
+      {apiEnabled && <Button type="primary" size="large" style={{marginTop:16}} onClick={()=>onLogin()}>Направить обращение <ArrowRightOutlined /></Button>}
     </section>
 
     <footer className="public-footer"><div><strong>{content.organization}</strong><span>{content.legal.fullName}</span></div>
       <span>Открытость · Ответственность · Соседство</span>
       <span className="public-updated-at" aria-live="polite">Данные обновлены: {lastUpdated ? formatUpdatedTime(lastUpdated) : '—'}</span>
-      {apiEnabled && <Button type="link" onClick={onLogin}>Войти в кабинет <ArrowRightOutlined /></Button>}
+      {apiEnabled && <Button type="link" onClick={()=>onLogin()}>Войти в кабинет <ArrowRightOutlined /></Button>}
     </footer>
   </main></>;
 }
