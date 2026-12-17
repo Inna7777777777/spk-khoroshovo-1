@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Alert, Button, Card, Col, Modal, Progress, Row, Segmented, Skeleton, Space, Tag, Typography } from 'antd';
+import { dataAdapter } from '../lib/dataAdapter';
 import {
   ArrowRightOutlined, CalendarOutlined, EnvironmentOutlined,
   EyeOutlined, SafetyCertificateOutlined, ThunderboltOutlined, WifiOutlined,
@@ -88,6 +89,10 @@ function saveCachedData(data: LoadedPublicData): void {
 }
 
 async function fetchJson<T>(path: string, force: boolean, timeoutMs = 8000): Promise<T> {
+  if (dataAdapter.isStatic && path.includes('/data/')) {
+    const fileName = path.split('?')[0]!.split('/').pop()!;
+    return dataAdapter.loadFile<T>(fileName);
+  }
   const controller = new AbortController();
   const timeout = window.setTimeout(() => controller.abort(), timeoutMs);
   try {
