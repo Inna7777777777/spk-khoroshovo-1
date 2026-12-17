@@ -450,11 +450,11 @@ app.get('/api/claims/recipients', async (request) => {
   requirePermission(current, 'claims:manage');
   const users = await prisma.user.findMany({
     where: { roles: { some: { role: { in: ['GARDENER_MEMBER', 'USER_NON_MEMBER'] } } } },
-    select: { id: true, fullName: true, phone: true, roles: { select: { role: true } } },
+    select: { id: true, fullName: true, phone: true, email: true, roles: { select: { role: true } } },
     orderBy: { fullName: 'asc' }, take: 2000,
   });
   return users.map(user => ({
-    id: user.id, fullName: user.fullName, phone: user.phone,
+    id: user.id, fullName: user.fullName, phone: user.phone, email: user.email,
     recipientStatus: user.roles.some(role => role.role === 'GARDENER_MEMBER') ? 'SPK_MEMBER' : 'NON_MEMBER_RIGHTHOLDER',
   }));
 });
