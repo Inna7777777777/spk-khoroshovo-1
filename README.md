@@ -77,6 +77,18 @@ pnpm --filter @spk/web dev
 pnpm --filter @spk/api export:public-data
 ```
 
+## API и хранение документов
+
+Новые защищённые операции:
+- `GET /api/meetings` — собрания, повестка, результаты, кворум и отметка о собственном голосе.
+- `POST /api/meetings/:meetingId/agenda/:agendaItemId/ballots` — голос `FOR`, `AGAINST` или `ABSTAIN`; повторный голос блокируется уникальным ограничением БД.
+- `GET /api/meetings/:meetingId/agenda/:agendaItemId/results` — агрегированный результат голосования.
+- `GET/POST /api/forum/topics` — темы и ответы на базе канала обсуждений.
+- `GET /api/audit` — чтение журнала аудита без API изменения/удаления.
+- `GET /api/documents`, `POST /api/documents/upload`, `GET /api/documents/:documentId/download` — реестр, проверенная загрузка и скачивание.
+
+Миграция `20261217000000_document_upload_storage` добавляет в `DocumentVersion` бинарное содержимое и метаданные SHA-256. Файлы ограничены 15 МиБ и хранятся в PostgreSQL. Журнал аудита остаётся неизменяемым: SQL-триггеры и права на `UPDATE`, `DELETE`, `TRUNCATE` не ослаблялись.
+
 ## CI
 
 GitHub Actions запускает проверки при push в `main`, при pull request и вручную через `workflow_dispatch`.
