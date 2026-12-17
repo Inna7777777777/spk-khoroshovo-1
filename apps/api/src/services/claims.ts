@@ -47,9 +47,16 @@ function validateInput(input: ClaimDocumentInput) {
   return { principal, period };
 }
 
-export async function previewClaimDocument(db: PrismaClient, actor: AuthenticatedActor, input: ClaimDocumentInput): Promise<ClaimDocumentPreview> {
+export async function previewClaimDocument(db: PrismaClient, actor: AuthenticatedActor, input: ClaimDocumentInput, recordAudit = true): Promise<ClaimDocumentPreview> {
   requirePermission(actor, 'claims:manage');
   const { principal, period } = validateInput(input);
+  const auditPreview = async (preview: ClaimDocumentPreview) => {
+    if (recordAudit) await appendAuditLog(db, {
+      actorId: actor.userId, action: 'CLAIM_DOCUMENT_PREVIEW', entity: 'ClaimDocument', entityId: preview.documentNumber,
+      meta: { documentType: preview.documentType, recipientStatus: preview.recipientStatus, recipientUserId: input.recipientUserId ?? null, principalRub: preview.principalRub, penaltyRub: preview.penaltyRub, totalRub: preview.totalRub, channel: null, status: 'PREVIEWED' },
+    });
+    return preview;
+  };
   const documentDate = input.documentDate ? parseDate(input.documentDate, 'CLAIM_DOCUMENT_DATE_INVALID') : new Date();
   const number = input.documentNumber?.trim() || `СПК-${documentDate.toISOString().slice(0,10).replace(/-/g,'')}-${randomUUID().slice(0,8).toUpperCase()}`;
   const isMember = input.recipientStatus === 'SPK_MEMBER';
@@ -105,7 +112,7 @@ export async function previewClaimDocument(db: PrismaClient, actor: Authenticate
       '',
       'Председатель СПК «Хорошово-1»',
     ].filter(Boolean).join('\n');
-    return { documentType: input.documentType, recipientStatus: input.recipientStatus, documentNumber: number, documentDate: documentDate.toISOString(), period: period.label, principalRub: money(principal), penaltyRub: money(penalty), totalRub: money(total), dueDate: dueDate.toISOString(), text, bankDetailsConfigured: Boolean(bank) };
+    return auditPreview({ documentType: input.documentType, recipientStatus: input.recipientStatus, documentNumber: number, documentDate: documentDate.toISOString(), period: period.label, principalRub: money(principal), penaltyRub: money(penalty), totalRub: money(total), dueDate: dueDate.toISOString(), text, bankDetailsConfigured: Boolean(bank) });
   }
   const total = principal;
   const statusText = isMember
@@ -127,12 +134,12 @@ export async function previewClaimDocument(db: PrismaClient, actor: Authenticate
     '',
     'При возникновении вопросов обратитесь в бухгалтерию СПК.',
   ].filter(Boolean).join('\n');
-  return { documentType: input.documentType, recipientStatus: input.recipientStatus, documentNumber: number, documentDate: documentDate.toISOString(), period: period.label, principalRub: money(principal), penaltyRub: '0.00', totalRub: money(total), dueDate: dueDate.toISOString(), text, bankDetailsConfigured: Boolean(bank) };
+  return auditPreview({ documentType: input.documentType, recipientStatus: input.recipientStatus, documentNumber: number, documentDate: documentDate.toISOString(), period: period.label, principalRub: money(principal), penaltyRub: '0.00', totalRub: money(total), dueDate: dueDate.toISOString(), text, bankDetailsConfigured: Boolean(bank) });
 }
 
 export async function sendClaimDocument(db: PrismaClient, actor: AuthenticatedActor, input: ClaimDocumentInput & { channel: ClaimDeliveryChannel }, ip?: string) {
   requirePermission(actor, 'claims:manage');
-  const preview = await previewClaimDocument(db, actor, input);
+  const preview = await previewClaimDocument(db, actor, input, false);
   let status: ClaimDeliveryStatus;
   if (input.channel === 'REGISTERED_MAIL') {
     status = 'PREPARED_FOR_POST';
@@ -169,7 +176,7 @@ export async function sendClaimDocument(db: PrismaClient, actor: AuthenticatedAc
 export async function listClaimHistory(db: PrismaClient, actor: AuthenticatedActor) {
   requirePermission(actor, 'claims:manage');
   const rows = await db.auditLog.findMany({
-    where: { action: 'CLAIM_DOCUMENT_SEND', entity: 'ClaimDocument' },
+    where: { action: { in: ['CLAIM_DOCUMENT_SEND', 'CLAIM_DOCUMENT_PREVIEW'] }, entity: 'ClaimDocument' },
     orderBy: { createdAt: 'desc' }, take: 200,
     select: { id: true, entityId: true, metaJson: true, createdAt: true },
   });
