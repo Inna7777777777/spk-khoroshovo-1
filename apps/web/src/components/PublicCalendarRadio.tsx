@@ -36,7 +36,7 @@ export default function PublicCalendarRadio({events=[]}:{events?:CalendarEvent[]
     for(let year=view.getFullYear()-1;year<=view.getFullYear()+1;year++){
       for(let month=0;month<12;month++){
         add(dateKey(new Date(year,month,10)),{id:'dues-'+year+'-'+month,title:'Срок оплаты членского взноса',date:'10 число месяца',category:'Платежи',description:'Членский взнос оплачивается не позднее 10-го числа следующего месяца.',target:'billing'});
-        const first=new Date(year,month,1),last=new Date(year,month+1,0);
+        const last=new Date(year,month+1,0);
         if(month===10||month===11||month===0||month===1||month===2||month===3){
           for(let day=1;day<=last.getDate();day++){const d=new Date(year,month,day);if(d.getDay()===1)add(dateKey(d),{id:'tko-'+dateKey(d),title:'Вывоз ТКО — зимний график',date:d.toLocaleDateString('ru-RU'),category:'ТКО',description:'Зимний график вывоза ТКО — по понедельникам. Время и возможные изменения уточняются у регионального оператора.',target:'contacts'});}
         }
