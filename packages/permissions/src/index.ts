@@ -34,6 +34,7 @@ export const PERMISSIONS = [
   'billing:read_own',
   'billing:write',
   'billing:penalties',
+  'claims:manage',
   'payments:create_own',
   'payments:confirm_manual',
   'receipts:fiscalize',
@@ -71,6 +72,7 @@ export const ROLE_PERMISSIONS: Record<RoleCode, readonly Permission[]> = {
   CHAIRMAN: [...PERMISSIONS.filter((permission) => !permission.startsWith('landing:')), 'landing:edit_infrastructure','landing:edit_access_points','landing:edit_announcements','landing:edit_messengers','landing:edit_projects','landing:edit_budget'],
   BOARD: [
     'cabinet:board',
+    'claims:manage',
     'plots:read_all',
     'plots:write',
     'plots:verify_legal_status',
@@ -101,6 +103,7 @@ export const ROLE_PERMISSIONS: Record<RoleCode, readonly Permission[]> = {
     'billing:read_all',
     'billing:write',
     'billing:penalties',
+    'claims:manage',
     'payments:confirm_manual',
     'receipts:fiscalize',
     'export:1c',
