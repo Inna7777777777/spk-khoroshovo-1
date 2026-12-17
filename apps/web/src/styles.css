@@ -1889,3 +1889,26 @@ html,body { background:var(--spk-pearl); color:var(--spk-ink); }
 .public-landing .public-messenger-card.messenger-whatsapp { border-top-color:#128C7E!important; }
 .public-landing .public-messenger-card.messenger-vk { border-top-color:#0077FF!important; }
 .public-landing .public-messenger-card.messenger-telegram { border-top-color:#229ED9!important; }
+
+/* Preserve the explicit high-contrast accessibility mode. */
+html[data-contrast="high"] .public-landing {
+  --spk-turquoise:#000;--spk-turquoise-deep:#000;--spk-turquoise-soft:#fff;
+  --spk-ochre:#000;--spk-ochre-deep:#000;--spk-ochre-soft:#fff;
+  --spk-pearl:#fff;--spk-ink:#000;--spk-muted:#111;
+  background:#fff!important;color:#000!important;
+}
+html[data-contrast="high"] .public-landing .public-hero-copy,
+html[data-contrast="high"] .public-landing .public-facts>div,
+html[data-contrast="high"] .public-landing .public-messenger-card,
+html[data-contrast="high"] .public-landing .community-message-bubble,
+html[data-contrast="high"] .public-landing .community-topic-preview {
+  background:#fff!important;color:#000!important;border:2px solid #000!important;
+}
+html[data-contrast="high"] .public-landing .public-hero-copy *,
+html[data-contrast="high"] .public-landing .public-facts *,
+html[data-contrast="high"] .public-landing .ant-typography,
+html[data-contrast="high"] .public-landing .public-messenger-card .ant-typography {
+  color:#000!important;opacity:1!important;
+}
+html[data-contrast="high"] .public-landing .public-hero-copy .ant-btn-primary,
+html[data-contrast="high"] .public-landing .public-hero-copy .ant-btn-primary span { background:#000!important;color:#fff!important; }
