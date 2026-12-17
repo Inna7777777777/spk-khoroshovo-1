@@ -39,7 +39,7 @@ export default function AccountingCabinet({role='ACCOUNTANT'}:{role?:string}){
  const columns:ColumnsType<Line>=[{title:'Статья',dataIndex:'label',key:'label'},{title:'План, ₽',dataIndex:'planRub',key:'planRub',render:v=>v===null?'—':Number(v).toLocaleString('ru-RU')},{title:'Факт, ₽',dataIndex:'spentRub',key:'spentRub',render:v=>v===null?'—':Number(v).toLocaleString('ru-RU')},{title:'Отклонение, ₽',key:'delta',render:(_,row)=>row.spentRub===null?'—':(row.spentRub-(row.planRub??0)).toLocaleString('ru-RU')}];
  const exportJson=()=>download('spk-accounting-'+section+'-'+periodId+'.json',JSON.stringify({period,section,gir,documents},null,2),'application/json');
  const exportCsv=()=>{const rows=[['id','label','planRub','spentRub'],...period.lines.map(line=>[line.id,line.label,line.planRub??'',line.spentRub??''])];download('spk-budget-'+section+'-'+periodId+'.csv',rows.map(row=>row.map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(';')).join('\r\n'),'text/csv;charset=utf-8');};
- return <Space direction="vertical" size="large" style={{width:'100%'}}>
+ return <Space className="portal-content accounting-cabinet" direction="vertical" size="large" style={{width:'100%'}}>
   <div><Title level={2}>Кабинет бухгалтера</Title><Text type="secondary">Сметы, фактическое исполнение, сверка ГИР БО и документы.</Text></div>
   {error&&<Alert type="warning" showIcon message="Часть данных недоступна" description={error}/>}
   <Card title="Смета по периодам" loading={loading}>
