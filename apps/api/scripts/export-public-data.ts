@@ -34,8 +34,7 @@ try {
     ['accessPoints', 'access-points.json', items],
     ['announcements', 'announcements.json', items],
     ['messengerLinks', 'messengers.json', items],
-    ['membershipBudget', 'budget-membership.json', value => value && typeof value === 'object' && Array.isArray((value as any).lines) ? (value as any).lines : []],
-    ['targetBudget', 'budget-target.json', value => value && typeof value === 'object' && Array.isArray((value as any).lines) ? (value as any).lines : []],
+    // Budget periods are stored in the browser/API landing section, not exported as static JSON.
     ['meetings', 'meetings.json', items],
   ];
   for (const [section, file, select] of exports) {
