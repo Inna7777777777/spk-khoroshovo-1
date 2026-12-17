@@ -1,4 +1,5 @@
 import Fastify, { type FastifyRequest } from 'fastify';
+import { createHash } from 'node:crypto';
 import { appendAuditLog } from '@spk/audit';
 import { PrismaClient } from '@spk/db';
 import { ROLE_CODES, ROLE_PERMISSIONS, type RoleCode } from '@spk/permissions';
@@ -23,7 +24,7 @@ import {LANDING_SECTIONS,canEditLandingSection,validateLandingSectionPayload,ass
 
 const prisma = new PrismaClient();
 configureMaxConversationLinkStore(new PrismaMaxConversationLinkStore(prisma));
-const app = Fastify({ logger: true });
+const app = Fastify({ logger: true, bodyLimit: 22 * 1024 * 1024 });
 app.decorateRequest('actor', null);
 
 app.get('/health', async () => ({ status: 'ok' }));
@@ -216,6 +217,65 @@ app.get('/api/cabinets/management/:cabinet', async (request, reply) => {
   if (!(cabinet in access)) return reply.code(404).send({ error: 'CABINET_NOT_FOUND' });
   return getManagementCabinet(prisma, actor(request), access[cabinet as keyof typeof access]);
 });
+app.get('/api/documents', async (request) => {
+  const current = actor(request);
+  requirePermission(current, 'docs:read');
+  return prisma.document.findMany({
+    where: { visibleRoles: { hasSome: current.roles } },
+    orderBy: { title: 'asc' },
+    select: { id: true, title: true, category: true, versions: { orderBy: { versionNo: 'desc' }, take: 1, select: { id: true, versionNo: true, fileName: true, mimeType: true, sizeBytes: true, sha256: true, createdAt: true } } },
+  });
+});
+app.post('/api/documents/upload', async (request, reply) => {
+  const current = actor(request);
+  requirePermission(current, 'docs:write');
+  const input = body<{ title: string; category: string; fileName: string; mimeType: string; contentBase64: string; documentId?: string; visibleRoles?: string[] }>(request);
+  const fileName = input.fileName?.split(/[\\/]/).pop()?.trim() ?? '';
+  const ext = fileName.split('.').pop()?.toLowerCase() ?? '';
+  const mimeByExt: Record<string, string> = {
+    pdf: 'application/pdf',
+    xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg',
+  };
+  if (!input.title?.trim() || !fileName || !mimeByExt[ext]) return reply.code(400).send({ error: 'DOCUMENT_EXTENSION_NOT_ALLOWED' });
+  if (input.mimeType !== mimeByExt[ext]) return reply.code(400).send({ error: 'DOCUMENT_MIME_MISMATCH' });
+  if (typeof input.contentBase64 !== 'string' || !/^[A-Za-z0-9+/]*={0,2}$/.test(input.contentBase64) || input.contentBase64.length % 4 !== 0) return reply.code(400).send({ error: 'DOCUMENT_BASE64_INVALID' });
+  const bytes = Buffer.from(input.contentBase64, 'base64');
+  if (!bytes.length || bytes.length > 15 * 1024 * 1024 || bytes.toString('base64') !== input.contentBase64) return reply.code(400).send({ error: 'DOCUMENT_SIZE_OR_ENCODING_INVALID' });
+  const allowedCategories = ['CHARTER','PROTOCOL','BUDGET_ESTIMATE','CONTRACT','ACT','REVISION_ACT','LAW_RF','TAX_REPORT'];
+  if (!allowedCategories.includes(input.category)) return reply.code(400).send({ error: 'DOCUMENT_CATEGORY_INVALID' });
+  const sha256 = createHash('sha256').update(bytes).digest('hex');
+  const visibleRoles = (input.visibleRoles ?? current.roles).filter((role): role is typeof ROLE_CODES[number] => ROLE_CODES.includes(role as typeof ROLE_CODES[number]) && current.roles.includes(role as typeof ROLE_CODES[number]));
+  return prisma.$transaction(async (tx) => {
+    const document = input.documentId
+      ? await tx.document.findFirst({ where: { id: input.documentId, visibleRoles: { hasSome: current.roles } } })
+      : await tx.document.create({ data: { title: input.title.trim(), category: input.category as never, visibleRoles: visibleRoles.length ? visibleRoles : current.roles, searchText: input.title.trim() } });
+    if (!document) throw new Error('DOCUMENT_NOT_FOUND');
+    const latest = await tx.documentVersion.findFirst({ where: { documentId: document.id }, orderBy: { versionNo: 'desc' }, select: { versionNo: true } });
+    const version = await tx.documentVersion.create({ data: {
+      documentId: document.id, versionNo: (latest?.versionNo ?? 0) + 1,
+      s3Key: 'postgres:' + sha256, uploadedById: current.userId,
+      fileName, mimeType: input.mimeType, sizeBytes: bytes.length, sha256, content: bytes,
+    }, select: { id: true, versionNo: true, fileName: true, mimeType: true, sizeBytes: true, sha256: true, createdAt: true } });
+    await appendAuditLog(tx, { actorId: current.userId, action: 'DOCUMENT_VERSION_UPLOADED', entity: 'DocumentVersion', entityId: version.id, meta: { documentId: document.id, sha256, sizeBytes: bytes.length }, ip: request.ip });
+    return { documentId: document.id, title: document.title, category: document.category, version };
+  });
+});
+app.get('/api/documents/:documentId/download', async (request, reply) => {
+  const current = actor(request);
+  requirePermission(current, 'docs:read');
+  const { documentId } = request.params as { documentId: string };
+  const document = await prisma.document.findFirst({ where: { id: documentId, visibleRoles: { hasSome: current.roles } } });
+  if (!document) return reply.code(404).send({ error: 'DOCUMENT_NOT_FOUND' });
+  const version = await prisma.documentVersion.findFirst({ where: { documentId }, orderBy: { versionNo: 'desc' } });
+  if (!version?.content || !version.fileName || !version.mimeType) return reply.code(404).send({ error: 'DOCUMENT_CONTENT_NOT_FOUND' });
+  const bytes = Buffer.from(version.content);
+  const actualHash = createHash('sha256').update(bytes).digest('hex');
+  if (actualHash !== version.sha256) return reply.code(409).send({ error: 'DOCUMENT_INTEGRITY_CHECK_FAILED' });
+  return { fileName: version.fileName, mimeType: version.mimeType, sizeBytes: version.sizeBytes, sha256: actualHash, contentBase64: bytes.toString('base64') };
+});
+
 app.get('/api/plots', async (request) => listPlots(prisma, actor(request)));
 
 
