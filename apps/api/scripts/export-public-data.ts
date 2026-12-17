@@ -58,10 +58,17 @@ try {
     select: { id: true, title: true, startsAt: true, form: true },
   });
   if (meetingRows.length) {
-    const published = meetingRows.map(meeting => ({
-      id: meeting.id, title: meeting.title,
-      date: meeting.startsAt.toISOString().slice(0, 10), form: meeting.form,
-    }));
+    const previous = await existing('meetings.json');
+    const oldRows = Array.isArray(previous) ? previous : [];
+    const ids = new Set(meetingRows.map(meeting => meeting.id));
+    const published = [
+      ...meetingRows.map(meeting => ({
+        ...(oldRows.find((row: any) => row?.id === meeting.id) ?? {}),
+        id: meeting.id, title: meeting.title,
+        date: meeting.startsAt.toISOString().slice(0, 10), form: meeting.form,
+      })),
+      ...oldRows.filter((row: any) => !ids.has(String(row?.id))),
+    ];
     await writeJson('meetings.json', published);
   }
   console.log(`Public JSON export completed: ${exports.filter(([section]) => byName.has(section)).length} sections, ${publicDocs.length} public documents, ${meetingRows.length} upcoming meetings.`);
