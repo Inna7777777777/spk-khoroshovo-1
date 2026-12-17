@@ -398,6 +398,18 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
     window.addEventListener('spk-budget-period-changed', refreshBudget);
     return () => window.removeEventListener('spk-budget-period-changed', refreshBudget);
   }, [refreshData]);
+  useEffect(() => {
+    const refresh = () => { if (document.visibilityState === 'visible') void refreshData(true); };
+    const offCalendar = dataAdapter.subscribe('calendar/events', refresh, DATA_SOURCE === 'api' ? 60_000 : 0);
+    const offMeetings = dataAdapter.subscribe('meetings', refresh, DATA_SOURCE === 'api' ? 60_000 : 0);
+    window.addEventListener('focus', refresh);
+    document.addEventListener('visibilitychange', refresh);
+    return () => {
+      offCalendar(); offMeetings();
+      window.removeEventListener('focus', refresh);
+      document.removeEventListener('visibilitychange', refresh);
+    };
+  }, [refreshData]);
 
   useEffect(() => {
     const sync = (event?: Event) => {
@@ -591,9 +603,9 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
       <div className="public-section-heading"><div><Text className="public-eyebrow">ОБЩИЕ РЕШЕНИЯ</Text><Title level={2}>Собрания и заседания</Title></div></div>
       <Card className="public-info-card">
         <div className="public-upcoming-meetings">
-          <strong>Ближайшие собрания</strong>
+          <Space wrap style={{justifyContent:"space-between",width:"100%"}}><strong>Ближайшие собрания</strong><Button size="small" onClick={()=>void refreshData(true)}>Обновить · {lastUpdated?formatUpdatedTime(lastUpdated):"—"}</Button></Space>
           {upcomingMeetings.length ? upcomingMeetings.map(item => <article className="public-meeting" key={item.id}>
-            <CalendarOutlined /><div><strong>{item.title}</strong><span>{item.date}</span></div>
+            <CalendarOutlined /><div><button type="button" className="public-event-title" onClick={()=>setSelectedPublicEvent({id:item.id,title:item.title,date:item.date,category:"Собрание",description:item.detail??"Информация о собрании доступна в личном кабинете.",target:"meetings"})}>{item.title}</button><span>{item.date}</span></div>
           </article>) : <p className="public-empty-state">Ближайшие даты собраний пока не опубликованы.</p>}
         </div>
         <div className="public-meetings">{publicCalendarItems.map(item => <article className="public-meeting" key={item.id}><CalendarOutlined /><div><button type="button" className="public-event-title" onClick={()=>setSelectedPublicEvent(item)}>{item.title}</button><span>{item.date} · {item.category}</span></div></article>)}</div>
