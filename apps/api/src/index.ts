@@ -258,8 +258,9 @@ app.post('/api/documents/upload', async (request, reply) => {
   const allowedCategories = ['CHARTER','PROTOCOL','BUDGET_ESTIMATE','CONTRACT','ACT','REVISION_ACT','LAW_RF','TAX_REPORT'];
   if (!allowedCategories.includes(input.category)) return reply.code(400).send({ error: 'DOCUMENT_CATEGORY_INVALID' });
   const sha256 = createHash('sha256').update(bytes).digest('hex');
-  const allowedVisibleRoles: readonly typeof ROLE_CODES[number][] = current.roles.includes('ADMIN') ? ROLE_CODES : current.roles;
-  const visibleRoles = (input.visibleRoles ?? allowedVisibleRoles).filter((role): role is typeof ROLE_CODES[number] => ROLE_CODES.includes(role as typeof ROLE_CODES[number]) && allowedVisibleRoles.includes(role as typeof ROLE_CODES[number]));
+  const requestedVisibleRoles = input.visibleRoles ?? ROLE_CODES.filter(role => role !== 'ADMIN');
+  const visibleRoles = requestedVisibleRoles.filter((role): role is typeof ROLE_CODES[number] =>
+    ROLE_CODES.includes(role as typeof ROLE_CODES[number]) && (role !== 'ADMIN' || current.roles.includes('ADMIN')));
   return prisma.$transaction(async (tx) => {
     const document = input.documentId
       ? await tx.document.findFirst({ where: { id: input.documentId, visibleRoles: { hasSome: current.roles } } })
