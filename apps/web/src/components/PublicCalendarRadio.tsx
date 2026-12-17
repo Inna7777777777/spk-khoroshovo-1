@@ -29,7 +29,7 @@ export function parseMusicPlaylistLink(raw:string):MusicEmbed|null{
   let path='';
   if(parts[0]==='album'&&/^\\d+$/.test(parts[1]??'')){
    path='/iframe/#album/'+parts[1];
-   if(parts[2]==='track'&&/^\\d+$/.test(parts[3]??''))path+='/track/'+parts[3];
+   if(parts[2]==='track'&&/^\\d+$/.test(parts[3]??''))path='/iframe/#track/'+parts[3]+'/'+parts[1];
   }else if(parts[0]==='users'&&parts[1]&&parts[2]==='playlists'&&/^[\\w-]+$/.test(parts[3]??'')){path='/iframe/#playlist/'+encodeURIComponent(parts[1])+'/'+encodeURIComponent(parts[3]);}
   else return null;
   return {provider:'yandex',kind:'embed',embedUrl:'https://music.yandex.ru'+path,openUrl:url.toString()};
