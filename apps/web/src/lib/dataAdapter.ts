@@ -155,7 +155,8 @@ export class DataAdapter {
   async remove(collection: string, id: string): Promise<void> {
     if (!this.isStatic) { await this.request(`${collection}/${encodeURIComponent(id)}`, { method: 'DELETE' }); notifyDataChanged(collection); return; }
     const rows = await this.list<{id:string}>(collection);
-    await writeOverlay(collection, rows.filter(row => row.id !== id));\n    notifyDataChanged(collection);
+    await writeOverlay(collection, rows.filter(row => row.id !== id));
+    notifyDataChanged(collection);
   }
   async saveSnapshot(key: string, value: unknown): Promise<void> { if (!this.isStatic) throw new Error('SNAPSHOT_ONLY_AVAILABLE_LOCALLY'); await writeOverlay(key, value); }
   async getBudgetPeriod(section: 'membershipBudget' | 'targetBudget', periodId: BudgetPeriodId): Promise<BudgetPeriod> {
