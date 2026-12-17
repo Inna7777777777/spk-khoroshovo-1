@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Room, RoomEvent } from 'livekit-client';
-import { Alert, App as AntApp, Avatar, Button, Card, Col, Empty, Form, Input, Layout, List, Menu, Row, Select, Space, Spin, Statistic, Table, Tag, Typography } from 'antd';
+import { Alert, App as AntApp, Avatar, Button, Card, Col, Empty, Form, Input, Layout, List, Menu, Modal, Row, Select, Space, Spin, Statistic, Table, Tag, Typography } from 'antd';
 import type { MenuProps } from 'antd';
 import { AppstoreOutlined, CalendarOutlined, CommentOutlined, DashboardOutlined, FileTextOutlined, LogoutOutlined, MessageOutlined, SafetyCertificateOutlined, TeamOutlined, UserOutlined, WalletOutlined, WifiOutlined } from '@ant-design/icons';
 import { api } from './lib/api';
@@ -23,7 +23,7 @@ const { Title, Text, Paragraph } = Typography;
 type Session = SessionContextResponse & { user?: { fullName?: string } };
 type NavKey = 'overview'|'member'|'chair'|'board'|'accounting'|'audit'|'calendar'|'billing'|'plots'|'chat'|'documents'|'meetings'|'appeals'|'landing'|'weather'|'calls'|'forum'|'integrations';
 type Plot = { id: string; plotNumber: string; areaSotka?: string|number; status: PlotLegalStatus; cadastralNumber?: string|null };
-type EventItem = { id: string; title: string; kind: string; startsAt: string; description?: string|null };
+type EventItem = { id: string; title: string; kind?: string; type?: string; startsAt: string; endsAt?: string; description?: string|null; location?: string|null; accessPoint?: string|null; status?: string|null; documents?: Array<{id?:string;title:string;url?:string;path?:string}>; links?: Array<{label:string;url:string}> };
 type MessageItem = { id: string; body: string; createdAt: string; author?: { fullName?: string } };
 type NavItem = { key: NavKey; label: string; icon: ReactNode; permission?: Permission; anyPermission?: Permission[] };
 const nav: NavItem[] = [
@@ -151,7 +151,27 @@ function AppealsPage({session}:{session:Session}) {
 }
 
 function Plots(){return <><Title level={2}>Реестр участков</Title><Resource<Plot> path="plots" title="Участки кооператива" render={items=><Table rowKey="id" dataSource={items} pagination={{pageSize:10}} columns={[{title:'№ участка',dataIndex:'plotNumber'},{title:'Площадь, соток',dataIndex:'areaSotka'},{title:'Статус права',dataIndex:'status',render:(v:PlotLegalStatus)=><Tag color={v==='UNKNOWN'?'gold':'green'}>{v==='UNKNOWN'?'Требует проверки':v}</Tag>},{title:'Кадастровый номер',dataIndex:'cadastralNumber',render:(v:string|null)=>v??'Не указан'}]}/>} /></>;}
-function CalendarPage(){return <><Title level={2}>Календарь работ и событий</Title><Resource<EventItem> path="calendar/events" title="Календарь СПК" render={items=><List dataSource={items} renderItem={e=><List.Item><List.Item.Meta title={e.title} description={new Date(e.startsAt).toLocaleString('ru-RU')+' · '+(e.description??'')}/></List.Item>}/>} /></>;}
+function CalendarPage(){
+ const r=useResource<EventItem[]>('calendar/events');
+ const [selected,setSelected]=useState<EventItem|null>(null);
+ const safeLink=(raw:string)=>{try{const url=new URL(raw,window.location.origin);if(url.protocol!=='https:'&&url.protocol!=='http:')return null;if(url.origin===window.location.origin){const base=import.meta.env.BASE_URL||'/';return url.pathname.startsWith(base)?url.pathname+url.search+url.hash:base+url.pathname.replace(/^\\//,'')+url.search+url.hash;}return url.href;}catch{return null;}};
+ if(r.loading)return <Spin/>;
+ if(r.error)return <Alert type="info" showIcon message="События пока недоступны" description={r.error}/>;
+ const events=r.data??[];
+ return <><Title level={2}>Календарь работ и событий</Title>
+ <Card title="Календарь СПК"><List dataSource={events} locale={{emptyText:'Опубликованных событий пока нет'}} renderItem={e=><List.Item onClick={()=>setSelected(e)} style={{cursor:'pointer'}} actions={[<Button type="link" key="open" onClick={()=>setSelected(e)}>Подробнее</Button>]}><List.Item.Meta title={<Button type="link" style={{padding:0,height:'auto'}} onClick={()=>setSelected(e)}>{e.title}</Button>} description={<>{new Date(e.startsAt).toLocaleString('ru-RU')}{e.endsAt?' – '+new Date(e.endsAt).toLocaleString('ru-RU'):''} · {e.kind??e.type??'Событие'}{e.status?' · '+e.status:''}</>}/></List.Item>}/></Card>
+ <Modal open={!!selected} onCancel={()=>setSelected(null)} footer={<Button onClick={()=>setSelected(null)}>Закрыть</Button>} title={selected?.title} width={720}>
+ {selected&&<Space direction="vertical" size="middle" style={{width:'100%'}}>
+ <Text strong>Дата и время</Text><Text>{new Date(selected.startsAt).toLocaleString('ru-RU')}{selected.endsAt?' – '+new Date(selected.endsAt).toLocaleString('ru-RU'):''}</Text>
+ <Text strong>Тип события</Text><Text>{selected.kind??selected.type??'Событие'}</Text>
+ <Text strong>Описание</Text><Paragraph>{selected.description||'Описание не опубликовано.'}</Paragraph>
+ <Text strong>Место / точка доступа</Text><Text>{selected.location??selected.accessPoint??'Не указано'}</Text>
+ <Text strong>Статус</Text><Text>{selected.status??'Не указан'}</Text>
+ <Text strong>Прикреплённые документы</Text>{selected.documents?.length?<List size="small" dataSource={selected.documents} renderItem={d=>{const href=safeLink(d.url??d.path??'');return <List.Item>{href?<a href={href} target={href.startsWith('http')?'_blank':undefined} rel={href.startsWith('http')?'noopener noreferrer':undefined}>{d.title}</a>:<Text>{d.title} · ссылка ожидает публикации</Text>}</List.Item>}}/>:<Text type="secondary">Документы не прикреплены.</Text>}
+ {selected.links?.length>0&&<><Text strong>Ссылки</Text>{selected.links.map((l,i)=>{const href=safeLink(l.url);return <div key={i}>{href?<a href={href} target={href.startsWith('http')?'_blank':undefined} rel={href.startsWith('http')?'noopener noreferrer':undefined}>{l.label}</a>:<Text type="secondary">{l.label} · небезопасная или некорректная ссылка скрыта</Text>}</div>})}</>}
+ </Space>}
+ </Modal></>;
+}
 function ChatPage(){
  const [body,setBody]=useState('');const [refresh,setRefresh]=useState(0);const r=useResource<MessageItem[]>('chat/general/messages?refresh='+refresh);
  async function send(){const message=body.trim();if(!message)return;try{await api('chat/general/messages',{method:'POST',body:JSON.stringify({body:message})});setBody('');setRefresh(v=>v+1);}catch{/* Resource error remains visible; server owns authorization. */}}
