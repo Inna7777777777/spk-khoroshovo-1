@@ -1363,3 +1363,14 @@ html[data-contrast="high"] .public-messenger-card::before { display:none; }
 html[data-contrast="high"] .public-messenger-card::after { display:none; }
 html[data-contrast="high"] .public-messenger-card .ant-card-head-title,
 html[data-contrast="high"] .public-messenger-card .ant-card-body .ant-typography { color:#000!important;opacity:1!important; }
+
+
+/* Public community: readable discussion feed and compact composer. */
+.public-community-section { margin:32px 0; scroll-margin-top:90px; }
+.community-entry { display:flex;flex-direction:column;gap:5px;width:100%;min-width:0; }
+.community-entry p { margin:0;white-space:pre-wrap;overflow-wrap:anywhere;color:#17383d; }
+.public-community-section .ant-list-item { padding:14px 8px;border-bottom:1px solid #c8e6e2; }
+.public-community-section .ant-tabs-tab-btn { font-weight:800; }
+.public-community-section .ant-input,.public-community-section textarea { color:#142f34; }
+html[data-contrast="high"] .public-community-section .community-entry p,
+html[data-contrast="high"] .public-community-section .ant-typography { color:#000!important;opacity:1!important; }
