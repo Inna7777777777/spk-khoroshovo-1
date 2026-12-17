@@ -452,6 +452,7 @@ model DocumentVersion {
   uploadedBy    User      @relation(fields: [uploadedById], references: [id], onDelete: Restrict)
 
   @@unique([documentId, versionNo])
+  @@index([sha256])
 }
 
 model CalendarEvent {
