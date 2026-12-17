@@ -15,7 +15,7 @@ import type { Permission } from '@spk/permissions';
 import type { PlotLegalStatus, SessionContextResponse } from '@spk/contracts';
 
 const { Header, Sider, Content } = Layout;
-const USE_API = import.meta.env.VITE_USE_API !== 'false';
+const USE_API = import.meta.env.VITE_DATA_SOURCE === 'api' || (import.meta.env.VITE_DATA_SOURCE !== 'static' && import.meta.env.VITE_USE_API !== 'false');
 const { Title, Text, Paragraph } = Typography;
 type Session = SessionContextResponse & { user?: { fullName?: string } };
 type NavKey = 'overview'|'member'|'chair'|'board'|'accounting'|'audit'|'calendar'|'billing'|'plots'|'chat'|'documents'|'meetings'|'appeals'|'landing'|'weather'|'calls'|'forum';
