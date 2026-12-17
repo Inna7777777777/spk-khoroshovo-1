@@ -21,7 +21,7 @@ function download(name: string, content: string, mime: string): void {
   link.href = url;
   link.download = name;
   link.click();
-  URL.revokeObjectURL(url);
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 export default function RecordTools<T extends RecordRow>({ rows, fileName, statusField = 'status', children }: Props<T>) {
