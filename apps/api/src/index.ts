@@ -263,7 +263,7 @@ app.post('/api/documents/upload', async (request, reply) => {
     ROLE_CODES.includes(role as typeof ROLE_CODES[number]) && (role !== 'ADMIN' || current.roles.includes('ADMIN')));
   return prisma.$transaction(async (tx) => {
     const document = input.documentId
-      ? await tx.document.findFirst({ where: { id: input.documentId, visibleRoles: { hasSome: current.roles } } })
+      ? await tx.document.findFirst({ where: { id: input.documentId, visibleRoles: { hasSome: [...current.roles] } } })
       : await tx.document.create({ data: { title: input.title.trim(), category: input.category as never, visibleRoles: visibleRoles.length ? visibleRoles : [...current.roles], searchText: input.title.trim() } });
     if (!document) throw new Error('DOCUMENT_NOT_FOUND');
     const latest = await tx.documentVersion.findFirst({ where: { documentId: document.id }, orderBy: { versionNo: 'desc' }, select: { versionNo: true } });
@@ -280,7 +280,7 @@ app.get('/api/documents/:documentId/download', async (request, reply) => {
   const current = actor(request);
   requirePermission(current, 'docs:read');
   const { documentId } = request.params as { documentId: string };
-  const document = await prisma.document.findFirst({ where: { id: documentId, visibleRoles: { hasSome: current.roles } } });
+  const document = await prisma.document.findFirst({ where: { id: documentId, visibleRoles: { hasSome: [...current.roles] } } });
   if (!document) return reply.code(404).send({ error: 'DOCUMENT_NOT_FOUND' });
   const version = await prisma.documentVersion.findFirst({ where: { documentId }, orderBy: { versionNo: 'desc' } });
   if (!version?.content || !version.fileName || !version.mimeType) return reply.code(404).send({ error: 'DOCUMENT_CONTENT_NOT_FOUND' });
