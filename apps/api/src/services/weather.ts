@@ -8,6 +8,8 @@ type WeatherSnapshot = {
   current: { temperatureC: number; windSpeedKmh: number; precipitationMm: number; snowfallCm: number };
   daily: Array<{ date: string; minC: number; maxC: number; precipitationMm: number; rainMm: number; snowfallCm: number; maxWindKmh: number; weatherCode: number }>;
   flags: { frost: boolean; strongWind: boolean; snowOrRain: boolean; snowfall: boolean; rain: boolean };
+  sourceAvailable?: boolean;
+  fallbackUrl?: string;
 };
 let cache: { expiresAt: number; value: WeatherSnapshot } | null = null;
 
@@ -65,6 +67,20 @@ export async function getSpkWeather(now = Date.now()): Promise<WeatherSnapshot> 
   return value;
 }
 
+export async function getSpkWeatherSafe(): Promise<WeatherSnapshot> {
+  try { return { ...(await getSpkWeather()), sourceAvailable: true }; }
+  catch {
+    if (cache) return { ...cache.value, sourceAvailable: false, fallbackUrl: 'https://yandex.ru/pogoda/?lat=55.1417&lon=38.8144' };
+    return {
+      location: { latitude: Number(process.env.SPK_LAT ?? '55.1417'), longitude: Number(process.env.SPK_LON ?? '38.8144') },
+      fetchedAt: new Date().toISOString(),
+      current: { temperatureC: 0, windSpeedKmh: 0, precipitationMm: 0, snowfallCm: 0 },
+      daily: [], flags: { frost: false, strongWind: false, snowOrRain: false, snowfall: false, rain: false },
+      sourceAvailable: false, fallbackUrl: 'https://yandex.ru/pogoda/?lat=55.1417&lon=38.8144',
+    };
+  }
+}
+
 export function registerWeatherRoutes(app: FastifyInstance) {
-  app.get('/api/weather', async () => getSpkWeather());
+  app.get('/api/weather', async () => getSpkWeatherSafe());
 }
