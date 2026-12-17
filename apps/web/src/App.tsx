@@ -89,6 +89,8 @@ function WeatherWidget(){
 function CallsPanel(){
  const [kind,setKind]=useState<'CHAT'|'MEETING'>('CHAT');
  const [meetingId,setMeetingId]=useState('');
+ const scheduled=useResource<MeetingView[]>('meetings');
+ const [inviteUrl,setInviteUrl]=useState('');
  const [connected,setConnected]=useState(false);
  const [busy,setBusy]=useState(false);
  const [error,setError]=useState('');
@@ -97,7 +99,8 @@ function CallsPanel(){
  async function connect(){
   setBusy(true);setError('');
   try{
-   const access=await api<{serverUrl:string;token:string}>('calls/access',{method:'POST',body:JSON.stringify({kind,channelSlug:'general',...(kind==='MEETING'?{meetingId:meetingId.trim()}:{})})});
+   const access=await api<{status?:string;message?:string;serverUrl?:string;token?:string}>('calls/access',{method:'POST',body:JSON.stringify({kind,channelSlug:'general',...(kind==='MEETING'?{meetingId:meetingId.trim()}:{})})});
+   if(access.status==='not_configured'||!access.serverUrl||!access.token){setError(access.message??'LiveKit не настроен на сервере.');return;}
    const next=new Room();
    next.on(RoomEvent.TrackSubscribed,(track)=>{mediaRef.current?.appendChild(track.attach());});
    next.on(RoomEvent.TrackUnsubscribed,(track)=>track.detach().forEach(element=>element.remove()));
@@ -113,11 +116,12 @@ function CallsPanel(){
  useEffect(()=>()=>{room?.disconnect();},[room]);
  return <Card title="Аудио- и видеозвонки" size="small"><Space direction="vertical" style={{width:'100%'}}>
   <Space><Button size="small" type={kind==='CHAT'?'primary':'default'} onClick={()=>setKind('CHAT')}>Общение</Button><Button size="small" type={kind==='MEETING'?'primary':'default'} onClick={()=>setKind('MEETING')}>Собрание</Button></Space>
-  {kind==='MEETING'&&<Input value={meetingId} onChange={e=>setMeetingId(e.target.value)} placeholder="ID собрания"/>}
+  {kind==='MEETING'&&<Select showSearch value={meetingId||undefined} onChange={setMeetingId} placeholder="Выбери запланированное собрание" style={{minWidth:280}} options={(scheduled.data??[]).map(m=>({value:m.id,label:m.title+' · '+new Date(m.startsAt).toLocaleString('ru-RU')}))}/>} {kind==='MEETING'&&scheduled.error&&<Text type="secondary">Расписание собраний временно недоступно.</Text>}
   <Space><Button type="primary" loading={busy} disabled={connected||(kind==='MEETING'&&!meetingId.trim())} onClick={connect}>Подключиться</Button><Button disabled={!connected} onClick={disconnect}>Отключиться</Button><Tag color={connected?'green':'default'}>{connected?'На связи':'Не подключено'}</Tag></Space>
   <div ref={mediaRef} className="call-media"/>
   {error&&<Alert type="error" showIcon message={error}/>}
-  <Text type="secondary">Доступ к общению проверяется по каналу general, к собранию — по calls:join. Подключение не предоставляет права голоса.</Text>
+  <Space wrap><Button onClick={()=>{const url=new URL(import.meta.env.BASE_URL,window.location.origin);url.searchParams.set('section','calls');setInviteUrl(url.toString());void navigator.clipboard?.writeText(url.toString());}}>Скопировать ссылку-приглашение</Button>{inviteUrl&&<Text type="secondary">{inviteUrl}</Text>}</Space>
+  <Text type="secondary">Доступ к общению проверяется по каналу general, к собранию — по calls:join. Подключение не предоставляет права голоса. Если LiveKit не настроен, расписание и приглашение остаются доступны.</Text>
  </Space></Card>;
 }
 
@@ -269,7 +273,7 @@ function Page({page,session}:{page:NavKey;session:Session}) {
  case 'member':return <Generic title="Кабинет садовода" path="cabinet/member"/>;case 'chair':return <Generic title="Кабинет председателя" path="cabinet/chair"/>;case 'board':return <Generic title="Кабинет правления" path="cabinet/board"/>;case 'accounting':return <AccountingCabinet role={session.activeRole}/>;case 'billing':return <Generic title="Начисления и оплаты" path="billing/charges"/>;}
 }
 export default function App(){
- const [session,setSession]=useState<Session|null>(null);const [checking,setChecking]=useState(true);const [page,setPage]=useState<NavKey>('overview');const [pendingPage,setPendingPage]=useState<NavKey|null>(null);const [collapsed,setCollapsed]=useState(false);const [loginMode,setLoginMode]=useState(window.location.hash==='#admin-access');const [localMode,setLocalMode]=useState(false);
+ const requestedSection=new URLSearchParams(window.location.search).get('section');const [session,setSession]=useState<Session|null>(null);const [checking,setChecking]=useState(true);const [page,setPage]=useState<NavKey>(requestedSection==='calls'?'calls':'overview');const [pendingPage,setPendingPage]=useState<NavKey|null>(requestedSection==='calls'?'calls':null);const [collapsed,setCollapsed]=useState(false);const [loginMode,setLoginMode]=useState(window.location.hash==='#admin-access'||requestedSection==='calls');const [localMode,setLocalMode]=useState(!USE_API&&requestedSection==='calls');
  useEffect(()=>{if(!USE_API){setChecking(false);return;}api<Session>('auth/session').then(setSession).catch(()=>setSession(null)).finally(()=>setChecking(false));},[]);
  useEffect(()=>{const sync=()=>setLoginMode(window.location.hash==='#admin-access');window.addEventListener('hashchange',sync);return()=>window.removeEventListener('hashchange',sync);},[]);
  useEffect(()=>{const sync=()=>setLoginMode(window.location.hash==='#admin-access');window.addEventListener('hashchange',sync);return()=>window.removeEventListener('hashchange',sync);},[]);
