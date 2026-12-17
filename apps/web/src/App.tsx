@@ -3,7 +3,7 @@ import type { MouseEvent, ReactNode } from 'react';
 import { Room, RoomEvent } from 'livekit-client';
 import { Alert, App as AntApp, Avatar, Button, Card, Col, Empty, Form, Input, Layout, List, Menu, Modal, Row, Select, Space, Spin, Statistic, Table, Tag, Typography } from 'antd';
 import type { MenuProps } from 'antd';
-import { AppstoreOutlined, CalendarOutlined, CommentOutlined, DashboardOutlined, FileTextOutlined, LogoutOutlined, MessageOutlined, SafetyCertificateOutlined, TeamOutlined, UserOutlined, WalletOutlined, WifiOutlined } from '@ant-design/icons';
+import { AppstoreOutlined, ArrowRightOutlined, CalendarOutlined, CommentOutlined, DashboardOutlined, FileTextOutlined, LogoutOutlined, MessageOutlined, SafetyCertificateOutlined, TeamOutlined, UserOutlined, WalletOutlined, WifiOutlined } from '@ant-design/icons';
 import { api } from './lib/api';
 import PublicLanding from './components/PublicLanding';
 import LocalCabinet from './components/LocalCabinet';
@@ -171,7 +171,7 @@ function CalendarPage(){
  <Text strong>Место / точка доступа</Text><Text>{selected.location??selected.accessPoint??'Не указано'}</Text>
  <Text strong>Статус</Text><Text>{selected.status??'Не указан'}</Text>
  <Text strong>Прикреплённые документы</Text>{selected.documents?.length?<List size="small" dataSource={selected.documents} renderItem={d=>{const href=safeLink(d.url??d.path??'');return <List.Item>{href?<a href={href} {...linkProps(d.url??d.path??'')} target={href.startsWith('http')?'_blank':undefined} rel={href.startsWith('http')?'noopener noreferrer':undefined}>{d.title}</a>:<Text>{d.title} · ссылка ожидает публикации</Text>}</List.Item>}}/>:<Text type="secondary">Документы не прикреплены.</Text>}
- {selected.links?.length>0&&<><Text strong>Ссылки</Text>{selected.links.map((l,i)=>{const href=safeLink(l.url);return <div key={i}>{href?<a href={href} {...linkProps(l.url)} target={href.startsWith('http')?'_blank':undefined} rel={href.startsWith('http')?'noopener noreferrer':undefined}>{l.label}</a>:<Text type="secondary">{l.label} · небезопасная или некорректная ссылка скрыта</Text>}</div>})}</>}
+ {selected.links&&selected.links.length>0&&<><Text strong>Ссылки</Text>{selected.links.map((l,i)=>{const href=safeLink(l.url);return <div key={i}>{href?<a href={href} {...linkProps(l.url)} target={href.startsWith('http')?'_blank':undefined} rel={href.startsWith('http')?'noopener noreferrer':undefined}>{l.label}</a>:<Text type="secondary">{l.label} · небезопасная или некорректная ссылка скрыта</Text>}</div>})}</>}
  </Space>}
  </Modal></>;
 }
@@ -238,7 +238,7 @@ function ContactsPage({session,onEdit}:{session:Session;onEdit:()=>void}){
  </Row>
  <Card title="Официальные каналы и чаты" style={{marginTop:16}}>{channels.error?<Alert type="info" message="Ссылки на каналы пока недоступны"/>:<List loading={channels.loading} dataSource={channels.data??[]} renderItem={c=><List.Item>{safeExternal(c.url)?<a href={c.url!} target="_blank" rel="noopener noreferrer">{c.label} — {c.note}</a>:<span>{c.label} · Ожидает публикации</span>}</List.Item>}/>}</Card>
  <Row gutter={[16,16]} style={{marginTop:16}}><Col xs={24} md={12}><Card title="Вывоз ТКО"><Text strong>ООО «Каширский региональный оператор»</Text><Paragraph>Договор № КРО2019-9003083. Телефон диспетчерской и часы работы ожидают подтверждения.</Paragraph><Tag color="gold">Ожидает публикации</Tag></Card></Col><Col xs={24} md={12}><Card title="Расчистка снега"><Paragraph>Подрядчик и служебный контакт в проверенных материалах не найдены.</Paragraph><Tag color="gold">Ожидает публикации</Tag></Card></Col></Row>
- <Space style={{marginTop:16}}><Button type="primary" onClick={()=>setPage('appeals')}>Направить обращение</Button>{canEdit&&<Button onClick={onEdit}>Редактировать ссылки и каналы</Button>}</Space>
+ <Space style={{marginTop:16}}><Button type="primary" onClick={()=>window.dispatchEvent(new CustomEvent('spk:navigate',{detail:'appeals'}))}>Направить обращение</Button>{canEdit&&<Button onClick={onEdit}>Редактировать ссылки и каналы</Button>}</Space>
  </>;
 }
 function Page({page,session}:{page:NavKey;session:Session}) {
