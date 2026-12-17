@@ -61,9 +61,3 @@ export function assertLandingRoleConstraints(role:RoleCode,section:string,next:R
   for(const line of before){if(obj(line)&&(line.spentRub??null)!==null&&!afterIds.has(String(line.id)))throw Error('FORBIDDEN:cannot_remove_line_with_accountant_actuals');}
  }
 }
- else if(section==='contacts'){
-  const allowed=['phone','email','hours','mapUrl','telegramBotUrl','snowPhone','wastePhone'];
-  if(Object.keys(payload).some(key=>!allowed.includes(key))||!Object.entries(payload).every(([,value])=>typeof value==='string'&&value.length<=500))throw Error('INVALID_CONTACTS');
-  if(typeof payload.email==='string'&&payload.email&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(payload.email))throw Error('INVALID_CONTACT_EMAIL');
-  for(const key of ['mapUrl','telegramBotUrl'])if(typeof payload[key]==='string'&&payload[key]&&!/^https?:\/\//i.test(payload[key] as string))throw Error('INVALID_CONTACT_URL');
- }
