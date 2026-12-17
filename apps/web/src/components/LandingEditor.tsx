@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Alert, Button, Card, Divider, Form, Input, InputNumber, Select, Space, Spin, Tag, Typography, message } from 'antd';
 import { MinusCircleOutlined, PlusOutlined, SaveOutlined } from '@ant-design/icons';
-import { dataAdapter } from '../lib/dataAdapter';
+import { BUDGET_PERIODS, calculateBudgetPeriod, dataAdapter, type BudgetPeriodId } from '../lib/dataAdapter';
 import { hasPermission, type RoleCode } from '@spk/permissions';
 
 const { Title, Text } = Typography;
@@ -51,6 +51,7 @@ export default function LandingEditor({ role }: { role: RoleCode }) {
   const [form] = Form.useForm<Record<string, any>>();
   const [content, setContent] = useState<Record<string, unknown>>({});
   const [section, setSection] = useState('');
+  const [budgetPeriodId, setBudgetPeriodId] = useState<BudgetPeriodId>('2025-2026');
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -62,7 +63,12 @@ export default function LandingEditor({ role }: { role: RoleCode }) {
       : await dataAdapter.request<LandingResponse>('public/landing'))
       .then((response) => {
         if (!active) return;
-        const loaded = response.content ?? {};
+        const loaded = { ...(response.content ?? {}) } as Record<string, any>;
+        for (const key of ['membershipBudget','targetBudget'] as const) {
+          const periods = await Promise.all((Object.keys(BUDGET_PERIODS) as BudgetPeriodId[]).map(async periodId => [periodId, await dataAdapter.getBudgetPeriod(key, periodId)] as const));
+          const previous = (loaded[key] ?? {}) as Record<string, any>;
+          loaded[key] = { ...previous, lines: periods.find(([periodId]) => periodId === '2025-2026')?.[1].lines ?? previous.lines ?? [], periods: Object.fromEntries(periods) };
+        }
         setContent(loaded);
         const first = editable[0] ?? '';
         setSection(first);
@@ -78,7 +84,9 @@ export default function LandingEditor({ role }: { role: RoleCode }) {
   function choose(next: string) {
     setSection(next);
     form.resetFields();
-    form.setFieldsValue((content[next] as Record<string, any> | undefined) ?? defaults(next));
+    const nextContent = (content[next] as Record<string, any> | undefined) ?? defaults(next);
+    const nextPeriod = nextContent.periods?.[budgetPeriodId];
+    form.setFieldsValue(next === 'membershipBudget' || next === 'targetBudget' ? { ...nextContent, lines: nextPeriod?.lines ?? nextContent.lines ?? [] } : nextContent);
     setError('');
   }
 
@@ -99,12 +107,26 @@ export default function LandingEditor({ role }: { role: RoleCode }) {
           spentRub: actuals.get(String(line.id)) ?? line.spentRub ?? null,
         }));
       }
-      const payload = { ...previous, ...values };
-      const response: SavedResponse = dataAdapter.isStatic
-        ? (await dataAdapter.saveSnapshot(section, values.lines ?? []), { section, content: payload, updatedAt: new Date().toISOString() })
-        : await dataAdapter.request<SavedResponse>(`admin/landing/${section}`, { method: 'PATCH', body: JSON.stringify({ content: payload }) });
-      setContent((current) => ({ ...current, [section]: response.content }));
-      form.setFieldsValue(response.content as Record<string, any>);
+      let savedContent: Record<string, any>;
+      if (section === 'membershipBudget' || section === 'targetBudget') {
+        const periods = { ...(previous.periods ?? {}) };
+        const priorPeriod = periods[budgetPeriodId] ?? await dataAdapter.getBudgetPeriod(section, budgetPeriodId);
+        const periodLines = (values.lines ?? []).map((line: Record<string, any>) => ({ ...line, id: line.id || newId(section) }));
+        if (!canEditActuals) {
+          const actuals = new Map((priorPeriod.lines ?? []).map((line: Record<string, any>) => [String(line.id), line.spentRub ?? null]));
+          for (const line of periodLines) line.spentRub = actuals.get(String(line.id)) ?? line.spentRub ?? null;
+        }
+        const period = calculateBudgetPeriod(budgetPeriodId, periodLines, priorPeriod.yearTotalRub, priorPeriod.periodTotalRub);
+        const saved = await dataAdapter.saveBudgetPeriod(section, period);
+        periods[budgetPeriodId] = saved;
+        savedContent = { ...previous, periods, ...(budgetPeriodId === '2025-2026' ? { lines: saved.lines } : {}) };
+      } else {
+        const payload = { ...previous, ...values };
+        const response: SavedResponse = await dataAdapter.request<SavedResponse>(`admin/landing/${section}`, { method: 'PATCH', body: JSON.stringify({ content: payload }) });
+        savedContent = response.content as Record<string, any>;
+      }
+      setContent((current) => ({ ...current, [section]: savedContent }));
+      form.setFieldsValue(section === 'membershipBudget' || section === 'targetBudget' ? { ...savedContent, lines: savedContent.periods?.[budgetPeriodId]?.lines ?? savedContent.lines ?? [] } : savedContent);
       message.success('Сохранено. Изменение записано в журнал аудита.');
     } catch (cause) {
       if (cause instanceof Error && cause.message !== 'Validation failed') {
@@ -160,10 +182,12 @@ export default function LandingEditor({ role }: { role: RoleCode }) {
     </div>
     <Card title="Редактирование раздела">
       <Select style={{ width: '100%', marginBottom: 20 }} value={section} options={editable.map((key) => ({ value: key, label: labels[key] }))} onChange={choose} />
+      {(section === 'membershipBudget' || section === 'targetBudget') && <Form.Item label="Период сметы"><Select value={budgetPeriodId} options={Object.values(BUDGET_PERIODS).map(period => ({ value: period.periodId, label: period.label + ' · ' + period.ownerPlots + ' участков' }))} onChange={async (value: BudgetPeriodId) => { setBudgetPeriodId(value); const stored = (content[section] as Record<string, any> | undefined) ?? {}; const period = stored.periods?.[value] ?? await dataAdapter.getBudgetPeriod(section, value); form.setFieldsValue({ ...stored, lines: period.lines }); }} /></Form.Item>}
       <Form form={form} layout="vertical" requiredMark="optional">
         {(section === 'infrastructure' || section === 'accessPoints' || section === 'announcements' || section === 'messengerLinks' || section === 'agendaProjects' || section === 'revisionNotes') && <Form.List name="items">
           {(fields, { add, remove }) => itemList(fields, add, remove, section)}
         </Form.List>}
+        {(section === 'membershipBudget' || section === 'targetBudget') && <Form.Item noStyle shouldUpdate><Form.Item label="Итоги выбранного периода"><Typography.Text type="secondary">{(() => { const lines = (form.getFieldValue('lines') ?? []) as Array<{planRub?:number|null}>; const total = lines.reduce((sum,line)=>sum+(Number(line.planRub)||0),0); const meta = BUDGET_PERIODS[budgetPeriodId]; const year = meta.months === 17 ? total*12/17 : total; const month = total/meta.months; return 'За год: '+year.toLocaleString('ru-RU',{maximumFractionDigits:2})+' ₽ · За месяц: '+month.toLocaleString('ru-RU',{maximumFractionDigits:2})+' ₽ · За '+meta.months+' мес.: '+total.toLocaleString('ru-RU',{maximumFractionDigits:2})+' ₽ · На участок ('+meta.ownerPlots+'): '+(year/meta.ownerPlots).toLocaleString('ru-RU',{maximumFractionDigits:2})+' ₽/год'; })()}</Typography.Text></Form.Item></Form.Item>}
         {(section === 'membershipBudget' || section === 'targetBudget') && <Form.List name="lines">
           {(fields, { add, remove }) => <Space direction="vertical" size="middle" style={{ width: '100%' }}>
             {fields.map((field) => <Card size="small" key={field.key} title={`Статья сметы ${field.name + 1}`} extra={<Button danger type="text" icon={<MinusCircleOutlined />} onClick={() => remove(field.name)}>Удалить</Button>}>
