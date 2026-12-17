@@ -2,6 +2,17 @@ FROM node:22-bookworm-slim AS build
 
 WORKDIR /app
 RUN corepack enable && corepack prepare pnpm@9.15.0 --activate
+
+# Серверная сборка по умолчанию; для автономной сборки передавайте ARG static.
+ARG VITE_BASE_PATH=/
+ARG VITE_USE_API=true
+ARG VITE_DATA_SOURCE=api
+ARG VITE_API_URL=/api
+ENV VITE_BASE_PATH=${VITE_BASE_PATH}
+ENV VITE_USE_API=${VITE_USE_API}
+ENV VITE_DATA_SOURCE=${VITE_DATA_SOURCE}
+ENV VITE_API_URL=${VITE_API_URL}
+
 COPY . .
 RUN pnpm install --no-frozen-lockfile \
  && pnpm --filter @spk/web build
