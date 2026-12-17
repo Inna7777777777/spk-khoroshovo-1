@@ -513,6 +513,7 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
             {item.note && <small>{item.note}</small>}
           </div>;
         })}</div>
+        <p className="public-source-note">Выгрузки ГИР БО содержат только укрупнённые строки и не содержат помесячной и постатейной расшифровки ФЭО; поэтому фактические суммы по отдельным статьям сметы не приводятся.</p>
         <div className="budget-accounting-summary"><Title level={4}>Сводные показатели ГИР БО</Title>
           <p>Сводные строки бухгалтерской отчётности — отдельно от постатейного исполнения смет.</p>
           <div className="accounting-years">{content.accountingSummaryGirBo.map(row => <div key={row.year}>
