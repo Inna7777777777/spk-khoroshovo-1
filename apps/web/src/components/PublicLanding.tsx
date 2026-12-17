@@ -10,6 +10,8 @@ const { Title, Text, Paragraph } = Typography;
 type NetworkStatus = 'ok' | 'seasonal' | 'warning' | 'pending';
 type WeatherData = {
   current: { temperatureC: number; windSpeedKmh: number; precipitationMm: number };
+  daily?: Array<{date:string;minC:number;maxC:number;precipitationMm:number;snowfallCm:number;maxWindKmh:number;weatherCode?:number}>;
+  sourceAvailable?: boolean;
   flags?: { frost?: boolean; strongWind?: boolean; snowfall?: boolean; rain?: boolean };
 };
 type Announcement = { id?: string; title: string; body: string; publishedAt?: string };
@@ -293,7 +295,7 @@ function getPrerenderedData(): LoadedPublicData | undefined {
   return (window as Window & { __SPK_PUBLIC_INITIAL_DATA__?: LoadedPublicData }).__SPK_PUBLIC_INITIAL_DATA__;
 }
 
-export default function PublicLanding({ onLogin, apiEnabled = true, initialData = getPrerenderedData() }: { onLogin: () => void; apiEnabled?: boolean; initialData?: LoadedPublicData }) {
+export default function PublicLanding({ onLogin, apiEnabled = true, initialData = getPrerenderedData() }: { onLogin: (target?: 'chat'|'forum') => void; apiEnabled?: boolean; initialData?: LoadedPublicData }) {
   const [contrast, setContrast] = useState(false);
   const [largeText, setLargeText] = useState(false);
   const [content, setContent] = useState<PublicContent | null>(initialData?.content ?? null);
@@ -311,6 +313,7 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
   const [selectedPoint, setSelectedPoint] = useState(0);
   const [territoryPlanOpen, setTerritoryPlanOpen] = useState(false);
   const [documentCategory, setDocumentCategory] = useState('all');
+  const [mapUnavailable, setMapUnavailable] = useState(false);
   
   const imageBase = `${import.meta.env.BASE_URL}images/`;
 
@@ -366,6 +369,28 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
   useEffect(() => {
     void refreshData(false);
   }, [refreshData, initialData]);
+
+  useEffect(() => {
+    if (DATA_SOURCE !== 'static') return;
+    const controller = new AbortController();
+    const params = new URLSearchParams({
+      latitude: '55.1417', longitude: '38.8144',
+      current: 'temperature_2m,wind_speed_10m,precipitation,snowfall',
+      daily: 'temperature_2m_min,temperature_2m_max,precipitation_sum,snowfall_sum,wind_speed_10m_max,weather_code',
+      forecast_days: '7', timezone: 'Europe/Moscow', wind_speed_unit: 'kmh',
+    });
+    fetch('https://api.open-meteo.com/v1/forecast?' + params.toString(), {signal:controller.signal,headers:{Accept:'application/json'}})
+      .then(response => { if (!response.ok) throw new Error('WEATHER_UNAVAILABLE'); return response.json(); })
+      .then(raw => {
+        const current = raw.current ?? {};
+        const daily = raw.daily ?? {};
+        const dates: string[] = daily.time ?? [];
+        const values = (key:string) => Array.isArray(daily[key]) ? daily[key] as number[] : [];
+        const forecast = dates.map((date,index)=>({date,minC:values('temperature_2m_min')[index]??0,maxC:values('temperature_2m_max')[index]??0,precipitationMm:values('precipitation_sum')[index]??0,snowfallCm:values('snowfall_sum')[index]??0,maxWindKmh:values('wind_speed_10m_max')[index]??0,weatherCode:values('weather_code')[index]??0}));
+        setWeather({current:{temperatureC:Number(current.temperature_2m??0),windSpeedKmh:Number(current.wind_speed_10m??0),precipitationMm:Number(current.precipitation??0)},daily:forecast,sourceAvailable:true,flags:{frost:Number(current.temperature_2m??0)<=0||forecast.some(x=>x.minC<=0),strongWind:Number(current.wind_speed_10m??0)>=40||forecast.some(x=>x.maxWindKmh>=40),snowfall:Number(current.snowfall??0)>0||forecast.some(x=>x.snowfallCm>0),rain:Number(current.precipitation??0)>0||forecast.some(x=>x.precipitationMm>0)}});
+      }).catch(()=>setWeather(current=>current?{...current,sourceAvailable:false}:null));
+    return () => controller.abort();
+  }, []);
 
   useEffect(() => {
     const refreshBudget = () => { void refreshData(true); };
@@ -498,6 +523,8 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
               <div className="public-weather-main"><strong>{weather.current.temperatureC}°</strong><span>Текущая температура</span></div>
               <div className="public-weather-stats"><span>Ветер <b>{weather.current.windSpeedKmh} км/ч</b></span><span>Осадки <b>{weather.current.precipitationMm} мм</b></span></div>
               <Space wrap>{weather.flags?.frost && <Tag color="blue">Заморозки</Tag>}{weather.flags?.strongWind && <Tag color="orange">Сильный ветер</Tag>}{weather.flags?.snowfall && <Tag color="blue">Снег</Tag>}{weather.flags?.rain && <Tag color="cyan">Дождь</Tag>}</Space>
+              {weather.daily?.length ? <div className="public-weather-forecast" aria-label="Прогноз на ближайшие дни">{weather.daily.slice(0,7).map(day=><div key={day.date}><strong>{new Intl.DateTimeFormat('ru-RU',{weekday:'short',day:'numeric',month:'short'}).format(new Date(day.date+'T12:00:00'))}</strong><span>{Math.round(day.minC)}…{Math.round(day.maxC)}°</span><small>Осадки {day.precipitationMm} мм · ветер {Math.round(day.maxWindKmh)} км/ч</small></div>)}</div> : null}
+              {weather.sourceAvailable===false&&<Text type="secondary">Показаны последние доступные данные.</Text>}
             </> : <div className="public-weather-fallback"><span className="weather-sun">☀</span><strong>Погода меняется — планы остаются</strong><p>{weatherFallbackText}</p></div>}
             <p><a href="https://yandex.ru/pogoda/?lat=55.1417&lon=38.8144" target="_blank" rel="noopener noreferrer">Прогноз Яндекс Погоды по координатам СПК</a></p>
           </Card>
@@ -599,9 +626,13 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
         <img className="public-help-meadow-image" src={`${imageBase}meadow-bright.webp`} alt="Зелёный луг и деревья" width="1200" height="525" loading="lazy" decoding="async" />
         <Title level={2}>Хорошово начинается с участия</Title>
         <Paragraph>Есть вопрос, идея или желание помочь? Выбери удобный канал связи или направь обращение через личный кабинет.</Paragraph>
-        <div className="public-helper-list">{content.localHelpers.map(helper => <div className="public-helper" key={helper.id}>
+        <div className="public-helper-list">{content.localHelpers.filter(helper => !/снег|охран|сторож/i.test(helper.role+' '+helper.contact+' '+helper.note)).map(helper => <div className="public-helper" key={helper.id}>
           <strong>{helper.role}</strong><span>{helper.contact}</span>{helper.note && <small>{helper.note}</small>}
         </div>)}</div>
+        <div className="public-help-shortcuts" aria-label="Разделы общения">
+          <Button type="primary" size="large" onClick={() => onLogin('chat')}>Чат</Button>
+          <Button size="large" onClick={() => onLogin('forum')}>Форум</Button>
+        </div>
       </div>
       <div className="public-help-action"><strong>Нужна помощь или хочешь связаться с соседями?</strong>
         <Button type="primary" size="large" href="#contacts">Перейти к контактам <ArrowRightOutlined /></Button>
@@ -620,9 +651,13 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
         <Col xs={24} md={12} xl={6}><Card className="public-info-card" title="Часы работы"><Tag color="gold">Ожидает публикации</Tag><Paragraph>График приёма правления пока не подтверждён.</Paragraph></Card></Col>
         <Col xs={24} md={12} xl={6}><Card className="public-info-card" title="Местоположение"><Paragraph>Территория СПК «Хорошово-1»</Paragraph><a href="https://yandex.ru/maps/?ll=38.8144%2C55.1417&z=14" target="_blank" rel="noopener noreferrer">Открыть карту <ArrowRightOutlined /></a></Card></Col>
       </Row>
+      <div className="public-osm-map">
+        {mapUnavailable ? <div className="public-map-fallback">Встроенная карта временно недоступна. <a href="https://www.openstreetmap.org/?mlat=55.1417&mlon=38.8144#map=15/55.1417/38.8144" target="_blank" rel="noopener noreferrer">Открыть карту OpenStreetMap</a></div> :
+          <iframe title="Карта территории СПК «Хорошово-1»" loading="lazy" src="https://www.openstreetmap.org/export/embed.html?bbox=38.7944%2C55.1317%2C38.8344%2C55.1517&layer=mapnik&marker=55.1417%2C38.8144" onError={()=>setMapUnavailable(true)} />}
+      </div>
       <Card className="public-info-card" title="Официальные каналы и чаты" style={{marginTop:16}}>
         <Row gutter={[12,12]}>{content.messengerLinks.map(item=><Col xs={24} sm={12} lg={6} key={item.id}>
-          <div className="public-helper"><strong>{item.label}</strong><span>{item.note}</span>{isSafeExternalUrl(item.url)?<a href={item.url} target="_blank" rel="noopener noreferrer">Перейти в {item.label} <ArrowRightOutlined /></a>:<Tag color="gold">Ожидает публикации</Tag>}</div>
+          <div className="public-helper"><strong className="public-messenger-name">{item.label}</strong><span>{item.note}</span>{isSafeExternalUrl(item.url)?<a href={item.url} target="_blank" rel="noopener noreferrer">Перейти в {item.label} <ArrowRightOutlined /></a>:<Tag color="gold">Ожидает публикации</Tag>}</div>
         </Col>)}</Row>
       </Card>
       <Row gutter={[16,16]} style={{marginTop:16}}>
