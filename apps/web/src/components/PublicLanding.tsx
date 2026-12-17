@@ -295,7 +295,7 @@ function getPrerenderedData(): LoadedPublicData | undefined {
   return (window as Window & { __SPK_PUBLIC_INITIAL_DATA__?: LoadedPublicData }).__SPK_PUBLIC_INITIAL_DATA__;
 }
 
-export default function PublicLanding({ onLogin, apiEnabled = true, initialData = getPrerenderedData() }: { onLogin: (target?: 'chat'|'forum') => void; apiEnabled?: boolean; initialData?: LoadedPublicData }) {
+export default function PublicLanding({ onLogin, apiEnabled = true, initialData = getPrerenderedData() }: { onLogin: (target?: 'chat'|'forum'|'calls'|'calendar'|'meetings'|'billing'|'contacts') => void; apiEnabled?: boolean; initialData?: LoadedPublicData }) {
   const [contrast, setContrast] = useState(false);
   const [largeText, setLargeText] = useState(false);
   const [content, setContent] = useState<PublicContent | null>(initialData?.content ?? null);
@@ -314,6 +314,7 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
   const [territoryPlanOpen, setTerritoryPlanOpen] = useState(false);
   const [documentCategory, setDocumentCategory] = useState('all');
   const [mapUnavailable, setMapUnavailable] = useState(false);
+  const [selectedPublicEvent, setSelectedPublicEvent] = useState<{id:string;title:string;date:string;category:string;description:string;target:'calendar'|'meetings'|'billing'|'contacts'}|null>(null);
   
   const imageBase = `${import.meta.env.BASE_URL}images/`;
 
@@ -440,6 +441,17 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
   const upcomingMeetings = useMemo(() => meetings
     .filter(item => item.startsAt && Date.parse(item.startsAt) >= Date.now())
     .sort((a, b) => Date.parse(a.startsAt!) - Date.parse(b.startsAt!)), [meetings]);
+  const publicCalendarItems = useMemo(() => {
+    const seasonal = [
+      {id:'public-snow-retention',title:'Снегозадержание',date:'15 января 2027',category:'Сезонные работы',description:'Проверить снегозадерживающие щиты, крепления и распределение снега; убедиться, что снег не перекрывает водоотводы, проезды и доступ к общему имуществу.',target:'calendar' as const},
+      {id:'public-winter-pruning',title:'Зимняя обрезка',date:'15 февраля 2027',category:'Сезонные работы',description:'Санитарная обрезка сухих и повреждённых ветвей с соблюдением требований безопасности и сезонных ограничений.',target:'calendar' as const},
+      {id:'public-tko',title:'Вывоз ТКО — зимний график',date:'По сезонному графику',category:'ТКО',description:'Зимний график вывоза: по понедельникам. Актуальное время и возможные изменения уточняются у регионального оператора.',target:'contacts' as const},
+    ];
+    const now = new Date(); const due = new Date(now.getFullYear(), now.getMonth() + (now.getDate() > 10 ? 1 : 0), 10);
+    const dues = {id:'public-dues',title:'Срок оплаты взносов',date:due.toLocaleDateString('ru-RU'),category:'Платежи',description:'Срок оплаты членского взноса — не позднее 10-го числа следующего месяца в соответствии с п. 6.3 Устава.',target:'billing' as const};
+    const meetingsList = upcomingMeetings.map(item=>({id:'meeting-'+item.id,title:item.title,date:item.date,category:'Собрание',description:item.detail??'Информация о повестке и документах доступна в личном кабинете.',target:'meetings' as const}));
+    return [...meetingsList,...seasonal,dues];
+  }, [upcomingMeetings]);
 
   if (!content) {
     return <main className="public-landing public-loading-page" id="main-content" aria-busy={loading}>
@@ -585,9 +597,7 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
             <CalendarOutlined /><div><strong>{item.title}</strong><span>{item.date}</span></div>
           </article>) : <p className="public-empty-state">Ближайшие даты собраний пока не опубликованы.</p>}
         </div>
-        <div className="public-meetings">{visibleMeetings.map(item => <article className="public-meeting" key={item.id}>
-          <CalendarOutlined /><div><strong>{item.title}</strong><span>{item.date}{item.detail ? ` · ${item.detail}` : ''}</span></div>
-        </article>)}</div>
+        <div className="public-meetings">{publicCalendarItems.map(item => <article className="public-meeting" key={item.id}><CalendarOutlined /><div><button type="button" className="public-event-title" onClick={()=>setSelectedPublicEvent(item)}>{item.title}</button><span>{item.date} · {item.category}</span></div></article>)}}</div>
         <p className="public-source-note">В списке могут отображаться как опубликованные сведения, так и действующие регламентные положения. Проект протокола не означает, что документ подписан.</p>
         {apiEnabled && <Button type="link" onClick={()=>onLogin()}>Документы и решения в кабинете <ArrowRightOutlined /></Button>}
       </Card>
@@ -595,7 +605,7 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
 
     <section className="public-section public-reveal public-documents-section" id="public-documents">
       <div className="public-section-heading"><div><Text className="public-eyebrow">ОТКРЫТЫЕ МАТЕРИАЛЫ</Text><Title level={2}>Публичные документы</Title></div></div>
-      <Card className="public-info-card"><Space wrap style={{marginBottom:16}}><Button type={documentCategory==='all'?'primary':'default'} onClick={()=>setDocumentCategory('all')}>Все</Button>{[...new Set(publicDocuments.map(doc=>doc.category??'other'))].map(category=><Button key={category} type={documentCategory===category?'primary':'default'} onClick={()=>setDocumentCategory(category)}>{documentCategoryLabels[category]??category}</Button>)}</Space>{visibleDocuments.length ? visibleDocuments.map(doc => <div className="public-document-row" key={doc.id}><div><strong>{doc.title}</strong><small>{doc.fileName}{doc.sizeLabel ? ` · ${doc.sizeLabel}` : ''}{doc.uploadedAt ? ` · Загружен ${new Intl.DateTimeFormat('ru-RU',{dateStyle:'short',timeStyle:'short',timeZone:'Europe/Moscow'}).format(new Date(doc.uploadedAt))}` : ''}</small>{doc.showTextPreview && doc.extractedText && <details style={{marginTop:8}}><summary>Читать текст документа</summary><div style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere',padding:12}}>{doc.extractedText}</div></details>}</div>{doc.path && <a href={publicAssetUrl(doc.path)} target="_blank" rel="noopener noreferrer">Открыть / скачать <ArrowRightOutlined /></a>}</div>) : <p className="public-empty-state">Публичные документы пока не опубликованы.</p>}</Card>
+      <Card className="public-info-card"><Space wrap style={{marginBottom:16}}><Button type={documentCategory==='all'?'primary':'default'} onClick={()=>setDocumentCategory('all')}>Все</Button>{[...new Set(publicDocuments.map(doc=>doc.category??'other'))].map(category=><Button key={category} type={documentCategory===category?'primary':'default'} onClick={()=>setDocumentCategory(category)}>{documentCategoryLabels[category]??category}</Button>)}</Space>{visibleDocuments.length ? visibleDocuments.map(doc => <div className="public-document-row" key={doc.id}><div><strong>{doc.path?<a href={publicAssetUrl(doc.path)} target="_blank" rel="noopener noreferrer">{doc.title}</a>:doc.title}</strong><small>{doc.fileName}{doc.sizeLabel ? ` · ${doc.sizeLabel}` : ''}{doc.uploadedAt ? ` · Загружен ${new Intl.DateTimeFormat('ru-RU',{dateStyle:'short',timeStyle:'short',timeZone:'Europe/Moscow'}).format(new Date(doc.uploadedAt))}` : ''}</small>{doc.showTextPreview && doc.extractedText && <details style={{marginTop:8}}><summary>Читать текст документа</summary><div style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere',padding:12}}>{doc.extractedText}</div></details>}</div>{doc.path && <a href={publicAssetUrl(doc.path)} target="_blank" rel="noopener noreferrer">Открыть / скачать <ArrowRightOutlined /></a>}</div>) : <p className="public-empty-state">Публичные документы пока не опубликованы.</p>}</Card>
     </section>\n\n    <section className="public-section public-reveal" id="territory">
       <div className="public-section-heading"><div><Text className="public-eyebrow">НАША ТЕРРИТОРИЯ</Text><Title level={2}>Ключевые точки</Title></div><Text type="secondary">План территории и точки доступа</Text></div>
       <Card className="territory-map-card">
@@ -657,7 +667,7 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
       </div>
       <Card className="public-info-card" title="Официальные каналы и чаты" style={{marginTop:16}}>
         <Row gutter={[12,12]}>{content.messengerLinks.map(item=><Col xs={24} sm={12} lg={6} key={item.id}>
-          <div className="public-helper"><strong className="public-messenger-name">{item.label}</strong><span>{item.note}</span>{isSafeExternalUrl(item.url)?<a href={item.url} target="_blank" rel="noopener noreferrer">Перейти в {item.label} <ArrowRightOutlined /></a>:<Tag color="gold">Ожидает публикации</Tag>}</div>
+          <div className="public-helper"><strong className="public-messenger-name">{isSafeExternalUrl(item.url)?<a href={item.url} target="_blank" rel="noopener noreferrer">{item.label}</a>:item.label}</strong><span>{item.note}</span>{isSafeExternalUrl(item.url)?<a className="public-messenger-action" href={item.url} target="_blank" rel="noopener noreferrer">Перейти в {item.label} <ArrowRightOutlined /></a>:<Tag color="gold">Ссылка ожидает публикации</Tag>}</div>
         </Col>)}</Row>
       </Card>
       <Row gutter={[16,16]} style={{marginTop:16}}>
@@ -672,5 +682,13 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
       <span className="public-updated-at" aria-live="polite">Данные обновлены: {lastUpdated ? formatUpdatedTime(lastUpdated) : '—'}</span>
       {apiEnabled && <Button type="link" onClick={()=>onLogin()}>Войти в кабинет <ArrowRightOutlined /></Button>}
     </footer>
+  
+    <Modal open={!!selectedPublicEvent} onCancel={()=>setSelectedPublicEvent(null)} footer={null} title={selectedPublicEvent?.title}>
+      {selectedPublicEvent&&<Space direction="vertical" size="middle" style={{width:"100%"}}>
+        <Text strong>Дата</Text><Text>{selectedPublicEvent.date}</Text><Text strong>Категория</Text><Text>{selectedPublicEvent.category}</Text><Paragraph>{selectedPublicEvent.description}</Paragraph>
+        <a href="https://www.mos.ru/" target="_blank" rel="noopener noreferrer">Официальный портал Москвы</a><a href="https://mchs.gov.ru/" target="_blank" rel="noopener noreferrer">МЧС России — безопасность</a>
+        <Button type="primary" onClick={()=>{const target=selectedPublicEvent.target;setSelectedPublicEvent(null);onLogin(target);}}>Открыть связанный раздел <ArrowRightOutlined /></Button>
+      </Space>}
+    </Modal>
   </main></>;
 }
