@@ -160,6 +160,15 @@ export class DataAdapter {
     notifyDataChanged(collection);
   }
   async saveSnapshot(key: string, value: unknown): Promise<void> { if (!this.isStatic) throw new Error('SNAPSHOT_ONLY_AVAILABLE_LOCALLY'); await writeOverlay(key, value); }
+  async getMusicPlaylist(): Promise<string> {
+    if (this.isStatic) return (await readOverlay<string>('musicPlaylistLink')) ?? '';
+    const response = await this.request<{content?:{radioSettings?:{playlistUrl?:string}}}>('public/landing');
+    return response.content?.radioSettings?.playlistUrl ?? '';
+  }
+  async saveMusicPlaylist(playlistUrl: string): Promise<void> {
+    if (this.isStatic) { await writeOverlay('musicPlaylistLink', playlistUrl); notifyDataChanged('musicPlaylistLink'); return; }
+    await this.request('admin/landing/radioSettings', { method:'PATCH', body:JSON.stringify({content:{playlistUrl}}) });
+  }
   async getBudgetPeriod(section: 'membershipBudget' | 'targetBudget', periodId: BudgetPeriodId): Promise<BudgetPeriod> {
     let periods: Record<string, any> = {};
     if (this.isStatic) {
