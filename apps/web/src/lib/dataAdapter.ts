@@ -67,8 +67,8 @@ function openDb(): Promise<IDBDatabase | null> {
 function readLs<T>(key: string): T | undefined {
   try { const raw = localStorage.getItem(LS_PREFIX + key); return raw === null ? undefined : JSON.parse(raw) as T; } catch { return undefined; }
 }
-function writeLs(key: string, value: unknown): void {
-  try { localStorage.setItem(LS_PREFIX + key, JSON.stringify(value)); } catch { /* quota/privacy mode: IndexedDB may still work */ }
+function writeLs(key: string, value: unknown): boolean {
+  try { localStorage.setItem(LS_PREFIX + key, JSON.stringify(value)); return true; } catch { return false; }
 }
 async function readOverlay<T>(key: string): Promise<T | undefined> {
   const db = await openDb();
@@ -83,13 +83,14 @@ async function readOverlay<T>(key: string): Promise<T | undefined> {
   return readLs<T>(key);
 }
 async function writeOverlay(key: string, value: unknown): Promise<void> {
-  writeLs(key, value);
+  const localStored = writeLs(key, value);
   const db = await openDb();
-  if (!db) return;
-  await new Promise<void>(resolve => {
+  if (!db) { if (!localStored) { const error = new Error('BROWSER_STORAGE_QUOTA_EXCEEDED'); error.name = 'QuotaExceededError'; throw error; } return; }
+  await new Promise<void>((resolve, reject) => {
     const tx = db.transaction(STORE, 'readwrite');
     tx.objectStore(STORE).put(value, key);
-    tx.oncomplete = tx.onerror = tx.onabort = () => resolve();
+    tx.oncomplete = () => resolve();
+    tx.onerror = tx.onabort = () => reject(tx.error ?? Object.assign(new Error('BROWSER_STORAGE_QUOTA_EXCEEDED'), { name: 'QuotaExceededError' }));
   });
 }
 async function deleteOverlays(): Promise<void> {
