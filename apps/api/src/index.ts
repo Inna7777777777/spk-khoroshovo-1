@@ -268,6 +268,7 @@ app.post('/api/documents/upload', async (request, reply) => {
   const mimeByExt: Record<string, string> = {
     pdf: 'application/pdf',
     xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    csv: 'text/csv', json: 'application/json',
     docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
     png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg',
   };
