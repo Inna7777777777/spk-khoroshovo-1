@@ -61,7 +61,7 @@ export default function LandingEditor({ role }: { role: RoleCode }) {
     Promise.resolve().then(async () => dataAdapter.isStatic
       ? { content: { membershipBudget: { lines: await dataAdapter.list('membershipBudget') }, targetBudget: { lines: await dataAdapter.list('targetBudget') } } }
       : await dataAdapter.request<LandingResponse>('public/landing'))
-      .then((response) => {
+      .then(async (response) => {
         if (!active) return;
         const loaded = { ...(response.content ?? {}) } as Record<string, any>;
         for (const key of ['membershipBudget','targetBudget'] as const) {
@@ -182,12 +182,12 @@ export default function LandingEditor({ role }: { role: RoleCode }) {
     </div>
     <Card title="Редактирование раздела">
       <Select style={{ width: '100%', marginBottom: 20 }} value={section} options={editable.map((key) => ({ value: key, label: labels[key] }))} onChange={choose} />
-      {(section === 'membershipBudget' || section === 'targetBudget') && <Form.Item label="Период сметы"><Select value={budgetPeriodId} options={Object.values(BUDGET_PERIODS).map(period => ({ value: period.periodId, label: period.label + ' · ' + period.ownerPlots + ' участков' }))} onChange={async (value: BudgetPeriodId) => { setBudgetPeriodId(value); const stored = (content[section] as Record<string, any> | undefined) ?? {}; const period = stored.periods?.[value] ?? await dataAdapter.getBudgetPeriod(section, value); form.setFieldsValue({ ...stored, lines: period.lines }); }} /></Form.Item>}
       <Form form={form} layout="vertical" requiredMark="optional">
+        {(section === 'membershipBudget' || section === 'targetBudget') && <Form.Item label="Период сметы"><Select value={budgetPeriodId} options={Object.values(BUDGET_PERIODS).map(period => ({ value: period.periodId, label: period.label + ' · ' + period.ownerPlots + ' участков' }))} onChange={async (value: BudgetPeriodId) => { setBudgetPeriodId(value); const stored = (content[section] as Record<string, any> | undefined) ?? {}; const period = stored.periods?.[value] ?? await dataAdapter.getBudgetPeriod(section, value); form.setFieldsValue({ ...stored, lines: period.lines }); }} /></Form.Item>}
         {(section === 'infrastructure' || section === 'accessPoints' || section === 'announcements' || section === 'messengerLinks' || section === 'agendaProjects' || section === 'revisionNotes') && <Form.List name="items">
           {(fields, { add, remove }) => itemList(fields, add, remove, section)}
         </Form.List>}
-        {(section === 'membershipBudget' || section === 'targetBudget') && <Form.Item noStyle shouldUpdate><Form.Item label="Итоги выбранного периода"><Typography.Text type="secondary">{(() => { const lines = (form.getFieldValue('lines') ?? []) as Array<{planRub?:number|null}>; const total = lines.reduce((sum,line)=>sum+(Number(line.planRub)||0),0); const meta = BUDGET_PERIODS[budgetPeriodId]; const year = meta.months === 17 ? total*12/17 : total; const month = total/meta.months; return 'За год: '+year.toLocaleString('ru-RU',{maximumFractionDigits:2})+' ₽ · За месяц: '+month.toLocaleString('ru-RU',{maximumFractionDigits:2})+' ₽ · За '+meta.months+' мес.: '+total.toLocaleString('ru-RU',{maximumFractionDigits:2})+' ₽ · На участок ('+meta.ownerPlots+'): '+(year/meta.ownerPlots).toLocaleString('ru-RU',{maximumFractionDigits:2})+' ₽/год'; })()}</Typography.Text></Form.Item></Form.Item>}
+        {(section === 'membershipBudget' || section === 'targetBudget') && <Form.Item shouldUpdate>{() => { const lines = (form.getFieldValue('lines') ?? []) as Array<{planRub?:number|null}>; const total = lines.reduce((sum,line)=>sum+(Number(line.planRub)||0),0); const meta = BUDGET_PERIODS[budgetPeriodId]; const year = meta.months === 17 ? total*12/17 : total; const month = total/meta.months; return <Form.Item label="Итоги выбранного периода"><Typography.Text type="secondary">За год: {year.toLocaleString('ru-RU',{maximumFractionDigits:2})} ₽ · За месяц: {month.toLocaleString('ru-RU',{maximumFractionDigits:2})} ₽ · За {meta.months} мес.: {total.toLocaleString('ru-RU',{maximumFractionDigits:2})} ₽ · На участок ({meta.ownerPlots}): {(year/meta.ownerPlots).toLocaleString('ru-RU',{maximumFractionDigits:2})} ₽/год</Typography.Text></Form.Item>; }}</Form.Item>}
         {(section === 'membershipBudget' || section === 'targetBudget') && <Form.List name="lines">
           {(fields, { add, remove }) => <Space direction="vertical" size="middle" style={{ width: '100%' }}>
             {fields.map((field) => <Card size="small" key={field.key} title={`Статья сметы ${field.name + 1}`} extra={<Button danger type="text" icon={<MinusCircleOutlined />} onClick={() => remove(field.name)}>Удалить</Button>}>
