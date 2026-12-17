@@ -62,7 +62,6 @@ const statusColors: Record<NetworkStatus, string> = { ok: 'green', seasonal: 'bl
 const formatRub = (value: number | null) => value===null?'—':value.toLocaleString('ru-RU', { style: 'currency', currency: 'RUB', maximumFractionDigits: 2 });
 const isSafeExternalUrl = (value: string | null | undefined): value is string => { if (!value) return false; try { const url = new URL(value); return url.protocol === 'https:' && !url.username && !url.password; } catch { return false; } };
 
-function MessengerGlyph({id}:{id:string}){const color=id==='telegram'?'#229ED9':id==='vk'?'#0077FF':id==='whatsapp'?'#25D366':'#2b5cff';return <svg className="messenger-icon" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="15" fill={color}/>{id==='telegram'?<path d="M7 15l17-7-4 17-5-5-3 3v-5z" fill="#fff"/>:id==='vk'?<text x="16" y="21" textAnchor="middle" fontSize="13" fontWeight="800" fill="#fff">VK</text>:id==='whatsapp'?<path d="M10 8c-3 3 3 13 9 15l4-4-4-3-2 2c-2-1-4-3-5-5l2-2-4-3z" fill="#fff"/>:<path d="M8 16l16-7-4 16-5-5-4 2 1-5z" fill="#fff"/>}</svg>;}
 const publicAssetUrl = (path: string) => `${import.meta.env.BASE_URL}${path.startsWith('/') ? path.slice(1) : path}`;
 const formatUpdatedTime = (value: string) => new Intl.DateTimeFormat('ru-RU', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Moscow' }).format(new Date(value));
 const navItems = [
@@ -324,7 +323,6 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
   const [territoryPlanOpen, setTerritoryPlanOpen] = useState(false);
   const [selectedPlan, setSelectedPlan] = useState<'territory'|'topo'>('territory');
   const [documentCategory, setDocumentCategory] = useState('all');
-  const [mapUnavailable, setMapUnavailable] = useState(false);
   const [selectedPublicEvent, setSelectedPublicEvent] = useState<{id:string;title:string;date:string;category:string;description:string;target:'calendar'|'meetings'|'billing'|'contacts'}|null>(null);
   
   const imageBase = `${import.meta.env.BASE_URL}images/`;
