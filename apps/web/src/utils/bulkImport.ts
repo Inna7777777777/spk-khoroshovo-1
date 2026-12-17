@@ -1,7 +1,7 @@
 export type ImportSectionKey = 'infrastructure'|'announcements'|'meetings'|'agendaProjects'|'accessPoints'|'revisionNotes'|'membershipBudget'|'targetBudget'|'documents';
 export type ImportWarning = { code:string; message:string };
 export type ImportedDocument = { id:string; title:string; fileName:string; path:string; category:string; isPublic:boolean; showTextPreview:boolean; extractedText:string; uploadedAt:string };
-export type BulkImportResult = { sections:Record<string,unknown>; document?:ImportedDocument; warnings:ImportWarning[]; sourceName:string };
+export type BulkImportResult = { sections:Record<string,unknown>; document?:ImportedDocument; warnings:ImportWarning[]; sourceName:string; sha256:string };
 const HEADINGS = [
   { key:'infrastructure', names:['Инфраструктура'] },
   { key:'announcements', names:['Объявления'] },
@@ -47,16 +47,22 @@ const headerValue=(row:Record<string,unknown>, patterns:RegExp[])=>{const key=Ob
 const numOrNull=(v:unknown):number|null=>{const s=clean(v).replace(/\s/g,'').replace(',','.').replace(/[₽р]/gi,'');if(!s)return null;const n=Number(s);return Number.isFinite(n)?n:null;};
 export function parseBudgetRows(rows:Record<string,unknown>[], role:string):{lines:Array<Record<string,unknown>>;warnings:ImportWarning[]} {
   const warnings:ImportWarning[]=[]; const canActual=role==='ACCOUNTANT'||role==='ADMIN';
+  const hasPersonalData=(value:string)=>/(?:\\+7|8)[\\s(\\-]*\\d{3}[)\\s\\-]*\\d{3}[\\s\\-]*\\d{2}[\\s\\-]*\\d{2}|[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}/i.test(value)||/\\b[А-ЯЁ][а-яё-]+\\s+[А-ЯЁ][а-яё-]+(?:\\s+[А-ЯЁ][а-яё-]+)?\\b/.test(value)||/\\b(?:ул\\.?|улица|дом|д\\.)\\s*\\S+/i.test(value);
   const lines=rows.map((row,index)=>{
     const label=clean(headerValue(row,[/статья|наимен|назван|расход|работ/i,/^article$/i,/^name$/i])) || 'Статья '+(index+1);
-    const plan=numOrNull(headerValue(row,[/план|смета|plan/i]));
+    const monthRub=numOrNull(headerValue(row,[/за месяц|месячн|monthly|month/i]));
+    const yearRub=numOrNull(headerValue(row,[/за год|годов|annual|year/i]));
+    const periodRub=numOrNull(headerValue(row,[/17 мес|17 месяц|за период|period|итого/i]));
+    const plan=numOrNull(headerValue(row,[/план|смета|plan/i])) ?? yearRub ?? periodRub ?? monthRub;
     const rawFact=headerValue(row,[/факт|исполн|actual|spent/i]);
     const fact=numOrNull(rawFact);
     const note=clean(headerValue(row,[/примеч|коммент|note|описан/i]));
-    const line:Record<string,unknown>={id:'import-'+index+'-'+label.toLowerCase().replace(/[^a-zа-я0-9]+/gi,'-'),label,planRub:plan,spentRub:canActual?fact:null,note};
+    const status=clean(headerValue(row,[/статус|status/i]));
+    if(hasPersonalData(label)||hasPersonalData(note)||hasPersonalData(status)){warnings.push({code:'PERSONAL_DATA_ROW_SKIPPED',message:'Строка с возможными персональными данными исключена из публичной сметы.'});return null;}
+    const line:Record<string,unknown>={id:'import-'+index+'-'+label.toLowerCase().replace(/[^a-zа-я0-9]+/gi,'-'),label,planRub:plan,monthRub,yearRub,periodRub,spentRub:canActual?fact:null,note,status};
     if(!canActual && clean(rawFact))warnings.push({code:'FACT_SKIPPED',message:'Факт для «'+label+'» пропущен: право внесения spentRub есть только у ACCOUNTANT и ADMIN.'});
     return line;
-  });
+  }).filter((line):line is Record<string,unknown>=>line!==null);
   return {lines,warnings};
 }
 export function detectPersonalData(text:string):ImportWarning[] {
@@ -100,6 +106,13 @@ async function extractPdfText(buffer:ArrayBuffer):Promise<string> {
 }
 export async function parseBulkFile(file:File,role='RESIDENT'):Promise<BulkImportResult> {
   const name=file.name; const ext=name.split('.').pop()?.toLowerCase()??''; const warnings:ImportWarning[]=[]; let text=''; let sections:Record<string,unknown>={}; let document:ImportedDocument|undefined;
+  if(file.size>15*1024*1024)throw new Error('Максимальный размер файла — 15 МБ.');
+  const expectedMime:Record<string,string>={csv:'text/csv',json:'application/json',xlsx:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',pdf:'application/pdf',docx:'application/vnd.openxmlformats-officedocument.wordprocessingml.document'};
+  if(expectedMime[ext]&&file.type!==expectedMime[ext])throw new Error('MIME-тип файла не соответствует расширению.');
+  if(!expectedMime[ext]&&!['txt','md'].includes(ext))throw new Error('Формат файла не поддерживается.');
+  if(!globalThis.crypto?.subtle)throw new Error('SHA-256 недоступен в этом браузере или контексте.');
+  const digest=await crypto.subtle.digest('SHA-256',await file.arrayBuffer());
+  const sha256=Array.from(new Uint8Array(digest)).map(v=>v.toString(16).padStart(2,'0')).join('');
   if(ext==='txt'||ext==='md') text=await file.text();
   else if(ext==='docx') text=xmlText(await unzipText(await file.arrayBuffer(),'word/document.xml'));
   else if(ext==='xlsx') {
@@ -112,7 +125,12 @@ export async function parseBulkFile(file:File,role='RESIDENT'):Promise<BulkImpor
     text=objects.map(o=>Object.values(o).join('\t')).join('\n');
   }
   else if(ext==='csv') { const rows=parseCsv(await file.text()); const budget=parseBudgetRows(rows,role);warnings.push(...budget.warnings);sections={membershipBudget:{lines:budget.lines},targetBudget:{lines:budget.lines}};text=rows.map(r=>Object.values(r).join('\t')).join('\n'); }
-  else if(ext==='json') { const parsed=JSON.parse(await file.text()) as Record<string,unknown>; sections=parsed.sections&&typeof parsed.sections==='object'?parsed.sections as Record<string,unknown>:parsed; }
+  else if(ext==='json') {
+    const parsed=JSON.parse(await file.text()) as Record<string,unknown>;
+    sections=parsed.sections&&typeof parsed.sections==='object'?parsed.sections as Record<string,unknown>:parsed;
+    const raw=Array.isArray(parsed)?parsed:Array.isArray(parsed.rows)?parsed.rows:Array.isArray(parsed.lines)?parsed.lines:null;
+    if(raw){const budget=parseBudgetRows(raw as Record<string,unknown>[],role);warnings.push(...budget.warnings);sections={membershipBudget:{lines:budget.lines},targetBudget:{lines:budget.lines}};text=JSON.stringify(raw);}
+  }
   else if(ext==='pdf') {
     text=await extractPdfText(await file.arrayBuffer());
     if(!text.trim())warnings.push({code:'PDF_SCAN',message:'В PDF не найден текстовый слой. Вероятно, это скан: нужен OCR или исходный DOCX/TXT.'});
@@ -124,5 +142,5 @@ export async function parseBulkFile(file:File,role='RESIDENT'):Promise<BulkImpor
     document={id:'doc-'+Date.now(),title:name.replace(/\.[^.]+$/,''),fileName:name,path:'',category:'other',isPublic:false,showTextPreview:true,extractedText:text,uploadedAt:moscowNow()};
     sections.documents={items:[document]};
   }
-  return {sections,document,warnings,sourceName:name};
+  return {sections,document,warnings,sourceName:name,sha256};
 }

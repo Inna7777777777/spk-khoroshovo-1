@@ -35,18 +35,6 @@
     "reserveFundRule": "15% от паевого взноса (п. 5.8 Устава)",
     "electricityDueDay": "Ежемесячно до 15-го числа следующего месяца (п. 6.5 Устава)"
   },
-  "budgetPeriod": "2025–2026 гг. — принятая и действующая смета",
-  "budgetTotals": {
-    "membershipPlanYearRub": 3277839.76,
-    "membershipPlanMonthRub": 273153.31,
-    "targetPlanYearRub": 1370370.2,
-    "targetPerPlotCalculatedRub": 5019.67,
-    "membershipPerPlotYearRub": 12006.74,
-    "membershipPerPlotMonthRub": 1000.56,
-    "membershipFeeYearRub": 12000,
-    "membershipFeeMonthRub": 1000,
-    "targetPerPlotEstablishedRub": 5000
-  },
   "accountingSummaryGirBo": [
     {
       "year": 2021,

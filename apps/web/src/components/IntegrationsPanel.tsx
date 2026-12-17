@@ -1,0 +1,119 @@
+import { useEffect, useState } from 'react';
+import { Alert, Button, Card, List, Select, Space, Tag, Typography, Upload, message } from 'antd';
+import { UploadOutlined, ReloadOutlined } from '@ant-design/icons';
+import { BUDGET_PERIODS, calculateBudgetPeriod, dataAdapter, type BudgetPeriodId } from '../lib/dataAdapter';
+import { parseBulkFile, type BulkImportResult } from '../utils/bulkImport';
+
+const { Text } = Typography;
+type ImportSection = 'membershipBudget' | 'targetBudget';
+type LogEntry = { id:string; fileName:string; section:string; periodId:string; sha256:string; sizeBytes:number; uploadedAt:string; storage:'browser'|'server' };
+const LOG_KEY = 'integration-import-log';
+const MIME:Record<string,string> = { csv:'text/csv', json:'application/json', xlsx:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', pdf:'application/pdf' };
+
+async function base64(file:File):Promise<string> {
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  let binary = ''; for (let i=0;i<bytes.length;i+=0x8000) binary += String.fromCharCode(...bytes.subarray(i,i+0x8000));
+  return btoa(binary);
+}
+export default function IntegrationsPanel({role}:{role:string}) {
+  const [section,setSection] = useState<ImportSection>('membershipBudget');
+  const [periodId,setPeriodId] = useState<BudgetPeriodId>('2025-2026');
+  const [preview,setPreview] = useState<BulkImportResult|null>(null);
+  const [file,setFile] = useState<File|null>(null);
+  const [busy,setBusy] = useState(false);
+  const [log,setLog] = useState<LogEntry[]>([]);
+  const [status,setStatus] = useState<{oneC?:{status:string};kontur?:{status:string}}|null>(null);
+  const [konturMessage,setKonturMessage] = useState('');
+  const [reports,setReports] = useState<unknown[]>([]);
+  const [documentMessage,setDocumentMessage] = useState('');
+  const [docRegistry,setDocRegistry] = useState<Array<Record<string,unknown>>>([]);
+  const local = dataAdapter.isStatic;
+
+  async function refreshStatus() {
+    if(local) { setStatus({oneC:{status:'local_only'},kontur:{status:'local_only'}}); return; }
+    try { setStatus(await dataAdapter.request<{oneC?:{status:string};kontur?:{status:string}}>('integrations/status')); } catch (error) { setKonturMessage(error instanceof Error?error.message:'Не удалось получить статус интеграций'); }
+  }
+  useEffect(()=>{ void (async()=>{const saved=await dataAdapter.readSnapshot<LogEntry[]>(LOG_KEY);setLog(saved??[]);if(local){setDocRegistry(await dataAdapter.readSnapshot<Array<Record<string,unknown>>>('integration-document-registry')??[]);}else{try{const docs=await dataAdapter.request<any[]>('documents');setDocRegistry(docs.map(doc=>({title:doc.title,category:doc.category,...(doc.versions?.[0]??{})})));}catch{/* document list is optional until docs:read is granted */}}await refreshStatus();})(); },[]);
+  async function prepare(selected?:File) {
+    if(!selected)return;
+    const ext=selected.name.split('.').pop()?.toLowerCase()??'';
+    if(!['csv','json','xlsx'].includes(ext)){message.error('Для импорта сметы выбери CSV, JSON или XLSX.');return;}
+    if(selected.size>15*1024*1024){message.error('Максимальный размер файла — 15 МБ.');return;}
+    if(selected.type!==MIME[ext]){message.error('MIME-тип файла не соответствует расширению.');return;}
+    setBusy(true);try{const parsed=await parseBulkFile(selected,role);setFile(selected);setPreview(parsed);message.success('Файл проверен, SHA-256 рассчитан. Проверь предпросмотр перед сохранением.');}catch(error){message.error(error instanceof Error?error.message:'Не удалось разобрать файл');}finally{setBusy(false);}
+  }
+  async function confirmImport() {
+    if(!file||!preview)return;setBusy(true);
+    try {
+      const rows=((preview.sections[section] as {lines?:Array<Record<string,unknown>>}|undefined)?.lines??[]);
+      if(!rows.length)throw new Error('В документе не распознаны строки сметы.');
+      if(local) {
+        const meta=BUDGET_PERIODS[periodId];
+        const lines=rows.map((row,index)=>{
+          const month=typeof row.monthRub==='number'?row.monthRub:null;
+          const year=typeof row.yearRub==='number'?row.yearRub:(month===null?null:month*12);
+          const period=typeof row.periodRub==='number'?row.periodRub:(year===null?month===null?null:month*meta.months:year*meta.months/12);
+          return {...row,id:String(row.id??'local-'+index),planRub:meta.months===17?period:year,spentRub:null};
+        });
+        const calculated=calculateBudgetPeriod(periodId,lines); const total=lines.reduce((sum,row)=>sum+(Number(row.planRub)||0),0);
+        const yearTotal=meta.months===17?total*12/17:total;
+        const period={...calculated,...meta,lines,yearTotalRub:yearTotal,periodTotalRub:total,monthTotalRub:total/meta.months,perPlotYearRub:yearTotal/meta.ownerPlots,perPlotPeriodRub:total/meta.ownerPlots};
+        await dataAdapter.saveBudgetPeriod(section,period);
+      } else {
+        await dataAdapter.request('integrations/1c/import',{method:'POST',body:JSON.stringify({fileName:file.name,mimeType:file.type,contentBase64:await base64(file),section,periodId})});
+      }
+      const entry:LogEntry={id:crypto.randomUUID(),fileName:file.name,section,periodId,sha256:preview.sha256,sizeBytes:file.size,uploadedAt:new Date().toISOString(),storage:local?'browser':'server'};
+      const next=[entry,...log].slice(0,100);setLog(next);
+      if(local)await dataAdapter.saveSnapshot(LOG_KEY,next);
+      window.dispatchEvent(new CustomEvent('spk-budget-period-changed',{detail:{section,periodId}}));
+      setPreview(null);setFile(null);message.success(local?'Смета сохранена только в этом браузере (IndexedDB/localStorage).':'Смета сохранена на сервере; операция записана в аудит.');
+    } catch(error) { message.error(error instanceof Error?error.message:'Импорт не выполнен'); } finally { setBusy(false); }
+  }
+  async function uploadKonturReceipt(selected?:File) {
+    if(!selected)return;
+    if(selected.type!=='application/pdf'||!selected.name.toLowerCase().endsWith('.pdf')||selected.size>15*1024*1024){message.error('Нужен PDF до 15 МБ.');return;}
+    setBusy(true);try{
+      const digest=await crypto.subtle.digest('SHA-256',await selected.arrayBuffer());
+      const sha=Array.from(new Uint8Array(digest)).map(v=>v.toString(16).padStart(2,'0')).join('');
+      if(local){const current=await dataAdapter.readSnapshot<LogEntry[]>('kontur-local-receipts')??[];await dataAdapter.saveSnapshot('kontur-local-receipts',[{id:crypto.randomUUID(),fileName:selected.name,sha256:sha,sizeBytes:selected.size,uploadedAt:new Date().toISOString(),storage:'browser'} as unknown as LogEntry,...current]);const docs=await dataAdapter.readSnapshot<Array<Record<string,unknown>>>('integration-document-registry')??[];const entry={id:crypto.randomUUID(),title:selected.name,fileName:selected.name,category:'TAX_REPORT',sha256:sha,sizeBytes:selected.size,uploadedAt:new Date().toISOString(),storage:'browser'};const next=[entry,...docs];await dataAdapter.saveSnapshot('integration-document-registry',next);setDocRegistry(next);setKonturMessage('Квитанция сохранена локально. Ничего не отправлено на сервер или в Контур.');}
+      else {await dataAdapter.request('integrations/kontur/receipts',{method:'POST',body:JSON.stringify({fileName:selected.name,mimeType:selected.type,contentBase64:await base64(selected)})});const docs=await dataAdapter.request<any[]>('documents');setDocRegistry(docs.map(doc=>({title:doc.title,category:doc.category,...(doc.versions?.[0]??{})})));setKonturMessage('PDF-квитанция сохранена в реестре документов; SHA-256 проверен.');}
+    }catch(error){setKonturMessage(error instanceof Error?error.message:'Не удалось сохранить PDF-квитанцию');}finally{setBusy(false);}
+  }
+  async function syncKontur(){if(local){setKonturMessage('В локальном режиме внешняя синхронизация отключена.');return;}setBusy(true);try{const result=await dataAdapter.request<{status:string;message?:string;reports?:unknown[]}>('integrations/kontur/sync',{method:'POST'});setReports(result.reports??[]);setKonturMessage(result.message??('Статус: '+result.status));}catch(error){setKonturMessage(error instanceof Error?error.message:'Синхронизация недоступна');}finally{setBusy(false);}}
+  async function registerOtherDocument(selected?:File) {
+    if(!selected)return;const ext=selected.name.split('.').pop()?.toLowerCase()??'';
+    if(!MIME[ext]||selected.size>15*1024*1024||selected.type!==MIME[ext]){message.error('Разрешены CSV, JSON, XLSX или PDF до 15 МБ с корректным MIME-типом.');return;}
+    setBusy(true);try{const digest=await crypto.subtle.digest('SHA-256',await selected.arrayBuffer());const sha=Array.from(new Uint8Array(digest)).map(v=>v.toString(16).padStart(2,'0')).join('');
+      if(local){const current=await dataAdapter.readSnapshot<Array<Record<string,unknown>>>('integration-document-registry')??[];const entry={id:crypto.randomUUID(),title:selected.name,fileName:selected.name,mimeType:selected.type,sizeBytes:selected.size,sha256:sha,uploadedAt:new Date().toISOString(),storage:'browser',contentBase64:await base64(selected)};const next=[entry,...current];await dataAdapter.saveSnapshot('integration-document-registry',next);setDocRegistry(next);setDocumentMessage('Документ зарегистрирован локально; файл хранится в браузере.');}
+      else {await dataAdapter.request('integrations/documents/import',{method:'POST',body:JSON.stringify({fileName:selected.name,mimeType:selected.type,contentBase64:await base64(selected)})});const docs=await dataAdapter.request<any[]>('documents');setDocRegistry(docs.map(doc=>({title:doc.title,category:doc.category,...(doc.versions?.[0]??{})})));setDocumentMessage('Документ добавлен в серверный реестр. SHA-256: '+sha);}
+    }catch(error){setDocumentMessage(error instanceof Error?error.message:'Не удалось зарегистрировать документ');}finally{setBusy(false);}
+  }
+  return <Space direction="vertical" size="middle" style={{width:'100%'}}>
+    <Card title="Интеграции: 1С и Контур.Экстерн" extra={<Button icon={<ReloadOutlined/>} onClick={()=>void refreshStatus()}>Обновить статус</Button>}>
+      {local?<Alert type="info" showIcon message="Локальное хранение" description="В режиме static разбор и сохранение выполняются в браузере (IndexedDB с fallback на localStorage). На сервер и во внешние сервисы данные не отправляются."/>:
+        <Space wrap><Tag color={status?.oneC?.status==='configured'?'green':'default'}>1С: {status?.oneC?.status??'проверка'}</Tag><Tag color={status?.kontur?.status==='configured'?'green':'default'}>Контур: {status?.kontur?.status??'проверка'}</Tag><Text type="secondary">Секреты не передаются в браузер.</Text></Space>}
+      <Typography.Title level={5}>Импорт сметы из 1С</Typography.Title>
+      <Space wrap>
+        <Select value={section} onChange={setSection} options={[{value:'membershipBudget',label:'Смета по членским взносам'},{value:'targetBudget',label:'Смета по целевым взносам'}]} style={{minWidth:260}}/>
+        <Select value={periodId} onChange={setPeriodId} options={Object.values(BUDGET_PERIODS).map(p=>({value:p.periodId,label:p.label}))} style={{minWidth:230}}/>
+        <Upload accept=".csv,.json,.xlsx" maxCount={1} showUploadList={false} beforeUpload={prepare}><Button icon={<UploadOutlined/>} loading={busy}>Выбрать CSV / JSON / XLSX</Button></Upload>
+      </Space>
+      {preview&&file&&<Card size="small" title={'Предпросмотр: '+file.name}>
+        <Text type="secondary">SHA-256: {preview.sha256} · {(file.size/1024).toFixed(1)} КБ · распознано строк: {((preview.sections[section] as {lines?:unknown[]}|undefined)?.lines??[]).length}</Text>
+        <List size="small" dataSource={((preview.sections[section] as {lines?:Array<Record<string,unknown>>}|undefined)?.lines??[]).slice(0,30)} renderItem={row=><List.Item><Space direction="vertical" size={0}><Text strong>{String(row.label??'')}</Text><Text type="secondary">Месяц: {String(row.monthRub??'—')} · год: {String(row.yearRub??'—')} · период: {String(row.periodRub??'—')} · {String(row.note??row.status??'')}</Text></Space></List.Item>}/>
+        <Button type="primary" loading={busy} onClick={()=>void confirmImport()}>Подтвердить и сохранить выбранный период</Button>
+      </Card>}
+      <Typography.Title level={5}>Контур.Экстерн</Typography.Title>
+      <Upload accept=".pdf" maxCount={1} showUploadList={false} beforeUpload={uploadKonturReceipt}><Button loading={busy}>Загрузить PDF-квитанцию / протокол</Button></Upload>
+      <Button onClick={()=>void syncKontur()} loading={busy} disabled={local}>Синхронизировать статусы отчётности</Button>
+      {reports.length>0&&<List size="small" header="Статусы отчётности" dataSource={reports} renderItem={(item,index)=><List.Item>{JSON.stringify(item)}</List.Item>}/>}
+      {konturMessage&&<Alert type="info" showIcon message={konturMessage}/>}
+      <Typography.Title level={5}>Реестр прочих документов</Typography.Title>
+      <Upload accept=".csv,.json,.xlsx,.pdf" maxCount={1} showUploadList={false} beforeUpload={registerOtherDocument}><Button loading={busy}>Зарегистрировать протокол / отчёт / выгрузку</Button></Upload>
+      {documentMessage&&<Alert type="info" showIcon message={documentMessage}/>}
+      <List size="small" header="Загруженные документы" dataSource={docRegistry} locale={{emptyText:'Документов пока нет'}} renderItem={doc=><List.Item><List.Item.Meta title={String(doc.title??doc.fileName??'Документ')} description={String(doc.category??'')+' · '+String(doc.sizeBytes??'—')+' байт · SHA-256 '+String(doc.sha256??'—')+' · '+String(doc.createdAt??doc.uploadedAt??'')}/></List.Item>}/>
+
+    </Card>
+    <Card title="Журнал импорта"><List size="small" dataSource={log} locale={{emptyText:'Импортов пока нет'}} renderItem={entry=><List.Item><List.Item.Meta title={entry.fileName} description={entry.section+' · '+entry.periodId+' · '+(entry.storage==='browser'?'локально':'сервер')+' · '+new Date(entry.uploadedAt).toLocaleString('ru-RU')+' · SHA-256 '+entry.sha256}/></List.Item>}/></Card>
+  </Space>;
+}

@@ -20,6 +20,9 @@ import { createVotingReceipt } from './services/voting-receipts.js';
 import { queueMeetingAgendaNotice, generateMeetingProtocolDraft, deliverAgendaNotice, type AgendaNoticeQueue } from './services/meeting-docs.js';
 import { handleMaxWebhook, createMaxBindingChallenge, configureMaxConversationLinkStore } from './services/max-notifier.js';
 import { PrismaMaxConversationLinkStore } from './services/max-link-store.js';
+import { oneCStatus, parseOneCFile, syncOneC } from './services/oneC.js';
+import { konturStatus, readKonturReports, syncKontur } from './services/kontur.js';
+import { IMPORT_MIME, MAX_IMPORT_BYTES } from './services/document-import.js';
 import {LANDING_SECTIONS,canEditLandingSection,validateLandingSectionPayload,assertLandingRoleConstraints} from './services/public-landing.js';
 
 const prisma = new PrismaClient();
@@ -309,6 +312,106 @@ app.get('/api/documents/:documentId/download', async (request, reply) => {
 
 app.get('/api/plots', async (request) => listPlots(prisma, actor(request)));
 
+
+
+// Integration endpoints are session-protected by the global preHandler and require an explicit permission.
+app.get('/api/integrations/status', async (request) => {
+  requirePermission(actor(request), 'integrations:manage');
+  return { oneC: oneCStatus(), kontur: konturStatus() };
+});
+app.post('/api/integrations/1c/import', async (request, reply) => {
+  const current = actor(request); requirePermission(current, 'integrations:manage');
+  const input = body<{ fileName: string; mimeType: string; contentBase64: string; section: 'membershipBudget'|'targetBudget'; periodId: '2024-2025'|'2025-2026'|'2026-2027'; ownerPlots?: number }>(request);
+  const fileName = input.fileName?.split(/[\\\\/]/).pop()?.trim() ?? '';
+  const ext = fileName.split('.').pop()?.toLowerCase() ?? '';
+  if (!IMPORT_MIME[ext]) return reply.code(400).send({ error: 'IMPORT_EXTENSION_NOT_ALLOWED' });
+  if (input.mimeType !== IMPORT_MIME[ext]) return reply.code(400).send({ error: 'IMPORT_MIME_MISMATCH' });
+  if (typeof input.contentBase64 !== 'string' || !/^[A-Za-z0-9+/]*={0,2}$/.test(input.contentBase64) || input.contentBase64.length % 4 !== 0) return reply.code(400).send({ error: 'IMPORT_BASE64_INVALID' });
+  const bytes = Buffer.from(input.contentBase64, 'base64');
+  if (!bytes.length || bytes.length > MAX_IMPORT_BYTES || bytes.toString('base64') !== input.contentBase64) return reply.code(400).send({ error: 'IMPORT_SIZE_OR_ENCODING_INVALID' });
+  if (!['membershipBudget','targetBudget'].includes(input.section) || !['2024-2025','2025-2026','2026-2027'].includes(input.periodId)) return reply.code(400).send({ error: 'IMPORT_BUDGET_TARGET_REQUIRED' });
+  const parsed = parseOneCFile(fileName, input.mimeType, bytes);
+  if (!parsed.rows.length) return reply.code(422).send({ error: 'IMPORT_NO_BUDGET_ROWS', sha256: parsed.sha256 });
+  const meta = { '2024-2025': { months: 12, ownerPlots: input.ownerPlots ?? 267 }, '2025-2026': { months: 12, ownerPlots: input.ownerPlots ?? 273 }, '2026-2027': { months: 17, ownerPlots: input.ownerPlots ?? 267 } }[input.periodId];
+  if (!Number.isInteger(meta.ownerPlots) || meta.ownerPlots < 1 || meta.ownerPlots > 10000) return reply.code(400).send({ error: 'IMPORT_OWNER_PLOTS_INVALID' });
+  const lines = parsed.rows.map((row, index) => {
+    const month = row.monthRub ?? (row.yearRub !== null ? row.yearRub / 12 : row.periodRub !== null ? row.periodRub / meta.months : null);
+    const year = row.yearRub ?? (month === null ? null : month * 12);
+    const period = row.periodRub ?? (year === null ? month === null ? null : month * meta.months : year * meta.months / 12);
+    const planRub = meta.months === 17 ? period : year;
+    return { id: 'onec-' + parsed.sha256.slice(0, 12) + '-' + index, label: row.label, planRub, spentRub: null, note: [row.note, row.status].filter(Boolean).join(' · '), monthRub: month, yearRub: year, periodRub: period };
+  });
+  const periodTotalRub = lines.reduce((sum, line) => sum + (line.planRub ?? 0), 0);
+  const yearTotalRub = meta.months === 17 ? periodTotalRub * 12 / 17 : periodTotalRub;
+  const monthTotalRub = meta.months === 17 ? periodTotalRub / 17 : yearTotalRub / 12;
+  const period = { periodId: input.periodId, label: input.periodId === '2026-2027' ? '01.08.2026–31.12.2027' : input.periodId === '2025-2026' ? '2025–2026 гг.' : '2024–2025 гг.', ownerPlots: meta.ownerPlots, months: meta.months, lines, yearTotalRub, periodTotalRub, monthTotalRub, perPlotYearRub: yearTotalRub / meta.ownerPlots, perPlotPeriodRub: periodTotalRub / meta.ownerPlots };
+  const saved = await prisma.$transaction(async tx => {
+    const previous = await tx.publicLandingSection.findUnique({ where: { section: input.section }, select: { content: true } });
+    const old = previous?.content && typeof previous.content === 'object' && !Array.isArray(previous.content) ? previous.content as Record<string, unknown> : {};
+    const periods = old.periods && typeof old.periods === 'object' && !Array.isArray(old.periods) ? old.periods as Record<string, unknown> : {};
+    const content = { ...old, periods: { ...periods, [input.periodId]: period } };
+    const result = await tx.publicLandingSection.upsert({ where: { section: input.section }, create: { section: input.section, content: content as never, updatedById: current.userId }, update: { content: content as never, updatedById: current.userId } });
+    const document = await tx.document.create({ data: { title: fileName + ' — ' + period.label, category: 'BUDGET_ESTIMATE', visibleRoles: [...current.roles], searchText: fileName + ' ' + input.periodId } });
+    const version = await tx.documentVersion.create({ data: { documentId: document.id, versionNo: 1, s3Key: 'postgres:' + parsed.sha256, uploadedById: current.userId, fileName, mimeType: input.mimeType, sizeBytes: bytes.length, sha256: parsed.sha256, content: bytes } });
+    await appendAuditLog(tx, { actorId: current.userId, action: 'ONEC_FILE_IMPORTED', entity: 'PublicLandingSection', entityId: input.section, meta: { periodId: input.periodId, sha256: parsed.sha256, fileName, rows: lines.length, documentId: document.id, versionId: version.id }, ip: request.ip });
+    return { ...result, documentId: document.id, versionId: version.id };
+  });
+  return { status: 'imported', section: input.section, periodId: input.periodId, sha256: parsed.sha256, rows: lines.length, content: saved.content };
+});
+app.post('/api/integrations/1c/sync', async (request) => {
+  const current = actor(request); requirePermission(current, 'integrations:manage');
+  const result = await syncOneC();
+  await appendAuditLog(prisma, { actorId: current.userId, action: 'ONEC_ODATA_SYNC', entity: 'Integration', entityId: '1c', meta: { status: result.status, imported: result.imported }, ip: request.ip });
+  return result;
+});
+app.get('/api/integrations/kontur/reports', async (request) => {
+  requirePermission(actor(request), 'integrations:manage');
+  return readKonturReports();
+});
+app.post('/api/integrations/kontur/sync', async (request) => {
+  const current = actor(request); requirePermission(current, 'integrations:manage');
+  const result = await syncKontur();
+  await appendAuditLog(prisma, { actorId: current.userId, action: 'KONTUR_REPORTS_SYNC', entity: 'Integration', entityId: 'kontur', meta: { status: result.status, reports: result.reports.length }, ip: request.ip });
+  return result;
+});
+app.post('/api/integrations/documents/import', async (request, reply) => {
+  const current = actor(request); requirePermission(current, 'integrations:manage');
+  const input = body<{ fileName: string; mimeType: string; contentBase64: string; title?: string; category?: 'PROTOCOL'|'TAX_REPORT'|'BUDGET_ESTIMATE' }>(request);
+  const fileName = input.fileName?.split(/[\\\\/]/).pop()?.trim() ?? '';
+  const ext = fileName.split('.').pop()?.toLowerCase() ?? '';
+  const allowed: Record<string,string> = { ...IMPORT_MIME, pdf:'application/pdf' };
+  if (!allowed[ext]) return reply.code(400).send({ error: 'DOCUMENT_EXTENSION_NOT_ALLOWED' });
+  if (input.mimeType !== allowed[ext]) return reply.code(400).send({ error: 'DOCUMENT_MIME_MISMATCH' });
+  if (typeof input.contentBase64 !== 'string' || !/^[A-Za-z0-9+/]*={0,2}$/.test(input.contentBase64) || input.contentBase64.length % 4 !== 0) return reply.code(400).send({ error: 'DOCUMENT_BASE64_INVALID' });
+  const bytes = Buffer.from(input.contentBase64, 'base64');
+  if (!bytes.length || bytes.length > MAX_IMPORT_BYTES || bytes.toString('base64') !== input.contentBase64) return reply.code(400).send({ error: 'DOCUMENT_SIZE_OR_ENCODING_INVALID' });
+  const sha256 = createHash('sha256').update(bytes).digest('hex');
+  const category = input.category ?? (ext === 'pdf' ? 'PROTOCOL' : 'BUDGET_ESTIMATE');
+  const result = await prisma.$transaction(async tx => {
+    const document = await tx.document.create({ data: { title: (input.title ?? fileName).trim(), category, visibleRoles: [...current.roles], searchText: fileName } });
+    const version = await tx.documentVersion.create({ data: { documentId: document.id, versionNo: 1, s3Key: 'postgres:' + sha256, uploadedById: current.userId, fileName, mimeType: input.mimeType, sizeBytes: bytes.length, sha256, content: bytes } });
+    await appendAuditLog(tx, { actorId: current.userId, action: 'INTEGRATION_DOCUMENT_IMPORTED', entity: 'DocumentVersion', entityId: version.id, meta: { documentId: document.id, sha256, sizeBytes: bytes.length, fileName }, ip: request.ip });
+    return { documentId: document.id, title: document.title, category: document.category, sha256, sizeBytes: bytes.length, uploadedAt: version.createdAt };
+  });
+  return result;
+});
+app.post('/api/integrations/kontur/receipts', async (request, reply) => {
+  const current = actor(request); requirePermission(current, 'integrations:manage');
+  const input = body<{ fileName: string; mimeType: string; contentBase64: string; title?: string }>(request);
+  const fileName = input.fileName?.split(/[\\\\/]/).pop()?.trim() ?? '';
+  if (!fileName.toLowerCase().endsWith('.pdf') || input.mimeType !== 'application/pdf') return reply.code(400).send({ error: 'KONTUR_RECEIPT_PDF_REQUIRED' });
+  if (typeof input.contentBase64 !== 'string' || !/^[A-Za-z0-9+/]*={0,2}$/.test(input.contentBase64) || input.contentBase64.length % 4 !== 0) return reply.code(400).send({ error: 'DOCUMENT_BASE64_INVALID' });
+  const bytes = Buffer.from(input.contentBase64, 'base64');
+  if (!bytes.length || bytes.length > MAX_IMPORT_BYTES || bytes.toString('base64') !== input.contentBase64) return reply.code(400).send({ error: 'DOCUMENT_SIZE_OR_ENCODING_INVALID' });
+  const sha256 = createHash('sha256').update(bytes).digest('hex');
+  const result = await prisma.$transaction(async tx => {
+    const document = await tx.document.create({ data: { title: (input.title ?? fileName).trim(), category: 'TAX_REPORT', visibleRoles: [...current.roles], searchText: fileName } });
+    const version = await tx.documentVersion.create({ data: { documentId: document.id, versionNo: 1, s3Key: 'postgres:' + sha256, uploadedById: current.userId, fileName, mimeType: input.mimeType, sizeBytes: bytes.length, sha256, content: bytes } });
+    await appendAuditLog(tx, { actorId: current.userId, action: 'KONTUR_RECEIPT_UPLOADED', entity: 'DocumentVersion', entityId: version.id, meta: { sha256, sizeBytes: bytes.length }, ip: request.ip });
+    return { documentId: document.id, title: document.title, sha256, sizeBytes: bytes.length, uploadedAt: version.createdAt };
+  });
+  return result;
+});
 
 app.get('/api/public/landing',async()=>{const [stored,weather,meetings]=await Promise.all([
  prisma.publicLandingSection.findMany({where:{section:{in:[...LANDING_SECTIONS]}},select:{section:true,content:true,updatedAt:true}}),

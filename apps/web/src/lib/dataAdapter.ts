@@ -140,18 +140,15 @@ export class DataAdapter {
   async saveSnapshot(key: string, value: unknown): Promise<void> { if (!this.isStatic) throw new Error('SNAPSHOT_ONLY_AVAILABLE_LOCALLY'); await writeOverlay(key, value); }
   async getBudgetPeriod(section: 'membershipBudget' | 'targetBudget', periodId: BudgetPeriodId): Promise<BudgetPeriod> {
     let periods: Record<string, any> = {};
-    let legacyLines: BudgetLine[] = [];
     if (this.isStatic) {
       periods = (await readOverlay<Record<string, any>>(section + ':periods')) ?? {};
-      legacyLines = await this.list<BudgetLine>(section);
     } else {
       const response = await this.request<{content?: Record<string, any>}>('public/landing');
       const stored = response.content?.[section] as Record<string, any> | undefined;
       periods = stored?.periods ?? {};
-      legacyLines = Array.isArray(stored?.lines) ? stored!.lines : [];
     }
     const saved = periods[periodId] as Partial<BudgetPeriod> | undefined;
-    const lines = Array.isArray(saved?.lines) ? saved!.lines! : periodId === '2025-2026' ? legacyLines : [];
+    const lines = Array.isArray(saved?.lines) ? saved.lines : [];
     return calculateBudgetPeriod(periodId, lines, Number(saved?.yearTotalRub ?? 0), Number(saved?.periodTotalRub ?? 0));
   }
   async saveBudgetPeriod(section: 'membershipBudget' | 'targetBudget', period: BudgetPeriod): Promise<BudgetPeriod> {
@@ -159,13 +156,12 @@ export class DataAdapter {
     if (this.isStatic) {
       const periods = (await readOverlay<Record<string, BudgetPeriod>>(section + ':periods')) ?? {};
       await writeOverlay(section + ':periods', { ...periods, [period.periodId]: normalized });
-      if (period.periodId === '2025-2026') await writeOverlay(section, normalized.lines);
       return normalized;
     }
     const response = await this.request<{content?: Record<string, any>}>('public/landing');
     const previous = (response.content?.[section] ?? {}) as Record<string, any>;
     const periods = { ...(previous.periods ?? {}), [period.periodId]: normalized };
-    const content = { ...previous, periods, ...(period.periodId === '2025-2026' ? { lines: normalized.lines } : {}) };
+    const content = { ...previous, periods };
     await this.request('admin/landing/' + section, { method: 'PATCH', body: JSON.stringify({ content }) });
     return normalized;
   }

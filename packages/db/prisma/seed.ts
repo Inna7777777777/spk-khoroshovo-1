@@ -104,8 +104,6 @@ async function seedFirstAdmin(): Promise<void> {
 }
 
 type PublicSeedLanding = {
-  budgetTotals: Prisma.InputJsonValue;
-  budgetPeriod: string;
   accountingSummaryGirBo: Prisma.InputJsonValue;
   accountingNote: string;
 };
@@ -118,13 +116,11 @@ async function readPublicJson<T>(fileName: string): Promise<T> {
 
 async function seedPublicLanding(): Promise<void> {
   // Public JSON is the single source of truth for both the landing page and initial DB content.
-  const [landing, infrastructure, accessPoints, messengerLinks, budget, targetBudget, meetings] = await Promise.all([
+  const [landing, infrastructure, accessPoints, messengerLinks, meetings] = await Promise.all([
     readPublicJson<PublicSeedLanding>('landing.json'),
     readPublicJson<Prisma.InputJsonValue[]>('infrastructure.json'),
     readPublicJson<Prisma.InputJsonValue[]>('access-points.json'),
     readPublicJson<Prisma.InputJsonValue[]>('messengers.json'),
-    readPublicJson<Prisma.InputJsonValue[]>('budget-membership.json'),
-    readPublicJson<Prisma.InputJsonValue[]>('budget-target.json'),
     readPublicJson<PublicSeedMeeting[]>('meetings.json'),
   ]);
   const rows: Array<{ section: string; content: Prisma.InputJsonValue }> = [
@@ -132,8 +128,8 @@ async function seedPublicLanding(): Promise<void> {
     { section: 'accessPoints', content: { items: accessPoints } },
     { section: 'announcements', content: { items: [] } },
     { section: 'messengerLinks', content: { items: messengerLinks } },
-    { section: 'membershipBudget', content: { lines: budget, totals: landing.budgetTotals, period: landing.budgetPeriod } },
-    { section: 'targetBudget', content: { lines: targetBudget, totals: landing.budgetTotals, period: landing.budgetPeriod } },
+    { section: 'membershipBudget', content: { lines: [], periods: {} } },
+    { section: 'targetBudget', content: { lines: [], periods: {} } },
     { section: 'agendaProjects', content: { items: meetings.map(item => ({ title: item.title, body: item.points.join('\\n'), date: item.date, quorum: item.quorum })) } },
     { section: 'budgetApproval', content: { approved: false, protocolDate: null, protocolNumber: null } },
     { section: 'accountingSummary', content: { rows: landing.accountingSummaryGirBo } },
@@ -141,7 +137,15 @@ async function seedPublicLanding(): Promise<void> {
     { section: 'revisionNotes', content: { items: [] } },
   ];
   for (const row of rows) {
-    await prisma.publicLandingSection.upsert({ where: { section: row.section }, create: row, update: {} });
+    const existing = await prisma.publicLandingSection.findUnique({ where: { section: row.section }, select: { content: true } });
+    if (!existing) {
+      await prisma.publicLandingSection.create({ data: row });
+    } else if (row.section === 'membershipBudget' || row.section === 'targetBudget') {
+      const stored = existing.content && typeof existing.content === 'object' && !Array.isArray(existing.content) ? existing.content as Record<string, unknown> : {};
+      if (!stored.periods || typeof stored.periods !== 'object' || Array.isArray(stored.periods)) {
+        await prisma.publicLandingSection.update({ where: { section: row.section }, data: { content: { lines: [], periods: {} } } });
+      }
+    }
   }
 }
 async function main(): Promise<void> {

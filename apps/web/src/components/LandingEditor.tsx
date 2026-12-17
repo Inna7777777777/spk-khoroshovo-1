@@ -86,7 +86,7 @@ export default function LandingEditor({ role }: { role: RoleCode }) {
     form.resetFields();
     const nextContent = (content[next] as Record<string, any> | undefined) ?? defaults(next);
     const nextPeriod = nextContent.periods?.[budgetPeriodId];
-    form.setFieldsValue(next === 'membershipBudget' || next === 'targetBudget' ? { ...nextContent, lines: nextPeriod?.lines ?? nextContent.lines ?? [] } : nextContent);
+    form.setFieldsValue(next === 'membershipBudget' || next === 'targetBudget' ? { ...nextContent, lines: nextPeriod?.lines ?? [] } : nextContent);
     setError('');
   }
 
