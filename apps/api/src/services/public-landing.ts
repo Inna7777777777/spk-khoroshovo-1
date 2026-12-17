@@ -7,7 +7,16 @@ const obj=(v:unknown):v is Record<string,unknown>=>!!v&&typeof v==='object'&&!Ar
 function lines(v:unknown):boolean{return Array.isArray(v)&&v.length<=500&&v.every(x=>obj(x)&&typeof x.id==='string'&&typeof x.label==='string'&&!!x.label.trim()&&rub(x.planRub)&&rub(x.spentRub)&&(x.note===undefined||typeof x.note==='string'));}
 export function validateLandingSectionPayload(section:string,payload:unknown):Record<string,unknown>{
  if(!LANDING_SECTIONS.includes(section as LandingSection))throw Error('INVALID_LANDING_SECTION');if(!obj(payload))throw Error('INVALID_LANDING_CONTENT');if(JSON.stringify(payload).length>200000)throw Error('LANDING_CONTENT_TOO_LARGE');
- if(section==='membershipBudget'||section==='targetBudget'){if(!lines(payload.lines))throw Error('INVALID_BUDGET_LINES');}
+ if(section==='membershipBudget'||section==='targetBudget'){
+  if(payload.lines!==undefined&&!lines(payload.lines))throw Error('INVALID_BUDGET_LINES');
+  if(payload.periods!==undefined){
+   if(!obj(payload.periods)||Object.keys(payload.periods).some(key=>!['2024-2025','2025-2026','2026-2027'].includes(key)))throw Error('INVALID_BUDGET_PERIODS');
+   for(const [periodId,period] of Object.entries(payload.periods)){
+    if(!obj(period)||period.periodId!==periodId||!lines(period.lines)||!Number.isInteger(period.ownerPlots)||Number(period.ownerPlots)<=0||!Number.isInteger(period.months)||Number(period.months)<=0||![period.yearTotalRub,period.periodTotalRub,period.monthTotalRub,period.perPlotYearRub,period.perPlotPeriodRub].every(value=>typeof value==='number'&&Number.isFinite(value)&&value>=0))throw Error('INVALID_BUDGET_PERIOD');
+   }
+  }
+  if(payload.lines===undefined&&payload.periods===undefined)throw Error('INVALID_BUDGET_LINES');
+ }
  else if(section==='infrastructure'){if(!Array.isArray(payload.items)||payload.items.length>100||!payload.items.every(x=>obj(x)&&typeof x.id==='string'&&typeof x.title==='string'&&['ok','seasonal','warning','pending'].includes(String(x.status))&&typeof x.stateLabel==='string'&&typeof x.detail==='string'))throw Error('INVALID_INFRASTRUCTURE');}
  else if(section==='accessPoints'){if(!Array.isArray(payload.items)||payload.items.length!==6||!payload.items.every(x=>obj(x)&&typeof x.id==='string'&&typeof x.name==='string'&&typeof x.detail==='string'))throw Error('INVALID_ACCESS_POINTS');}
  else if(section==='messengerLinks'){if(!Array.isArray(payload.items)||payload.items.length>4||!payload.items.every(x=>obj(x)&&['max','whatsapp','vk','telegram'].includes(String(x.id))&&typeof x.label==='string'&&(x.url===null||(typeof x.url==='string'&&/^https:\/\//.test(x.url)))&&typeof x.note==='string'))throw Error('INVALID_MESSENGER_LINKS');}
@@ -20,10 +29,19 @@ export function validateLandingSectionPayload(section:string,payload:unknown):Re
 
 export function assertLandingRoleConstraints(role:RoleCode,section:string,next:Record<string,unknown>,previous:unknown):void{
  if(role==='ADMIN'||(section!=='membershipBudget'&&section!=='targetBudget')||(role!=='CHAIRMAN'&&role!=='BOARD'))return;
- const before=obj(previous)&&Array.isArray(previous.lines)?previous.lines:[];
- const prior=new Map(before.filter(obj).map(line=>[String(line.id),line.spentRub]));
- const after=Array.isArray(next.lines)?next.lines:[];
- const afterIds=new Set(after.filter(obj).map(line=>String(line.id)));
- for(const line of after){if(!obj(line))continue;const old=prior.get(String(line.id))??null;if((line.spentRub??null)!==old)throw Error('FORBIDDEN:accountant_spent_rub_only');}
- for(const line of before){if(obj(line)&&(line.spentRub??null)!==null&&!afterIds.has(String(line.id)))throw Error('FORBIDDEN:cannot_remove_line_with_accountant_actuals');}
+ const beforeSection=obj(previous)?previous:{};
+ const afterSection=next;
+ const beforePeriods=obj(beforeSection.periods)?beforeSection.periods:{};
+ const afterPeriods=obj(afterSection.periods)?afterSection.periods:{};
+ const periodIds=new Set([...Object.keys(beforePeriods),...Object.keys(afterPeriods),'legacy']);
+ for(const periodId of periodIds){
+  const beforePeriod=periodId==='legacy'?beforeSection:(obj(beforePeriods[periodId])?beforePeriods[periodId]:{});
+  const afterPeriod=periodId==='legacy'?afterSection:(obj(afterPeriods[periodId])?afterPeriods[periodId]:{});
+  const before=obj(beforePeriod)&&Array.isArray(beforePeriod.lines)?beforePeriod.lines:[];
+  const after=obj(afterPeriod)&&Array.isArray(afterPeriod.lines)?afterPeriod.lines:[];
+  const prior=new Map(before.filter(obj).map(line=>[String(line.id),line.spentRub]));
+  const afterIds=new Set(after.filter(obj).map(line=>String(line.id)));
+  for(const line of after){if(!obj(line))continue;const old=prior.get(String(line.id))??null;if((line.spentRub??null)!==old)throw Error('FORBIDDEN:accountant_spent_rub_only');}
+  for(const line of before){if(obj(line)&&(line.spentRub??null)!==null&&!afterIds.has(String(line.id)))throw Error('FORBIDDEN:cannot_remove_line_with_accountant_actuals');}
+ }
 }
