@@ -653,7 +653,7 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
           {' '}
           {!hasExactAccessPoint && <span>Координаты точки не заданы — показана общая точка массива. </span>}
           <span>Выбрана точка: {activeAccessPoint?.name ?? 'общая точка массива'}.</span>
-          {!hasExactAccessPoint && apiEnabled && <Button type="link" onClick={() => onLogin('landing')}>Настроить точку доступа</Button>}
+          {!hasExactAccessPoint && apiEnabled && <Button type="link" onClick={() => onLogin()}>Настроить точку доступа</Button>}
         </div>
       </Card>
       <GateCameras />
