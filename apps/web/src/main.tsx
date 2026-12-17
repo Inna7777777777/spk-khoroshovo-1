@@ -16,8 +16,8 @@ if (!rootElement) throw new Error('SPK_APP_ROOT_NOT_FOUND');
 const application = (
   <React.StrictMode>
     <ConfigProvider locale={ruRU} theme={{
-      token: { colorPrimary: '#176B4B', colorInfo: '#287F86', colorSuccess: '#23845D', colorWarning: '#B7791F', colorError: '#B6473C', colorText: '#17251F', colorTextSecondary: '#53645B', colorBgLayout: '#F8F6EF', colorBgContainer: '#FFFFFF', colorBorder: '#E3E7DF', borderRadius: 14, borderRadiusLG: 20, controlHeight: 42, fontFamily: 'Manrope, Inter, system-ui, sans-serif' },
-      components: { Button: { fontWeight: 700, primaryShadow: '0 8px 20px rgba(23,107,75,.18)' }, Card: { headerFontSize: 16 }, Segmented: { itemSelectedBg: '#E4F3EB', itemSelectedColor: '#14583F' } },
+      token: { colorPrimary: '#0F8A92', colorInfo: '#0B6E75', colorSuccess: '#0F8A92', colorWarning: '#D48A29', colorError: '#B6473C', colorText: '#1A2422', colorTextSecondary: '#4A5D58', colorBgLayout: '#FAF7F0', colorBgContainer: '#FFFFFF', colorBorder: '#D7E8E6', borderRadius: 14, borderRadiusLG: 20, controlHeight: 42, fontFamily: 'Manrope, Inter, system-ui, sans-serif' },
+      components: { Button: { fontWeight: 700, primaryShadow: '0 8px 20px rgba(15,138,146,.18)' }, Card: { headerFontSize: 16 }, Segmented: { itemSelectedBg: '#E2F4F3', itemSelectedColor: '#0B6E75' } },
     }}><App /></ConfigProvider>
   </React.StrictMode>
 );
