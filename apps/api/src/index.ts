@@ -233,7 +233,7 @@ app.get('/api/documents', async (request) => {
   const current = actor(request);
   requirePermission(current, 'docs:read');
   return prisma.document.findMany({
-    where: { visibleRoles: { hasSome: current.roles } },
+    where: { visibleRoles: { hasSome: [...current.roles] } },
     orderBy: { title: 'asc' },
     select: { id: true, title: true, category: true, versions: { orderBy: { versionNo: 'desc' }, take: 1, select: { id: true, versionNo: true, fileName: true, mimeType: true, sizeBytes: true, sha256: true, createdAt: true } } },
   });
@@ -264,7 +264,7 @@ app.post('/api/documents/upload', async (request, reply) => {
   return prisma.$transaction(async (tx) => {
     const document = input.documentId
       ? await tx.document.findFirst({ where: { id: input.documentId, visibleRoles: { hasSome: current.roles } } })
-      : await tx.document.create({ data: { title: input.title.trim(), category: input.category as never, visibleRoles: visibleRoles.length ? visibleRoles : current.roles, searchText: input.title.trim() } });
+      : await tx.document.create({ data: { title: input.title.trim(), category: input.category as never, visibleRoles: visibleRoles.length ? visibleRoles : [...current.roles], searchText: input.title.trim() } });
     if (!document) throw new Error('DOCUMENT_NOT_FOUND');
     const latest = await tx.documentVersion.findFirst({ where: { documentId: document.id }, orderBy: { versionNo: 'desc' }, select: { versionNo: true } });
     const version = await tx.documentVersion.create({ data: {
