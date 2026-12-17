@@ -101,7 +101,7 @@ export default function LandingEditor({ role }: { role: RoleCode }) {
       }
       const payload = { ...previous, ...values };
       const response: SavedResponse = dataAdapter.isStatic
-        ? (await Promise.all((values.lines ?? []).map((line: Record<string, unknown>) => dataAdapter.save(section, line as { id: string }))), { section, content: payload, updatedAt: new Date().toISOString() })
+        ? (await dataAdapter.saveSnapshot(section, values.lines ?? []), { section, content: payload, updatedAt: new Date().toISOString() })
         : await dataAdapter.request<SavedResponse>(`admin/landing/${section}`, { method: 'PATCH', body: JSON.stringify({ content: payload }) });
       setContent((current) => ({ ...current, [section]: response.content }));
       form.setFieldsValue(response.content as Record<string, any>);
