@@ -217,6 +217,18 @@ app.get('/api/cabinets/management/:cabinet', async (request, reply) => {
   if (!(cabinet in access)) return reply.code(404).send({ error: 'CABINET_NOT_FOUND' });
   return getManagementCabinet(prisma, actor(request), access[cabinet as keyof typeof access]);
 });
+app.get('/api/audit', async (request) => {
+  const current = actor(request);
+  requirePermission(current, 'audit:read');
+  const query = request.query as { take?: string };
+  const take = Math.min(Math.max(Number(query.take ?? 100) || 100, 1), 200);
+  return prisma.auditLog.findMany({
+    orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+    take,
+    select: { id: true, actorId: true, action: true, entity: true, entityId: true, metaJson: true, createdAt: true, actor: { select: { fullName: true } } },
+  });
+});
+
 app.get('/api/documents', async (request) => {
   const current = actor(request);
   requirePermission(current, 'docs:read');
