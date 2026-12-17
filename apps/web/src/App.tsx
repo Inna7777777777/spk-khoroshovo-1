@@ -57,7 +57,7 @@ function Login({onLogin}:{onLogin:(s:Session)=>void}) {
  const [busy,setBusy]=useState(false); const [error,setError]=useState('');
  async function submit(v:{phone:string;password:string}) { setBusy(true);setError('');try{onLogin(await api<Session>('auth/login',{method:'POST',body:JSON.stringify({login:v.phone,password:v.password})}));}catch(e){const code=e instanceof Error?e.message:'';setError(code==='INVALID_CREDENTIALS'?'Неверный телефон или пароль.':code==='NETWORK_UNAVAILABLE'?'Сервер временно недоступен. Проверь подключение и попробуй ещё раз.':code==='SESSION_EXPIRED'?'Сессия истекла. Войди повторно.':code==='ACCESS_DENIED'?'У этой учётной записи нет доступа.':code||'Не удалось войти.');}finally{setBusy(false);} }
  return <div className="portal-login-wrap"><Card className="portal-login-card" bordered={false}>
-  <Space direction="vertical" size={4} style={{width:'100%',marginBottom:22}}><Avatar size={54} style={{background:'#1E4D2B'}}>Х1</Avatar><Title level={3} style={{margin:'12px 0 0'}}>СПК «Хорошово-1»</Title><Text type="secondary">Официальный портал кооператива</Text></Space>
+  <Space direction="vertical" size={4} style={{width:'100%',marginBottom:22}}><Avatar size={54} style={{background:'#1E4D2B'}}>Х1</Avatar><Title level={3} style={{margin:'12px 0 0'}}>СПК «ХОРОШОВО-1»</Title><Text type="secondary">Официальный портал кооператива</Text></Space>
   {error&&<Alert type="error" message={error} showIcon style={{marginBottom:16}}/>}
   <Form layout="vertical" onFinish={submit}><Form.Item name="phone" label="Телефон" rules={[{required:true,message:'Укажи телефон'},{pattern:/^\\+?[0-9\\s()\\-]{10,18}$/,message:'Проверь формат телефона'}]}><Input autoComplete="username" inputMode="tel" placeholder="+7…"/></Form.Item><Form.Item name="password" label="Пароль" rules={[{required:true,message:'Укажи пароль'}]}><Input.Password autoComplete="current-password"/></Form.Item><Button type="primary" htmlType="submit" block loading={busy}>Войти</Button></Form>
   <Button block style={{marginTop:10}} disabled={!esia.data?.esiaEnabled} onClick={()=>window.location.assign('/api/auth/esia/start')}>Войти через Госуслуги</Button>
@@ -77,11 +77,11 @@ function Resource<T extends {id:string}>({path,title,render}:{path:string;title:
 type WeatherData = { current:{temperatureC:number;windSpeedKmh:number;precipitationMm:number}; daily:Array<{date:string;minC:number;maxC:number;precipitationMm:number;snowfallCm:number;maxWindKmh:number}>; flags:{frost:boolean;strongWind:boolean;snowOrRain:boolean;snowfall:boolean;rain:boolean}; sourceAvailable?:boolean; fallbackUrl?:string };
 function WeatherWidget(){
  const r=useResource<WeatherData>('weather');
- if(r.loading)return <Card title="Погода · Хорошово-1"><Spin size="small"/></Card>;
- if(r.error)return <Card title="Погода · Хорошово-1"><Alert type="info" showIcon message="Прогноз недоступен" description={r.error}/></Card>;
+ if(r.loading)return <Card title="Погода · ХОРОШОВО-1"><Spin size="small"/></Card>;
+ if(r.error)return <Card title="Погода · ХОРОШОВО-1"><Alert type="info" showIcon message="Прогноз недоступен" description={r.error}/></Card>;
  const w=r.data!;
- if(w.sourceAvailable===false&&w.daily.length===0)return <Card title="Погода · Хорошово-1"><Alert type="warning" showIcon message="Внешний сервис прогноза временно недоступен" description={<a href={w.fallbackUrl??'https://yandex.ru/pogoda/?lat=55.1417&lon=38.8144'} target="_blank" rel="noopener noreferrer">Открыть прогноз по координатам СПК</a>}/></Card>;
- return <Card title="Погода · Хорошово-1" size="small">
+ if(w.sourceAvailable===false&&w.daily.length===0)return <Card title="Погода · ХОРОШОВО-1"><Alert type="warning" showIcon message="Внешний сервис прогноза временно недоступен" description={<a href={w.fallbackUrl??'https://yandex.ru/pogoda/?lat=55.1417&lon=38.8144'} target="_blank" rel="noopener noreferrer">Открыть прогноз по координатам СПК</a>}/></Card>;
+ return <Card title="Погода · ХОРОШОВО-1" size="small">
   {w.sourceAvailable===false&&<Alert type="info" showIcon message="Показываем последний доступный прогноз; данные могут быть устаревшими." style={{marginBottom:12}}/>}
   <Row gutter={12}><Col><Statistic title="Сейчас" value={w.current.temperatureC} suffix="°C"/></Col><Col><Statistic title="Ветер" value={w.current.windSpeedKmh} suffix="км/ч"/></Col><Col><Statistic title="Осадки" value={w.current.precipitationMm} suffix="мм"/></Col></Row>
   <Space wrap style={{marginTop:10}}>{w.flags.frost&&<Tag color="blue">Заморозки</Tag>}{w.flags.strongWind&&<Tag color="orange">Сильный ветер</Tag>}{w.flags.snowfall&&<Tag color="blue">Снег</Tag>}{w.flags.rain&&<Tag color="cyan">Дождь</Tag>}{!w.flags.frost&&!w.flags.strongWind&&!w.flags.snowOrRain&&<Tag color="green">Опасных флагов нет</Tag>}</Space>
@@ -129,7 +129,7 @@ function CallsPanel(){
 
 function Overview() {
  const r=useResource<{members?:number;plots?:number;upcomingEvents?:number;unpaidCharges?:string|number}>('portal/summary');
- return <><Title level={2} className="portal-page-title">Добро пожаловать в СПК «Хорошово-1»</Title><Paragraph className="portal-muted">Официальный портал кооператива · новости, документы, календарь и сервисы садоводов</Paragraph>
+ return <><Title level={2} className="portal-page-title">Добро пожаловать в СПК «ХОРОШОВО-1»</Title><Paragraph className="portal-muted">Официальный портал кооператива · новости, документы, календарь и сервисы садоводов</Paragraph>
  <Row gutter={[16,16]} style={{marginBottom:16}}><Col xs={24} xl={12}><WeatherWidget/></Col><Col xs={24} xl={12}><CallsPanel/></Col></Row>
  {r.error&&<Alert type="info" message="Сводка появится после подключения серверного API" description={r.error} showIcon style={{marginBottom:16}}/>}
  <Row gutter={[16,16]}>{[['Члены кооператива',r.data?.members],['Зарегистрированные участки',r.data?.plots],['Ближайшие события',r.data?.upcomingEvents],['Неоплаченные начисления, ₽',r.data?.unpaidCharges]].map(([label,value])=><Col xs={24} sm={12} xl={6} key={String(label)}><Card className="portal-stat-card"><Statistic title={String(label)} value={value??'—'}/></Card></Col>)}</Row>
@@ -194,7 +194,7 @@ function CalendarPage(){
  <Text strong>Дата и время</Text><Text>{new Date(selected.startsAt).toLocaleString('ru-RU')}{selected.endsAt?' – '+new Date(selected.endsAt).toLocaleString('ru-RU'):''}</Text>
  <Text strong>Категория</Text><Text>{selected.kind??selected.type??'Событие'}</Text>
  <Text strong>Полная памятка</Text><Paragraph>{selected.description||'Подробная памятка пока не опубликована. Уточни порядок работ у правления до начала выполнения.'}</Paragraph>
- <Text strong>Место / точка доступа</Text><Text>{selected.location??selected.accessPoint??'Территория СПК «Хорошово-1»'}</Text>
+ <Text strong>Место / точка доступа</Text><Text>{selected.location??selected.accessPoint??'Территория СПК «ХОРОШОВО-1»'}</Text>
  {selected.documents?.length ? <><Text strong>Документы</Text>{selected.documents.map((d,i)=>{const href=safeLink(d.url??d.path??'');return <div key={d.id??i}>{href?<a href={href} target="_blank" rel="noopener noreferrer">{d.title}</a>:<Text>{d.title}</Text>}</div>})}</>:null}
  <Text strong>Полезные ссылки</Text>
  <a href="https://www.mos.ru/" target="_blank" rel="noopener noreferrer">Официальный портал Москвы — справочная информация</a>
@@ -258,10 +258,10 @@ function ContactsPage({session,onEdit}:{session:Session;onEdit:()=>void}){
  const channels=useResource<Array<{id:string;label:string;url:string|null;note:string}>>('messengers');
  const canEdit=hasPermission(session.assignedRoles,'landing:edit_messengers');
  const safeExternal=(value:string|null)=>{if(!value)return false;try{const url=new URL(value);return url.protocol==='https:'&&!url.username&&!url.password}catch{return false}};
- return <><Title level={2}>Контакты СПК «Хорошово-1»</Title>
+ return <><Title level={2}>Контакты СПК «ХОРОШОВО-1»</Title>
  <Row gutter={[16,16]}>
  <Col xs={24} md={12}><Card title="Рабочий телефон"><Title level={4}><a href="tel:+79778285015">+7 977 828 50 15</a></Title><Text type="secondary">Служебный телефон из реквизитов кооператива.</Text></Card></Col>
- <Col xs={24} md={12}><Card title="Электронная почта"><Title level={4}><a href="mailto:spk.horoshovo-1@yandex.ru">spk.horoshovo-1@yandex.ru</a></Title><Text type="secondary">Официальный адрес СПК «Хорошово-1».</Text></Card></Col>
+ <Col xs={24} md={12}><Card title="Электронная почта"><Title level={4}><a href="mailto:spk.horoshovo-1@yandex.ru">spk.horoshovo-1@yandex.ru</a></Title><Text type="secondary">Официальный адрес СПК «ХОРОШОВО-1».</Text></Card></Col>
  <Col xs={24} md={12}><Card title="График работы"><Tag color="gold">Ожидает публикации</Tag></Card></Col>
  <Col xs={24} md={12}><Card title="Местоположение"><a href="https://yandex.ru/maps/?ll=38.8144%2C55.1417&z=14" target="_blank" rel="noopener noreferrer">Открыть карту территории <ArrowRightOutlined/></a></Card></Col>
  </Row>
@@ -287,7 +287,7 @@ export default function App(){
  if(checking)return <div className="portal-login-wrap"><Spin size="large"/></div>;if(!session)return loginMode ? <Login onLogin={value=>{setSession(value);if(pendingPage)setPage(pendingPage);setPendingPage(null);}}/> : <PublicLanding onLogin={target=>{setPendingPage(target??null);setLoginMode(true);}}/>;
  async function logout(){try{await api('auth/logout',{method:'POST'});}finally{setSession(null);}}
  return <AntApp><Layout className="portal-shell"><Sider collapsible collapsed={collapsed} onCollapse={setCollapsed} breakpoint="lg" theme="dark" width={260}>
-  <div className="portal-brand"><div className="portal-mark">Х1</div>{!collapsed&&<div><div className="portal-brand-title">СПК «Хорошово-1»</div><div className="portal-brand-subtitle">Официальный портал</div></div>}</div>
+  <div className="portal-brand"><div className="portal-mark">Х1</div>{!collapsed&&<div><div className="portal-brand-title">СПК «ХОРОШОВО-1»</div><div className="portal-brand-subtitle">Официальный портал</div></div>}</div>
   <Menu theme="dark" mode="inline" selectedKeys={[page]} items={menuItems} onClick={({key})=>setPage(key as NavKey)}/>
  </Sider><Layout><Header className="portal-header"><Text strong>Портал кооператива</Text><Space><Avatar icon={<UserOutlined/>}/><Text>{session.user?.fullName??session.userId}</Text><Button type="text" icon={<LogoutOutlined/>} onClick={logout}>Выйти</Button></Space></Header><Content className="portal-content"><BulkImportPanel role={session.activeRole}/><Page page={page} session={session}/></Content></Layout></Layout></AntApp>;
 }
