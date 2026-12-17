@@ -483,10 +483,10 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
       <Card className="public-budget-card">
         <div className="budget-switch-row">
           <Segmented size="large" block value={budgetMode} onChange={value => setBudgetMode(value as 'membership' | 'target')}
-            options={[{ label: 'Членская смета', value: 'membership' }, { label: 'Целевая смета', value: 'target' }]} />
+            options={[{ label: 'Смета по членским взносам', value: 'membership' }, { label: 'Смета по целевым взносам', value: 'target' }]} />
         </div>
         <div className="budget-total-panel">
-          <div><Text className="public-eyebrow">{budgetMode === 'membership' ? 'ЧЛЕНСКАЯ СМЕТА' : 'ЦЕЛЕВАЯ СМЕТА'}</Text>
+          <div><Text className="public-eyebrow">{budgetMode === 'membership' ? 'СМЕТА ПО ЧЛЕНСКИМ ВЗНОСАМ' : 'СМЕТА ПО ЦЕЛЕВЫМ ВЗНОСАМ'}</Text>
             <Title level={2}>{formatRub(budgetTotal)}</Title><Text>Плановая сумма за год</Text>
           </div><SafetyCertificateOutlined className="public-large-icon" />
         </div>
