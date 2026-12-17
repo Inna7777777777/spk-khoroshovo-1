@@ -10,7 +10,7 @@ import { listCalendarEvents, createCalendarEvent } from './services/calendar.js'
 import { listChannelMessages, createChannelMessage, moderateChannelMessage } from './services/chat.js';
 import { getMemberCabinet, getNonMemberCabinet, getManagementCabinet } from './services/cabinets.js';
 import { listPlots } from './services/plots.js';
-import { registerWeatherRoutes } from './services/weather.js';
+import { registerWeatherRoutes, getSpkWeatherSafe } from './services/weather.js';
 import { issueCallAccess, startCallRecording, stopCallRecording } from './services/calls.js';
 import { beginEsiaLogin, completeEsiaLogin, esiaStatus, recordEsiaAttempt } from './services/esia.js';
 import { createAppeal, listMyAppeals, listAppealsInbox, getAppeal, replyToAppeal, setAppealStatus } from './services/appeals.js';
@@ -195,6 +195,12 @@ app.post('/api/chat/:channel/messages', async (request) => {
   const { channel } = request.params as { channel: string };
   return createChannelMessage(prisma, actor(request), { ...body<{ body: string; replyToId?: string | null }>(request), channelSlug: channel });
 });
+app.get('/api/forum/topics', async (request) => {
+  const query = request.query as { take?: string };
+  return listChannelMessages(prisma, actor(request), 'general', query.take ? Number(query.take) : 100);
+});
+app.post('/api/forum/topics', async (request) => createChannelMessage(prisma, actor(request), { ...body<{ body: string; replyToId?: string | null }>(request), channelSlug: 'general' }));
+
 app.patch('/api/chat/messages/:messageId/pin', async (request) => {
   const { messageId } = request.params as { messageId: string };
   const input = body<{ pinned: boolean }>(request);
@@ -215,7 +221,7 @@ app.get('/api/plots', async (request) => listPlots(prisma, actor(request)));
 
 app.get('/api/public/landing',async()=>{const [stored,weather,meetings]=await Promise.all([
  prisma.publicLandingSection.findMany({where:{section:{in:[...LANDING_SECTIONS]}},select:{section:true,content:true,updatedAt:true}}),
- import('./services/weather.js').then(({getSpkWeather})=>getSpkWeather().catch(()=>null)),
+ getSpkWeatherSafe(),
  prisma.meeting.findMany({where:{startsAt:{gte:new Date()}},orderBy:{startsAt:'asc'},take:10,select:{id:true,title:true,startsAt:true,endsAt:true,form:true}})
 ]);return {content:Object.fromEntries(stored.map(x=>[x.section,x.content])),weather,meetings};});
 app.patch('/api/admin/landing/:section',async(request,reply)=>{const current=actor(request);const {section}=request.params as {section:string};
@@ -262,6 +268,21 @@ app.post('/api/meetings/:meetingId/agenda-notices/queue', async (request) => {
   const queue: AgendaNoticeQueue = { enqueue: async (item) => { await deliverAgendaNotice(prisma, item); } };
   const { meetingId } = request.params as { meetingId: string };
   return queueMeetingAgendaNotice(prisma, actor(request), meetingId, queue, request.ip);
+});
+
+app.get('/api/meetings/:meetingId/agenda/:agendaItemId/results', async (request) => {
+  const current = actor(request);
+  requirePermission(current, 'meetings:read');
+  const { meetingId, agendaItemId } = request.params as { meetingId: string; agendaItemId: string };
+  const agenda = await prisma.agendaItem.findFirst({ where: { id: agendaItemId, meetingId }, select: { id: true } });
+  if (!agenda) throw new Error('AGENDA_ITEM_NOT_FOUND');
+  const [eligibleVoters, ballots] = await Promise.all([
+    prisma.meetingEligibilitySnapshot.count({ where: { meetingId, canVote: true } }),
+    prisma.ballot.findMany({ where: { agendaItemId }, select: { choice: true } }),
+  ]);
+  const counts = { FOR: 0, AGAINST: 0, ABSTAIN: 0 };
+  for (const ballot of ballots) counts[ballot.choice] += 1;
+  return { meetingId, agendaItemId, eligibleVoters, ballotsCast: ballots.length, quorumReached: eligibleVoters > 0 && ballots.length > eligibleVoters / 2, counts, total: ballots.length };
 });
 
 app.post('/api/meetings/:meetingId/agenda/:agendaItemId/ballots', async (request, reply) => {
