@@ -13,6 +13,7 @@ import { getMemberCabinet, getNonMemberCabinet, getManagementCabinet } from './s
 import { listPlots } from './services/plots.js';
 import { registerWeatherRoutes, getSpkWeatherSafe } from './services/weather.js';
 import { issueCallAccess, startCallRecording, stopCallRecording } from './services/calls.js';
+import { previewClaimDocument, sendClaimDocument, listClaimHistory } from './services/claims.js';
 import { beginEsiaLogin, completeEsiaLogin, esiaStatus, recordEsiaAttempt } from './services/esia.js';
 import { createAppeal, listMyAppeals, listAppealsInbox, getAppeal, replyToAppeal, setAppealStatus } from './services/appeals.js';
 import { createPaymentReceipt, confirmManualPayment, applyAcquiringWebhook, importRshb1CClientBankExchange } from './services/receipts.js';
@@ -431,6 +432,13 @@ app.patch('/api/admin/landing/:section',async(request,reply)=>{const current=act
  return {section:saved.section,content:saved.content,updatedAt:saved.updatedAt};});});
 registerWeatherRoutes(app);
 app.post('/api/calls/access', async (request) => issueCallAccess(prisma, actor(request), body<{ kind: 'CHAT' | 'MEETING'; channelSlug?: string; meetingId?: string }>(request), request.ip));
+app.post('/api/claims/preview', async (request) => previewClaimDocument(prisma, actor(request), body<import('@spk/contracts').ClaimDocumentInput>(request)));
+app.post('/api/claims/send', async (request) => {
+  const input = body<import('@spk/contracts').ClaimDocumentInput & { channel: import('@spk/contracts').ClaimDeliveryChannel }>(request);
+  return sendClaimDocument(prisma, actor(request), input, request.ip);
+});
+app.get('/api/claims/history', async (request) => listClaimHistory(prisma, actor(request)));
+
 app.post('/api/calls/recordings/start', async (request) => startCallRecording(prisma, actor(request), body<{ meetingId: string; recordingConsent?: boolean }>(request), request.ip));
 app.post('/api/calls/recordings/stop', async (request) => stopCallRecording(prisma, actor(request), body<{ meetingId: string; egressId: string }>(request), request.ip));
 
