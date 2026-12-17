@@ -3,6 +3,7 @@ import { Alert, Button, Card, Col, Modal, Progress, Row, Segmented, Skeleton, Sp
 import { BUDGET_PERIODS, calculateBudgetPeriod, dataAdapter, type BudgetPeriod, type BudgetPeriodId } from '../lib/dataAdapter';
 import PublicCalendarRadio from './PublicCalendarRadio';
 import SiteContacts from './SiteContacts';
+import GateCameras from './GateCameras';
 import {
   ArrowRightOutlined, CalendarOutlined, EnvironmentOutlined,
   EyeOutlined, SafetyCertificateOutlined, ThunderboltOutlined, WifiOutlined,
@@ -648,6 +649,7 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
           <span>Все точки доступа привязаны к общей точке массива; точные координаты отдельных калиток не задаются.</span>
         </div>
       </Card>
+      <GateCameras />
       <figure className="public-nature-panel"><Text className="public-eyebrow">ПЕЙЗАЖИ И ВПЕЧАТЛЕНИЯ</Text><Title level={3}>Природа и настроение</Title>
         <img className="public-nature-image" src={`${imageBase}Cartina.png`} alt="Художественный пейзаж: река и деревянный мостик" width="1200" height="675" loading="lazy" decoding="async" />
         <figcaption>Художественный пейзаж: река и деревянный мостик (Dejan Trajkovic, Connecting People)</figcaption>

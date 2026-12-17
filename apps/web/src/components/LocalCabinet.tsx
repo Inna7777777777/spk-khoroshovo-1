@@ -5,6 +5,7 @@ import IntegrationsPanel from './IntegrationsPanel';
 import RecordTools from './RecordTools';
 import ClaimsPanel from './ClaimsPanel';
 import CabinetWeatherCalendar from './CabinetWeatherCalendar';
+import GateCameras from './GateCameras';
 import { BUDGET_PERIODS, calculateBudgetPeriod, dataAdapter, type BudgetPeriod, type BudgetPeriodId } from '../lib/dataAdapter';
 import { hasPermission, type Permission, type RoleCode } from '@spk/permissions';
 import { Alert, Button, Card, Col, Input, List, Row, Select, Space, Statistic, Tag, Typography, message } from 'antd';
