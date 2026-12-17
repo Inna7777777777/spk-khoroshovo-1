@@ -57,8 +57,8 @@ function ExternalMusicPlayer({onLogin}:{onLogin?:()=>void}){
  const local=dataAdapter.isStatic;
  useEffect(()=>{let alive=true;(async()=>{try{const value=await dataAdapter.getMusicPlaylist();if(alive&&value){setSaved(value);const parsed=parseMusicInput(value);if(parsed){setPlayer(parsed);setSource(parsed.provider);setRaw(value);}}}catch{/* optional shared setting */}})();return()=>{alive=false;};},[local]);
  async function save(){const parsed=parseMusicInput(raw);if(!parsed){message.error('Укажи поддерживаемую HTTPS-ссылку на Яндекс Музыку или VK Музыку либо код iframe VK.');return;}const valueToSave=raw.trim().startsWith('<')?(parsed.embedUrl??parsed.openUrl):raw.trim();setBusy(true);setNeedsLogin(false);try{await dataAdapter.saveMusicPlaylist(valueToSave);setSaved(valueToSave);setPlayer(parsed);setSource(parsed.provider);message.success('Плейлист сохранён.');}catch(error){if(error instanceof Error&&['SESSION_EXPIRED','ACCESS_DENIED'].includes(error.message))setNeedsLogin(true);else message.error('Не удалось сохранить плейлист.');}finally{setBusy(false);}}
- const quickYandex='https://music.yandex.ru/search?text='+encodeURIComponent('Я, ты, он, она');
- const quickVk='https://vk.com/audio?q='+encodeURIComponent('Я, ты, он, она');
+ const quickLink=source==='vk'?'https://vk.com/audio?q='+encodeURIComponent('Я, ты, он, она'):'https://music.yandex.ru/search?text='+encodeURIComponent('Я, ты, он, она');
+ const quickLabel=source==='vk'?'Открыть поиск песни в VK Музыке':'Открыть поиск песни в Яндекс Музыке';
  return <Card size="small" className="public-external-music-card" title="Яндекс Музыка и VK Музыка">
   <Select aria-label="Источник музыки" value={source} onChange={value=>setSource(value as typeof source)} style={{width:'100%'}} options={[{value:'site',label:'Радио и мелодии сайта'},{value:'yandex',label:'Яндекс Музыка'},{value:'vk',label:'VK Музыка'}]}/>
   {source==='site'?<Text type="secondary">Выбери «Яндекс Музыка» или «VK Музыка», чтобы подключить свой плейлист. Радио и локальные мелодии сайта работают выше.</Text>:<>
@@ -68,7 +68,7 @@ function ExternalMusicPlayer({onLogin}:{onLogin?:()=>void}){
    {player&&player.provider===source&&player.kind==='embed'&&player.embedUrl&&<iframe className="external-music-iframe" title={player.provider==='yandex'?'Плеер Яндекс Музыки':'Плеер VK Музыки'} src={player.embedUrl} loading="lazy" allow="clipboard-write" />}
    {player&&player.provider===source&&player.kind==='open'&&<div className="external-music-open-card"><Text>Для этой ссылки VK не предоставил адрес встраивания с hash. Открой плейлист на официальном сайте.</Text><a href={player.openUrl} target="_blank" rel="noopener noreferrer"><Button type="primary">Открыть в VK Музыке</Button></a></div>}
   </>}
-  <div className="external-music-quick-links"><Text strong>Песня «Я, ты, он, она»</Text><Space wrap><a href={quickYandex} target="_blank" rel="noopener noreferrer"><Button>Яндекс Музыка</Button></a><a href={quickVk} target="_blank" rel="noopener noreferrer"><Button>VK Музыка</Button></a></Space></div>
+  <div className="external-music-quick-links"><Text strong>Песня «Я, ты, он, она»</Text><a href={quickLink} target="_blank" rel="noopener noreferrer">{quickLabel}</a></div>
   {local&&<Text type="secondary">В локальном режиме плейлист сохраняется только в этом браузере.</Text>}
  </Card>;
 }
