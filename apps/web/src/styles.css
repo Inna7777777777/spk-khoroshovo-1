@@ -955,3 +955,13 @@ html[data-contrast="high"] .public-calendar-day.has-events { background:#fff!imp
 .cabinet-calendar-events { display:grid; gap:6px; }
 html[data-contrast="high"] .cabinet-calendar-grid>button,html[data-contrast="high"] .cabinet-calendar-grid>b { border:2px solid #000; color:#000; background:#fff; }
 html[data-contrast="high"] .cabinet-calendar-grid>button.selected { background:#000; color:#fff; }
+
+.local-cabinet-header { padding:18px 20px; border:1px solid #2ec4b6; border-radius:16px; background:linear-gradient(110deg,#c7f2ee,#e6f9f7 60%,#9ef01a 150%); }
+.local-nav { display:flex; flex-wrap:wrap; gap:8px; padding:12px; border:1px solid #83d8cf; border-radius:14px; background:#f7fffd; }
+.local-nav .ant-btn-primary { background:#149e92; border-color:#075b56; box-shadow:0 3px 10px rgba(20,158,146,.2); }
+.local-nav .ant-btn-default { border-color:#83d8cf; color:#075b56; background:#fff; }
+.local-cabinet .ant-tag { border-radius:999px; padding-inline:10px; }
+.admin-console .ant-card-head-title,.accounting-cabinet .ant-card-head-title { color:#075b56; font-weight:800; }
+.admin-console .ant-btn-primary,.accounting-cabinet .ant-btn-primary { background:#149e92; border-color:#075b56; }
+html[data-contrast="high"] .local-cabinet-header,html[data-contrast="high"] .local-nav { background:#fff; border:2px solid #000; }
+html[data-contrast="high"] .local-nav .ant-btn-primary { background:#000; color:#fff; border-color:#000; }
