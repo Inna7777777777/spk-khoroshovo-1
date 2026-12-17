@@ -68,3 +68,11 @@ test('empty text PDF is explicitly identified as lacking a readable text layer',
   const result = await parseBulkFile(file);
   assert.ok(result.warnings.some(w => w.code === 'PDF_SCAN'));
 });
+
+
+test('budget import defaults to 267 plots and honors an explicit document count', () => {
+  const fallback = parseBudgetRows(parseCsv('Статья;План\nДорога;1200'), 'ACCOUNTANT');
+  assert.equal(fallback.ownerPlots, 267);
+  const explicit = parseBudgetRows(parseCsv('Статья;План;Количество участков\nДорога;1200;251'), 'ACCOUNTANT');
+  assert.equal(explicit.ownerPlots, 251);
+});

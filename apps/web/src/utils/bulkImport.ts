@@ -45,8 +45,10 @@ export function parseCsv(text:string):Record<string,unknown>[] {
 }
 const headerValue=(row:Record<string,unknown>, patterns:RegExp[])=>{const key=Object.keys(row).find(k=>patterns.some(p=>p.test(k)));return key===undefined?undefined:row[key];};
 const numOrNull=(v:unknown):number|null=>{const s=clean(v).replace(/\s/g,'').replace(',','.').replace(/[₽р]/gi,'');if(!s)return null;const n=Number(s);return Number.isFinite(n)?n:null;};
-export function parseBudgetRows(rows:Record<string,unknown>[], role:string):{lines:Array<Record<string,unknown>>;warnings:ImportWarning[]} {
+export function parseBudgetRows(rows:Record<string,unknown>[], role:string):{lines:Array<Record<string,unknown>>;warnings:ImportWarning[];ownerPlots:number} {
   const warnings:ImportWarning[]=[]; const canActual=role==='ACCOUNTANT'||role==='ADMIN';
+  const declaredPlots=rows.map(row=>numOrNull(headerValue(row,[/количеств.*участ|участ.*количеств|число участ|owner.?plots|plot.?count/i]))).find(value=>value!==null&&Number.isInteger(value)&&value>0);
+  const ownerPlots=declaredPlots??267;
   const hasPersonalData=(value:string)=>/(?:\\+7|8)[\\s(\\-]*\\d{3}[)\\s\\-]*\\d{3}[\\s\\-]*\\d{2}[\\s\\-]*\\d{2}|[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}/i.test(value)||/\\b[А-ЯЁ][а-яё-]+\\s+[А-ЯЁ][а-яё-]+(?:\\s+[А-ЯЁ][а-яё-]+)?\\b/.test(value)||/\\b(?:ул\\.?|улица|дом|д\\.)\\s*\\S+/i.test(value);
   const lines=rows.map((row,index)=>{
     const label=clean(headerValue(row,[/статья|наимен|назван|расход|работ/i,/^article$/i,/^name$/i])) || 'Статья '+(index+1);
@@ -63,7 +65,7 @@ export function parseBudgetRows(rows:Record<string,unknown>[], role:string):{lin
     if(!canActual && clean(rawFact))warnings.push({code:'FACT_SKIPPED',message:'Факт для «'+label+'» пропущен: право внесения spentRub есть только у ACCOUNTANT и ADMIN.'});
     return line;
   }).filter((line):line is Record<string,unknown>=>line!==null);
-  return {lines,warnings};
+  return {lines,warnings,ownerPlots};
 }
 export function detectPersonalData(text:string):ImportWarning[] {
   const patterns:[string,RegExp,string][]=[
@@ -121,15 +123,15 @@ export async function parseBulkFile(file:File,role='RESIDENT'):Promise<BulkImpor
     const strings=[...shared.matchAll(/<t[^>]*>([\s\S]*?)<\/t>/g)].map(m=>decodeEntities(m[1]));
     const rows=[...xml.matchAll(/<row\b[^>]*>([\s\S]*?)<\/row>/g)].map(m=>[...m[1].matchAll(/<c\b([^>]*)>([\s\S]*?)<\/c>/g)].map(c=>{const value=c[2].match(/<v>([\s\S]*?)<\/v>/)?.[1]??'';if(/t="s"/.test(c[1]))return strings[Number(value)]??'';const inline=c[2].match(/<t(?:\s[^>]*)?>([\s\S]*?)<\/t>/);return inline?decodeEntities(inline[1]):decodeEntities(value);}));
     const headers=rows.shift()??[]; const objects=rows.map(r=>Object.fromEntries(headers.map((h,i)=>[h,r[i]??''])));
-    const budget=parseBudgetRows(objects,role); warnings.push(...budget.warnings); sections={membershipBudget:{lines:budget.lines},targetBudget:{lines:budget.lines}};
+    const budget=parseBudgetRows(objects,role); warnings.push(...budget.warnings); sections={membershipBudget:{lines:budget.lines,ownerPlots:budget.ownerPlots},targetBudget:{lines:budget.lines,ownerPlots:budget.ownerPlots}};
     text=objects.map(o=>Object.values(o).join('\t')).join('\n');
   }
-  else if(ext==='csv') { const rows=parseCsv(await file.text()); const budget=parseBudgetRows(rows,role);warnings.push(...budget.warnings);sections={membershipBudget:{lines:budget.lines},targetBudget:{lines:budget.lines}};text=rows.map(r=>Object.values(r).join('\t')).join('\n'); }
+  else if(ext==='csv') { const rows=parseCsv(await file.text()); const budget=parseBudgetRows(rows,role);warnings.push(...budget.warnings);sections={membershipBudget:{lines:budget.lines,ownerPlots:budget.ownerPlots},targetBudget:{lines:budget.lines,ownerPlots:budget.ownerPlots}};text=rows.map(r=>Object.values(r).join('\t')).join('\n'); }
   else if(ext==='json') {
     const parsed=JSON.parse(await file.text()) as Record<string,unknown>;
     sections=parsed.sections&&typeof parsed.sections==='object'?parsed.sections as Record<string,unknown>:parsed;
     const raw=Array.isArray(parsed)?parsed:Array.isArray(parsed.rows)?parsed.rows:Array.isArray(parsed.lines)?parsed.lines:null;
-    if(raw){const budget=parseBudgetRows(raw as Record<string,unknown>[],role);warnings.push(...budget.warnings);sections={membershipBudget:{lines:budget.lines},targetBudget:{lines:budget.lines}};text=JSON.stringify(raw);}
+    if(raw){const budget=parseBudgetRows(raw as Record<string,unknown>[],role);warnings.push(...budget.warnings);sections={membershipBudget:{lines:budget.lines,ownerPlots:budget.ownerPlots},targetBudget:{lines:budget.lines,ownerPlots:budget.ownerPlots}};text=JSON.stringify(raw);}
   }
   else if(ext==='pdf') {
     text=await extractPdfText(await file.arrayBuffer());

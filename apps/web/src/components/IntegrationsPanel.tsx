@@ -50,6 +50,8 @@ export default function IntegrationsPanel({role}:{role:string}) {
       if(!rows.length)throw new Error('В документе не распознаны строки сметы.');
       if(local) {
         const meta=BUDGET_PERIODS[periodId];
+        const declaredPlots=Number((preview.sections[section] as {ownerPlots?:number}|undefined)?.ownerPlots);
+        const ownerPlots=Number.isInteger(declaredPlots)&&declaredPlots>0?declaredPlots:267;
         const lines=rows.map((row,index)=>{
           const month=typeof row.monthRub==='number'?row.monthRub:null;
           const year=typeof row.yearRub==='number'?row.yearRub:(month===null?null:month*12);
@@ -58,10 +60,10 @@ export default function IntegrationsPanel({role}:{role:string}) {
         });
         const calculated=calculateBudgetPeriod(periodId,lines); const total=lines.reduce((sum,row)=>sum+(Number(row.planRub)||0),0);
         const yearTotal=meta.months===17?total*12/17:total;
-        const period={...calculated,...meta,lines,yearTotalRub:yearTotal,periodTotalRub:total,monthTotalRub:total/meta.months,perPlotYearRub:yearTotal/meta.ownerPlots,perPlotPeriodRub:total/meta.ownerPlots};
+        const period={...calculated,...meta,ownerPlots,lines,yearTotalRub:yearTotal,periodTotalRub:total,monthTotalRub:total/meta.months,perPlotYearRub:yearTotal/ownerPlots,perPlotPeriodRub:total/ownerPlots};
         await dataAdapter.saveBudgetPeriod(section,period);
       } else {
-        await dataAdapter.request('integrations/1c/import',{method:'POST',body:JSON.stringify({fileName:file.name,mimeType:file.type,contentBase64:await base64(file),section,periodId})});
+        await dataAdapter.request('integrations/1c/import',{method:'POST',body:JSON.stringify({fileName:file.name,mimeType:file.type,contentBase64:await base64(file),section,periodId,ownerPlots:(preview.sections[section] as {ownerPlots?:number}|undefined)?.ownerPlots??267})});
       }
       const entry:LogEntry={id:crypto.randomUUID(),fileName:file.name,section,periodId,sha256:preview.sha256,sizeBytes:file.size,uploadedAt:new Date().toISOString(),storage:local?'browser':'server'};
       const next=[entry,...log].slice(0,100);setLog(next);
