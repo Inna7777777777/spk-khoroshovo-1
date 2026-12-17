@@ -10,10 +10,12 @@ const githubPagesOrigin = 'https://inna7777777777.github.io/spk-khoroshovo-1';
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, root, '');
   const rawBase = process.env.VITE_BASE_PATH ?? env.VITE_BASE_PATH ?? '/';
+  const dataSource = process.env.VITE_DATA_SOURCE ?? env.VITE_DATA_SOURCE ?? (mode === 'production' ? 'static' : 'api');
   const base = rawBase === '.' || rawBase === './' ? './' : rawBase.endsWith('/') ? rawBase : rawBase + '/';
   const siteUrl = (process.env.VITE_SITE_URL ?? env.VITE_SITE_URL ?? githubPagesOrigin).replace(/\/+$/, '');
   return {
     root, base, publicDir: resolve(root, 'public'),
+    define: { 'import.meta.env.VITE_DATA_SOURCE': JSON.stringify(dataSource) },
     plugins: [
       react(),
       {

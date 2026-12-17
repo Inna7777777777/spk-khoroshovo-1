@@ -15,7 +15,13 @@ pnpm --filter @spk/web test:unit
 pnpm --filter @spk/web build
 ```
 
-Для автономного публичного сайта без API:
+Обычная production-сборка по умолчанию использует статические JSON-данные и не требует API:
+
+```bash
+pnpm --filter @spk/web build
+```
+
+Явно задать режим и корневой путь можно так:
 
 ```bash
 VITE_DATA_SOURCE=static VITE_BASE_PATH=/ pnpm --filter @spk/web build
@@ -48,12 +54,13 @@ VITE_DATA_SOURCE=static VITE_BASE_PATH=/ VITE_SITE_URL=https://example.ru pnpm -
 VITE_DATA_SOURCE=static VITE_BASE_PATH=./ VITE_SITE_URL=https://example.ru pnpm --filter @spk/web build
 ```
 
-1. Создай публичный бакет в Yandex Cloud Object Storage.
-2. Загрузи **содержимое** `apps/web/dist/` в корень бакета (или соответствующий префикс).
-3. Настрой веб-сайт бакета: главная страница `index.html`, страница ошибки `index.html` (если провайдер поддерживает такой fallback).
-4. Подключи CDN к бакету, настрой HTTPS-сертификат и домен.
-5. Установи правильный MIME type для `.js`, `.css`, `.json`, `.webp`, `.png`, `.svg`; для `index.html` используй короткое кеширование или revalidate.
-6. После новой загрузки очисти CDN-кеш для `index.html`.
+1. Создай бакет в Yandex Cloud Object Storage; для собственного домена имя бакета должно совпадать с доменом.
+2. В настройках доступа включи публичное чтение объектов и списка объектов (Read objects / Read object list: For all), как требует режим статического веб-сайта.
+3. Загрузи **содержимое** `apps/web/dist/` в корень бакета (или соответствующий префикс).
+4. В Settings → Website включи Hosting, укажи `index.html` как Home page и `index.html` как Error page для SPA fallback.
+5. Подключи CDN к бакету с включённым Use bucket site, настрой HTTPS-сертификат и DNS.
+6. Установи правильный MIME type для `.js`, `.css`, `.json`, `.webp`, `.png`, `.svg`; для `index.html` используй короткое кеширование или revalidate.
+7. После новой загрузки очисти CDN-кеш для `index.html`.
 
 Статическая версия не требует Node.js или API-сервера. Если нужны авторизация, кабинеты, отправка обращений и синхронизация данных, отдельно разверни Fastify API и PostgreSQL, затем собирай веб-клиент с `VITE_DATA_SOURCE=api` и `VITE_API_URL=https://api.example.ru/api`.
 
