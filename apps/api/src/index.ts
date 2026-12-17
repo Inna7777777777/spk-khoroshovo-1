@@ -376,7 +376,7 @@ app.post('/api/integrations/kontur/sync', async (request) => {
 });
 app.post('/api/integrations/documents/import', async (request, reply) => {
   const current = actor(request); requirePermission(current, 'integrations:manage');
-  const input = body<{ fileName: string; mimeType: string; contentBase64: string; title?: string; category?: 'PROTOCOL'|'TAX_REPORT'|'BUDGET_ESTIMATE' }>(request);
+  const input = body<{ fileName: string; mimeType: string; contentBase64: string; title?: string; periodId?: string; category?: 'PROTOCOL'|'TAX_REPORT'|'BUDGET_ESTIMATE' }>(request);
   const fileName = input.fileName?.split(/[\\\\/]/).pop()?.trim() ?? '';
   const ext = fileName.split('.').pop()?.toLowerCase() ?? '';
   const allowed: Record<string,string> = { ...IMPORT_MIME, pdf:'application/pdf' };
@@ -389,16 +389,16 @@ app.post('/api/integrations/documents/import', async (request, reply) => {
   const sha256 = createHash('sha256').update(bytes).digest('hex');
   const category = input.category ?? (ext === 'pdf' ? 'PROTOCOL' : 'BUDGET_ESTIMATE');
   const result = await prisma.$transaction(async tx => {
-    const document = await tx.document.create({ data: { title: (input.title ?? fileName).trim(), category, visibleRoles: [...current.roles], searchText: fileName } });
+    const document = await tx.document.create({ data: { title: (input.title ?? fileName).trim() + (input.periodId ? ' — ' + input.periodId : ''), category, visibleRoles: [...current.roles], searchText: fileName + ' ' + (input.periodId ?? '') } });
     const version = await tx.documentVersion.create({ data: { documentId: document.id, versionNo: 1, s3Key: 'postgres:' + sha256, uploadedById: current.userId, fileName, mimeType: input.mimeType, sizeBytes: bytes.length, sha256, content: bytes } });
-    await appendAuditLog(tx, { actorId: current.userId, action: 'INTEGRATION_DOCUMENT_IMPORTED', entity: 'DocumentVersion', entityId: version.id, meta: { documentId: document.id, sha256, sizeBytes: bytes.length, fileName }, ip: request.ip });
+    await appendAuditLog(tx, { actorId: current.userId, action: 'INTEGRATION_DOCUMENT_IMPORTED', entity: 'DocumentVersion', entityId: version.id, meta: { documentId: document.id, sha256, sizeBytes: bytes.length, fileName, periodId: input.periodId ?? null }, ip: request.ip });
     return { documentId: document.id, title: document.title, category: document.category, sha256, sizeBytes: bytes.length, uploadedAt: version.createdAt };
   });
   return result;
 });
 app.post('/api/integrations/kontur/receipts', async (request, reply) => {
   const current = actor(request); requirePermission(current, 'integrations:manage');
-  const input = body<{ fileName: string; mimeType: string; contentBase64: string; title?: string }>(request);
+  const input = body<{ fileName: string; mimeType: string; contentBase64: string; title?: string; periodId?: string }>(request);
   const fileName = input.fileName?.split(/[\\\\/]/).pop()?.trim() ?? '';
   if (!fileName.toLowerCase().endsWith('.pdf') || input.mimeType !== 'application/pdf') return reply.code(400).send({ error: 'KONTUR_RECEIPT_PDF_REQUIRED' });
   if (typeof input.contentBase64 !== 'string' || !/^[A-Za-z0-9+/]*={0,2}$/.test(input.contentBase64) || input.contentBase64.length % 4 !== 0) return reply.code(400).send({ error: 'DOCUMENT_BASE64_INVALID' });
@@ -407,7 +407,7 @@ app.post('/api/integrations/kontur/receipts', async (request, reply) => {
   if (bytes.subarray(0, 5).toString('ascii') !== '%PDF-') return reply.code(400).send({ error: 'KONTUR_RECEIPT_INVALID_PDF' });
   const sha256 = createHash('sha256').update(bytes).digest('hex');
   const result = await prisma.$transaction(async tx => {
-    const document = await tx.document.create({ data: { title: (input.title ?? fileName).trim(), category: 'TAX_REPORT', visibleRoles: [...current.roles], searchText: fileName } });
+    const document = await tx.document.create({ data: { title: (input.title ?? fileName).trim() + (input.periodId ? ' — ' + input.periodId : ''), category: 'TAX_REPORT', visibleRoles: [...current.roles], searchText: fileName } });
     const version = await tx.documentVersion.create({ data: { documentId: document.id, versionNo: 1, s3Key: 'postgres:' + sha256, uploadedById: current.userId, fileName, mimeType: input.mimeType, sizeBytes: bytes.length, sha256, content: bytes } });
     await appendAuditLog(tx, { actorId: current.userId, action: 'KONTUR_RECEIPT_UPLOADED', entity: 'DocumentVersion', entityId: version.id, meta: { sha256, sizeBytes: bytes.length }, ip: request.ip });
     return { documentId: document.id, title: document.title, sha256, sizeBytes: bytes.length, uploadedAt: version.createdAt };
