@@ -1632,3 +1632,9 @@ html[data-contrast="high"] .public-landing :is(.public-messenger-grid,.public-bo
 html[data-contrast="high"] .public-landing :is(.public-messenger-grid,.public-bot-grid) .public-messenger-card:is(.messenger-max,.messenger-whatsapp,.messenger-vk,.messenger-telegram) .ant-btn {
   background:#000!important;border:2px solid #000!important;color:#fff!important;opacity:1!important;
 }
+
+/* Button foreground/background pairs stay WCAG AA across the full brand gradients. */
+.public-landing .public-messenger-grid .public-messenger-card.messenger-whatsapp .ant-btn,
+.public-landing .public-bot-grid .public-messenger-card.messenger-whatsapp .ant-btn { background:#0b6e5f!important;border-color:#0b6e5f!important;color:#fff!important; }
+.public-landing .public-messenger-grid .public-messenger-card.messenger-vk .ant-btn { background:#0057CC!important;border-color:#0057CC!important;color:#fff!important; }
+.public-landing .public-messenger-grid .public-messenger-card.messenger-telegram .ant-btn { background:#0874a8!important;border-color:#0874a8!important;color:#fff!important; }
