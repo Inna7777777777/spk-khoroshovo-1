@@ -400,7 +400,6 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
   }, [refreshData, initialData]);
 
   useEffect(() => {
-    if (DATA_SOURCE !== 'static') return;
     const controller = new AbortController();
     const params = new URLSearchParams({
       latitude: '55.1417', longitude: '38.8144',
@@ -417,7 +416,7 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
         const values = (key:string) => Array.isArray(daily[key]) ? daily[key] as number[] : [];
         const forecast = dates.map((date,index)=>({date,minC:values('temperature_2m_min')[index]??0,maxC:values('temperature_2m_max')[index]??0,precipitationMm:values('precipitation_sum')[index]??0,snowfallCm:values('snowfall_sum')[index]??0,maxWindKmh:values('wind_speed_10m_max')[index]??0,weatherCode:values('weather_code')[index]??0}));
         setWeather({current:{temperatureC:Number(current.temperature_2m??0),windSpeedKmh:Number(current.wind_speed_10m??0),precipitationMm:Number(current.precipitation??0)},daily:forecast,sourceAvailable:true,flags:{frost:Number(current.temperature_2m??0)<=0||forecast.some(x=>x.minC<=0),strongWind:Number(current.wind_speed_10m??0)>=40||forecast.some(x=>x.maxWindKmh>=40),snowfall:Number(current.snowfall??0)>0||forecast.some(x=>x.snowfallCm>0),rain:Number(current.precipitation??0)>0||forecast.some(x=>x.precipitationMm>0)}});
-      }).catch(()=>setWeather(current=>current?{...current,sourceAvailable:false}:null));
+      }).catch(()=>{setWeather(current=>current?{...current,sourceAvailable:false}:null);setWeatherFallbackText('Не удалось получить данные Open-Meteo. Проверьте подключение к интернету.');});
     return () => controller.abort();
   }, []);
 
