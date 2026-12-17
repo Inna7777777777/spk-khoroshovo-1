@@ -385,6 +385,7 @@ app.post('/api/integrations/documents/import', async (request, reply) => {
   if (typeof input.contentBase64 !== 'string' || !/^[A-Za-z0-9+/]*={0,2}$/.test(input.contentBase64) || input.contentBase64.length % 4 !== 0) return reply.code(400).send({ error: 'DOCUMENT_BASE64_INVALID' });
   const bytes = Buffer.from(input.contentBase64, 'base64');
   if (!bytes.length || bytes.length > MAX_IMPORT_BYTES || bytes.toString('base64') !== input.contentBase64) return reply.code(400).send({ error: 'DOCUMENT_SIZE_OR_ENCODING_INVALID' });
+  if (ext === 'pdf' && bytes.subarray(0, 5).toString('ascii') !== '%PDF-') return reply.code(400).send({ error: 'DOCUMENT_INVALID_PDF' });
   const sha256 = createHash('sha256').update(bytes).digest('hex');
   const category = input.category ?? (ext === 'pdf' ? 'PROTOCOL' : 'BUDGET_ESTIMATE');
   const result = await prisma.$transaction(async tx => {
@@ -403,6 +404,7 @@ app.post('/api/integrations/kontur/receipts', async (request, reply) => {
   if (typeof input.contentBase64 !== 'string' || !/^[A-Za-z0-9+/]*={0,2}$/.test(input.contentBase64) || input.contentBase64.length % 4 !== 0) return reply.code(400).send({ error: 'DOCUMENT_BASE64_INVALID' });
   const bytes = Buffer.from(input.contentBase64, 'base64');
   if (!bytes.length || bytes.length > MAX_IMPORT_BYTES || bytes.toString('base64') !== input.contentBase64) return reply.code(400).send({ error: 'DOCUMENT_SIZE_OR_ENCODING_INVALID' });
+  if (bytes.subarray(0, 5).toString('ascii') !== '%PDF-') return reply.code(400).send({ error: 'KONTUR_RECEIPT_INVALID_PDF' });
   const sha256 = createHash('sha256').update(bytes).digest('hex');
   const result = await prisma.$transaction(async tx => {
     const document = await tx.document.create({ data: { title: (input.title ?? fileName).trim(), category: 'TAX_REPORT', visibleRoles: [...current.roles], searchText: fileName } });

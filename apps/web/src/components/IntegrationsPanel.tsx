@@ -24,6 +24,7 @@ export default function IntegrationsPanel({role}:{role:string}) {
   const [log,setLog] = useState<LogEntry[]>([]);
   const [status,setStatus] = useState<{oneC?:{status:string};kontur?:{status:string}}|null>(null);
   const [konturMessage,setKonturMessage] = useState('');
+  const [oneCMessage,setOneCMessage] = useState('');
   const [reports,setReports] = useState<unknown[]>([]);
   const [documentMessage,setDocumentMessage] = useState('');
   const [docRegistry,setDocRegistry] = useState<Array<Record<string,unknown>>>([]);
@@ -75,10 +76,12 @@ export default function IntegrationsPanel({role}:{role:string}) {
     setBusy(true);try{
       const digest=await crypto.subtle.digest('SHA-256',await selected.arrayBuffer());
       const sha=Array.from(new Uint8Array(digest)).map(v=>v.toString(16).padStart(2,'0')).join('');
-      if(local){const current=await dataAdapter.readSnapshot<LogEntry[]>('kontur-local-receipts')??[];await dataAdapter.saveSnapshot('kontur-local-receipts',[{id:crypto.randomUUID(),fileName:selected.name,sha256:sha,sizeBytes:selected.size,uploadedAt:new Date().toISOString(),storage:'browser'} as unknown as LogEntry,...current]);const docs=await dataAdapter.readSnapshot<Array<Record<string,unknown>>>('integration-document-registry')??[];const entry={id:crypto.randomUUID(),title:selected.name,fileName:selected.name,category:'TAX_REPORT',sha256:sha,sizeBytes:selected.size,uploadedAt:new Date().toISOString(),storage:'browser'};const next=[entry,...docs];await dataAdapter.saveSnapshot('integration-document-registry',next);setDocRegistry(next);setKonturMessage('Квитанция сохранена локально. Ничего не отправлено на сервер или в Контур.');}
+      if(local){const current=await dataAdapter.readSnapshot<LogEntry[]>('kontur-local-receipts')??[];await dataAdapter.saveSnapshot('kontur-local-receipts',[{id:crypto.randomUUID(),fileName:selected.name,sha256:sha,sizeBytes:selected.size,uploadedAt:new Date().toISOString(),storage:'browser',contentBase64:await base64(selected)} as unknown as LogEntry,...current]);const docs=await dataAdapter.readSnapshot<Array<Record<string,unknown>>>('integration-document-registry')??[];const entry={id:crypto.randomUUID(),title:selected.name,fileName:selected.name,category:'TAX_REPORT',sha256:sha,sizeBytes:selected.size,uploadedAt:new Date().toISOString(),storage:'browser',contentBase64:await base64(selected)};const next=[entry,...docs];await dataAdapter.saveSnapshot('integration-document-registry',next);setDocRegistry(next);setKonturMessage('Квитанция сохранена локально. Ничего не отправлено на сервер или в Контур.');}
       else {await dataAdapter.request('integrations/kontur/receipts',{method:'POST',body:JSON.stringify({fileName:selected.name,mimeType:selected.type,contentBase64:await base64(selected)})});const docs=await dataAdapter.request<any[]>('documents');setDocRegistry(docs.map(doc=>({title:doc.title,category:doc.category,...(doc.versions?.[0]??{})})));setKonturMessage('PDF-квитанция сохранена в реестре документов; SHA-256 проверен.');}
     }catch(error){setKonturMessage(error instanceof Error?error.message:'Не удалось сохранить PDF-квитанцию');}finally{setBusy(false);}
   }
+  async function syncOneC(){if(local){setOneCMessage('В локальном режиме OData отключён; файл обрабатывается только в браузере.');return;}setBusy(true);try{const result=await dataAdapter.request<{status:string;message:string}>('integrations/1c/sync',{method:'POST'});setOneCMessage(result.message??('Статус: '+result.status));}catch(error){setOneCMessage(error instanceof Error?error.message:'Синхронизация 1С недоступна');}finally{setBusy(false);}}
+  async function loadKonturReports(){if(local){setKonturMessage('В локальном режиме внешние статусы недоступны.');return;}setBusy(true);try{const result=await dataAdapter.request<{status:string;message?:string;reports?:unknown[]}>('integrations/kontur/reports');setReports(result.reports??[]);setKonturMessage(result.message??('Статус: '+result.status));}catch(error){setKonturMessage(error instanceof Error?error.message:'Не удалось прочитать статусы Контур.Экстерн');}finally{setBusy(false);}}
   async function syncKontur(){if(local){setKonturMessage('В локальном режиме внешняя синхронизация отключена.');return;}setBusy(true);try{const result=await dataAdapter.request<{status:string;message?:string;reports?:unknown[]}>('integrations/kontur/sync',{method:'POST'});setReports(result.reports??[]);setKonturMessage(result.message??('Статус: '+result.status));}catch(error){setKonturMessage(error instanceof Error?error.message:'Синхронизация недоступна');}finally{setBusy(false);}}
   async function registerOtherDocument(selected?:File) {
     if(!selected)return;const ext=selected.name.split('.').pop()?.toLowerCase()??'';
@@ -93,6 +96,8 @@ export default function IntegrationsPanel({role}:{role:string}) {
       {local?<Alert type="info" showIcon message="Локальное хранение" description="В режиме static разбор и сохранение выполняются в браузере (IndexedDB с fallback на localStorage). На сервер и во внешние сервисы данные не отправляются."/>:
         <Space wrap><Tag color={status?.oneC?.status==='configured'?'green':'default'}>1С: {status?.oneC?.status??'проверка'}</Tag><Tag color={status?.kontur?.status==='configured'?'green':'default'}>Контур: {status?.kontur?.status??'проверка'}</Tag><Text type="secondary">Секреты не передаются в браузер.</Text></Space>}
       <Typography.Title level={5}>Импорт сметы из 1С</Typography.Title>
+      <Button onClick={()=>void syncOneC()} loading={busy} disabled={local}>Синхронизировать 1С по OData</Button>
+      {oneCMessage&&<Alert type="info" showIcon message={oneCMessage}/>}
       <Space wrap>
         <Select value={section} onChange={setSection} options={[{value:'membershipBudget',label:'Смета по членским взносам'},{value:'targetBudget',label:'Смета по целевым взносам'}]} style={{minWidth:260}}/>
         <Select value={periodId} onChange={setPeriodId} options={Object.values(BUDGET_PERIODS).map(p=>({value:p.periodId,label:p.label}))} style={{minWidth:230}}/>
@@ -105,7 +110,7 @@ export default function IntegrationsPanel({role}:{role:string}) {
       </Card>}
       <Typography.Title level={5}>Контур.Экстерн</Typography.Title>
       <Upload accept=".pdf" maxCount={1} showUploadList={false} beforeUpload={uploadKonturReceipt}><Button loading={busy}>Загрузить PDF-квитанцию / протокол</Button></Upload>
-      <Button onClick={()=>void syncKontur()} loading={busy} disabled={local}>Синхронизировать статусы отчётности</Button>
+      <Space wrap><Button onClick={()=>void loadKonturReports()} loading={busy} disabled={local}>Получить статусы отчётности</Button><Button onClick={()=>void syncKontur()} loading={busy} disabled={local}>Синхронизировать статусы отчётности</Button></Space>
       {reports.length>0&&<List size="small" header="Статусы отчётности" dataSource={reports} renderItem={item=><List.Item>{JSON.stringify(item)}</List.Item>}/>}
       {konturMessage&&<Alert type="info" showIcon message={konturMessage}/>}
       <Typography.Title level={5}>Реестр прочих документов</Typography.Title>
