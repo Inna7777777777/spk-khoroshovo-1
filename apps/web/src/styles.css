@@ -1877,3 +1877,15 @@ html,body { background:var(--spk-pearl); color:var(--spk-ink); }
   .community-composer .ant-btn { width:100%; }
 }
 @media(prefers-reduced-motion:reduce) { .public-landing .public-info-card,.community-topic-card { transition:none!important; } }
+
+/* Final specificity pass: per-network surfaces and accessible CTA contrast. */
+.public-landing .public-hero-copy .ant-btn-primary,
+.public-landing .public-hero-copy .ant-btn-primary span { color:#fff!important; }
+.public-landing .public-messenger-card.messenger-max { background:linear-gradient(145deg,#fff 0%,#EAF0FF 100%)!important; }
+.public-landing .public-messenger-card.messenger-whatsapp { background:linear-gradient(145deg,#fff 0%,#E8F7F1 100%)!important; }
+.public-landing .public-messenger-card.messenger-vk { background:linear-gradient(145deg,#fff 0%,#EAF3FF 100%)!important; }
+.public-landing .public-messenger-card.messenger-telegram { background:linear-gradient(145deg,#fff 0%,#EAF8FF 100%)!important; }
+.public-landing .public-messenger-card.messenger-max { border-top-color:#2B5CFF!important; }
+.public-landing .public-messenger-card.messenger-whatsapp { border-top-color:#128C7E!important; }
+.public-landing .public-messenger-card.messenger-vk { border-top-color:#0077FF!important; }
+.public-landing .public-messenger-card.messenger-telegram { border-top-color:#229ED9!important; }
