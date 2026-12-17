@@ -1,0 +1,105 @@
+import { useMemo, useRef, useState } from 'react';
+import { Button, Card, Select, Slider, Space, Tag, Typography } from 'antd';
+
+const { Title, Text, Paragraph } = Typography;
+type CalendarEvent = { id:string; title:string; date:string; category:string; description:string; target:'calendar'|'meetings'|'billing'|'contacts' };
+const monthNames = ['Январь','Февраль','Март','Апрель','Май','Июнь','Июль','Август','Сентябрь','Октябрь','Ноябрь','Декабрь'];
+const monthIndex:Record<string,number> = {января:0,февраля:1,марта:2,апреля:3,мая:4,июня:5,июля:6,августа:7,сентября:8,октября:9,ноября:10,декабря:11};
+function dateKey(date:Date){return [date.getFullYear(),String(date.getMonth()+1).padStart(2,'0'),String(date.getDate()).padStart(2,'0')].join('-');}
+function parseDate(value:string):Date|null {
+  const iso=value.match(/^(\\d{4})-(\\d{2})-(\\d{2})/);
+  if(iso) return new Date(Number(iso[1]),Number(iso[2])-1,Number(iso[3]));
+  const numeric=value.match(/^(\\d{1,2})[.](\\d{1,2})[.](\\d{4})$/);
+  if(numeric) return new Date(Number(numeric[3]),Number(numeric[2])-1,Number(numeric[1]));
+  const ru=value.toLocaleLowerCase('ru-RU').match(/(\\d{1,2})\\s+([а-яё]+)\\s+(\\d{4})/);
+  if(ru && monthIndex[ru[2]]!==undefined) return new Date(Number(ru[3]),monthIndex[ru[2]],Number(ru[1]));
+  return null;
+}
+export default function PublicCalendarRadio({events=[]}:{events?:CalendarEvent[]}) {
+  const today=new Date();
+  const [view,setView]=useState(new Date(today.getFullYear(),today.getMonth(),1));
+  const [selected,setSelected]=useState(dateKey(today));
+  const [activeEvent,setActiveEvent]=useState<CalendarEvent|null>(null);
+  const [station,setStation]=useState('paradise');
+  const [playing,setPlaying]=useState(false);
+  const [volume,setVolume]=useState(35);
+  const [streamError,setStreamError]=useState(false);
+  const audioRef=useRef<HTMLAudioElement|null>(null);
+  const audioContextRef=useRef<AudioContext|null>(null);
+  const oscillatorsRef=useRef<OscillatorNode[]>([]);
+  const gainRef=useRef<GainNode|null>(null);
+  const years=Array.from({length:11},(_,i)=>today.getFullYear()-3+i);
+  const calendarEvents=useMemo(()=>{
+    const result=new Map<string,CalendarEvent[]>();
+    const add=(key:string,event:CalendarEvent)=>result.set(key,[...(result.get(key)??[]),event]);
+    events.forEach(event=>{const d=parseDate(event.date);if(d)add(dateKey(d),event);});
+    for(let year=view.getFullYear()-1;year<=view.getFullYear()+1;year++){
+      for(let month=0;month<12;month++){
+        add(dateKey(new Date(year,month,10)),{id:'dues-'+year+'-'+month,title:'Срок оплаты членского взноса',date:'10 число месяца',category:'Платежи',description:'Членский взнос оплачивается не позднее 10-го числа следующего месяца.',target:'billing'});
+        const first=new Date(year,month,1),last=new Date(year,month+1,0);
+        if(month===10||month===11||month===0||month===1||month===2||month===3){
+          for(let day=1;day<=last.getDate();day++){const d=new Date(year,month,day);if(d.getDay()===1)add(dateKey(d),{id:'tko-'+dateKey(d),title:'Вывоз ТКО — зимний график',date:d.toLocaleDateString('ru-RU'),category:'ТКО',description:'Зимний график вывоза ТКО — по понедельникам. Время и возможные изменения уточняются у регионального оператора.',target:'contacts'});}
+        }
+      }
+    }
+    return result;
+  },[events,view]);
+  const year=view.getFullYear(),month=view.getMonth();
+  const offset=(new Date(year,month,1).getDay()+6)%7;
+  const daysInMonth=new Date(year,month+1,0).getDate();
+  const cells=Array.from({length:Math.ceil((offset+daysInMonth)/7)*7},(_,i)=>i-offset+1);
+  const selectedEvents=calendarEvents.get(selected)??[];
+  const streams=[
+    {value:'paradise',label:'Radio Paradise',url:'https://stream.radioparadise.com/aac-320'},
+    {value:'groovesalad',label:'SomaFM — Groove Salad',url:'https://ice1.somafm.com/groovesalad-128-mp3'},
+    {value:'missioncontrol',label:'SomaFM — Mission Control',url:'https://ice1.somafm.com/missioncontrol-128-mp3'}
+  ];
+  function stopGenerated(){oscillatorsRef.current.forEach(o=>{try{o.stop();}catch{}});oscillatorsRef.current=[];gainRef.current?.disconnect();gainRef.current=null;}
+  async function playGenerated(){
+    const AudioContextClass=window.AudioContext;
+    if(!AudioContextClass)return;
+    const context=audioContextRef.current??new AudioContextClass();
+    audioContextRef.current=context;
+    await context.resume();
+    stopGenerated();
+    const gain=context.createGain();gain.gain.value=volume/100*0.12;gain.connect(context.destination);gainRef.current=gain;
+    [174.61,220,261.63].forEach((frequency,index)=>{const oscillator=context.createOscillator();const voice=context.createGain();oscillator.type='sine';oscillator.frequency.value=frequency;voice.gain.value=[0.35,0.22,0.16][index];oscillator.connect(voice);voice.connect(gain);oscillator.start();oscillatorsRef.current.push(oscillator);});
+    setPlaying(true);
+  }
+  async function togglePlayback(){
+    if(station==='local'){if(playing){stopGenerated();setPlaying(false);}else await playGenerated();return;}
+    if(!audioRef.current)return;
+    if(playing){audioRef.current.pause();setPlaying(false);}else{try{await audioRef.current.play();setStreamError(false);setPlaying(true);}catch{setStreamError(true);setPlaying(false);}}
+  }
+  function chooseStation(value:string){if(audioRef.current)audioRef.current.pause();stopGenerated();setPlaying(false);setStreamError(false);setStation(value);}
+  function changeVolume(value:number){setVolume(value);if(gainRef.current)gainRef.current.gain.value=value/100*0.12;if(audioRef.current)audioRef.current.volume=value/100;}
+  return <section className="public-calendar-radio-grid">
+    <Card className="public-calendar-card" title={<Title level={3}>Календарь событий</Title>}>
+      <div className="public-calendar-controls">
+        <Button onClick={()=>setView(new Date(year,month-1,1))} aria-label="Предыдущий месяц">‹</Button>
+        <Select aria-label="Месяц" value={month} onChange={m=>setView(new Date(year,m,1))} options={monthNames.map((label,value)=>({label,value}))} />
+        <Select aria-label="Год" value={year} onChange={y=>setView(new Date(y,month,1))} options={years.map(value=>({label:String(value),value}))}/>
+        <Button onClick={()=>setView(new Date(year,month+1,1))} aria-label="Следующий месяц">›</Button>
+        <Button onClick={()=>{setView(new Date(today.getFullYear(),today.getMonth(),1));setSelected(dateKey(today));setActiveEvent(null);}}>Сегодня</Button>
+      </div>
+      <div className="public-calendar-grid" role="grid" aria-label={monthNames[month]+' '+year}>
+        {['Пн','Вт','Ср','Чт','Пт','Сб','Вс'].map(day=><strong className="public-calendar-weekday" key={day}>{day}</strong>)}
+        {cells.map((day,index)=>{const valid=day>0&&day<=daysInMonth;const key=valid?dateKey(new Date(year,month,day)):'';const has=valid&&(calendarEvents.get(key)?.length??0)>0;return <button key={index} type="button" disabled={!valid} className={`public-calendar-day ${key===selected?'is-selected':''} ${has?'has-events':''} ${valid&&key===dateKey(today)?'is-today':''}`} onClick={()=>{if(valid){setSelected(key);setActiveEvent(null);}}} aria-label={valid?new Date(year,month,day).toLocaleDateString('ru-RU')+(has?', есть события':''):undefined}>{valid?day:''}{has&&<i/>}</button>;})}
+      </div>
+      <div className="public-calendar-event-list"><strong>События на {new Date(selected+'T12:00:00').toLocaleDateString('ru-RU',{dateStyle:'long'})}</strong>
+        {selectedEvents.length?selectedEvents.map(event=><button type="button" key={event.id} className="public-calendar-event" onClick={()=>setActiveEvent(event)}><span>{event.title}</span><Tag color="gold">{event.category}</Tag></button>):<Text type="secondary">На эту дату опубликованных событий нет.</Text>}
+      </div>
+      {activeEvent&&<div className="public-calendar-detail"><Title level={4}>{activeEvent.title}</Title><Text strong>{activeEvent.date} · {activeEvent.category}</Text><Paragraph>{activeEvent.description}</Paragraph><a href={activeEvent.target==='billing'?'#budget':activeEvent.target==='contacts'?'#contacts':'#meetings'}>Перейти к разделу <span aria-hidden="true">→</span></a></div>}
+    </Card>
+    <Card className="public-radio-card" title={<Title level={3}>Радио и музыка</Title>}>
+      <audio ref={audioRef} src={station==='local'?undefined:streams.find(s=>s.value===station)?.url} preload="none" onError={()=>{setStreamError(true);setPlaying(false);}} onEnded={()=>setPlaying(false)}/>
+      <Space direction="vertical" size="middle" style={{width:'100%'}}>
+        <Select value={station} onChange={chooseStation} options={[...streams.map(s=>({value:s.value,label:s.label})),{value:'local',label:'Спокойная фоновая музыка (офлайн)'}]} />
+        <Button type="primary" onClick={()=>void togglePlayback()}>{playing?'Пауза':'Играть'}</Button>
+        {streamError&&<div className="public-radio-error" role="status">Этот поток временно недоступен в браузере. Выбери другую станцию или включи локальную фоновую музыку.</div>}
+        <label className="public-radio-volume">Громкость <Slider min={0} max={100} value={volume} onChange={changeVolume}/></label>
+        {station==='local'&&<Text type="secondary">Нежный оригинальный звуковой фон генерируется на устройстве после нажатия «Играть».</Text>}
+      </Space>
+    </Card>
+  </section>;
+}
