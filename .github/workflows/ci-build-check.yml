@@ -43,6 +43,9 @@ jobs:
       - name: Type-check all workspace packages
         run: pnpm -r --if-present run lint
 
+      - name: Build API
+        run: pnpm --filter @spk/api build
+
       - name: Run API unit tests
         run: pnpm --filter @spk/api test
 
@@ -51,3 +54,11 @@ jobs:
 
       - name: Build web frontend
         run: pnpm --filter @spk/web build
+
+      - name: Build web frontend with API data source
+        run: pnpm --filter @spk/web build
+        env:
+          VITE_BASE_PATH: /
+          VITE_USE_API: 'true'
+          VITE_DATA_SOURCE: api
+          VITE_API_URL: /api
