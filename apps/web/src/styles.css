@@ -983,3 +983,14 @@ html[data-contrast="high"] .admin-console .ant-typography-secondary { color:#111
 .local-cabinet .ant-btn-primary, .accounting-cabinet .ant-btn-primary, .admin-console .ant-btn-primary { background: #087f83; border-color: #087f83; color: #fff; }
 .local-cabinet .ant-btn-primary:hover, .accounting-cabinet .ant-btn-primary:hover, .admin-console .ant-btn-primary:hover { background: #06696c; border-color: #06696c; }
 .local-cabinet .ant-tag-gold, .accounting-cabinet .ant-tag-gold, .admin-console .ant-tag-gold { color: #714608; background: #fff0c7; border-color: #c28a2b; }
+
+/* Cabinet navigation replaces the legacy forest-green surfaces with turquoise and ochre. */
+.portal-shell .ant-layout-sider,
+.portal-shell .ant-menu-dark,
+.portal-shell .ant-menu-dark > .ant-menu { background: #087f83 !important; }
+.portal-shell .ant-menu-dark .ant-menu-item-selected { background: #a66a12 !important; color: #fff !important; }
+.portal-shell .ant-menu-dark .ant-menu-item:hover { background: #0b9693 !important; }
+.portal-shell .ant-menu-dark .ant-menu-item-selected:hover { background: #8f5b0c !important; }
+.portal-shell .portal-page-title { color: #075f63 !important; }
+.portal-shell .ant-btn-primary { background: #087f83; border-color: #087f83; }
+.portal-shell .ant-btn-primary:hover { background: #06696c !important; border-color: #06696c !important; }
