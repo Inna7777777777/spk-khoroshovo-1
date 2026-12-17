@@ -1374,3 +1374,14 @@ html[data-contrast="high"] .public-messenger-card .ant-card-body .ant-typography
 .public-community-section .ant-input,.public-community-section textarea { color:#142f34; }
 html[data-contrast="high"] .public-community-section .community-entry p,
 html[data-contrast="high"] .public-community-section .ant-typography { color:#000!important;opacity:1!important; }
+
+
+/* Embedded music platform players */
+.public-external-music-card { margin-top:14px; }
+.public-external-music-card .ant-select { max-width:100%; }
+.external-music-iframe { display:block;width:100%;min-height:300px;border:0;border-radius:12px;background:#f5f7fa;margin-top:14px; }
+.external-music-open-card { display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;padding:14px;margin-top:12px;border:1px solid #b9d6e8;border-radius:12px;background:#eff8ff; }
+.external-music-quick-links { display:flex;flex-direction:column;gap:8px;margin-top:14px;padding-top:12px;border-top:1px solid #d6e4e8; }
+.public-external-music-card .ant-typography { opacity:1;color:#17383d; }
+html[data-contrast="high"] .external-music-open-card { background:#fff;border:2px solid #000;color:#000; }
+html[data-contrast="high"] .external-music-iframe { border:2px solid #000; }
