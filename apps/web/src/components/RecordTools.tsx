@@ -42,7 +42,7 @@ export default function RecordTools<T extends RecordRow>({ rows, fileName, statu
   return <div className="record-tools">
     <Space wrap style={{ width: '100%', marginBottom: 12 }}>
       <Input.Search allowClear value={query} onChange={event => setQuery(event.target.value)} placeholder="Поиск по таблице" style={{ minWidth: 220, flex: 1 }} />
-      {statuses.length > 0 && <Select value={status} onChange={setStatus} style={{ minWidth: 170 }} options={[{ value: 'all', label: 'Все статусы' }, ...statuses.map(value => ({ value, label: value }))]} />}
+      {statuses.length > 0 && <Select value={status} onChange={setStatus} style={{ minWidth: 170 }} options={[{ value: 'all', label: 'Все значения' }, ...statuses.map(value => ({ value, label: value }))]} />}
       <Button onClick={exportCsv}>Экспорт CSV</Button>
       <Button onClick={exportJson}>Экспорт JSON</Button>
     </Space>
