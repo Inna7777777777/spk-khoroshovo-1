@@ -8,7 +8,7 @@ type DocType = 'PAYMENT_NOTICE'|'PRETRIAL_CLAIM';
 type RecipientStatus = 'SPK_MEMBER'|'NON_MEMBER_RIGHTHOLDER';
 type Channel = 'MAX'|'VK'|'TELEGRAM'|'WHATSAPP'|'EMAIL'|'REGISTERED_MAIL';
 type ClaimPreview = { documentType:DocType;recipientStatus:RecipientStatus;documentNumber:string;documentDate:string;period:string;principalRub:string;penaltyRub:string;totalRub:string;dueDate:string;text:string;bankDetailsConfigured:boolean;channel?:Channel;status?:string };
-type Recipient = {id:string;fullName:string;phone:string;recipientStatus:RecipientStatus};
+type Recipient = {id:string;fullName:string;phone:string;email?:string|null;recipientStatus:RecipientStatus};
 type HistoryRow = {id:string;documentNumber:string;documentType:DocType;recipientStatus:RecipientStatus;principalRub:string;penaltyRub:string;totalRub:string;channel:Channel;status:string;createdAt:string};
 const labels:Record<string,string>={SENT:'Отправлено',NOT_CONFIGURED:'Канал не настроен',NOT_LINKED:'Нет добровольной привязки канала',FAILED:'Ошибка отправки',PREPARED_FOR_POST:'Подготовлено для печати'};
 const rub=(v:string)=>Number(v.replace(',','.')).toLocaleString('ru-RU',{minimumFractionDigits:2,maximumFractionDigits:2});
@@ -29,6 +29,7 @@ export default function ClaimsPanel({staticMode=false}:{staticMode?:boolean}){
  const [recipientUserId,setRecipientUserId]=useState('');
  const [recipientName,setRecipientName]=useState('');
  const [recipientAddress,setRecipientAddress]=useState('');
+ const [recipientEmail,setRecipientEmail]=useState('');
  const [period,setPeriod]=useState(new Date().toISOString().slice(0,7));
  const [principalRub,setPrincipalRub]=useState('');
  const [dueDate,setDueDate]=useState('');
@@ -41,7 +42,7 @@ export default function ClaimsPanel({staticMode=false}:{staticMode?:boolean}){
  const [busy,setBusy]=useState(false);
  const [error,setError]=useState('');
  const [modeNotice,setModeNotice]=useState('');
- const payload=useMemo(()=>({documentType,recipientStatus,recipientUserId:recipientUserId||undefined,recipientName,recipientAddress,period,principalRub,dueDate:dueDate||undefined,voluntaryDueDate:voluntaryDueDate||undefined,documentNumber:documentNumber||undefined}),[documentType,recipientStatus,recipientUserId,recipientName,recipientAddress,period,principalRub,dueDate,voluntaryDueDate,documentNumber]);
+ const payload=useMemo(()=>({documentType,recipientStatus,recipientUserId:recipientUserId||undefined,recipientName,recipientEmail,recipientAddress,period,principalRub,dueDate:dueDate||undefined,voluntaryDueDate:voluntaryDueDate||undefined,documentNumber:documentNumber||undefined}),[documentType,recipientStatus,recipientUserId,recipientName,recipientEmail,recipientAddress,period,principalRub,dueDate,voluntaryDueDate,documentNumber]);
  async function loadHistory(){
   if(staticMode){setHistory((await dataAdapter.readSnapshot<HistoryRow[]>('claims-history-local'))??[]);return;}
   try{setHistory(await api<HistoryRow[]>('claims/history'));}catch(e){setError(e instanceof Error?e.message:'Не удалось загрузить историю');}
@@ -80,8 +81,9 @@ export default function ClaimsPanel({staticMode=false}:{staticMode?:boolean}){
    <Row gutter={[12,12]}>
     <Col xs={24} md={12}><Text strong>Тип документа</Text><Select style={{width:'100%'}} value={documentType} onChange={v=>{setDocumentType(v);setPreview(null);}} options={[{value:'PAYMENT_NOTICE',label:'Уведомление об оплате'},{value:'PRETRIAL_CLAIM',label:'Досудебная претензия о погашении задолженности'}]}/></Col>
     <Col xs={24} md={12}><Text strong>Статус получателя</Text><Select style={{width:'100%'}} value={recipientStatus} onChange={v=>{setRecipientStatus(v);setPreview(null);}} options={[{value:'SPK_MEMBER',label:'Член СПК'},{value:'NON_MEMBER_RIGHTHOLDER',label:'Правообладатель, не являющийся членом СПК'}]}/></Col>
-    {!staticMode&&<Col span={24}><Text strong>Получатель из реестра (необязательно)</Text><Select showSearch allowClear style={{width:'100%'}} optionFilterProp="label" value={recipientUserId||undefined} placeholder="Выбрать получателя" options={recipients.map(r=>({value:r.id,label:r.fullName+' · '+r.phone,recipientStatus:r.recipientStatus}))} onChange={id=>{setRecipientUserId(id??'');const selected=recipients.find(r=>r.id===id);if(selected){setRecipientName(selected.fullName);setRecipientStatus(selected.recipientStatus);}}}/></Col>}
+    {!staticMode&&<Col span={24}><Text strong>Получатель из реестра (необязательно)</Text><Select showSearch allowClear style={{width:'100%'}} optionFilterProp="label" value={recipientUserId||undefined} placeholder="Выбрать получателя" options={recipients.map(r=>({value:r.id,label:r.fullName+' · '+r.phone,recipientStatus:r.recipientStatus}))} onChange={id=>{setRecipientUserId(id??'');const selected=recipients.find(r=>r.id===id);if(selected){setRecipientName(selected.fullName);setRecipientEmail(selected.email??'');setRecipientStatus(selected.recipientStatus);}}}/></Col>}
     <Col xs={24} md={12}><Text strong>ФИО / наименование получателя</Text><Input value={recipientName} onChange={e=>{setRecipientName(e.target.value);setRecipientUserId('');}} maxLength={240}/></Col>
+    <Col xs={24} md={12}><Text strong>E-mail получателя (для отправки по почте)</Text><Input type="email" value={recipientEmail} onChange={e=>setRecipientEmail(e.target.value)} maxLength={254}/></Col>
     <Col xs={24} md={12}><Text strong>Почтовый адрес</Text><Input value={recipientAddress} onChange={e=>setRecipientAddress(e.target.value)} maxLength={500}/></Col>
     <Col xs={24} md={8}><Text strong>Период начисления / просрочки</Text><Input placeholder="YYYY-MM" value={period} onChange={e=>setPeriod(e.target.value)}/></Col>
     <Col xs={24} md={8}><Text strong>Основной долг / сумма, ₽</Text><Input inputMode="decimal" value={principalRub} onChange={e=>setPrincipalRub(e.target.value)}/></Col>
