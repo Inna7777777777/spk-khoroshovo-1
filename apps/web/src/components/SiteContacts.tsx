@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
-import { Button, Card, Col, Divider, Input, Row, Space, Tag, Typography, message } from 'antd';
+import { Button, Card, Col, Divider, Input, Row, Space, Typography, message } from 'antd';
 import { dataAdapter } from '../lib/dataAdapter';
 
-const { Text, Title } = Typography;
+const { Text } = Typography;
 type Contact = { id:string; role:string; phone?:string; email?:string };
 type Messenger = { id:'max'|'whatsapp'|'vk'|'telegram'; label:string; url:string|null; note:string };
 type BotSettings = { maxUrl:string; whatsappUrl:string };
