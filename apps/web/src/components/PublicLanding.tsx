@@ -165,7 +165,7 @@ async function fetchApiData(force: boolean): Promise<LoadedPublicData> {
   const request = <T,>(path: string) => fetchJson<T>(`${base}${path}`, force);
   const landingResponse = await request<LandingApiPayload>('/landing');
   const landing = landingResponse.data ?? landingResponse;
-  const serverBotConfig = await request<{bots:Array<{id:string;url:string|null;status:string}>}>('/messengers').catch(()=>({bots:[]}));
+  const serverBotConfig = { bots: Array.isArray((landing as any).messengerBots) ? (landing as any).messengerBots as Array<{id:string;url:string|null;status:string}> : [] };
   const mergeServerBotUrls = (links:MessengerLink[]) => links.map(link => {
     const configured = serverBotConfig.bots.find(bot => bot.id === link.id && bot.status === 'configured' && isSafeExternalUrl(bot.url));
     return configured ? {...link,url:configured.url,note:link.note || 'Адрес получен из серверной конфигурации.'} : link;
