@@ -228,16 +228,16 @@ function ForumPage({session}:{session:Session}){
 function ContactsPage({session,onEdit}:{session:Session;onEdit:()=>void}){
  const channels=useResource<Array<{id:string;label:string;url:string|null;note:string}>>('messengers');
  const canEdit=hasPermission(session.assignedRoles,'landing:edit_messengers');
- const safeExternal=(value:string|null)=>{if(!value)return false;try{return ['http:','https:'].includes(new URL(value).protocol)}catch{return false}};
+ const safeExternal=(value:string|null)=>{if(!value)return false;try{const url=new URL(value);return url.protocol==='https:'&&!url.username&&!url.password}catch{return false}};
  return <><Title level={2}>Контакты СПК «Хорошово-1»</Title>
  <Row gutter={[16,16]}>
- <Col xs={24} md={12}><Card title="Рабочий телефон"><Title level={4}><a href={`tel:${SPK_REQUISITES.phone.replace(/[^+0-9]/g,'')}`}>{SPK_REQUISITES.phone}</a></Title><Text type="secondary">Служебный телефон из реквизитов кооператива.</Text></Card></Col>
+ <Col xs={24} md={12}><Card title="Рабочий телефон"><Title level={4}><a href="tel:+79778285015">+7 977 828 50 15</a></Title><Text type="secondary">Служебный телефон из реквизитов кооператива.</Text></Card></Col>
  <Col xs={24} md={12}><Card title="Электронная почта"><Tag color="gold">Ожидает публикации</Tag><Paragraph>В старых репозиториях обнаружены разные адреса. До подтверждения актуального адреса ссылка не размещается.</Paragraph></Card></Col>
  <Col xs={24} md={12}><Card title="График работы"><Tag color="gold">Ожидает публикации</Tag></Card></Col>
  <Col xs={24} md={12}><Card title="Местоположение"><a href="https://yandex.ru/maps/?ll=38.8144%2C55.1417&z=14" target="_blank" rel="noopener noreferrer">Открыть карту территории <ArrowRightOutlined/></a></Card></Col>
  </Row>
  <Card title="Официальные каналы и чаты" style={{marginTop:16}}>{channels.error?<Alert type="info" message="Ссылки на каналы пока недоступны"/>:<List loading={channels.loading} dataSource={channels.data??[]} renderItem={c=><List.Item>{safeExternal(c.url)?<a href={c.url!} target="_blank" rel="noopener noreferrer">{c.label} — {c.note}</a>:<span>{c.label} · Ожидает публикации</span>}</List.Item>}/>}</Card>
- <Row gutter={[16,16]} style={{marginTop:16}}><Col xs={24} md={12}><Card title="Вывоз ТКО"><Text strong>ООО «Каширский региональный оператор»</Text><Paragraph>Договор № КРО2019-9003083. Телефон диспетчерской и часы работы ожидают подтверждения.</Paragraph><Tag color="gold">Ожидает публикации</Tag></Card></Col><Col xs={24} md={12}><Card title="Расчистка снега"><Paragraph>Подрядчик и служебный контакт в проверенных материалах не найдены.</Paragraph><Tag color="gold">Ожидает публикации</Tag></Card></Col></Row>
+ <Row gutter={[16,16]} style={{marginTop:16}}><Col xs={24} md={12}><Card title="Вывоз ТКО"><Text strong>ООО «Каширский региональный оператор»</Text><Paragraph>График вывоза: лето (01.05–31.10) — 3 контейнера 1,1 м³ три раза в неделю; зима (01.11–30.04) — 2 контейнера по понедельникам. Телефон диспетчерской ООО «Каширский региональный оператор» (договор № КРО2019-9003083) ожидает публикации.</Paragraph></Card></Col><Col xs={24} md={12}><Card title="Расчистка снега"><Paragraph>Связь по вопросам расчистки — через правление. Прямой номер подрядчика ожидает публикации.</Paragraph></Card></Col></Row>
  <Space style={{marginTop:16}}><Button type="primary" onClick={()=>window.dispatchEvent(new CustomEvent('spk:navigate',{detail:'appeals'}))}>Направить обращение</Button>{canEdit&&<Button onClick={onEdit}>Редактировать ссылки и каналы</Button>}</Space>
  </>;
 }
