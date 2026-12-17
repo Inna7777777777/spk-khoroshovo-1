@@ -1,6 +1,7 @@
 // Публичные типы данных. Сами значения хранятся в apps/web/public/data/*.json.
 export type NetworkStatus = 'ok' | 'seasonal' | 'warning' | 'pending';
 export type PublicChannelId = 'max' | 'whatsapp' | 'vk' | 'telegram';
+export type MessengerConfigurationStatus = 'configured' | 'not_configured';
 
 export interface InfrastructureItem { id: string; title: string; status: NetworkStatus; stateLabel: string; detail: string; }
 export interface BudgetLine { id: string; label: string; planRub: number | null; spentRub: number | null; note?: string; documents?: PublicDocument[]; }
