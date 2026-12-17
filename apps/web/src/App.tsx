@@ -155,8 +155,8 @@ function Plots(){return <><Title level={2}>Реестр участков</Title>
 function CalendarPage(){
  const r=useResource<EventItem[]>('calendar/events');
  const [selected,setSelected]=useState<EventItem|null>(null);
- const safeLink=(raw:string)=>{try{const url=new URL(raw,window.location.origin);if(url.protocol!=='https:'&&url.protocol!=='http:')return null;if(url.origin===window.location.origin){const base=import.meta.env.BASE_URL||'/';return url.pathname.startsWith(base)?url.pathname+url.search+url.hash:base+url.pathname.replace(/^\\//,'')+url.search+url.hash;}return url.href;}catch{return null;}};
- const navigateInternal=(raw:string)=>{const path=raw.split(/[?#]/)[0]!.replace(/^\\//,'').replace(/\\/$/,'').toLowerCase();const target=path==='meetings'||path==='meeting'?'meetings':path==='appeals'||path==='appeal'?'appeals':path==='documents'||path==='document'?'documents':null;if(target)window.dispatchEvent(new CustomEvent('spk:navigate',{detail:target}));return !!target;};
+ const safeLink=(raw:string)=>{try{const url=new URL(raw,window.location.origin);if(url.protocol!=='https:'&&url.protocol!=='http:')return null;if(url.origin===window.location.origin){const base=import.meta.env.BASE_URL||'/';return url.pathname.startsWith(base)?url.pathname+url.search+url.hash:base+url.pathname.replace(/^\//,'')+url.search+url.hash;}return url.href;}catch{return null;}};
+ const navigateInternal=(raw:string)=>{const path=raw.split(/[?#]/)[0]!.replace(/^\//,'').replace(/\/$/,'').toLowerCase();const target=path==='meetings'||path==='meeting'?'meetings':path==='appeals'||path==='appeal'?'appeals':path==='documents'||path==='document'?'documents':null;if(target)window.dispatchEvent(new CustomEvent('spk:navigate',{detail:target}));return !!target;};
  const linkProps=(raw:string)=>({onClick:(event:MouseEvent<HTMLAnchorElement>)=>{if(navigateInternal(raw))event.preventDefault();}});
  if(r.loading)return <Spin/>;
  if(r.error)return <Alert type="info" showIcon message="События пока недоступны" description={r.error}/>;
