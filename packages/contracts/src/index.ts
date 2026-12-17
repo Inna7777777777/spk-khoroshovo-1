@@ -32,3 +32,35 @@ export interface SessionContextResponse {
   assignedRoles: RoleCode[];
   activeRole: RoleCode;
 }
+
+export type ClaimDocumentType = 'PAYMENT_NOTICE' | 'PRETRIAL_CLAIM';
+export type ClaimRecipientStatus = 'SPK_MEMBER' | 'NON_MEMBER_RIGHTHOLDER';
+export type ClaimDeliveryChannel = 'MAX' | 'VK' | 'TELEGRAM' | 'WHATSAPP' | 'EMAIL' | 'REGISTERED_MAIL';
+export type ClaimDeliveryStatus = 'SENT' | 'NOT_CONFIGURED' | 'NOT_LINKED' | 'FAILED' | 'PREPARED_FOR_POST';
+export interface ClaimDocumentInput {
+  documentType: ClaimDocumentType;
+  recipientStatus: ClaimRecipientStatus;
+  recipientUserId?: string;
+  recipientName: string;
+  recipientAddress?: string;
+  period: string;
+  principalRub: string;
+  dueDate?: string;
+  voluntaryDueDate?: string;
+  documentNumber?: string;
+  documentDate?: string;
+  channel?: ClaimDeliveryChannel;
+}
+export interface ClaimDocumentPreview {
+  documentType: ClaimDocumentType;
+  recipientStatus: ClaimRecipientStatus;
+  documentNumber: string;
+  documentDate: string;
+  period: string;
+  principalRub: string;
+  penaltyRub: string;
+  totalRub: string;
+  dueDate: string;
+  text: string;
+  bankDetailsConfigured: boolean;
+}
