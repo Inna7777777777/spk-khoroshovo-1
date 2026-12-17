@@ -162,11 +162,9 @@ async function fetchApiData(force: boolean): Promise<LoadedPublicData> {
   if (!landing.landing && landing.content && typeof landing.content === 'object') {
     const sections = landing.content as Record<string, any>;
     const dataBase = `${import.meta.env.BASE_URL}data/`;
-    const [base, infrastructureFallback, membershipFallback, targetFallback, announcementsFallback, accessFallback, messengersFallback, weatherFallbackData] = await Promise.all([
+    const [base, infrastructureFallback, announcementsFallback, accessFallback, messengersFallback, weatherFallbackData] = await Promise.all([
       fetchJson<Omit<PublicContent,'infrastructure'|'budget'|'targetBudget'|'accessPoints'|'messengerLinks'>>(`${dataBase}landing.json`,force),
       fetchJson<InfrastructureItem[]>(`${dataBase}infrastructure.json`,force),
-      fetchJson<BudgetLine[]>(`${dataBase}budget-membership.json`,force),
-      fetchJson<BudgetLine[]>(`${dataBase}budget-target.json`,force),
       fetchJson<Announcement[]>(`${dataBase}announcements.json`,force),
       fetchJson<AccessPoint[]>(`${dataBase}access-points.json`,force),
       fetchJson<MessengerLink[]>(`${dataBase}messengers.json`,force),

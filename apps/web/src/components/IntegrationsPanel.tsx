@@ -53,7 +53,7 @@ export default function IntegrationsPanel({role}:{role:string}) {
           const month=typeof row.monthRub==='number'?row.monthRub:null;
           const year=typeof row.yearRub==='number'?row.yearRub:(month===null?null:month*12);
           const period=typeof row.periodRub==='number'?row.periodRub:(year===null?month===null?null:month*meta.months:year*meta.months/12);
-          return {...row,id:String(row.id??'local-'+index),planRub:meta.months===17?period:year,spentRub:null};
+          return {...row,id:String(row.id??'local-'+index),label:String(row.label??('Статья '+(index+1))),note:String(row.note??row.status??''),planRub:meta.months===17?period:year,spentRub:null};
         });
         const calculated=calculateBudgetPeriod(periodId,lines); const total=lines.reduce((sum,row)=>sum+(Number(row.planRub)||0),0);
         const yearTotal=meta.months===17?total*12/17:total;
@@ -106,7 +106,7 @@ export default function IntegrationsPanel({role}:{role:string}) {
       <Typography.Title level={5}>Контур.Экстерн</Typography.Title>
       <Upload accept=".pdf" maxCount={1} showUploadList={false} beforeUpload={uploadKonturReceipt}><Button loading={busy}>Загрузить PDF-квитанцию / протокол</Button></Upload>
       <Button onClick={()=>void syncKontur()} loading={busy} disabled={local}>Синхронизировать статусы отчётности</Button>
-      {reports.length>0&&<List size="small" header="Статусы отчётности" dataSource={reports} renderItem={(item,index)=><List.Item>{JSON.stringify(item)}</List.Item>}/>}
+      {reports.length>0&&<List size="small" header="Статусы отчётности" dataSource={reports} renderItem={item=><List.Item>{JSON.stringify(item)}</List.Item>}/>}
       {konturMessage&&<Alert type="info" showIcon message={konturMessage}/>}
       <Typography.Title level={5}>Реестр прочих документов</Typography.Title>
       <Upload accept=".csv,.json,.xlsx,.pdf" maxCount={1} showUploadList={false} beforeUpload={registerOtherDocument}><Button loading={busy}>Зарегистрировать протокол / отчёт / выгрузку</Button></Upload>
