@@ -9,7 +9,7 @@ type RecipientStatus = 'SPK_MEMBER'|'NON_MEMBER_RIGHTHOLDER';
 type Channel = 'MAX'|'VK'|'TELEGRAM'|'WHATSAPP'|'EMAIL'|'REGISTERED_MAIL';
 type ClaimPreview = { documentType:DocType;recipientStatus:RecipientStatus;documentNumber:string;documentDate:string;period:string;principalRub:string;penaltyRub:string;totalRub:string;dueDate:string;text:string;bankDetailsConfigured:boolean;channel?:Channel;status?:string };
 type Recipient = {id:string;fullName:string;phone:string;email?:string|null;recipientStatus:RecipientStatus};
-type HistoryRow = {id:string;documentNumber:string;documentType:DocType;recipientStatus:RecipientStatus;principalRub:string;penaltyRub:string;totalRub:string;channel:Channel;status:string;createdAt:string};
+type HistoryRow = {id:string;documentNumber:string;documentType:DocType;recipientStatus:RecipientStatus;principalRub:string;penaltyRub:string;totalRub:string;channel?:Channel|null;status:string;createdAt:string};
 const labels:Record<string,string>={SENT:'Отправлено',NOT_CONFIGURED:'Канал не настроен',NOT_LINKED:'Нет добровольной привязки канала',FAILED:'Ошибка отправки',PREPARED_FOR_POST:'Подготовлено для печати'};
 const rub=(v:string)=>Number(v.replace(',','.')).toLocaleString('ru-RU',{minimumFractionDigits:2,maximumFractionDigits:2});
 function makeLocalPreview(input:{documentType:DocType;recipientStatus:RecipientStatus;recipientName:string;recipientAddress:string;period:string;principalRub:string;dueDate?:string;voluntaryDueDate?:string;documentNumber:string}):ClaimPreview{
