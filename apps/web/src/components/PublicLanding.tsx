@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Alert, Button, Card, Col, Modal, Progress, Row, Segmented, Skeleton, Space, Tag, Typography } from 'antd';
 import { BUDGET_PERIODS, calculateBudgetPeriod, dataAdapter, type BudgetPeriod, type BudgetPeriodId } from '../lib/dataAdapter';
+import PublicCalendarRadio from './PublicCalendarRadio';
 import {
   ArrowRightOutlined, CalendarOutlined, EnvironmentOutlined,
   EyeOutlined, SafetyCertificateOutlined, ThunderboltOutlined, WifiOutlined,
@@ -608,6 +609,7 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
             <CalendarOutlined /><div><button type="button" className="public-event-title" onClick={()=>setSelectedPublicEvent({id:item.id,title:item.title,date:item.date,category:"Собрание",description:item.detail??"Информация о собрании доступна в личном кабинете.",target:"meetings"})}>{item.title}</button><span>{item.date}</span></div>
           </article>) : <p className="public-empty-state">Ближайшие даты собраний пока не опубликованы.</p>}
         </div>
+        <PublicCalendarRadio events={publicCalendarItems} />
         <div className="public-meetings">{publicCalendarItems.map(item => <article className="public-meeting" key={item.id}><CalendarOutlined /><div><button type="button" className="public-event-title" onClick={()=>setSelectedPublicEvent(item)}>{item.title}</button><span>{item.date} · {item.category}</span></div></article>)}</div>
         <p className="public-source-note">В списке могут отображаться как опубликованные сведения, так и действующие регламентные положения. Проект протокола не означает, что документ подписан.</p>
         {apiEnabled && <Button type="link" onClick={()=>onLogin()}>Документы и решения в кабинете <ArrowRightOutlined /></Button>}
