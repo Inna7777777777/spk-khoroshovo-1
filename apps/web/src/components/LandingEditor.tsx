@@ -99,14 +99,6 @@ export default function LandingEditor({ role }: { role: RoleCode }) {
       const previous = (content[section] ?? {}) as Record<string, any>;
       // Preserve fields not editable by this role. In particular, chairman/board
       // may revise estimate plans but must not erase accountant-entered actuals.
-      if ((section === 'membershipBudget' || section === 'targetBudget') && !canEditActuals) {
-        const previousLines = Array.isArray(previous.lines) ? previous.lines : [];
-        const actuals = new Map(previousLines.map((line: Record<string, any>) => [String(line.id), line.spentRub ?? null]));
-        values.lines = (values.lines ?? []).map((line: Record<string, any>) => ({
-          ...line,
-          spentRub: actuals.get(String(line.id)) ?? line.spentRub ?? null,
-        }));
-      }
       let savedContent: Record<string, any>;
       if (section === 'membershipBudget' || section === 'targetBudget') {
         const periods = { ...(previous.periods ?? {}) };
