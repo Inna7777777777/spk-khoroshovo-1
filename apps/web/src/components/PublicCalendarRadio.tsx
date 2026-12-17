@@ -47,7 +47,7 @@ function parseMusicInput(raw:string):MusicEmbed|null{
  if(trimmed.startsWith('<')){const match=trimmed.match(/<iframe\\b[^>]*\\bsrc\\s*=\\s*["']([^"']+)["']/i);if(!match)return null;const src=safeHttpsUrl(match[1]!);if(!src||src.hostname.toLowerCase()!=='vk.com'||!src.pathname.startsWith('/audio_playlist'))return null;return {provider:'vk',kind:'embed',embedUrl:src.toString(),openUrl:src.toString()};}
  return parseMusicPlaylistLink(trimmed);
 }
-function ExternalMusicPlayer(){
+function ExternalMusicPlayer({onLogin}:{onLogin?:()=>void}){
  const [source,setSource]=useState<'site'|'yandex'|'vk'>('site');
  const [raw,setRaw]=useState('');
  const [saved,setSaved]=useState('');
@@ -55,8 +55,8 @@ function ExternalMusicPlayer(){
  const [needsLogin,setNeedsLogin]=useState(false);
  const [busy,setBusy]=useState(false);
  const local=dataAdapter.isStatic;
- useEffect(()=>{let alive=true;(async()=>{try{const value=local?await dataAdapter.readSnapshot<string>('musicPlaylistLink'):((await dataAdapter.request<{content?:{radioSettings?:{playlistUrl?:string}}}>('public/landing')).content?.radioSettings?.playlistUrl??'');if(alive&&value){setSaved(value);const parsed=parseMusicInput(value);if(parsed)setPlayer(parsed);}}catch{/* optional shared setting */}})();return()=>{alive=false;};},[local]);
- async function save(){const parsed=parseMusicInput(raw);if(!parsed){message.error('Укажи поддерживаемую HTTPS-ссылку на Яндекс Музыку или VK Музыку либо код iframe VK.');return;}setBusy(true);setNeedsLogin(false);try{if(local)await dataAdapter.saveSnapshot('musicPlaylistLink',raw.trim());else await dataAdapter.request('admin/landing/radioSettings',{method:'PATCH',body:JSON.stringify({content:{playlistUrl:raw.trim()}})});setSaved(raw.trim());setPlayer(parsed);setSource(parsed.provider);message.success('Плейлист сохранён.');}catch(error){if(error instanceof Error&&['SESSION_EXPIRED','ACCESS_DENIED'].includes(error.message))setNeedsLogin(true);else message.error('Не удалось сохранить плейлист.');}finally{setBusy(false);}}
+ useEffect(()=>{let alive=true;(async()=>{try{const value=await dataAdapter.getMusicPlaylist();if(alive&&value){setSaved(value);const parsed=parseMusicInput(value);if(parsed)setPlayer(parsed);}}catch{/* optional shared setting */}})();return()=>{alive=false;};},[local]);
+ async function save(){const parsed=parseMusicInput(raw);if(!parsed){message.error('Укажи поддерживаемую HTTPS-ссылку на Яндекс Музыку или VK Музыку либо код iframe VK.');return;}setBusy(true);setNeedsLogin(false);try{await dataAdapter.saveMusicPlaylist(raw.trim());setSaved(raw.trim());setPlayer(parsed);setSource(parsed.provider);message.success('Плейлист сохранён.');}catch(error){if(error instanceof Error&&['SESSION_EXPIRED','ACCESS_DENIED'].includes(error.message))setNeedsLogin(true);else message.error('Не удалось сохранить плейлист.');}finally{setBusy(false);}}
  const quickYandex='https://music.yandex.ru/search?text='+encodeURIComponent('Я, ты, он, она');
  const quickVk='https://vk.com/audio?q='+encodeURIComponent('Я, ты, он, она');
  return <Card size="small" className="public-external-music-card" title="Яндекс Музыка и VK Музыка">
@@ -64,7 +64,7 @@ function ExternalMusicPlayer(){
   {source==='site'?<Text type="secondary">Выбери «Яндекс Музыка» или «VK Музыка», чтобы подключить свой плейлист. Радио и локальные мелодии сайта работают выше.</Text>:<>
    <Input value={raw} onChange={event=>setRaw(event.target.value)} placeholder="https://music.yandex.ru/album/… или ссылка VK" aria-label="Подключить свой плейлист или трек"/>
    <Space wrap><Button type="primary" loading={busy} onClick={()=>void save()}>Подключить свой плейлист или трек</Button>{saved&&<Button onClick={()=>{setRaw(saved);const p=parseMusicInput(saved);if(p)setPlayer(p);}}>Загрузить сохранённый</Button>}</Space>
-   {needsLogin&&<Alert type="warning" showIcon message="Для сохранения общего плейлиста портала нужно войти с правами редактирования настроек." action={<Button type="primary" onClick={()=>window.dispatchEvent(new CustomEvent('spk:open-login'))}>Войти</Button>}/>}
+   {needsLogin&&<Alert type="warning" showIcon message="Для сохранения общего плейлиста портала нужно войти с правами редактирования настроек." action={<Button type="primary" onClick={()=>onLogin?.()}>Войти</Button>}/>}
    {player&&player.provider===source&&player.kind==='embed'&&player.embedUrl&&<iframe className="external-music-iframe" title={player.provider==='yandex'?'Плеер Яндекс Музыки':'Плеер VK Музыки'} src={player.embedUrl} loading="lazy" allow="clipboard-write" />}
    {player&&player.provider===source&&player.kind==='open'&&<div className="external-music-open-card"><Text>Для этой ссылки VK не предоставил адрес встраивания с hash. Открой плейлист на официальном сайте.</Text><a href={player.openUrl} target="_blank" rel="noopener noreferrer"><Button type="primary">Открыть в VK Музыке</Button></a></div>}
   </>}
@@ -73,7 +73,7 @@ function ExternalMusicPlayer(){
  </Card>;
 }
 
-export default function PublicCalendarRadio({events=[]}:{events?:CalendarEvent[]}) {
+export default function PublicCalendarRadio({events=[],onLogin}:{events?:CalendarEvent[];onLogin?:()=>void}) {
   const today=new Date();
   const [view,setView]=useState(new Date(today.getFullYear(),today.getMonth(),1));
   const [selected,setSelected]=useState(dateKey(today));
@@ -173,7 +173,7 @@ export default function PublicCalendarRadio({events=[]}:{events?:CalendarEvent[]
         {streamError&&<div className="public-radio-error" role="status">{station==='dacha'?'Для Радио Дача используй официальный веб-плеер: правообладатель запрещает стороннее встраивание и трансляцию прямого потока.':'Этот поток временно недоступен в браузере (возможны сеть, CORS или региональные ограничения). Переключись на соседнюю станцию или локальную мелодию.'}<Space wrap style={{marginTop:8}}>{station==='dacha'&&<a href="https://www.radiodacha.ru/player.htm" target="_blank" rel="noopener noreferrer"><Button type="primary">Открыть официальный плеер Радио Дача</Button></a>}<Button onClick={nextStation}>Переключиться на другую станцию</Button></Space></div>}
         <label className="public-radio-volume">Громкость <Slider min={0} max={100} value={volume} onChange={changeVolume}/></label>
         {(station.startsWith('local')||station==='fun-mix')&&<Text type="secondary">Оригинальные мелодии генерируются на устройстве после нажатия «Играть». Весёлый микс автоматически меняет ритмичные мажорные темы.</Text>}
-        <ExternalMusicPlayer />\n        <Card size="small" title="Песня «Я, ты, он, она»"><Text type="secondary">Официальное прослушивание на музыкальных платформах — без копирования аудиофайла на сайт.</Text><Space wrap style={{marginTop:10}}><a href="https://music.yandex.ru/search?text=%D0%AF%2C%20%D1%82%D1%8B%2C%20%D0%BE%D0%BD%2C%20%D0%BE%D0%BD%D0%B0" target="_blank" rel="noopener noreferrer"><Button>Яндекс Музыка</Button></a><a href="https://vk.com/audio?q=%D0%AF%2C%20%D1%82%D1%8B%2C%20%D0%BE%D0%BD%2C%20%D0%BE%D0%BD%D0%B0" target="_blank" rel="noopener noreferrer"><Button>VK Музыка</Button></a></Space></Card>
+        <ExternalMusicPlayer onLogin={onLogin} />\n        <Card size="small" title="Песня «Я, ты, он, она»"><Text type="secondary">Официальное прослушивание на музыкальных платформах — без копирования аудиофайла на сайт.</Text><Space wrap style={{marginTop:10}}><a href="https://music.yandex.ru/search?text=%D0%AF%2C%20%D1%82%D1%8B%2C%20%D0%BE%D0%BD%2C%20%D0%BE%D0%BD%D0%B0" target="_blank" rel="noopener noreferrer"><Button>Яндекс Музыка</Button></a><a href="https://vk.com/audio?q=%D0%AF%2C%20%D1%82%D1%8B%2C%20%D0%BE%D0%BD%2C%20%D0%BE%D0%BD%D0%B0" target="_blank" rel="noopener noreferrer"><Button>VK Музыка</Button></a></Space></Card>
       </Space>
     </Card>
   </section>;
