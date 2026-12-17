@@ -20,6 +20,8 @@ type BudgetLine = { id: string; label: string; planRub: number | null; spentRub:
 type InfrastructureItem = { id: string; title: string; status: NetworkStatus; stateLabel: string; detail: string };
 type AccessPoint = { id: string; name: string; detail: string };
 type MessengerLink = { id: string; label: string; url: string | null; note: string };
+type PublicContacts = Record<string,string> & { phone:string; email:string; hours:string; mapUrl:string; telegramBotUrl:string; snowPhone:string; wastePhone:string };
+const DEFAULT_PUBLIC_CONTACTS:PublicContacts = { phone:SPK_REQUISITES.phone,email:'spk.horoshovo-1@yandex.ru',hours:'',mapUrl:'https://yandex.ru/maps/?ll=38.8144%2C55.1417&z=14',telegramBotUrl:'https://t.me/SPK_Khoroshovo_Bot',snowPhone:'',wastePhone:'' };
 type LocalHelper = { id: string; role: string; contact: string; note: string };
 type AccountingYear = { year: number; receivedRub: number; spentRub: number; cashEndRub: number };
 type PublicDocument = { id: string; title: string; fileName: string; path: string; sizeLabel?: string; sha256?: string; category?: string; isPublic?: boolean; showTextPreview?: boolean; extractedText?: string; uploadedAt?: string };
@@ -297,6 +299,7 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
   const [contrast, setContrast] = useState(false);
   const [largeText, setLargeText] = useState(false);
   const [content, setContent] = useState<PublicContent | null>(initialData?.content ?? null);
+  const [publicContacts,setPublicContacts] = useState<PublicContacts>(DEFAULT_PUBLIC_CONTACTS);
   const [loading, setLoading] = useState(!initialData);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [lastUpdated, setLastUpdated] = useState<string | null>(initialData?.updatedAt ?? null);
@@ -314,6 +317,8 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
   const [documentCategory, setDocumentCategory] = useState('all');
   
   const imageBase = `${import.meta.env.BASE_URL}images/`;
+
+  useEffect(() => { let active=true; dataAdapter.getContacts<PublicContacts>().then(value=>{if(active)setPublicContacts({...DEFAULT_PUBLIC_CONTACTS,...value});}).catch(()=>{/* keep verified public defaults */}); return ()=>{active=false;}; }, []);
 
   useEffect(() => {
     document.documentElement.dataset.contrast = contrast ? 'high' : 'normal';
@@ -623,18 +628,19 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
       <div className="public-section-heading"><div><Text className="public-eyebrow">ОФИЦИАЛЬНЫЕ КАНАЛЫ</Text><Title level={2}>Контакты СПК «Хорошово-1»</Title></div></div>
       <Row gutter={[16,16]}>
         <Col xs={24} md={12} xl={6}><Card className="public-info-card" title="Рабочий телефон"><Title level={4}><a href={`tel:${SPK_REQUISITES.phone.replace(/[^+0-9]/g,'')}`}>{SPK_REQUISITES.phone}</a></Title><Text type="secondary">Служебный контакт, опубликованный в реквизитах проекта.</Text></Card></Col>
-        <Col xs={24} md={12} xl={6}><Card className="public-info-card" title="Электронная почта"><Tag color="gold">Ожидает публикации</Tag><Paragraph>Адреса из старых репозиториев расходятся; до подтверждения актуального адреса почта не публикуется.</Paragraph></Card></Col>
-        <Col xs={24} md={12} xl={6}><Card className="public-info-card" title="Часы работы"><Tag color="gold">Ожидает публикации</Tag><Paragraph>График приёма правления пока не подтверждён.</Paragraph></Card></Col>
-        <Col xs={24} md={12} xl={6}><Card className="public-info-card" title="Местоположение"><Paragraph>Территория СПК «Хорошово-1»</Paragraph><a href="https://yandex.ru/maps/?ll=38.8144%2C55.1417&z=14" target="_blank" rel="noopener noreferrer">Открыть карту <ArrowRightOutlined /></a></Card></Col>
+        <Col xs={24} md={12} xl={6}><Card className="public-info-card" title="Электронная почта">{publicContacts.email?<Title level={4}><a href={"mailto:"+publicContacts.email}>{publicContacts.email}</a></Title>:<Tag color="gold">Ожидает публикации</Tag>}<Text type="secondary">Официальный адрес, опубликованный в разделе контактов прежнего репозитория СПК.</Text></Card></Col>
+        <Col xs={24} md={12} xl={6}><Card className="public-info-card" title="Часы работы">{publicContacts.hours||<Tag color="gold">Ожидает публикации</Tag>}</Card></Col>
+        <Col xs={24} md={12} xl={6}><Card className="public-info-card" title="Местоположение"><Paragraph>Территория СПК «Хорошово-1»</Paragraph>{isSafeExternalUrl(publicContacts.mapUrl)?<a href={publicContacts.mapUrl} target="_blank" rel="noopener noreferrer">Открыть карту <ArrowRightOutlined /></a>:<Tag color="gold">Ссылка ожидает публикации</Tag>}</Card></Col>
       </Row>
       <Card className="public-info-card" title="Официальные каналы и чаты" style={{marginTop:16}}>
         <Row gutter={[12,12]}>{content.messengerLinks.map(item=><Col xs={24} sm={12} lg={6} key={item.id}>
           <div className="public-helper"><strong>{item.label}</strong><span>{item.note}</span>{isSafeExternalUrl(item.url)?<a href={item.url} target="_blank" rel="noopener noreferrer">Перейти в {item.label} <ArrowRightOutlined /></a>:<Tag color="gold">Ожидает публикации</Tag>}</div>
         </Col>)}</Row>
+        {isSafeExternalUrl(publicContacts.telegramBotUrl)&&<Paragraph style={{marginTop:12}}><a href={publicContacts.telegramBotUrl} target="_blank" rel="noopener noreferrer">Официальный Telegram-бот СПК <ArrowRightOutlined /></a></Paragraph>}
       </Card>
       <Row gutter={[16,16]} style={{marginTop:16}}>
-        <Col xs={24} md={12}><Card className="public-info-card" title="Вывоз ТКО"><strong>ООО «Каширский региональный оператор»</strong><Paragraph>Договор № КРО2019-9003083. Телефон диспетчерской и график вывоза ожидают публикации.</Paragraph><Tag color="gold">Ожидает публикации</Tag></Card></Col>
-        <Col xs={24} md={12}><Card className="public-info-card" title="Расчистка снега"><Paragraph>Служебный контакт подрядчика и порядок вызова техники пока не найдены в проверенных материалах.</Paragraph><Tag color="gold">Ожидает публикации</Tag></Card></Col>
+        <Col xs={24} md={12}><Card className="public-info-card" title="Вывоз ТКО"><strong>ООО «Каширский региональный оператор»</strong><Paragraph>Договор № КРО2019-9003083.</Paragraph>{publicContacts.wastePhone?<a href={"tel:"+publicContacts.wastePhone.replace(/[^+0-9]/g,"")}>{publicContacts.wastePhone}</a>:<Tag color="gold">Телефон диспетчерской ожидает публикации</Tag>}</Card></Col>
+        <Col xs={24} md={12}><Card className="public-info-card" title="Расчистка снега"><Paragraph>Подрядчик и служебный контакт в проверенных материалах не обнаружены.</Paragraph>{publicContacts.snowPhone?<a href={"tel:"+publicContacts.snowPhone.replace(/[^+0-9]/g,"")}>{publicContacts.snowPhone}</a>:<Tag color="gold">Ожидает публикации</Tag>}</Card></Col>
       </Row>
       {apiEnabled && <Button type="primary" size="large" style={{marginTop:16}} onClick={onLogin}>Направить обращение <ArrowRightOutlined /></Button>}
     </section>
