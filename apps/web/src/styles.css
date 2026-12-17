@@ -1343,3 +1343,23 @@ html[data-contrast="high"] .portal-header,html[data-contrast="high"] .local-cabi
 html[data-contrast="high"] .public-messenger-card,html[data-contrast="high"] .public-bot-card { background:#fff!important;color:#000!important;border:2px solid #000!important;box-shadow:none!important; }
 html[data-contrast="high"] .public-messenger-card :is(*),html[data-contrast="high"] .public-bot-card :is(*) { color:#000!important;opacity:1!important; }
 html[data-contrast="high"] .public-messenger-card .ant-btn-primary { color:#fff!important;background:#000!important; }
+
+
+/* Branded messenger cards: high-contrast channel gradients and subtle emblem patterns. */
+.public-messenger-card { position:relative; isolation:isolate; border:2px solid transparent!important; background-clip:padding-box!important; }
+.public-messenger-card::before { content:"";position:absolute;inset:-2px;z-index:-2;border-radius:inherit;padding:2px;background:var(--messenger-gradient,linear-gradient(120deg,#2b5cff,#6c3bff)); }
+.public-messenger-card::after { content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;opacity:.13;background-image:radial-gradient(circle at 85% 18%,#fff 0 2px,transparent 3px),radial-gradient(circle at 72% 72%,#fff 0 1px,transparent 2px),linear-gradient(135deg,transparent 45%,rgba(255,255,255,.22) 46% 48%,transparent 49%);background-size:34px 34px,22px 22px,100% 100%; }
+.public-messenger-card .ant-card-head,.public-messenger-card .ant-card-body { background:transparent!important; }
+.public-messenger-card .ant-card-head-title,.public-messenger-card .ant-card-body .ant-typography { color:#102b3b!important;opacity:1!important;font-weight:700; }
+.public-messenger-card .ant-card-head-title svg { width:52px!important;height:52px!important;filter:drop-shadow(0 3px 5px rgba(0,0,0,.2)); }
+.messenger-max { --messenger-gradient:linear-gradient(125deg,#2b5cff 0%,#6c3bff 100%);background:linear-gradient(145deg,#f3f5ff,#fff 78%)!important; }
+.messenger-whatsapp { --messenger-gradient:linear-gradient(125deg,#25D366 0%,#128C7E 100%);background:linear-gradient(145deg,#edfff4,#fff 78%)!important; }
+.messenger-vk { --messenger-gradient:linear-gradient(125deg,#0077FF 0%,#2d9cff 100%);background:linear-gradient(145deg,#edf6ff,#fff 78%)!important; }
+.messenger-telegram { --messenger-gradient:linear-gradient(125deg,#229ED9 0%,#1477b0 100%);background:linear-gradient(145deg,#edf9ff,#fff 78%)!important; }
+.public-bot-card { --messenger-gradient:linear-gradient(125deg,#2b5cff,#6c3bff);position:relative; }
+.public-bot-card:nth-child(2) { --messenger-gradient:linear-gradient(125deg,#25D366,#128C7E); }
+.public-bot-card .ant-card-head-title::after { content:"БОТ";display:inline-flex;margin-left:10px;padding:3px 8px;border-radius:999px;background:#17383d;color:#fff;font-size:11px;letter-spacing:.08em;vertical-align:middle; }
+html[data-contrast="high"] .public-messenger-card::before { display:none; }
+html[data-contrast="high"] .public-messenger-card::after { display:none; }
+html[data-contrast="high"] .public-messenger-card .ant-card-head-title,
+html[data-contrast="high"] .public-messenger-card .ant-card-body .ant-typography { color:#000!important;opacity:1!important; }
