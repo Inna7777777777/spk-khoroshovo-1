@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Room, RoomEvent } from 'livekit-client';
-import { Alert, App as AntApp, Avatar, Button, Card, Col, Empty, Form, Input, Layout, List, Menu, Row, Space, Spin, Statistic, Table, Tag, Typography } from 'antd';
+import { Alert, App as AntApp, Avatar, Button, Card, Col, Empty, Form, Input, Layout, List, Menu, Row, Select, Space, Spin, Statistic, Table, Tag, Typography } from 'antd';
 import type { MenuProps } from 'antd';
 import { AppstoreOutlined, CalendarOutlined, CommentOutlined, DashboardOutlined, FileTextOutlined, LogoutOutlined, MessageOutlined, SafetyCertificateOutlined, TeamOutlined, UserOutlined, WalletOutlined, WifiOutlined } from '@ant-design/icons';
 import { api } from './lib/api';
@@ -143,7 +143,7 @@ function AppealsPage({session}:{session:Session}) {
  <Button type="primary" loading={busy} disabled={!subject.trim()||!message.trim()} onClick={submit}>Отправить обращение</Button></Space></Card>}
  {error&&<Alert type="error" message={error} style={{marginBottom:12}}/>}
  <Card title="Мои обращения"><RecordTools rows={own.data??[]} fileName="appeals" statusField="status">{filtered=><List loading={own.loading} dataSource={filtered} locale={{emptyText:'Обращений пока нет'}} renderItem={item=><List.Item><List.Item.Meta title={item.subject} description={<>{<Tag>{item.recipient==='CHAIRMAN'?'Председатель':'Правление'}</Tag>}<Tag>{item.status}</Tag>{item.entries.map(entry=><Paragraph key={entry.id}>{entry.body}</Paragraph>)}</>}/></List.Item>}/>}</RecordTools></Card>
- {canManage&&<Card title="Входящие обращения для обработки" style={{marginTop:16}}><RecordTools rows={staff.data??[]} fileName="appeals-inbox" statusField="status">{filtered=><List loading={staff.loading} dataSource={filtered} locale={{emptyText:'Нет доступных входящих обращений'}} renderItem={item=><List.Item actions={[<Button key="reply" onClick={()=>answer(item.id)}>Ответить</Button>,<Select key="status" size="small" value={item.status} style={{minWidth:150}} onChange={value=>void changeStatus(item.id,value)} options={[{value:'OPEN',label:'Открыто'},{value:'IN_PROGRESS',label:'В работе'},{value:'ANSWERED',label:'Дан ответ'},{value:'CLOSED',label:'Закрыто'}]}/>]}><List.Item.Meta title={item.subject} description={<><Tag>{item.recipient==='CHAIRMAN'?'Председатель':'Правление'}</Tag><Tag>{item.status}</Tag>{item.entries.map(entry=><Paragraph key={entry.id}>{entry.body}</Paragraph>)}</>}/></List.Item>}/>}</RecordTools></Card>}
+ {canManage&&<Card title="Входящие обращения для обработки" style={{marginTop:16}}><RecordTools rows={staff.data??[]} fileName="appeals-inbox" statusField="status">{filtered=><List loading={staff.loading} dataSource={filtered} locale={{emptyText:'Нет доступных входящих обращений'}} renderItem={item=><List.Item actions={[<Button key="reply" onClick={()=>answer(item.id)}>Ответить</Button>,<Select key="status" size="small" value={item.status} style={{minWidth:150}} onChange={(value:string)=>void changeStatus(item.id,value as 'OPEN'|'IN_PROGRESS'|'ANSWERED'|'CLOSED')} options={[{value:'OPEN',label:'Открыто'},{value:'IN_PROGRESS',label:'В работе'},{value:'ANSWERED',label:'Дан ответ'},{value:'CLOSED',label:'Закрыто'}]}/>]}><List.Item.Meta title={item.subject} description={<><Tag>{item.recipient==='CHAIRMAN'?'Председатель':'Правление'}</Tag><Tag>{item.status}</Tag>{item.entries.map(entry=><Paragraph key={entry.id}>{entry.body}</Paragraph>)}</>}/></List.Item>}/>}</RecordTools></Card>}
  </>;
 }
 
