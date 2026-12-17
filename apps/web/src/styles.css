@@ -839,3 +839,77 @@ html[data-contrast="high"] .public-landing .public-helper .public-messenger-name
 html[data-contrast="high"] .public-landing .public-helper .public-messenger-action { color:#5b3900!important; }
 .public-event-title { display:inline; padding:0; border:0; background:transparent; color:#1d372b; font:inherit; font-weight:800; text-align:left; text-decoration:underline; text-underline-offset:3px; cursor:pointer; }
 .public-event-title:focus-visible { outline:3px solid #9c6515; outline-offset:3px; border-radius:3px; }
+
+
+/* Stronger messenger cards and cabinet hierarchy. */
+.public-landing .public-helper,
+.public-landing .public-contact-card .ant-card-body {
+  position:relative; overflow:hidden; border:1px solid #d89a43; border-radius:15px;
+  background:linear-gradient(145deg,#fffdf8 0%,#fff3df 100%); color:#20251f;
+  box-shadow:0 5px 16px rgba(89,55,13,.10); opacity:1;
+  transition:transform .18s ease,box-shadow .18s ease,border-color .18s ease;
+}
+.public-landing .public-helper::before,
+.public-landing .public-contact-card .ant-card-body::before {
+  content:""; position:absolute; inset:0 auto 0 0; width:5px; background:#b4690e;
+}
+.public-landing .public-helper:hover,
+.public-landing .public-contact-card:hover .ant-card-body {
+  transform:translateY(-3px); border-color:#b4690e; box-shadow:0 10px 24px rgba(89,55,13,.17);
+}
+.public-landing .public-helper:focus-within,
+.public-landing .public-contact-card:focus-within {
+  outline:3px solid #b4690e; outline-offset:3px;
+}
+.public-landing .public-helper .public-messenger-name,
+.public-landing .public-contact-card .ant-card-head-title,
+.public-landing .public-contact-card h5,
+.public-landing .public-contact-card h5 a { color:#b4690e!important; opacity:1!important; font-weight:850; }
+.public-landing .public-helper span,
+.public-landing .public-helper small,
+.public-landing .public-contact-card .ant-typography { color:#20251f!important; opacity:1!important; }
+.public-landing .public-helper .public-messenger-action,
+.public-landing .public-contact-card .public-messenger-action {
+  display:inline-flex; align-items:center; gap:7px; width:fit-content; padding:8px 12px;
+  border:1px solid #b4690e; border-radius:9px; background:#fff; color:#663900!important;
+  font-weight:850; text-decoration:none; opacity:1!important;
+  transition:background .15s ease,color .15s ease,transform .15s ease;
+}
+.public-landing .public-helper .public-messenger-action:hover,
+.public-landing .public-contact-card .public-messenger-action:hover {
+  background:#b4690e; color:#fff!important; transform:translateY(-1px);
+}
+.public-landing .public-helper .public-messenger-action:focus-visible,
+.public-landing .public-contact-card .public-messenger-action:focus-visible {
+  outline:3px solid #4b2b00; outline-offset:3px;
+}
+html[data-contrast="high"] .public-landing .public-helper .public-messenger-name,
+html[data-contrast="high"] .public-landing .public-contact-card h5,
+html[data-contrast="high"] .public-landing .public-contact-card h5 a { color:#4b2b00!important; text-decoration:underline; }
+html[data-contrast="high"] .public-landing .public-helper,
+html[data-contrast="high"] .public-landing .public-contact-card .ant-card-body {
+  background:#fff!important; border:2px solid #111!important;
+}
+.portal-content .ant-card,
+.local-cabinet .ant-card,
+.portal-content .ant-statistic,
+.local-cabinet .ant-statistic { border-color:#d5a04d; }
+.portal-content .ant-card-head,
+.local-cabinet .ant-card-head { background:linear-gradient(100deg,#fff0d5,#fffaf0); border-bottom:2px solid #d69a37; }
+.portal-content .ant-statistic-title,
+.local-cabinet .ant-statistic-title { color:#75460b!important; font-weight:750; }
+.portal-content .ant-statistic-content,
+.local-cabinet .ant-statistic-content { color:#245b39; font-weight:850; }
+.portal-content .ant-tag,
+.local-cabinet .ant-tag { font-weight:750; border-width:1px; }
+.local-cabinet .local-nav .ant-btn-primary,
+.portal-content .ant-tabs-tab-active .ant-tabs-tab-btn { color:#fff!important; background:#1e6b42; border-radius:8px; }
+.portal-content .ant-tabs-tab-active { border-bottom:3px solid #b4690e; }
+.portal-content .ant-btn-primary,
+.local-cabinet .ant-btn-primary { background:#1e6b42; border-color:#1e6b42; box-shadow:0 3px 8px rgba(30,107,66,.18); }
+.portal-content .ant-btn-primary:hover,
+.local-cabinet .ant-btn-primary:hover { background:#174f31!important; border-color:#174f31!important; }
+@media (prefers-reduced-motion:reduce) {
+  .public-landing .public-helper,.public-landing .public-contact-card .ant-card-body,
+  .public-landing .public-helper .public-messenger-action { transition:none; }
+}
