@@ -656,7 +656,7 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
       <div className="public-section-heading"><div><Text className="public-eyebrow">ОФИЦИАЛЬНЫЕ КАНАЛЫ</Text><Title level={2}>Контакты СПК «Хорошово-1»</Title></div></div>
       <Row gutter={[16,16]}>
         <Col xs={24} md={12} xl={6}><Card className="public-info-card" title="Рабочий телефон"><Title level={4}><a href="tel:+79778285015">+7 977 828 50 15</a></Title><Text type="secondary">Служебный контакт, опубликованный в реквизитах проекта.</Text></Card></Col>
-        <Col xs={24} md={12} xl={6}><Card className="public-info-card" title="Электронная почта"><Tag color="gold">Ожидает публикации</Tag><Paragraph>Адреса из старых репозиториев расходятся; до подтверждения актуального адреса почта не публикуется.</Paragraph></Card></Col>
+        <Col xs={24} md={12} xl={6}><Card className="public-info-card" title="Электронная почта"><Title level={4}><a href="mailto:spk.horoshovo-1@yandex.ru">spk.horoshovo-1@yandex.ru</a></Title><Text type="secondary">Официальный адрес СПК.</Text></Card></Col>
         <Col xs={24} md={12} xl={6}><Card className="public-info-card" title="Часы работы"><Tag color="gold">Ожидает публикации</Tag><Paragraph>График приёма правления пока не подтверждён.</Paragraph></Card></Col>
         <Col xs={24} md={12} xl={6}><Card className="public-info-card" title="Местоположение"><Paragraph>Территория СПК «Хорошово-1»</Paragraph><a href="https://yandex.ru/maps/?ll=38.8144%2C55.1417&z=14" target="_blank" rel="noopener noreferrer">Открыть карту <ArrowRightOutlined /></a></Card></Col>
       </Row>
@@ -664,6 +664,7 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
         {mapUnavailable ? <div className="public-map-fallback">Встроенная карта временно недоступна. <a href="https://www.openstreetmap.org/?mlat=55.1417&mlon=38.8144#map=15/55.1417/38.8144" target="_blank" rel="noopener noreferrer">Открыть карту OpenStreetMap</a></div> :
           <iframe title="Карта территории СПК «Хорошово-1»" loading="lazy" src="https://www.openstreetmap.org/export/embed.html?bbox=38.7944%2C55.1317%2C38.8344%2C55.1517&layer=mapnik&marker=55.1417%2C38.8144" onError={()=>setMapUnavailable(true)} />}
       </div>
+      <Card className="public-info-card" title="Telegram-бот СПК" style={{marginTop:16}}><Paragraph>Официальный бот для связи с кооперативом.</Paragraph><a href="https://t.me/SPK_Khoroshovo_Bot" target="_blank" rel="noopener noreferrer">@SPK_Khoroshovo_Bot <ArrowRightOutlined /></a></Card>
       <Card className="public-info-card" title="Официальные каналы и чаты" style={{marginTop:16}}>
         <Row gutter={[12,12]}>{content.messengerLinks.map(item=><Col xs={24} sm={12} lg={6} key={item.id}>
           <div className="public-helper"><strong className="public-messenger-name">{isSafeExternalUrl(item.url)?<a href={item.url} target="_blank" rel="noopener noreferrer">{item.label}</a>:item.label}</strong><span>{item.note}</span>{isSafeExternalUrl(item.url)?<a className="public-messenger-action" href={item.url} target="_blank" rel="noopener noreferrer">Перейти в {item.label} <ArrowRightOutlined /></a>:<Tag color="gold">Ссылка ожидает публикации</Tag>}</div>
