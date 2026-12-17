@@ -77,6 +77,18 @@ pnpm --filter @spk/web dev
 pnpm --filter @spk/api export:public-data
 ```
 
+## Переменные серверного окружения
+
+Минимальный набор для реального API:
+- `DATABASE_URL` — PostgreSQL 16 connection string.
+- `JWT_SECRET` — случайный секрет не короче 32 байт.
+- `APP_ORIGIN` — публичный HTTPS origin сайта.
+- `SEED_ADMIN_PHONE` и `SEED_ADMIN_PASSWORD` — первичная учётная запись; пароль не хранить в репозитории, минимум 12 символов.
+- `SPK_LAT` и `SPK_LON` — координаты для погодного сервиса (при отсутствии используются проектные значения по умолчанию).
+- `PORT` / `HOST` либо `API_PORT` / `API_HOST` — адрес прослушивания API.
+
+Параметры сборки фронтенда задаются до `vite build`: сервер — `VITE_BASE_PATH=/ VITE_USE_API=true VITE_DATA_SOURCE=api VITE_API_URL=/api`; GitHub Pages — `VITE_BASE_PATH=/spk-khoroshovo-1/ VITE_USE_API=false VITE_DATA_SOURCE=static`. Секреты не должны иметь префикс `VITE_` и не должны попадать в клиентскую сборку.
+
 ## API и хранение документов
 
 Новые защищённые операции:
