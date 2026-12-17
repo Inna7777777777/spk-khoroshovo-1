@@ -332,7 +332,7 @@ app.post('/api/integrations/1c/import', async (request, reply) => {
   if (!['membershipBudget','targetBudget'].includes(input.section) || !['2024-2025','2025-2026','2026-2027'].includes(input.periodId)) return reply.code(400).send({ error: 'IMPORT_BUDGET_TARGET_REQUIRED' });
   const parsed = parseOneCFile(fileName, input.mimeType, bytes);
   if (!parsed.rows.length) return reply.code(422).send({ error: 'IMPORT_NO_BUDGET_ROWS', sha256: parsed.sha256 });
-  const meta = { '2024-2025': { months: 12, ownerPlots: input.ownerPlots ?? 267 }, '2025-2026': { months: 12, ownerPlots: input.ownerPlots ?? 273 }, '2026-2027': { months: 17, ownerPlots: input.ownerPlots ?? 267 } }[input.periodId];
+  const meta = { '2024-2025': { months: 12, ownerPlots: input.ownerPlots ?? 267 }, '2025-2026': { months: 12, ownerPlots: input.ownerPlots ?? 267 }, '2026-2027': { months: 17, ownerPlots: input.ownerPlots ?? 267 } }[input.periodId];
   if (!Number.isInteger(meta.ownerPlots) || meta.ownerPlots < 1 || meta.ownerPlots > 10000) return reply.code(400).send({ error: 'IMPORT_OWNER_PLOTS_INVALID' });
   const lines = parsed.rows.map((row, index) => {
     const month = row.monthRub ?? (row.yearRub !== null ? row.yearRub / 12 : row.periodRub !== null ? row.periodRub / meta.months : null);

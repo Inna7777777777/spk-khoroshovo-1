@@ -32,7 +32,7 @@ const STATIC_FILES: Record<string, string> = {
   membershipBudget: 'budget-membership.json', targetBudget: 'budget-target.json',
   announcements: 'announcements.json', meetings: 'meetings.json',
   accessPoints: 'access-points.json', messengers: 'messengers.json',
-  weatherFallback: 'weather-fallback.json',
+  weatherFallback: 'weather-fallback.json', contacts: 'contacts.json',
 };
 let dbPromise: Promise<IDBDatabase | null> | undefined;
 
@@ -166,6 +166,22 @@ export class DataAdapter {
     return normalized;
   }
 
+  async getContacts<T extends Record<string, unknown> = Record<string, unknown>>(): Promise<T> {
+    if (this.isStatic) {
+      const overlay = await readOverlay<T>('contacts');
+      if (overlay) return overlay;
+      return fetchBase<T>('contacts');
+    }
+    const response = await this.request<{content?: Record<string, unknown>}>('public/landing');
+    return (response.content?.contacts ?? {}) as T;
+  }
+  async saveContacts<T extends Record<string, unknown>>(contacts: T): Promise<T> {
+    if (this.isStatic) { await writeOverlay('contacts', contacts); return contacts; }
+    const response = await this.request<{content?: Record<string, unknown>}>('public/landing');
+    const content = { ...(response.content?.contacts as Record<string, unknown> ?? {}), ...contacts };
+    await this.request('admin/landing/contacts', { method: 'PATCH', body: JSON.stringify({ content }) });
+    return content as T;
+  }
   async readSnapshot<T>(key: string): Promise<T | undefined> { return readOverlay<T>(key); }
   async exportLocal(): Promise<Blob> {
     const entries: Record<string, unknown> = {};
