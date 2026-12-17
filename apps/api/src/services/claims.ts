@@ -4,6 +4,7 @@ import type { ClaimDeliveryChannel, ClaimDeliveryStatus, ClaimDocumentInput, Cla
 import { appendAuditLog } from '@spk/audit';
 import { fanOutExternalMessengers } from './messengers.js';
 import { calculateChargePenalty } from './billing.js';
+import { sendSmtpMail, smtpIsConfigured } from './smtp-mail.js';
 import { requirePermission, type AuthenticatedActor } from './authorization.js';
 
 const money = (value: Prisma.Decimal) => value.toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP).toFixed(2);
@@ -136,7 +137,15 @@ export async function sendClaimDocument(db: PrismaClient, actor: AuthenticatedAc
   if (input.channel === 'REGISTERED_MAIL') {
     status = 'PREPARED_FOR_POST';
   } else if (input.channel === 'EMAIL') {
-    status = 'NOT_CONFIGURED';
+    const recipientEmail = input.recipientEmail?.trim() || (input.recipientUserId ? (await db.user.findUnique({ where: { id: input.recipientUserId }, select: { email: true } }))?.email ?? undefined : undefined);
+    if (!smtpIsConfigured()) status = 'NOT_CONFIGURED';
+    else if (!recipientEmail || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(recipientEmail)) status = 'NOT_LINKED';
+    else {
+      try {
+        await sendSmtpMail({ to: recipientEmail, subject: preview.documentType === 'PAYMENT_NOTICE' ? 'Уведомление об оплате — СПК «Хорошово-1»' : 'Досудебная претензия — СПК «Хорошово-1»', text: preview.text });
+        status = 'SENT';
+      } catch { status = 'FAILED'; }
+    }
   } else if (!input.recipientUserId) {
     status = 'NOT_LINKED';
   } else {
