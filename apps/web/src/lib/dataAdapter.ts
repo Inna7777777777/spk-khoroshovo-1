@@ -35,6 +35,25 @@ const STATIC_FILES: Record<string, string> = {
   weatherFallback: 'weather-fallback.json',
 };
 let dbPromise: Promise<IDBDatabase | null> | undefined;
+const dataListeners = new Map<string, Set<() => void>>();
+let dataChannel: BroadcastChannel | null = null;
+function notifyDataChanged(collection: string) {
+  dataListeners.get(collection)?.forEach(listener => listener());
+  const payload = { collection, changedAt: Date.now() };
+  try { dataChannel?.postMessage(payload); } catch { /* browser may close channel */ }
+  try { localStorage.setItem(LS_PREFIX + 'change-event', JSON.stringify(payload)); } catch { /* storage can be disabled */ }
+}
+function ensureDataChannel() {
+  if (typeof BroadcastChannel === 'undefined' || dataChannel) return;
+  try {
+    dataChannel = new BroadcastChannel('spk-data-adapter');
+    dataChannel.onmessage = event => {
+      const collection = (event.data as { collection?: unknown } | null)?.collection;
+      if (typeof collection === 'string') dataListeners.get(collection)?.forEach(listener => listener());
+    };
+  } catch { dataChannel = null; }
+}
+
 
 function openDb(): Promise<IDBDatabase | null> {
   if (typeof indexedDB === 'undefined') return Promise.resolve(null);
@@ -126,16 +145,16 @@ export class DataAdapter {
     return rows.find(row => row.id === id);
   }
   async save<T extends {id: string}>(collection: string, value: T): Promise<T> {
-    if (!this.isStatic) return this.request<T>(collection, { method: 'POST', body: JSON.stringify(value) });
+    if (!this.isStatic) { const saved = await this.request<T>(collection, { method: 'POST', body: JSON.stringify(value) }); notifyDataChanged(collection); return saved; }
     const rows = await this.list<T>(collection);
     const next = [...rows.filter(row => row.id !== value.id), value];
     await writeOverlay(collection, next);
     return value;
   }
   async remove(collection: string, id: string): Promise<void> {
-    if (!this.isStatic) { await this.request(`${collection}/${encodeURIComponent(id)}`, { method: 'DELETE' }); return; }
+    if (!this.isStatic) { await this.request(`${collection}/${encodeURIComponent(id)}`, { method: 'DELETE' }); notifyDataChanged(collection); return; }
     const rows = await this.list<{id:string}>(collection);
-    await writeOverlay(collection, rows.filter(row => row.id !== id));
+    await writeOverlay(collection, rows.filter(row => row.id !== id));\n    notifyDataChanged(collection);
   }
   async saveSnapshot(key: string, value: unknown): Promise<void> { if (!this.isStatic) throw new Error('SNAPSHOT_ONLY_AVAILABLE_LOCALLY'); await writeOverlay(key, value); }
   async getBudgetPeriod(section: 'membershipBudget' | 'targetBudget', periodId: BudgetPeriodId): Promise<BudgetPeriod> {
@@ -166,6 +185,26 @@ export class DataAdapter {
     return normalized;
   }
 
+  subscribe(collection: string, listener: () => void, pollMs = 60_000): () => void {
+    ensureDataChannel();
+    let listeners = dataListeners.get(collection);
+    if (!listeners) { listeners = new Set(); dataListeners.set(collection, listeners); }
+    listeners.add(listener);
+    const onStorage = (event: StorageEvent) => {
+      if (event.key !== LS_PREFIX + 'change-event' || !event.newValue) return;
+      try { if ((JSON.parse(event.newValue) as {collection?:string}).collection === collection) listener(); } catch { /* ignore malformed event */ }
+    };
+    if (typeof window !== 'undefined') window.addEventListener('storage', onStorage);
+    let timer: ReturnType<typeof setInterval> | undefined;
+    const refresh = () => { if (!this.isStatic && typeof document !== 'undefined' && document.visibilityState === 'visible') listener(); };
+    if (!this.isStatic && pollMs > 0 && typeof window !== 'undefined') timer = window.setInterval(refresh, pollMs);
+    return () => {
+      listeners?.delete(listener);
+      if (listeners?.size === 0) dataListeners.delete(collection);
+      if (typeof window !== 'undefined') window.removeEventListener('storage', onStorage);
+      if (timer !== undefined) window.clearInterval(timer);
+    };
+  }
   async readSnapshot<T>(key: string): Promise<T | undefined> { return readOverlay<T>(key); }
   async exportLocal(): Promise<Blob> {
     const entries: Record<string, unknown> = {};
