@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Alert, Button, Card, Divider, Form, Input, InputNumber, Select, Space, Spin, Tag, Typography, message } from 'antd';
 import { MinusCircleOutlined, PlusOutlined, SaveOutlined } from '@ant-design/icons';
-import { api } from '../lib/api';
+import { dataAdapter } from '../lib/dataAdapter';
 import { hasPermission, type RoleCode } from '@spk/permissions';
 
 const { Title, Text } = Typography;
@@ -57,7 +57,9 @@ export default function LandingEditor({ role }: { role: RoleCode }) {
 
   useEffect(() => {
     let active = true;
-    api<LandingResponse>('public/landing')
+    Promise.resolve().then(async () => dataAdapter.isStatic
+      ? { content: { membershipBudget: { lines: await dataAdapter.list('membershipBudget') }, targetBudget: { lines: await dataAdapter.list('targetBudget') } } }
+      : await dataAdapter.request<LandingResponse>('public/landing'))
       .then((response) => {
         if (!active) return;
         const loaded = response.content ?? {};
@@ -98,10 +100,9 @@ export default function LandingEditor({ role }: { role: RoleCode }) {
         }));
       }
       const payload = { ...previous, ...values };
-      const response = await api<SavedResponse>(`admin/landing/${section}`, {
-        method: 'PATCH',
-        body: JSON.stringify({ content: payload }),
-      });
+      const response: SavedResponse = dataAdapter.isStatic
+        ? (await Promise.all((values.lines ?? []).map((line: Record<string, unknown>) => dataAdapter.save(section, line as { id: string }))), { section, content: payload, updatedAt: new Date().toISOString() })
+        : await dataAdapter.request<SavedResponse>(`admin/landing/${section}`, { method: 'PATCH', body: JSON.stringify({ content: payload }) });
       setContent((current) => ({ ...current, [section]: response.content }));
       form.setFieldsValue(response.content as Record<string, any>);
       message.success('Сохранено. Изменение записано в журнал аудита.');
