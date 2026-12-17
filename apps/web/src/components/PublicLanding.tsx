@@ -418,7 +418,6 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
   const activeBudgetPeriod = budgetPeriods.find(period => period.id === budgetPeriodId)!;
   const budgetLines = budgetPeriodId === '2025-2026' ? (budgetMode === 'membership' ? content?.budget??[] : content?.targetBudget??[]) : (budgetMode === 'membership' ? activeBudgetPeriod.membershipLines : activeBudgetPeriod.targetLines);
   const displayedBudgetLines = useMemo(() => budgetLines.filter(item => (item.label + ' ' + (item.note ?? '')).toLocaleLowerCase('ru-RU').includes(budgetQuery.trim().toLocaleLowerCase('ru-RU'))).sort((a,b) => budgetSort === 'label' ? a.label.localeCompare(b.label,'ru') : (b.planRub ?? -1) - (a.planRub ?? -1)), [budgetLines,budgetQuery,budgetSort]);
-  const budgetTotal = budgetMode === 'membership' ? activeBudgetPeriod.membershipTotal : activeBudgetPeriod.targetTotal;
   const budgetPeriodTotal = budgetLines.length ? budgetLines.reduce((sum,line)=>sum+(Number(line.planRub)||0),0) : (budgetMode==='membership' ? activeBudgetPeriod.membershipTotal * (budgetPeriodId==='2026-2027'?17/12:1) : activeBudgetPeriod.targetTotal ?? 0);
   const budgetYearTotal = budgetPeriodId==='2026-2027' ? budgetPeriodTotal*12/17 : budgetPeriodTotal;
   const budgetPerPlotPeriod = budgetPeriodTotal / (budgetPeriods.find(period=>period.id===budgetPeriodId)?.id==='2024-2025'?267:budgetPeriodId==='2025-2026'?273:267);
