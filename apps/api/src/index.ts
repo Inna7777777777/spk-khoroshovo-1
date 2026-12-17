@@ -431,13 +431,33 @@ app.patch('/api/admin/landing/:section',async(request,reply)=>{const current=act
  await appendAuditLog(tx,{actorId:current.userId,action:'PUBLIC_LANDING_SECTION_UPDATED',entity:'PublicLandingSection',entityId:section,meta:{section,before:previous?.content??null,after:content},ip:request.ip});
  return {section:saved.section,content:saved.content,updatedAt:saved.updatedAt};});});
 registerWeatherRoutes(app);
-app.post('/api/calls/access', async (request) => issueCallAccess(prisma, actor(request), body<{ kind: 'CHAT' | 'MEETING'; channelSlug?: string; meetingId?: string }>(request), request.ip));
+app.post('/api/calls/access', async (request) => {
+  try {
+    return await issueCallAccess(prisma, actor(request), body<{ kind: 'CHAT' | 'MEETING'; channelSlug?: string; meetingId?: string }>(request), request.ip);
+  } catch (error) {
+    if (error instanceof Error && error.message === 'LIVEKIT_CONFIGURATION_MISSING') return { status: 'not_configured', message: 'Живая медиасвязь пока не настроена на сервере. Расписание встреч и ссылка-приглашение доступны.' };
+    throw error;
+  }
+});
 app.post('/api/claims/preview', async (request) => previewClaimDocument(prisma, actor(request), body<import('@spk/contracts').ClaimDocumentInput>(request)));
 app.post('/api/claims/send', async (request) => {
   const input = body<import('@spk/contracts').ClaimDocumentInput & { channel: import('@spk/contracts').ClaimDeliveryChannel }>(request);
   return sendClaimDocument(prisma, actor(request), input, request.ip);
 });
 app.get('/api/claims/history', async (request) => listClaimHistory(prisma, actor(request)));
+app.get('/api/claims/recipients', async (request) => {
+  const current = actor(request);
+  requirePermission(current, 'claims:manage');
+  const users = await prisma.user.findMany({
+    where: { roles: { some: { role: { in: ['GARDENER_MEMBER', 'USER_NON_MEMBER'] } } } },
+    select: { id: true, fullName: true, phone: true, roles: { select: { role: true } } },
+    orderBy: { fullName: 'asc' }, take: 2000,
+  });
+  return users.map(user => ({
+    id: user.id, fullName: user.fullName, phone: user.phone,
+    recipientStatus: user.roles.some(role => role.role === 'GARDENER_MEMBER') ? 'SPK_MEMBER' : 'NON_MEMBER_RIGHTHOLDER',
+  }));
+});
 
 app.post('/api/calls/recordings/start', async (request) => startCallRecording(prisma, actor(request), body<{ meetingId: string; recordingConsent?: boolean }>(request), request.ip));
 app.post('/api/calls/recordings/stop', async (request) => stopCallRecording(prisma, actor(request), body<{ meetingId: string; egressId: string }>(request), request.ip));
