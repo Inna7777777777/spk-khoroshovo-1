@@ -78,7 +78,7 @@ function assertIdToken(token: string, jwks: Record<string, unknown>, issuer: str
   return claims;
 }
 
-export function esiaStatus() { return { esiaEnabled: config().enabled }; }
+export function esiaStatus() { return config().enabled ? { status: 'configured' as const, esiaEnabled: true } : { status: 'not_configured' as const, esiaEnabled: false }; }
 
 export async function beginEsiaLogin() {
   const cfg = config();
