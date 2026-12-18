@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Alert, Button, Card, Input, Select, Slider, Space, Tag, Typography, message } from 'antd';
 import { dataAdapter } from '../lib/dataAdapter';
 
@@ -127,6 +127,7 @@ export default function PublicCalendarRadio({events=[],onLogin}:{events?:Calenda
   }
   function changeVolume(value:number){setVolume(value);if(audioRef.current)audioRef.current.volume=value/100;}
   return <section className="public-calendar-radio-grid">
+    <div className="public-calendar-weather-grid">
     <Card className="public-calendar-card" title={<Title level={3}>Календарь событий</Title>}>
       <div className="public-calendar-controls">
         <Button onClick={()=>setView(new Date(year,month-1,1))} aria-label="Предыдущий месяц">‹</Button>
@@ -144,6 +145,8 @@ export default function PublicCalendarRadio({events=[],onLogin}:{events?:Calenda
       </div>
       {activeEvent&&<div className="public-calendar-detail"><Title level={4}>{activeEvent.title}</Title><Text strong>{activeEvent.date} · {activeEvent.category}</Text><Paragraph>{activeEvent.description}</Paragraph><a href={activeEvent.target==='billing'?'#budget':activeEvent.target==='contacts'?'#contacts':'#meetings'}>Перейти к разделу <span aria-hidden="true">→</span></a></div>}
     </Card>
+    {weather && <div className="public-calendar-weather-slot">{weather}</div>}
+    </div>
     <Card className="public-radio-card" title={<Title level={3}>Радио и музыка</Title>}>
       <audio ref={audioRef} src={station==='dacha'?undefined:streams.find(s=>s.value===station)?.url} preload="none" onError={()=>{setStreamError(true);setPlaying(false);}} onEnded={()=>setPlaying(false)} />
       <Space direction="vertical" size="middle" style={{width:'100%'}}>
