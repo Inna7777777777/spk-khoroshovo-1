@@ -602,7 +602,7 @@ app.get('/api/payments/mock/complete', async (request, reply) => {
   const expected = createHmac('sha256', process.env.ACQUIRING_MOCK_WEBHOOK_SECRET ?? '').update(String(q.id ?? '')).digest('hex');
   const supplied = Buffer.from(String(q.sig ?? ''), 'hex'), expectedBytes = Buffer.from(expected, 'hex');
   if (!q.id || supplied.length !== expectedBytes.length || !timingSafeEqual(supplied, expectedBytes) || !['SUCCEEDED','FAILED'].includes(String(q.status))) return reply.code(400).send({ error: 'MOCK_SIGNATURE_INVALID' });
-  const rawBody = JSON.stringify({ id: q.id, status: q.status, amountRub: q.amount, currency: 'RUB', plotNumber: q.plotNumber, eventId: q.id + ':' + q.status });
+  const rawBody = JSON.stringify({ id: q.id, status: q.status, amountRub: q.amount, currency: 'RUB', plotNumber: q.plotNumber, eventId: q.id + ':' + q.status, fiscalReceiptId: 'MOCK-' + q.id, fiscalUrl: 'https://example.invalid/mock-receipt/' + encodeURIComponent(q.id) });
   const signature = createHmac('sha256', process.env.ACQUIRING_MOCK_WEBHOOK_SECRET ?? '').update(rawBody).digest('hex');
   try { await applyAcquiringWebhook(prisma, null, { 'x-mock-signature': signature }, rawBody, request.ip); }
   catch (error) { return reply.code(400).send({ error: error instanceof Error ? error.message : 'MOCK_PAYMENT_FAILED' }); }
