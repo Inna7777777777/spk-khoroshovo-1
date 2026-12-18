@@ -2790,3 +2790,10 @@ html[data-contrast="high"]{--spk-ink:#071C1E;--spk-muted:#173A3D;--spk-border:#5
 html[data-contrast="high"] .public-landing,html[data-contrast="high"] .portal-content,html[data-contrast="high"] .local-cabinet,html[data-contrast="high"] .accounting-cabinet{color:#071C1E;}
 html[data-contrast="high"] .ant-card,html[data-contrast="high"] .public-info-card,html[data-contrast="high"] .public-messenger-card{border-color:#526D6E!important;}
 @media(max-width:768px){.portal-content{padding:14px;}.portal-header{padding:0 12px;}.portal-header .moscow-clock-link{margin-right:2px;}.public-topbar{gap:10px;flex-wrap:wrap;}.public-topbar>.ant-space{width:100%;justify-content:flex-start;}.local-cabinet-header{display:flex;flex-direction:column;align-items:stretch;gap:12px;}}
+
+
+/* Legacy status aliases use the same turquoise language, never default blue/green. */
+:root{--color-paper:#EBF8F7;--color-surface:#FFFFFF;--color-sage:#D5F2F0;--color-pine:#0B6E75;--color-pine-soft:#0E545A;--color-ink:#0E2628;--color-muted:#2E4B4E;--color-clay:#C79248;--color-line:#C8DDD9;}
+.ant-tag-blue,.ant-tag-green,.ant-tag-geekblue,.ant-tag-processing{color:#0B6E75!important;background:#E6F5F4!important;border-color:#B7DDD9!important;}
+.ant-badge-status-success .ant-badge-status-dot,.ant-badge-status-processing .ant-badge-status-dot{background:#0B6E75!important;}
+.ant-alert-info{color:#0E545A;background:#E6F5F4;border-color:#B7DDD9;}
