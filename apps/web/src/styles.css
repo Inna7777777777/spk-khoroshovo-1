@@ -2562,3 +2562,9 @@ body,#root,.portal-shell,.portal-content { color:#0B2224!important; }
  .public-landing .public-contact-card .ant-card-body { padding:24px!important; }
  .public-landing .public-osm-territory iframe { min-height:320px; }
 }
+
+.public-landing .territory-point.is-active .territory-point-number {
+ background:linear-gradient(135deg,#9A4E04 0%,#D9861C 100%)!important;
+ transform:scale(1.16);outline:3px solid rgba(255,255,255,.96);outline-offset:2px;
+ box-shadow:0 0 0 5px rgba(217,134,28,.34),0 6px 16px rgba(138,74,4,.38)!important;
+}
