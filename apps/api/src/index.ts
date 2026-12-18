@@ -46,7 +46,7 @@ app.get('/ready', async (_request, reply) => {
   catch { return reply.code(503).send({ status: 'not_ready', database: 'unavailable' }); }
 });
 
-const allowedWebOrigins = new Set((process.env.APP_ORIGIN ?? '').split(',').map((value) => {
+const allowedWebOrigins = new Set((process.env.CORS_ALLOWED_ORIGINS ?? process.env.APP_ORIGIN ?? '').split(',').map((value) => {
   try { return new URL(value.trim()).origin; } catch { return ''; }
 }).filter(Boolean));
 app.addHook('onRequest', async (request, reply) => {
