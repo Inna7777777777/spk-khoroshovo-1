@@ -63,7 +63,7 @@ function createMock(): AcquiringProvider {
       const base = env('APP_ORIGIN') || 'http://localhost:4000';
       const url = new URL('/api/payments/mock/checkout', base);
       url.searchParams.set('id', id); url.searchParams.set('sig', token);
-      url.searchParams.set('amount', input.amount); url.searchParams.set('method', input.method);
+      url.searchParams.set('amount', input.amount); url.searchParams.set('method', input.method); url.searchParams.set('plotNumber', input.plotNumber ?? '');
       return { providerPaymentId: id, redirectUrl: url.toString() };
     },
     async verifyWebhook(headers, rawBody) {
