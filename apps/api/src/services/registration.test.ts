@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
 import { describe, it } from 'node:test';
 import { createRegistration, verifyRegistrationContact, listRegistrationRequests, decideRegistration } from './registration.js';
 

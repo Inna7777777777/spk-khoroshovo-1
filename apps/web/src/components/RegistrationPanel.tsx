@@ -52,7 +52,7 @@ export default function RegistrationPanel({onLogin,onStaticContinue,onExit}:{onL
  const [localDemo,setLocalDemo]=useState<{phone:string;email:string}|null>(null);
  const [loginForm]=Form.useForm();const [registerForm]=Form.useForm();
  const isStatic=dataAdapter.isStatic;
- useEffect(()=>{let live=true;if(!isStatic)dataAdapter.getEsiaStatus().then(v=>{if(live)setEsiaStatus(v.status);}).catch(()=>{if(live)setEsiaStatus('unknown');});else setEsiaStatus('not_configured');return()=>{live=false;};},[isStatic]);
+ useEffect(()=>{let live=true;if(!isStatic)dataAdapter.getEsiaStatus().then(v=>{if(live)setEsiaStatus(v.status);}).catch(()=>{if(live)setEsiaStatus('unknown');});else {setEsiaStatus('not_configured');dataAdapter.listRegistrationRequests().then(rows=>{if(!live)return;const pending=rows.find(item=>item.localOnly&&item.approvalStatus==='pending_approval');if(pending){setRequestId(pending.id);if(pending.phoneCode&&pending.emailCode)setLocalDemo({phone:pending.phoneCode,email:pending.emailCode});setDelivery({phone:'local_demo',email:'local_demo'});setNotice('Найдена сохранённая автономная заявка. SMS и письма не отправлялись; коды ниже — только демо.');}}).catch(()=>{});}return()=>{live=false;};},[isStatic]);
  async function submitLogin(v:{phone:string;password:string}){
   setBusy(true);setError('');try{
    const cap=loginCaptcha.captcha;const captcha=cap.challenge?.provider==='hmac'?{token:cap.challenge.token,answer:cap.answer}:{response:cap.response};
