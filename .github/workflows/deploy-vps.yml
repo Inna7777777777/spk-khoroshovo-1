@@ -48,12 +48,12 @@ jobs:
           COMMIT_SHA: ${{ github.sha }}
         run: |
           test -n "$VPS_APP_DIR" || { echo "vars.VPS_APP_DIR is required"; exit 1; }
-          ssh -p "$VPS_PORT" "$VPS_USER@$VPS_HOST" "REPOSITORY='$REPOSITORY' REF_NAME='$REF_NAME' COMMIT_SHA='$COMMIT_SHA' APP_DIR='$VPS_APP_DIR' bash -s" <<'REMOTE'
+          ssh -p "$VPS_PORT" "$VPS_USER@$VPS_HOST" "REPOSITORY='$REPOSITORY' REF_NAME='$REF_NAME' COMMIT_SHA='$COMMIT_SHA' APP_DIR='$VPS_APP_DIR' bash -s" << REMOTE
           set -euo pipefail
           if [ ! -d "$APP_DIR/.git" ]; then
             mkdir -p "$(dirname "$APP_DIR")"
             git init --object-format=sha256 "$APP_DIR"
-            git -C "$APP_DIR" 'remote' add origin "https://github.com/$REPOSITORY.git"
+            git -C "$APP_DIR" remote add origin "https://github.com"
           fi
           cd "$APP_DIR"
           git remote set-url origin "https://github.com/$REPOSITORY.git"
@@ -72,16 +72,16 @@ jobs:
           docker compose --env-file .env -f deploy/docker-compose.prod.yml up -d postgres livekit
           docker compose --env-file .env -f deploy/docker-compose.prod.yml run --rm --no-deps api pnpm --filter @spk/db exec prisma migrate deploy --schema prisma/schema.prisma
           docker compose --env-file .env -f deploy/docker-compose.prod.yml up -d --remove-orphans
-                    APP_DOMAIN="$(grep '^APP_DOMAIN=' .env | tail -n1 | cut -d= -f2-)"
-          echo "LIVE_DOMAIN=$APP_DOMAIN"
-          docker compose --env-file .env -f deploy/docker-compose.prod.yml ps
-          for attempt in $(seq 1 30); do
-            if [ -n "$APP_DOMAIN" ] && curl -fsS "https://${APP_DOMAIN}/health" >/dev/null; then
-              echo "HEALTH_OK=https://${APP_DOMAIN}/health"
-              exit 0
-            fi
-            sleep 10
-          done
+                           APP_DOMAIN="\$(grep '^APP_DOMAIN=' .env | tail -n1 | cut -d= -f2-)"
+       echo "LIVE_DOMAIN=\$APP_DOMAIN"
+       docker compose --env-file .env -f deploy/docker-compose.prod.yml ps
+       for attempt in \$(seq 1 30); do
+         if [ -n "\$APP_DOMAIN" ] && curl -fsS "https://\${APP_DOMAIN}/health" >/dev/null; then
+           echo "HEALTH_OK=https://\${APP_DOMAIN}/health"
+           exit 0
+         fi
+         sleep 10
+       done
           echo "HTTPS API health check failed"
           exit 1
           REMOTE
