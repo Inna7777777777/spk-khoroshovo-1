@@ -9,7 +9,10 @@ import '@fontsource/manrope/600.css';
 import '@fontsource/manrope/700.css';
 import '@fontsource/manrope/800.css';
 import './styles.css';
+import { initializeRuntimeConfig } from './lib/dataAdapter';
 
+async function startApplication() {
+await initializeRuntimeConfig();
 const rootElement = document.getElementById('root');
 if (!rootElement) throw new Error('SPK_APP_ROOT_NOT_FOUND');
 
@@ -27,3 +30,5 @@ if (import.meta.env.VITE_DATA_SOURCE === 'static' && rootElement.hasChildNodes()
 } else {
   createRoot(rootElement).render(application);
 }
+}
+void startApplication();
