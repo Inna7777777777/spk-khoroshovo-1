@@ -17,6 +17,17 @@ enum RoleCode {
   USER_NON_MEMBER
 }
 
+enum RegistrationApprovalStatus {
+  pending_approval
+  approved
+  rejected
+}
+
+enum VerificationChannel {
+  email
+  phone
+}
+
 enum LandRightKind {
   OWNERSHIP
   LEASE
@@ -124,6 +135,37 @@ enum DocCategory {
   REVISION_ACT
   LAW_RF
   TAX_REPORT
+}
+
+model RegistrationRequest {
+  id              String @id @default(cuid())
+  plotNumber      String
+  phone           String
+  email           String
+  passwordHash    String
+  requestedRole   RoleCode
+  emailVerifiedAt DateTime?
+  phoneVerifiedAt DateTime?
+  esiaVerifiedAt  DateTime?
+  esiaSubjectHash String?
+  approvalStatus  RegistrationApprovalStatus @default(pending_approval)
+  createdAt       DateTime @default(now())
+  verificationCodes VerificationCode[]
+  @@index([approvalStatus, createdAt])
+  @@index([phone])
+  @@index([email])
+}
+
+model VerificationCode {
+  id         String @id @default(cuid())
+  requestId  String
+  channel    VerificationChannel
+  codeHash   String
+  expiresAt  DateTime
+  attempts   Int @default(0)
+  consumedAt DateTime?
+  request    RegistrationRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  @@index([requestId, channel, expiresAt])
 }
 
 model User {
