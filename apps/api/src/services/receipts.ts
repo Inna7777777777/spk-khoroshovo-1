@@ -189,7 +189,7 @@ export async function importRshb1CClientBankExchange(db: PrismaClient, actor: Au
     const payerAccount = values.get('ПлательщикСчет') ?? '';
     const payer = values.get('Плательщик') ?? '';
     const purpose = values.get('НазначениеПлатежа') ?? '';
-    const merchantOrderRef = purpose.match(/Заказ\\s+СПК\\s+([a-z0-9-]{8,36})/i)?.[1];
+    const merchantOrderRef = purpose.match(/Заказ\s+СПК\s+([a-z0-9-]{8,36})/i)?.[1];
     if (merchantOrderRef) {
       const alreadyPaidOnline = await db.payment.findFirst({ where: { idempotencyKey: merchantOrderRef, amountRub: amount, status: 'SUCCEEDED' }, select: { id: true } });
       if (alreadyPaidOnline) { duplicates++; continue; }
