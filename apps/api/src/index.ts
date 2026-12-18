@@ -1,5 +1,7 @@
 import Fastify, { type FastifyRequest } from 'fastify';
 import { createHash } from 'node:crypto';
+import { createCaptcha, verifyCaptcha, captchaProvider } from './services/captcha.js';
+import { createRegistration, verifyRegistrationContact, listRegistrationRequests, decideRegistration } from './services/registration.js';
 import { appendAuditLog } from '@spk/audit';
 import { PrismaClient } from '@spk/db';
 import { ROLE_CODES, ROLE_PERMISSIONS, type RoleCode } from '@spk/permissions';
@@ -67,7 +69,7 @@ app.addHook('onRequest', async (request, reply) => {
   }
 });
 
-const publicPaths = new Set(['/api/public/landing','/api/forum/topics','/api/health','/health', '/ready', '/api/auth/login', '/api/auth/logout', '/api/auth/esia/status', '/api/auth/esia/start', '/api/auth/esia/callback', '/api/integrations/max/webhook']);
+const publicPaths = new Set(['/api/public/landing','/api/forum/topics','/api/health','/health', '/ready', '/api/auth/login', '/api/auth/register', '/api/auth/verify-contact', '/api/auth/captcha', '/api/auth/logout', '/api/auth/esia/status', '/api/auth/esia/start', '/api/auth/esia/callback', '/api/integrations/max/webhook']);
 app.addHook('preHandler', async (request, reply) => {
   if (publicPaths.has(request.url.split('?')[0] ?? '')) return;
   try { request.actor = await authenticateSession(prisma, request); }
@@ -90,8 +92,42 @@ function dateValue(value: string | undefined): Date | undefined {
   return result;
 }
 
+app.get('/api/auth/captcha', async (request) => ({ ...createCaptcha(request.ip), captchaProvider: captchaProvider() }));
+
+app.post('/api/auth/register', async (request, reply) => {
+  const input = body<{ plotNumber?: string; phone?: string; email?: string; password?: string; requestedRole?: string; captcha?: { token?: string; answer?: string; response?: string } }>(request);
+  try {
+    if (!await verifyCaptcha(input.captcha ?? {}, request.ip)) return reply.code(400).send({ error: 'CAPTCHA_INVALID' });
+    return await createRegistration(prisma, input, request.ip);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'REGISTRATION_FAILED';
+    const status = message === 'REGISTRATION_ALREADY_EXISTS' ? 409 : message === 'REGISTRATION_PLOT_NOT_FOUND' ? 400 : 400;
+    return reply.code(status).send({ error: message });
+  }
+});
+
+app.post('/api/auth/verify-contact', async (request, reply) => {
+  try { return await verifyRegistrationContact(prisma, body<{ requestId?: string; channel?: 'email'|'phone'; code?: string }>(request), request.ip); }
+  catch (error) { return reply.code(400).send({ error: error instanceof Error ? error.message : 'VERIFICATION_FAILED' }); }
+});
+
+app.get('/api/admin/registration-requests', async (request, reply) => {
+  const current = actor(request);
+  if (current.activeRole !== 'ADMIN') return reply.code(403).send({ error: 'ADMIN_REQUIRED' });
+  try { return await listRegistrationRequests(prisma, current); } catch { return reply.code(403).send({ error: 'FORBIDDEN' }); }
+});
+app.post('/api/admin/registration-requests/:requestId/:decision', async (request, reply) => {
+  const current = actor(request);
+  if (current.activeRole !== 'ADMIN') return reply.code(403).send({ error: 'ADMIN_REQUIRED' });
+  const { requestId, decision } = request.params as { requestId: string; decision: string };
+  if (decision !== 'approve' && decision !== 'reject') return reply.code(400).send({ error: 'INVALID_REGISTRATION_DECISION' });
+  try { return await decideRegistration(prisma, current, requestId, decision, request.ip); }
+  catch (error) { return reply.code(400).send({ error: error instanceof Error ? error.message : 'REGISTRATION_DECISION_FAILED' }); }
+});
+
 app.post('/api/auth/login', async (request, reply) => {
-  const input = body<{ login?: string; password?: string }>(request);
+  const input = body<{ login?: string; password?: string; captcha?: { token?: string; answer?: string; response?: string } }>(request);
+  if ((input.captcha || process.env.SMARTCAPTCHA_SERVER_KEY || process.env.TURNSTILE_SECRET_KEY) && !await verifyCaptcha(input.captcha ?? {}, request.ip)) return reply.code(400).send({ error: 'CAPTCHA_INVALID' });
   if (!input.login || !input.password) return reply.code(400).send({ error: 'LOGIN_AND_PASSWORD_REQUIRED' });
   const user = await prisma.user.findFirst({
     where: { OR: [{ email: input.login }, { phone: input.login }] },

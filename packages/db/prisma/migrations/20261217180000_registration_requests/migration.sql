@@ -1,0 +1,8 @@
+CREATE TYPE "RegistrationApprovalStatus" AS ENUM ('pending_approval', 'approved', 'rejected');
+CREATE TYPE "VerificationChannel" AS ENUM ('email', 'phone');
+CREATE TABLE "RegistrationRequest" ("id" TEXT NOT NULL, "plotNumber" TEXT NOT NULL, "phone" TEXT NOT NULL, "email" TEXT NOT NULL, "passwordHash" TEXT NOT NULL, "requestedRole" "RoleCode" NOT NULL, "emailVerifiedAt" TIMESTAMP(3), "phoneVerifiedAt" TIMESTAMP(3), "esiaVerifiedAt" TIMESTAMP(3), "esiaSubjectHash" TEXT, "approvalStatus" "RegistrationApprovalStatus" NOT NULL DEFAULT 'pending_approval', "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP, CONSTRAINT "RegistrationRequest_pkey" PRIMARY KEY ("id"));
+CREATE TABLE "VerificationCode" ("id" TEXT NOT NULL, "requestId" TEXT NOT NULL, "channel" "VerificationChannel" NOT NULL, "codeHash" TEXT NOT NULL, "expiresAt" TIMESTAMP(3) NOT NULL, "attempts" INTEGER NOT NULL DEFAULT 0, "consumedAt" TIMESTAMP(3), CONSTRAINT "VerificationCode_pkey" PRIMARY KEY ("id"), CONSTRAINT "VerificationCode_requestId_fkey" FOREIGN KEY ("requestId") REFERENCES "RegistrationRequest"("id") ON DELETE CASCADE ON UPDATE CASCADE);
+CREATE INDEX "RegistrationRequest_approvalStatus_createdAt_idx" ON "RegistrationRequest"("approvalStatus", "createdAt");
+CREATE INDEX "RegistrationRequest_phone_idx" ON "RegistrationRequest"("phone");
+CREATE INDEX "RegistrationRequest_email_idx" ON "RegistrationRequest"("email");
+CREATE INDEX "VerificationCode_requestId_channel_expiresAt_idx" ON "VerificationCode"("requestId", "channel", "expiresAt");
