@@ -70,20 +70,20 @@ jobs:
         id: deployment
         uses: actions/deploy-pages@v5
       - name: Download built site artifact for mirrors
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
         uses: actions/download-artifact@v4
         with:
           name: github-pages
           path: pages-artifact
 
       - name: Extract built site for mirrors
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
         run: |
           mkdir -p apps/web/dist
           tar -xf pages-artifact/artifact.tar -C apps/web/dist
 
       - name: Publish static site to Yandex Object Storage (optional)
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
         env:
           YC_BUCKET_NAME: ${{ vars.YC_BUCKET_NAME }}
           YC_SA_KEY_ID: ${{ secrets.YC_SA_KEY_ID }}
@@ -101,7 +101,7 @@ jobs:
               --exclude "runtime-config.json"
 
       - name: Mirror main branch to GitFlic (optional)
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
         env:
           GITFLIC_REMOTE_URL: ${{ secrets.GITFLIC_REMOTE_URL }}
           GITFLIC_TOKEN: ${{ secrets.GITFLIC_TOKEN }}
