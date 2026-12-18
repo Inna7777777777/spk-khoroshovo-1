@@ -1,4 +1,6 @@
 {
   "dataSource": "api",
-  "apiUrl": "/api"
+  "apiUrl": "/api",
+  "captchaProvider": "hmac",
+  "esiaOptional": true
 }
