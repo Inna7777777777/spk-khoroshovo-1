@@ -126,7 +126,8 @@ app.post('/api/admin/registration-requests/:requestId/:decision', async (request
 });
 
 app.post('/api/auth/login', async (request, reply) => {
-  const input = body<{ login?: string; password?: string }>(request);
+  const input = body<{ login?: string; password?: string; captcha?: { token?: string; answer?: string; response?: string } }>(request);
+  if ((input.captcha || process.env.SMARTCAPTCHA_SERVER_KEY || process.env.TURNSTILE_SECRET_KEY) && !await verifyCaptcha(input.captcha ?? {}, request.ip)) return reply.code(400).send({ error: 'CAPTCHA_INVALID' });
   if (!input.login || !input.password) return reply.code(400).send({ error: 'LOGIN_AND_PASSWORD_REQUIRED' });
   const user = await prisma.user.findFirst({
     where: { OR: [{ email: input.login }, { phone: input.login }] },
