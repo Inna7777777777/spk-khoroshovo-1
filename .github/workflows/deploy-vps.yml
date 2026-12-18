@@ -27,7 +27,7 @@ jobs:
       - name: Prepare SSH
         env:
           VPS_HOST: ${{ secrets.VPS_HOST }}
-          VPS_USER: ${{ vars.VPS_USER }}
+          VPS_USER: ${{ secrets.VPS_USER }}
           VPS_PORT: ${{ vars.VPS_PORT }}
           VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
         run: |
@@ -41,7 +41,7 @@ jobs:
       - name: Update stack over SSH
         env:
           VPS_HOST: ${{ secrets.VPS_HOST }}
-          VPS_USER: ${{ vars.VPS_USER }}
+          VPS_USER: ${{ secrets.VPS_USER }}
           VPS_APP_DIR: ${{ vars.VPS_APP_DIR }}
           REPOSITORY: ${{ github.repository }}
           REF_NAME: ${{ github.ref_name }}
