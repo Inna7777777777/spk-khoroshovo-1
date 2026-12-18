@@ -2,7 +2,6 @@ import React from 'react';
 import { createRoot, hydrateRoot } from 'react-dom/client';
 import { ConfigProvider } from 'antd';
 import ruRU from 'antd/locale/ru_RU';
-import App from './App';
 import '@fontsource/manrope/400.css';
 import '@fontsource/manrope/500.css';
 import '@fontsource/manrope/600.css';
@@ -13,6 +12,7 @@ import { dataAdapter, initializeRuntimeConfig } from './lib/dataAdapter';
 
 async function startApplication() {
 await initializeRuntimeConfig();
+const { default: App } = await import('./App');
 const rootElement = document.getElementById('root');
 if (!rootElement) throw new Error('SPK_APP_ROOT_NOT_FOUND');
 
