@@ -35,7 +35,13 @@ const prisma = new PrismaClient();
 configureMaxConversationLinkStore(new PrismaMaxConversationLinkStore(prisma));
 configureAcquiringProvider(createAcquiringProvider());
 const app = Fastify({ logger: true, bodyLimit: 22 * 1024 * 1024 });
-app.decorateRequest('actor', null);\napp.removeContentTypeParser('application/json');\napp.addContentTypeParser('application/json', { parseAs: 'string' }, (request, raw, done) => {\n  const rawBody = raw.toString();\n  (request as FastifyRequest & { rawBody?: string }).rawBody = rawBody;\n  try { done(null, JSON.parse(rawBody)); } catch (error) { done(error as Error, undefined); }\n});
+app.decorateRequest('actor', null);
+app.removeContentTypeParser('application/json');
+app.addContentTypeParser('application/json', { parseAs: 'string' }, (request, raw, done) => {
+  const rawBody = raw.toString();
+  (request as FastifyRequest & { rawBody?: string }).rawBody = rawBody;
+  try { done(null, JSON.parse(rawBody)); } catch (error) { done(error as Error, undefined); }
+});
 
 app.get('/api/health', async (_request, reply) => {
   try {
@@ -603,8 +609,9 @@ app.get('/api/payments/mock/complete', async (request, reply) => {
   return reply.type('text/html; charset=utf-8').send('<!doctype html><html lang="ru"><meta charset="utf-8"><title>Результат оплаты</title><body><h1>Событие оплаты обработано</h1><p>Вернитесь в личный кабинет для проверки статуса.</p></body></html>');
 });
 app.post('/api/payments/provider/webhook', async (request, reply) => {
-  if (typeof request.body !== 'string') return reply.code(400).send({ error: 'RAW_WEBHOOK_BODY_REQUIRED' });
-  try { return await applyAcquiringWebhook(prisma, null, request.headers, request.body, request.ip); }
+  const rawBody = (request as FastifyRequest & { rawBody?: string }).rawBody;
+  if (!rawBody) return reply.code(400).send({ error: 'RAW_WEBHOOK_BODY_REQUIRED' });
+  try { return await applyAcquiringWebhook(prisma, null, request.headers, rawBody, request.ip); }
   catch (error) {
     const message = error instanceof Error ? error.message : 'WEBHOOK_REJECTED';
     return reply.code(message === 'ACQUIRING_PROVIDER_NOT_CONFIGURED' ? 503 : 400).send({ error: message });
