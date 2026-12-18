@@ -112,7 +112,7 @@ export async function createPaymentReceipt(db: PrismaClient, actor: Authenticate
   const purpose = `${purposeLabel[input.purposeKind]} (участок №${plot.plotNumber})`;
   const existing = await db.payment.findUnique({ where: { idempotencyKey: input.idempotencyKey } });
   if (existing) {
-    if (!existing.amountRub.equals(amount) || existing.method !== input.method) throw new Error('IDEMPOTENCY_KEY_CONFLICT');
+    if (!existing.amountRub.equals(amount) || existing.method !== input.method || existing.plotNumber !== plot.plotNumber) throw new Error('IDEMPOTENCY_KEY_CONFLICT');
     return { status: 'EXISTING' as const, payment: existing, qrString: input.method === 'GOST_QR_RECEIPT' ? buildGostQrString(existing.amountRub, input.purposeKind, plot.plotNumber, input.payerName ?? '') : null, providerUrl: null, purpose };
   }
   let providerIntent: AcquiringIntent | undefined;
