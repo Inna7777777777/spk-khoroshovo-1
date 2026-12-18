@@ -81,12 +81,12 @@ export async function decideRegistration(db: PrismaClient, actor: AuthenticatedA
     const user = await db.$transaction(async tx => {
       const created = await tx.user.create({ data: { email: request.email, phone: request.phone, fullName: `Участник участка ${request.plotNumber}`, passwordHash: request.passwordHash, activeRole: elevated.has(role) ? 'GARDENER_MEMBER' : role } });
       await tx.userRole.create({ data: { userId: created.id, role: elevated.has(role) ? 'GARDENER_MEMBER' : role } });
-      if (elevated.has(role)) await tx.registrationRequest.update({ where: { id: request.id }, data: { approvalStatus: 'approved' } });
-      else await tx.registrationRequest.update({ where: { id: request.id }, data: { approvalStatus: 'approved' } });
-      await appendAuditLog(tx, { actorId: actor.userId, action: 'AUTH_REGISTRATION_APPROVED', entity: 'RegistrationRequest', entityId: request.id, meta: { grantedRole: elevated.has(role) ? 'GARDENER_MEMBER' : role, elevatedRoleRequiresSeparateAdminGrant: elevated.has(role) }, ip });
+      if (elevated.has(role)) await tx.userRole.create({ data: { userId: created.id, role } });
+      await tx.registrationRequest.update({ where: { id: request.id }, data: { approvalStatus: 'approved' } });
+      await appendAuditLog(tx, { actorId: actor.userId, action: 'AUTH_REGISTRATION_APPROVED', entity: 'RegistrationRequest', entityId: request.id, meta: { grantedRole: role, elevatedRoleGrantedByAdminApproval: elevated.has(role) }, ip });
       return created;
     });
-    return { approvalStatus: 'approved', userId: user.id, grantedRole: elevated.has(role) ? 'GARDENER_MEMBER' : role, elevatedRolePendingSeparateGrant: elevated.has(role) };
+    return { approvalStatus: 'approved', userId: user.id, grantedRole: elevated.has(role) ? 'GARDENER_MEMBER' : role, elevatedRoleGrantedByAdminApproval: elevated.has(role) };
   }
   await db.$transaction(async tx => {
     await tx.registrationRequest.update({ where: { id: request.id }, data: { approvalStatus: 'rejected' } });
