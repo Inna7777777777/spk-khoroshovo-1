@@ -39,7 +39,12 @@ export function calculateBudgetPeriod(periodId: BudgetPeriodId, lines: BudgetLin
   const monthTotalRub = meta.months === 17 ? periodTotalRub / 17 : yearTotalRub / 12;
   return { ...meta, ownerPlots, lines, yearTotalRub, periodTotalRub, monthTotalRub, perPlotYearRub: yearTotalRub / ownerPlots, perPlotPeriodRub: periodTotalRub / ownerPlots };
 }
-type RuntimeConfig = { dataSource?: DataMode; apiUrl?: string };
+export type CaptchaProvider = 'hmac'|'smartcaptcha'|'turnstile';
+export type CaptchaChallenge = { provider:CaptchaProvider; question?:string; token?:string; expiresAt?:string; localAnswer?:string; siteKey?:string };
+export type RegistrationInput = { plotNumber:string; phone:string; email:string; password:string; requestedRole:'GARDENER_MEMBER'|'USER_NON_MEMBER'|'BOARD'|'CHAIRMAN'|'AUDITOR'|'ACCOUNTANT'; captcha?:{token?:string;answer?:string;response?:string} };
+export type RegistrationResult = { requestId:string; approvalStatus:string; delivery:{email:string;phone:string} };
+export type RegistrationAdminItem = { id:string; plotNumber:string; requestedRole:string; emailVerifiedAt:string|null; phoneVerifiedAt:string|null; esiaVerifiedAt:string|null; approvalStatus:string; createdAt:string; phone?:string; email?:string; localOnly?:boolean; phoneCode?:string; emailCode?:string };
+type RuntimeConfig = { dataSource?: DataMode; apiUrl?: string; captchaProvider?:CaptchaProvider; captchaSiteKey?:string; esiaOptional?:boolean };
 declare global { interface Window { __SPK_RUNTIME_CONFIG__?: RuntimeConfig } }
 let MODE: DataMode = (typeof window !== 'undefined' ? window.__SPK_RUNTIME_CONFIG__?.dataSource : undefined) ?? (import.meta.env.VITE_DATA_SOURCE === 'api' ? 'api' : import.meta.env.VITE_DATA_SOURCE === 'static' ? 'static' : import.meta.env.VITE_USE_API !== 'false' ? 'api' : 'static');
 const DB_NAME = 'spk-khoroshovo-data-v1';
@@ -53,6 +58,8 @@ function validApiRoot(value: unknown): value is string {
   if (candidate.startsWith('/') && !candidate.startsWith('//')) return true;
   try { const url = new URL(candidate); return url.protocol === 'https:' && !url.username && !url.password; } catch { return false; }
 }
+export function getRuntimeConfig(): Readonly<RuntimeConfig> { return typeof window === 'undefined' ? {} : (window.__SPK_RUNTIME_CONFIG__ ?? {}); }
+export function isEsiaOptional(): boolean { return getRuntimeConfig().esiaOptional !== false; }
 export async function initializeRuntimeConfig(): Promise<void> {
   if (typeof window === 'undefined') return;
   let config: RuntimeConfig = window.__SPK_RUNTIME_CONFIG__ ?? {};
@@ -165,6 +172,29 @@ export class DataAdapter {
     }
     if (response.status === 204) return undefined as T;
     return response.json() as Promise<T>;
+  }
+  async loadCaptcha(): Promise<CaptchaChallenge> {
+    if (this.isStatic) { const a=Math.floor(Math.random()*8)+2,b=Math.floor(Math.random()*8)+2; return {provider:'hmac',question:'Сколько будет '+a+' + '+b+'?',localAnswer:String(a+b),expiresAt:new Date(Date.now()+5*60_000).toISOString()}; }
+    const response=await this.request<CaptchaChallenge & {captchaProvider?:CaptchaProvider}>('auth/captcha'); const config=getRuntimeConfig();
+    return {...response,provider:config.captchaProvider??response.captchaProvider??response.provider,siteKey:config.captchaSiteKey};
+  }
+  async submitRegistration(input:RegistrationInput):Promise<RegistrationResult>{ return this.request<RegistrationResult>('auth/register',{method:'POST',body:JSON.stringify(input)}); }
+  async verifyRegistrationContact(requestId:string,channel:'phone'|'email',code:string):Promise<{verified:boolean;channel:string}>{ return this.request('auth/verify-contact',{method:'POST',body:JSON.stringify({requestId,channel,code})}); }
+  async getEsiaStatus():Promise<{status:'configured'|'not_configured';esiaEnabled:boolean}>{ if(this.isStatic)return {status:'not_configured',esiaEnabled:false}; return this.request('auth/esia/status'); }
+  async listRegistrationRequests():Promise<RegistrationAdminItem[]>{ if(this.isStatic)return (await readOverlay<RegistrationAdminItem[]>('local-registration-requests'))??[]; return this.request('admin/registration-requests'); }
+  async decideRegistration(requestId:string,decision:'approve'|'reject'):Promise<{approvalStatus:string}>{
+    if(this.isStatic){const rows=await this.listRegistrationRequests();const next=rows.map(item=>item.id===requestId?{...item,approvalStatus:decision==='approve'?'approved':'rejected'}:item);await writeOverlay('local-registration-requests',next);notifyDataChanged('registration-requests');return {approvalStatus:decision==='approve'?'approved':'rejected'};}
+    const result=await this.request<{approvalStatus:string}>('admin/registration-requests/'+encodeURIComponent(requestId)+'/'+decision,{method:'POST',body:'{}'});notifyDataChanged('registration-requests');return result;
+  }
+  async saveLocalRegistration(input:RegistrationInput):Promise<{requestId:string;phoneCode:string;emailCode:string}>{
+    if(!this.isStatic)throw new Error('LOCAL_REGISTRATION_ONLY_IN_STATIC_MODE');const rows=await this.listRegistrationRequests();const requestId=globalThis.crypto?.randomUUID?.()??'local-'+Date.now();
+    const phoneCode=String(Math.floor(100000+Math.random()*900000)),emailCode=String(Math.floor(100000+Math.random()*900000));
+    const item:RegistrationAdminItem={id:requestId,plotNumber:input.plotNumber,requestedRole:input.requestedRole,emailVerifiedAt:null,phoneVerifiedAt:null,esiaVerifiedAt:null,approvalStatus:'pending_approval',createdAt:new Date().toISOString(),phone:input.phone,email:input.email,localOnly:true,phoneCode,emailCode};
+    await writeOverlay('local-registration-requests',[item,...rows]);notifyDataChanged('registration-requests');return {requestId,phoneCode,emailCode};
+  }
+  async verifyLocalRegistration(requestId:string,channel:'phone'|'email',code:string):Promise<boolean>{
+    const rows=await this.listRegistrationRequests();let matched=false;const next=rows.map(item=>{if(item.id!==requestId)return item;const expected=channel==='phone'?item.phoneCode:item.emailCode;if(expected!==code||item.approvalStatus!=='pending_approval')return item;matched=true;return {...item,[channel==='phone'?'phoneVerifiedAt':'emailVerifiedAt']:new Date().toISOString()};});
+    if(matched){await writeOverlay('local-registration-requests',next);notifyDataChanged('registration-requests');}return matched;
   }
   async loadFile<T>(fileName: string): Promise<T> {
     const collection = Object.keys(STATIC_FILES).find(key => STATIC_FILES[key] === fileName);
