@@ -657,7 +657,7 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
             <CalendarOutlined /><div><button type="button" className="public-event-title" onClick={()=>setSelectedPublicEvent({id:item.id,title:item.title,date:item.date,category:"Собрание",description:item.detail??"Информация о собрании доступна в личном кабинете.",target:"meetings"})}>{item.title}</button><span>{item.date}</span></div>
           </article>) : <p className="public-empty-state">Ближайшие даты собраний пока не опубликованы.</p>}
         </div>
-        <div className="public-calendar-featured"><div className="public-calendar-featured-label"><CalendarOutlined /> Календарь собраний и событий · месяц целиком</div><PublicCalendarRadio events={publicCalendarItems} onLogin={()=>onLogin()} weather={<Card id="weather" className="public-weather-card public-bento-card" title={<><WifiOutlined /> Погода в Хорошово</>}>
+        <div className="public-calendar-featured public-calendar-featured-wide"><div className="public-calendar-featured-label"><CalendarOutlined /> Календарь собраний и событий · месяц целиком</div><PublicCalendarRadio events={publicCalendarItems} onLogin={()=>onLogin()} weather={<Card id="weather" className="public-weather-card public-bento-card" title={<><WifiOutlined /> Погода в Хорошово</>}>
   {weather ? <>
     <div className="public-weather-main"><strong>{weather.current.temperatureC}°</strong><span>Текущая температура</span></div>
     <div className="public-weather-stats"><span>Ветер <b>{weather.current.windSpeedKmh} км/ч</b></span><span>Осадки <b>{weather.current.precipitationMm} мм</b></span></div>
