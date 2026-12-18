@@ -9,6 +9,7 @@ import { requirePermission } from './services/authorization.js';
 import { generatePeriodCharges, accrueVerifiedElectricity, accrueChargePenalty, listCharges } from './services/billing.js';
 import { listCalendarEvents, createCalendarEvent } from './services/calendar.js';
 import { listChannelMessages, createChannelMessage, moderateChannelMessage } from './services/chat.js';
+import { listForumTopics, createForumReply, toggleForumTopicLike } from './services/forum.js';
 import { getMemberCabinet, getNonMemberCabinet, getManagementCabinet } from './services/cabinets.js';
 import { listPlots } from './services/plots.js';
 import { registerWeatherRoutes, getSpkWeatherSafe } from './services/weather.js';
@@ -232,9 +233,21 @@ app.post('/api/chat/:channel/messages', async (request) => {
 });
 app.get('/api/forum/topics', async (request) => {
   const query = request.query as { take?: string };
-  return listChannelMessages(prisma, actor(request), 'general', query.take ? Number(query.take) : 100);
+  return listForumTopics(prisma, actor(request), query.take ? Number(query.take) : 100);
 });
-app.post('/api/forum/topics', async (request) => createChannelMessage(prisma, actor(request), { ...body<{ body: string; replyToId?: string | null }>(request), channelSlug: 'general' }));
+app.post('/api/forum/topics', async (request) => {
+  const current = actor(request);
+  const created = await createChannelMessage(prisma, current, { ...body<{ body: string }>(request), channelSlug: 'general' });
+  return { id: created.id, body: created.body, createdAt: created.createdAt, author: { displayName: 'Участник', role: current.roles[0] ?? 'USER_NON_MEMBER' }, replies: [], repliesCount: 0, likesCount: 0, likedByMe: false };
+});
+app.post('/api/forum/topics/:topicId/replies', async (request) => {
+  const { topicId } = request.params as { topicId: string };
+  return createForumReply(prisma, actor(request), topicId, body<{ body: string }>(request).body, request.ip);
+});
+app.post('/api/forum/topics/:topicId/like', async (request) => {
+  const { topicId } = request.params as { topicId: string };
+  return toggleForumTopicLike(prisma, actor(request), topicId, request.ip);
+});
 app.patch('/api/forum/topics/:topicId', async (request) => {
   const current = actor(request);
   requirePermission(current, 'chat:use');
