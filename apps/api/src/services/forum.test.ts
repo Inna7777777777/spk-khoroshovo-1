@@ -1,0 +1,46 @@
+import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
+import { createForumReply, listForumTopics, toggleForumTopicLike } from './forum.js';
+const actor = { userId: 'user-1', roles: ['GARDENER_MEMBER'] as const };
+function mockDb(overrides: Record<string, any> = {}) {
+ const db: any = {
+  chatChannel:{findUnique:async()=>({id:'channel-1',allowedRoles:['GARDENER_MEMBER']})},
+  chatMessage:{findMany:async()=>[],findFirst:async()=>({id:'topic-1'})},
+  auditLog:{create:async()=>({})},
+  forumReply:{create:async({data}:any)=>({id:'reply-1',...data,createdAt:new Date('2026-12-17T10:00:00Z'),author:{activeRole:'GARDENER_MEMBER'}})},
+  forumTopicLike:{findUnique:async()=>null,create:async()=>({}),delete:async()=>({}),count:async()=>1},
+  $transaction:async(fn:(tx:any)=>unknown)=>fn(db),...overrides
+ };
+ return db;
+}
+describe('forum persistence',()=>{
+ it('returns replies and aggregate likes without contact details',async()=>{
+  const db=mockDb({chatMessage:{findMany:async()=>[{id:'topic-1',body:'Topic',createdAt:new Date(),author:{activeRole:'GARDENER_MEMBER',phone:'+79990000000',email:'private@example.test'},forumReplies:[{id:'r1',topicId:'topic-1',body:'Answer',createdAt:new Date(),author:{activeRole:'BOARD'}}],_count:{forumLikes:3},forumLikes:[{id:'l1'}]}]}});
+  const topic=(await listForumTopics(db,actor))[0]!;
+  assert.equal(topic.repliesCount,1);assert.equal(topic.likesCount,3);assert.equal(topic.likedByMe,true);
+  assert.deepEqual(topic.author,{displayName:'Участник',role:'GARDENER_MEMBER'});
+  assert.deepEqual(topic.replies[0]!.author,{displayName:'Участник',role:'BOARD'});
+  assert.equal(JSON.stringify(topic).includes('private@example.test'),false);assert.equal(JSON.stringify(topic).includes('+79990000000'),false);
+ });
+ it('allows anonymous read-only forum listing and never marks an anonymous user as liked',async()=>{
+  const db=mockDb({chatMessage:{findMany:async()=>[{id:'topic-public',body:'Public topic',createdAt:new Date(),author:{activeRole:'BOARD'},forumReplies:[],_count:{forumLikes:4},forumLikes:[]}]}});
+  const topic=(await listForumTopics(db,undefined))[0]!;
+  assert.equal(topic.likesCount,4);assert.equal(topic.likedByMe,false);
+  assert.equal(JSON.stringify(topic).includes('email'),false);
+ });
+ it('validates reply body and length',async()=>{
+  await assert.rejects(()=>createForumReply(mockDb(),actor,'topic-1','  '),/FORUM_REPLY_REQUIRED/);
+  await assert.rejects(()=>createForumReply(mockDb(),actor,'topic-1','x'.repeat(2001)),/FORUM_REPLY_TOO_LONG/);
+ });
+ it('persists reply and rejects missing topic',async()=>{
+  const reply=await createForumReply(mockDb(),actor,'topic-1','  Hello  ');
+  assert.equal(reply.body,'Hello');assert.equal(reply.author.displayName,'Участник');
+  await assert.rejects(()=>createForumReply(mockDb({chatMessage:{findFirst:async()=>null}}),actor,'missing','Hello'),/FORUM_TOPIC_NOT_FOUND/);
+ });
+ it('toggles like on and off',async()=>{
+  assert.deepEqual(await toggleForumTopicLike(mockDb(),actor,'topic-1'),{topicId:'topic-1',likesCount:1,likedByMe:true});
+  const db=mockDb({forumTopicLike:{findUnique:async()=>({id:'l1'}),create:async()=>({}),delete:async()=>({}),count:async()=>2}});
+  assert.deepEqual(await toggleForumTopicLike(db,actor,'topic-1'),{topicId:'topic-1',likesCount:2,likedByMe:false});
+ });
+ it('requires chat permission',async()=>{await assert.rejects(()=>listForumTopics(mockDb(),{userId:'x',roles:[]}),/FORBIDDEN:chat:use/);});
+});

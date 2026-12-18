@@ -9,6 +9,7 @@ import { requirePermission } from './services/authorization.js';
 import { generatePeriodCharges, accrueVerifiedElectricity, accrueChargePenalty, listCharges } from './services/billing.js';
 import { listCalendarEvents, createCalendarEvent } from './services/calendar.js';
 import { listChannelMessages, createChannelMessage, moderateChannelMessage } from './services/chat.js';
+import { listForumTopics, createForumReply, toggleForumTopicLike } from './services/forum.js';
 import { getMemberCabinet, getNonMemberCabinet, getManagementCabinet } from './services/cabinets.js';
 import { listPlots } from './services/plots.js';
 import { registerWeatherRoutes, getSpkWeatherSafe } from './services/weather.js';
@@ -66,7 +67,7 @@ app.addHook('onRequest', async (request, reply) => {
   }
 });
 
-const publicPaths = new Set(['/api/public/landing','/api/health','/health', '/ready', '/api/auth/login', '/api/auth/logout', '/api/auth/esia/status', '/api/auth/esia/start', '/api/auth/esia/callback', '/api/integrations/max/webhook']);
+const publicPaths = new Set(['/api/public/landing','/api/forum/topics','/api/health','/health', '/ready', '/api/auth/login', '/api/auth/logout', '/api/auth/esia/status', '/api/auth/esia/start', '/api/auth/esia/callback', '/api/integrations/max/webhook']);
 app.addHook('preHandler', async (request, reply) => {
   if (publicPaths.has(request.url.split('?')[0] ?? '')) return;
   try { request.actor = await authenticateSession(prisma, request); }
@@ -232,9 +233,21 @@ app.post('/api/chat/:channel/messages', async (request) => {
 });
 app.get('/api/forum/topics', async (request) => {
   const query = request.query as { take?: string };
-  return listChannelMessages(prisma, actor(request), 'general', query.take ? Number(query.take) : 100);
+  return listForumTopics(prisma, request.actor ? actor(request) : undefined, query.take ? Number(query.take) : 100);
 });
-app.post('/api/forum/topics', async (request) => createChannelMessage(prisma, actor(request), { ...body<{ body: string; replyToId?: string | null }>(request), channelSlug: 'general' }));
+app.post('/api/forum/topics', async (request) => {
+  const current = actor(request);
+  const created = await createChannelMessage(prisma, current, { ...body<{ body: string }>(request), channelSlug: 'general' });
+  return { id: created.id, body: created.body, createdAt: created.createdAt, author: { displayName: 'Участник', role: current.roles[0] ?? 'USER_NON_MEMBER' }, replies: [], repliesCount: 0, likesCount: 0, likedByMe: false };
+});
+app.post('/api/forum/topics/:topicId/replies', async (request) => {
+  const { topicId } = request.params as { topicId: string };
+  return createForumReply(prisma, actor(request), topicId, body<{ body: string }>(request).body, request.ip);
+});
+app.post('/api/forum/topics/:topicId/like', async (request) => {
+  const { topicId } = request.params as { topicId: string };
+  return toggleForumTopicLike(prisma, actor(request), topicId, request.ip);
+});
 app.patch('/api/forum/topics/:topicId', async (request) => {
   const current = actor(request);
   requirePermission(current, 'chat:use');
@@ -296,17 +309,31 @@ app.post('/api/documents/upload', async (request, reply) => {
   const fileName = input.fileName?.split(/[\\/]/).pop()?.trim() ?? '';
   const ext = fileName.split('.').pop()?.toLowerCase() ?? '';
   const mimeByExt: Record<string, string> = {
-    pdf: 'application/pdf',
-    xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-    csv: 'text/csv', json: 'application/json',
+    pdf: 'application/pdf', doc: 'application/msword',
     docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-    png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg',
+    odt: 'application/vnd.oasis.opendocument.text', rtf: 'application/rtf',
+    txt: 'text/plain', md: 'text/markdown',
+    xls: 'application/vnd.ms-excel',
+    xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    ods: 'application/vnd.oasis.opendocument.spreadsheet',
+    csv: 'text/csv', tsv: 'text/tab-separated-values', json: 'application/json',
+    jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp',
+    heic: 'image/heic', heif: 'image/heif', gif: 'image/gif',
+    bmp: 'image/bmp', tif: 'image/tiff', tiff: 'image/tiff',
   };
   if (!input.title?.trim() || !fileName || !mimeByExt[ext]) return reply.code(400).send({ error: 'DOCUMENT_EXTENSION_NOT_ALLOWED' });
   if (input.mimeType !== mimeByExt[ext]) return reply.code(400).send({ error: 'DOCUMENT_MIME_MISMATCH' });
   if (typeof input.contentBase64 !== 'string' || !/^[A-Za-z0-9+/]*={0,2}$/.test(input.contentBase64) || input.contentBase64.length % 4 !== 0) return reply.code(400).send({ error: 'DOCUMENT_BASE64_INVALID' });
   const bytes = Buffer.from(input.contentBase64, 'base64');
   if (!bytes.length || bytes.length > 15 * 1024 * 1024 || bytes.toString('base64') !== input.contentBase64) return reply.code(400).send({ error: 'DOCUMENT_SIZE_OR_ENCODING_INVALID' });
+  const signature = bytes.subarray(0, 16);
+  const textPrefix = bytes.subarray(0, Math.min(bytes.length, 8192)).toString('utf8').replace(/^\uFEFF/, '').trimStart();
+  const executableSignature = (signature.length >= 2 && signature[0] === 0x4d && signature[1] === 0x5a)
+    || (signature.length >= 4 && signature[0] === 0x7f && signature.toString('ascii', 1, 4) === 'ELF')
+    || textPrefix.startsWith('#!');
+  const activeMarkup = /^<(?:!doctype\s+html|html\b|script\b|svg\b)/i.test(textPrefix)
+    || /<svg\b[\s\S]{0,8192}(?:<script\b|\bon[a-z]+\s*=|<foreignObject\b)/i.test(textPrefix);
+  if (executableSignature || activeMarkup) return reply.code(400).send({ error: 'DOCUMENT_CONTENT_NOT_ALLOWED' });
   const allowedCategories = ['CHARTER','PROTOCOL','BUDGET_ESTIMATE','CONTRACT','ACT','REVISION_ACT','LAW_RF','TAX_REPORT'];
   if (!allowedCategories.includes(input.category)) return reply.code(400).send({ error: 'DOCUMENT_CATEGORY_INVALID' });
   const sha256 = createHash('sha256').update(bytes).digest('hex');

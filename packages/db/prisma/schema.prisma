@@ -144,6 +144,8 @@ model User {
   ballots            Ballot[]
   snapshots          MeetingEligibilitySnapshot[]
   messages           ChatMessage[]
+  forumReplies       ForumReply[]       @relation("ForumReplyAuthor")
+  forumLikes         ForumTopicLike[]   @relation("ForumTopicLiker")
   tickets            Ticket[]
   docVersions        DocumentVersion[]
   auditLogs          AuditLog[]
@@ -483,6 +485,8 @@ model ChatMessage {
   createdAt   DateTime     @default(now())
   channel     ChatChannel  @relation(fields: [channelId], references: [id], onDelete: Restrict)
   author      User         @relation(fields: [authorId], references: [id], onDelete: Restrict)
+  forumReplies ForumReply[] @relation("ForumTopicReplies")
+  forumLikes   ForumTopicLike[] @relation("ForumTopicLikes")
 }
 
 model Ticket {
@@ -544,4 +548,26 @@ model MaxConversationLink {
 
   @@unique([chatId, maxUserId])
   @@index([revokedAt])
+}
+
+model ForumReply {
+  id        String      @id @default(cuid())
+  topicId   String
+  authorId  String
+  body      String
+  createdAt DateTime    @default(now())
+  topic     ChatMessage @relation("ForumTopicReplies", fields: [topicId], references: [id], onDelete: Cascade)
+  author    User        @relation("ForumReplyAuthor", fields: [authorId], references: [id], onDelete: Restrict)
+  @@index([topicId, createdAt])
+}
+
+model ForumTopicLike {
+  id        String      @id @default(cuid())
+  topicId   String
+  userId    String
+  createdAt DateTime    @default(now())
+  topic     ChatMessage @relation("ForumTopicLikes", fields: [topicId], references: [id], onDelete: Cascade)
+  user      User        @relation("ForumTopicLiker", fields: [userId], references: [id], onDelete: Restrict)
+  @@unique([topicId, userId])
+  @@index([userId, createdAt])
 }
