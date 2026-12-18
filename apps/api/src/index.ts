@@ -1,5 +1,5 @@
 import Fastify, { type FastifyRequest } from 'fastify';
-import { createHash } from 'node:crypto';
+import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import { createCaptcha, verifyCaptcha, resolveCaptchaConfig } from './services/captcha.js';
 import { createRegistration, verifyRegistrationContact, listRegistrationRequests, decideRegistration } from './services/registration.js';
 import { appendAuditLog } from '@spk/audit';
@@ -19,7 +19,8 @@ import { issueCallAccess, startCallRecording, stopCallRecording } from './servic
 import { previewClaimDocument, sendClaimDocument, listClaimHistory } from './services/claims.js';
 import { beginEsiaLogin, completeEsiaLogin, esiaStatus, recordEsiaAttempt } from './services/esia.js';
 import { createAppeal, listMyAppeals, listAppealsInbox, getAppeal, replyToAppeal, setAppealStatus } from './services/appeals.js';
-import { createPaymentReceipt, confirmManualPayment, applyAcquiringWebhook, importRshb1CClientBankExchange } from './services/receipts.js';
+import { createPaymentReceipt, confirmManualPayment, applyAcquiringWebhook, importRshb1CClientBankExchange, configureAcquiringProvider } from './services/receipts.js';
+import { createAcquiringProvider } from './services/acquiring/index.js';
 import { createVotingReceipt } from './services/voting-receipts.js';
 import { queueMeetingAgendaNotice, generateMeetingProtocolDraft, deliverAgendaNotice, type AgendaNoticeQueue } from './services/meeting-docs.js';
 import { handleMaxWebhook, createMaxBindingChallenge, configureMaxConversationLinkStore } from './services/max-notifier.js';
@@ -32,8 +33,20 @@ import {LANDING_SECTIONS,canEditLandingSection,validateLandingSectionPayload,ass
 
 const prisma = new PrismaClient();
 configureMaxConversationLinkStore(new PrismaMaxConversationLinkStore(prisma));
+configureAcquiringProvider(createAcquiringProvider());
 const app = Fastify({ logger: true, bodyLimit: 22 * 1024 * 1024 });
 app.decorateRequest('actor', null);
+app.removeContentTypeParser('application/json');
+app.addContentTypeParser('application/json', { parseAs: 'string' }, (request, raw, done) => {
+  const rawBody = raw.toString();
+  (request as FastifyRequest & { rawBody?: string }).rawBody = rawBody;
+  try { done(null, JSON.parse(rawBody)); } catch (error) { done(error as Error, undefined); }
+});
+app.addContentTypeParser('application/x-www-form-urlencoded', { parseAs: 'string' }, (request, raw, done) => {
+  const rawBody = raw.toString();
+  (request as FastifyRequest & { rawBody?: string }).rawBody = rawBody;
+  done(null, Object.fromEntries(new URLSearchParams(rawBody).entries()));
+});
 
 app.get('/api/health', async (_request, reply) => {
   try {
@@ -69,7 +82,7 @@ app.addHook('onRequest', async (request, reply) => {
   }
 });
 
-const publicPaths = new Set(['/api/public/landing','/api/forum/topics','/api/health','/health', '/ready', '/api/auth/login', '/api/auth/register', '/api/auth/verify-contact', '/api/auth/captcha', '/api/auth/logout', '/api/auth/esia/status', '/api/auth/esia/start', '/api/auth/esia/callback', '/api/integrations/max/webhook']);
+const publicPaths = new Set(['/api/public/landing','/api/forum/topics','/api/health','/health', '/ready', '/api/auth/login', '/api/auth/register', '/api/auth/verify-contact', '/api/auth/captcha', '/api/auth/logout', '/api/auth/esia/status', '/api/auth/esia/start', '/api/auth/esia/callback', '/api/integrations/max/webhook', '/api/payments/mock/checkout', '/api/payments/mock/complete', '/api/payments/provider/webhook']);
 app.addHook('preHandler', async (request, reply) => {
   if (publicPaths.has(request.url.split('?')[0] ?? '')) return;
   try { request.actor = await authenticateSession(prisma, request); }
@@ -561,6 +574,15 @@ app.post('/api/calls/recordings/start', async (request) => startCallRecording(pr
 app.post('/api/calls/recordings/stop', async (request) => stopCallRecording(prisma, actor(request), body<{ meetingId: string; egressId: string }>(request), request.ip));
 
 
+app.get('/api/payments/:paymentId/status', async (request) => {
+  const { paymentId } = request.params as { paymentId: string };
+  const payment = await prisma.payment.findUnique({ where: { id: paymentId }, select: { id: true, status: true, amountRub: true, plotNumber: true, fiscalReceiptId: true, fiscalUrl: true } });
+  if (!payment) throw new Error('PAYMENT_NOT_FOUND');
+  const current = actor(request);
+  const ownsPlot = payment.plotNumber ? await prisma.plot.findFirst({ where: { plotNumber: payment.plotNumber, tenures: { some: { userId: current.userId, validTo: null } } }, select: { id: true } }) : null;
+  if (!ownsPlot && !['ADMIN','CHAIRMAN','ACCOUNTANT'].includes(current.activeRole)) throw new Error('FORBIDDEN');
+  return payment;
+});
 app.post('/api/payments/receipts', async (request) => {
   const input = body<{ amountRub: string; method: 'GOST_QR_RECEIPT'|'CARD'|'SBP'|'SBER_PAY'|'T_PAY'|'MIR_PAY'; idempotencyKey: string; plotNumber: string; chargeId: string; purposeKind: 'MEMBERSHIP_FEE'|'TARGET_FEE'|'ELECTRICITY'; payerName?: string }>(request);
   return createPaymentReceipt(prisma, actor(request), input, request.ip);
@@ -570,9 +592,36 @@ app.post('/api/payments/bank-statement/rshb/import', async (request) => {
   if (typeof input.fileText !== 'string' || !input.fileText.trim()) throw new Error('BANK_STATEMENT_REQUIRED');
   return importRshb1CClientBankExchange(prisma, actor(request), input.fileText, request.ip);
 });
+app.get('/api/payments/mock/checkout', async (request, reply) => {
+  if (process.env.ACQUIRING_PROVIDER !== 'mock') return reply.code(404).send({ error: 'NOT_FOUND' });
+  const q = request.query as { id?: string; sig?: string; amount?: string; method?: string; plotNumber?: string };
+  const escape = (v: unknown) => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]!));
+  const common = new URLSearchParams({ id: q.id ?? '', sig: q.sig ?? '', amount: q.amount ?? '', plotNumber: q.plotNumber ?? '' });
+  const ok = new URLSearchParams(common); ok.set('status', 'SUCCEEDED');
+  const fail = new URLSearchParams(common); fail.set('status', 'FAILED');
+  return reply.type('text/html; charset=utf-8').send(`<!doctype html><html lang="ru"><meta charset="utf-8"><title>Тестовая оплата</title><body style="font:16px sans-serif;max-width:560px;margin:4rem auto;padding:1rem"><h1>Тестовая оплата</h1><p>Участок №${escape(q.plotNumber)} · ${escape(q.amount)} ₽</p><p>Метод: ${escape(q.method)}</p><p><a href="/api/payments/mock/complete?${ok}">Имитировать успешную оплату</a></p><p><a href="/api/payments/mock/complete?${fail}">Имитировать отказ</a></p></body></html>`);
+});
+app.get('/api/payments/mock/complete', async (request, reply) => {
+  if (process.env.ACQUIRING_PROVIDER !== 'mock') return reply.code(404).send({ error: 'NOT_FOUND' });
+  const q = request.query as { id?: string; sig?: string; amount?: string; plotNumber?: string; status?: string };
+  const expected = createHmac('sha256', process.env.ACQUIRING_MOCK_WEBHOOK_SECRET ?? '').update(String(q.id ?? '')).digest('hex');
+  const supplied = Buffer.from(String(q.sig ?? ''), 'hex'), expectedBytes = Buffer.from(expected, 'hex');
+  if (!q.id || supplied.length !== expectedBytes.length || !timingSafeEqual(supplied, expectedBytes) || !['SUCCEEDED','FAILED'].includes(String(q.status))) return reply.code(400).send({ error: 'MOCK_SIGNATURE_INVALID' });
+  const rawBody = JSON.stringify({ id: q.id, status: q.status, amountRub: q.amount, currency: 'RUB', plotNumber: q.plotNumber, eventId: q.id + ':' + q.status, fiscalReceiptId: 'MOCK-' + q.id, fiscalUrl: 'https://example.invalid/mock-receipt/' + encodeURIComponent(q.id) });
+  const signature = createHmac('sha256', process.env.ACQUIRING_MOCK_WEBHOOK_SECRET ?? '').update(rawBody).digest('hex');
+  try { await applyAcquiringWebhook(prisma, null, { 'x-mock-signature': signature }, rawBody, request.ip); }
+  catch (error) { return reply.code(400).send({ error: error instanceof Error ? error.message : 'MOCK_PAYMENT_FAILED' }); }
+  return reply.type('text/html; charset=utf-8').send('<!doctype html><html lang="ru"><meta charset="utf-8"><title>Результат оплаты</title><body><h1>Событие оплаты обработано</h1><p>Вернитесь в личный кабинет для проверки статуса.</p></body></html>');
+});
+app.get('/api/payments/provider/webhook', async (request, reply) => {
+  const rawBody = new URLSearchParams(request.query as Record<string, string>).toString();
+  try { return await applyAcquiringWebhook(prisma, null, request.headers, rawBody, request.ip); }
+  catch (error) { const message = error instanceof Error ? error.message : 'WEBHOOK_REJECTED'; return reply.code(message === 'ACQUIRING_PROVIDER_NOT_CONFIGURED' ? 503 : 400).send({ error: message }); }
+});
 app.post('/api/payments/provider/webhook', async (request, reply) => {
-  if (typeof request.body !== 'string') return reply.code(400).send({ error: 'RAW_WEBHOOK_BODY_REQUIRED' });
-  try { return await applyAcquiringWebhook(prisma, null, request.headers, request.body, request.ip); }
+  const rawBody = (request as FastifyRequest & { rawBody?: string }).rawBody;
+  if (!rawBody) return reply.code(400).send({ error: 'RAW_WEBHOOK_BODY_REQUIRED' });
+  try { return await applyAcquiringWebhook(prisma, null, request.headers, rawBody, request.ip); }
   catch (error) {
     const message = error instanceof Error ? error.message : 'WEBHOOK_REJECTED';
     return reply.code(message === 'ACQUIRING_PROVIDER_NOT_CONFIGURED' ? 503 : 400).send({ error: message });

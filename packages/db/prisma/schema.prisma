@@ -361,6 +361,7 @@ model Payment {
   method           PaymentMethod
   status           PaymentStatus        @default(PENDING)
   amountRub        Decimal              @db.Decimal(12, 2)
+  plotNumber       String?
   externalId       String?
   proofS3Key       String?
   fiscalReceiptId  String?
