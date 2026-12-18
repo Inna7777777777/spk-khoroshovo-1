@@ -44,7 +44,7 @@ elif [[ -n "$API_URL" ]]; then
   exit 2
 fi
 
-for tool in yc gh jq; do
+for tool in yc gh jq aws; do
   command -v "$tool" >/dev/null 2>&1 || {
     echo "Required command not found: $tool" >&2
     exit 1
@@ -109,6 +109,10 @@ read -r -p "GITFLIC_REMOTE_URL: " GITFLIC_REMOTE_URL
 if [[ -n "$GITFLIC_REMOTE_URL" ]]; then
   read -r -s -p "GITFLIC_TOKEN (hidden input): " GITFLIC_TOKEN
   printf '\n'
+  if [[ "$GITFLIC_REMOTE_URL" != https://* || "$GITFLIC_REMOTE_URL" =~ ^https://[^/]*@ ]]; then
+    echo "GitFlic remote must be HTTPS and must not contain embedded credentials." >&2
+    exit 1
+  fi
   if [[ -n "$GITFLIC_TOKEN" ]]; then
     printf '%s' "$GITFLIC_REMOTE_URL" | gh secret set GITFLIC_REMOTE_URL --repo "$REPO"
     printf '%s' "$GITFLIC_TOKEN" | gh secret set GITFLIC_TOKEN --repo "$REPO"
@@ -132,10 +136,6 @@ fi
 jq -e '(.dataSource == "static" or .dataSource == "api") and (.captchaProvider == "hmac") and (.esiaOptional == true) and (if .dataSource == "api" then (.apiUrl | startswith("https://")) else true end)' "$RUNTIME_CONFIG" >/dev/null
 echo "Created a validated public runtime-config.json in a temporary file (no secrets)."
 
-command -v aws >/dev/null 2>&1 || {
-  echo "AWS CLI is required to upload runtime-config.json to Yandex Object Storage." >&2
-  exit 1
-}
 echo "Uploading runtime-config.json separately (ordinary mirror sync excludes this object)..."
 AWS_ACCESS_KEY_ID="$YC_SA_KEY_ID" AWS_SECRET_ACCESS_KEY="$YC_SA_SECRET_KEY" \
   aws s3 cp "$RUNTIME_CONFIG" "s3://$YC_BUCKET_NAME/runtime-config.json" \
