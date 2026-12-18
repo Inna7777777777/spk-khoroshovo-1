@@ -4,6 +4,7 @@ import { BUDGET_PERIODS, calculateBudgetPeriod, dataAdapter, isValidAccessPointC
 import PublicCalendarRadio from './PublicCalendarRadio';
 import SiteContacts from './SiteContacts';
 import GateCameras from './GateCameras';
+import MoscowClock from './MoscowClock';
 import PublicCommunity from './PublicCommunity';
 import {
   ArrowRightOutlined, CalendarOutlined, EnvironmentOutlined,
@@ -522,7 +523,7 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
       </nav>
       <Space wrap>
         <Button icon={<EyeOutlined />} aria-pressed={contrast || largeText} onClick={() => { setContrast(value => !value); setLargeText(value => !value); }}>{contrast ? 'Обычный вид' : 'Крупно и контрастно'}</Button>
-        <Button onClick={() => void refreshData(true)} loading={loading}>Обновить данные</Button>
+        <MoscowClock href="#meetings"/><Button onClick={() => void refreshData(true)} loading={loading}>Обновить данные</Button>
         <Button onClick={()=>onLogin("calls")}>Звонки <ArrowRightOutlined /></Button><Button type="primary" onClick={()=>onLogin()}>Личный кабинет <ArrowRightOutlined /></Button>
       </Space>
     </header>
