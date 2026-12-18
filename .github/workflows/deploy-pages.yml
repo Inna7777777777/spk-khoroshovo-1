@@ -117,7 +117,13 @@ jobs:
           git init --quiet --object-format=sha256 "$mirror_dir"
           git -C "$mirror_dir" remote add github "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
           git -C "$mirror_dir" fetch --quiet github refs/heads/main:refs/heads/main
+          # GitFlic hosting commonly expects SHA-1 repositories; convert the fetched
+          # branch history without changing its tracked file contents.
+          gitflic_dir="$(mktemp -d)"
+          trap 'rm -rf "$mirror_dir" "$gitflic_dir"' EXIT
+          git init --quiet --object-format=sha1 "$gitflic_dir"
+          git -C "$mirror_dir" fast-export refs/heads/main | git -C "$gitflic_dir" fast-import --quiet
           GIT_CONFIG_COUNT=1 \
           GIT_CONFIG_KEY_0=http.extraheader \
           GIT_CONFIG_VALUE_0="Authorization: Bearer ${GITFLIC_TOKEN}" \
-            git -C "$mirror_dir" push "$GITFLIC_REMOTE_URL" refs/heads/main:refs/heads/main
+            git -C "$gitflic_dir" push "$GITFLIC_REMOTE_URL" refs/heads/main:refs/heads/main

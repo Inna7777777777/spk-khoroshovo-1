@@ -105,7 +105,7 @@ Workflow `.github/workflows/deploy-pages.yml` сохраняет обычную 
 - `GITFLIC_REMOTE_URL` — Git HTTPS URL репозитория GitFlic, без токена/пароля в самом URL.
 - `GITFLIC_TOKEN` — персональный токен GitFlic с правом записи в репозиторий.
 
-Workflow передаёт токен Git через HTTP-заголовок из переменной окружения; он не помещается в URL и не выводится в команды/логи. Ветка GitFlic обновляется из GitHub `main`. Для GitFlic Pages подключи этот репозиторий и используй корневой `.gitflic-ci.yaml`: pipeline собирает `apps/web/dist` и публикует содержимое как Pages artifact.
+Workflow передаёт токен Git через HTTP-заголовок из переменной окружения; он не помещается в URL и не выводится в команды/логи. Ветка GitFlic обновляется из GitHub `main`; перед отправкой история преобразуется в SHA-1 формат для совместимости Git-хостинга, содержимое файлов не меняется. Для GitFlic Pages подключи этот репозиторий и используй корневой `.gitflic-ci.yaml`: pipeline собирает `apps/web/dist` и публикует содержимое как Pages artifact.
 
 ### 3. Переключение сайта со `static` на `api`
 
