@@ -246,7 +246,7 @@ function Documents({session}:{session:Session}){
  };
  useEffect(()=>{if(!file){setPreviewUrl('');setPreviewText('');setSha256('');return;}
   let active=true;let url='';const ext=file.name.split('.').pop()?.toLowerCase()??'';
-  if(file.type.startsWith('image/')){url=URL.createObjectURL(file);setPreviewUrl(url);}else setPreviewUrl('');
+  if((file.type||allowed[ext]||'').startsWith('image/')){url=URL.createObjectURL(file);setPreviewUrl(url);}else setPreviewUrl('');
   if(['txt','md','rtf','csv','tsv','json'].includes(ext)){file.text().then(value=>{if(active)setPreviewText(value.slice(0,12000));}).catch(()=>{if(active)setPreviewText('Предпросмотр текста недоступен.');});}else setPreviewText('');
   file.arrayBuffer().then(buffer=>crypto.subtle.digest('SHA-256',buffer)).then(hash=>{if(active)setSha256(Array.from(new Uint8Array(hash)).map(v=>v.toString(16).padStart(2,'0')).join(''));}).catch(()=>{if(active)setSha256('Не удалось вычислить');});
   return ()=>{active=false;if(url)URL.revokeObjectURL(url);};
