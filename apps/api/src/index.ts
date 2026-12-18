@@ -42,6 +42,11 @@ app.addContentTypeParser('application/json', { parseAs: 'string' }, (request, ra
   (request as FastifyRequest & { rawBody?: string }).rawBody = rawBody;
   try { done(null, JSON.parse(rawBody)); } catch (error) { done(error as Error, undefined); }
 });
+app.addContentTypeParser('application/x-www-form-urlencoded', { parseAs: 'string' }, (request, raw, done) => {
+  const rawBody = raw.toString();
+  (request as FastifyRequest & { rawBody?: string }).rawBody = rawBody;
+  done(null, Object.fromEntries(new URLSearchParams(rawBody).entries()));
+});
 
 app.get('/api/health', async (_request, reply) => {
   try {
@@ -608,7 +613,7 @@ app.get('/api/payments/mock/complete', async (request, reply) => {
   catch (error) { return reply.code(400).send({ error: error instanceof Error ? error.message : 'MOCK_PAYMENT_FAILED' }); }
   return reply.type('text/html; charset=utf-8').send('<!doctype html><html lang="ru"><meta charset="utf-8"><title>Результат оплаты</title><body><h1>Событие оплаты обработано</h1><p>Вернитесь в личный кабинет для проверки статуса.</p></body></html>');
 });
-app.post('/api/payments/provider/webhook', async (request, reply) => {
+app.get('/api/payments/provider/webhook', async (request, reply) => {\n  const rawBody = new URLSearchParams(request.query as Record<string, string>).toString();\n  try { return await applyAcquiringWebhook(prisma, null, request.headers, rawBody, request.ip); }\n  catch (error) { const message = error instanceof Error ? error.message : 'WEBHOOK_REJECTED'; return reply.code(message === 'ACQUIRING_PROVIDER_NOT_CONFIGURED' ? 503 : 400).send({ error: message }); }\n});\napp.post('/api/payments/provider/webhook', async (request, reply) => {
   const rawBody = (request as FastifyRequest & { rawBody?: string }).rawBody;
   if (!rawBody) return reply.code(400).send({ error: 'RAW_WEBHOOK_BODY_REQUIRED' });
   try { return await applyAcquiringWebhook(prisma, null, request.headers, rawBody, request.ip); }
