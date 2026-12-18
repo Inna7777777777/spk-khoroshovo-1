@@ -613,6 +613,11 @@ app.get('/api/payments/mock/complete', async (request, reply) => {
   catch (error) { return reply.code(400).send({ error: error instanceof Error ? error.message : 'MOCK_PAYMENT_FAILED' }); }
   return reply.type('text/html; charset=utf-8').send('<!doctype html><html lang="ru"><meta charset="utf-8"><title>Результат оплаты</title><body><h1>Событие оплаты обработано</h1><p>Вернитесь в личный кабинет для проверки статуса.</p></body></html>');
 });
+app.get('/api/payments/provider/webhook', async (request, reply) => {
+  const rawBody = new URLSearchParams(request.query as Record<string, string>).toString();
+  try { return await applyAcquiringWebhook(prisma, null, request.headers, rawBody, request.ip); }
+  catch (error) { const message = error instanceof Error ? error.message : 'WEBHOOK_REJECTED'; return reply.code(message === 'ACQUIRING_PROVIDER_NOT_CONFIGURED' ? 503 : 400).send({ error: message }); }
+});
 app.post('/api/payments/provider/webhook', async (request, reply) => {
   const rawBody = (request as FastifyRequest & { rawBody?: string }).rawBody;
   if (!rawBody) return reply.code(400).send({ error: 'RAW_WEBHOOK_BODY_REQUIRED' });
