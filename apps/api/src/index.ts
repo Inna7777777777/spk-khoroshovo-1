@@ -32,13 +32,21 @@ configureMaxConversationLinkStore(new PrismaMaxConversationLinkStore(prisma));
 const app = Fastify({ logger: true, bodyLimit: 22 * 1024 * 1024 });
 app.decorateRequest('actor', null);
 
+app.get('/api/health', async (_request, reply) => {
+  try {
+    await prisma.$queryRaw`SELECT 1`;
+    return { status: 'ok', api: 'ready', database: 'connected' };
+  } catch {
+    return reply.code(503).send({ status: 'not_ready', api: 'ready', database: 'unavailable' });
+  }
+});
 app.get('/health', async () => ({ status: 'ok' }));
 app.get('/ready', async (_request, reply) => {
   try { await prisma.$queryRaw`SELECT 1`; return { status: 'ready', database: 'connected' }; }
   catch { return reply.code(503).send({ status: 'not_ready', database: 'unavailable' }); }
 });
 
-const publicPaths = new Set(['/api/public/landing','/health', '/ready', '/api/auth/login', '/api/auth/logout', '/api/auth/esia/status', '/api/auth/esia/start', '/api/auth/esia/callback', '/api/integrations/max/webhook']);
+const publicPaths = new Set(['/api/public/landing','/api/health','/health', '/ready', '/api/auth/login', '/api/auth/logout', '/api/auth/esia/status', '/api/auth/esia/start', '/api/auth/esia/callback', '/api/integrations/max/webhook']);
 app.addHook('preHandler', async (request, reply) => {
   if (publicPaths.has(request.url.split('?')[0] ?? '')) return;
   try { request.actor = await authenticateSession(prisma, request); }
