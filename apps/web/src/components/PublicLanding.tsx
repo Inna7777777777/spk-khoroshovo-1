@@ -530,7 +530,7 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
         <Paragraph>Место, где важны земля, природа и люди рядом. Открытая информация о жизни СПК «ХОРОШОВО-1» — для каждого садовода.</Paragraph>
         <Space wrap className="public-hero-actions">
           <Button className="public-cta-primary" type="primary" size="large" onClick={()=>onLogin()}>Войти в кабинет <ArrowRightOutlined /></Button>
-          <Button size="large" href="#open-info">Узнать о кооперативе</Button>
+          <Button className="public-cta-secondary" size="large" href="#open-info">Узнать о кооперативе</Button>
         </Space>
         <div className="public-location"><EnvironmentOutlined /> {content.location} <a href={`https://yandex.ru/maps/?text=${encodeURIComponent(content.location)}`} target="_blank" rel="noopener noreferrer">Открыть поиск на карте</a></div>
       </div>
