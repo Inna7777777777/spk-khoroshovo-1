@@ -3,8 +3,7 @@ import { Alert, Button, Card, Col, Row, Select, Space, Statistic, Table, Tag, Ty
 import type { ColumnsType } from 'antd/es/table';
 import BulkImportPanel from './BulkImportPanel';
 import IntegrationsPanel from './IntegrationsPanel';
-import CabinetWeatherCalendar from './CabinetWeatherCalendar';
- 
+
 import { BUDGET_PERIODS, calculateBudgetPeriod, dataAdapter, type BudgetPeriod, type BudgetPeriodId } from '../lib/dataAdapter';
 
 const { Title, Text } = Typography;
