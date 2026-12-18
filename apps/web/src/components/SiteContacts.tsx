@@ -59,7 +59,7 @@ export default function SiteContacts({editable=false}:{editable?:boolean}){
 
   const botCards=[{id:'max',label:'Бот MAX',url:botSettings.maxUrl,field:'maxUrl' as const,action:'Открыть бот MAX'},{id:'whatsapp',label:'Бот WhatsApp',url:botSettings.whatsappUrl,field:'whatsappUrl' as const,action:'Открыть бот WhatsApp'}];
   return <>
-    <Row gutter={[16,16]} className="public-contact-grid">{items.map(item=><Col xs={24} md={12} lg={8} key={item.id}><Card className={`public-info-card public-contact-card contact-${item.id}`} title={<RoleLabel contact={item}/>}>
+    <Row gutter={[16,16]} className="public-contact-grid">{items.map(item=><Col xs={24} md={12} lg={12} key={item.id}><Card className={`public-info-card public-contact-card contact-${item.id}`} title={<RoleLabel contact={item}/>}>
       {item.phone&&<div className="contact-detail"><span className="contact-detail-label">Телефон</span><a className="contact-phone-link" href={'tel:'+item.phone.replace(/[^+\d]/g,'')}>{item.phone}</a></div>}
       {item.email&&<div className="contact-detail"><span className="contact-detail-label">Электронная почта</span><a className="contact-email-link" href={'mailto:'+item.email}>{item.email}</a></div>}
     </Card></Col>)}</Row>
