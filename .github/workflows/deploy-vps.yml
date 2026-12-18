@@ -74,6 +74,7 @@ jobs:
           docker compose --env-file .env -f deploy/docker-compose.prod.yml up -d --remove-orphans
           for attempt in $(seq 1 30); do
             echo "LIVE_DOMAIN=$(grep "^APP_DOMAIN=" .env | cut -d= -f2-)"
+          echo "LIVE_DOMAIN=$(grep "^APP_DOMAIN=" .env | cut -d= -f2-)"
           if curl -fsS "https://$(grep '^APP_DOMAIN=' .env | cut -d= -f2-)/health" >/dev/null; then exit 0; fi
             sleep 10
           done
