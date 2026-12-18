@@ -10,6 +10,19 @@ export const FORUM_CATEGORIES = ['Общие вопросы', 'Инфрастр�
 export type ForumCategory = typeof FORUM_CATEGORIES[number];
 export type LocalForumReply = { id: string; topicId: string; body: string; createdAt: string };
 export type LocalForumState = { categories: Record<string, ForumCategory>; replies: LocalForumReply[]; helpful: Record<string, boolean> };
+export const ATTACHMENT_MIME_BY_EXTENSION: Record<string,string> = {
+ pdf:'application/pdf',doc:'application/msword',docx:'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+ odt:'application/vnd.oasis.opendocument.text',rtf:'application/rtf',txt:'text/plain',md:'text/markdown',
+ xls:'application/vnd.ms-excel',xlsx:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+ ods:'application/vnd.oasis.opendocument.spreadsheet',csv:'text/csv',tsv:'text/tab-separated-values',json:'application/json',
+ jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png',webp:'image/webp',heic:'image/heic',heif:'image/heif',
+ gif:'image/gif',bmp:'image/bmp',tif:'image/tiff',tiff:'image/tiff'
+};
+export type AttachmentMetadata = { id:string; fileName:string; mimeType:string; sizeBytes:number; sha256:string; createdAt:string; category?:string };
+type StoredAttachment = AttachmentMetadata & { blob?:Blob; contentBase64?:string };
+function bytesToBase64(bytes:Uint8Array):string { let binary=''; for(let i=0;i<bytes.length;i+=0x8000) binary+=String.fromCharCode(...bytes.subarray(i,i+0x8000)); return btoa(binary); }
+function base64ToBlob(value:string,mimeType:string):Blob { const binary=atob(value);const bytes=new Uint8Array(binary.length);for(let i=0;i<binary.length;i++)bytes[i]=binary.charCodeAt(i);return new Blob([bytes],{type:mimeType}); }
+
 export type AccessPoint = { id: string; name: string; detail: string; lat?: number | null; lon?: number | null; xPercent?: number | null; yPercent?: number | null; approximate?: boolean; coordinateNote?: string };
 export function isValidAccessPointCoordinates(lat: unknown, lon: unknown): lat is number { return typeof lat === 'number' && Number.isFinite(lat) && lat >= -90 && lat <= 90 && typeof lon === 'number' && Number.isFinite(lon) && lon >= -180 && lon <= 180; }
 export type BudgetLine = { id: string; label: string; planRub: number | null; spentRub: number | null; note?: string };
@@ -245,6 +258,53 @@ export class DataAdapter {
       if (typeof window !== 'undefined') window.removeEventListener('storage', onStorage);
       if (timer !== undefined) window.clearInterval(timer);
     };
+  }
+  async uploadAttachment(file: File, category = 'PROTOCOL', title = file.name): Promise<AttachmentMetadata> {
+    const extension = file.name.split('.').pop()?.toLowerCase() ?? '';
+    const mimeType = ATTACHMENT_MIME_BY_EXTENSION[extension];
+    if (!mimeType) throw new Error('ATTACHMENT_EXTENSION_NOT_ALLOWED');
+    if (file.type && file.type !== mimeType) throw new Error('ATTACHMENT_MIME_MISMATCH');
+    if (file.size <= 0 || file.size > 15 * 1024 * 1024) throw new Error('ATTACHMENT_SIZE_INVALID');
+    const buffer = await file.arrayBuffer();
+    const digest = await crypto.subtle.digest('SHA-256', buffer);
+    const sha256 = Array.from(new Uint8Array(digest)).map(value => value.toString(16).padStart(2,'0')).join('');
+    const bytes = new Uint8Array(buffer);
+    const actualMime = file.type || mimeType;
+    if (!this.isStatic) {
+      const contentBase64 = bytesToBase64(bytes);
+      const response = await this.request<{documentId:string;version:{id:string;fileName:string;mimeType:string;sizeBytes:number;sha256:string;createdAt:string}}>('documents/upload', {
+        method:'POST', body:JSON.stringify({title:title.trim()||file.name,category,fileName:file.name,mimeType:actualMime,contentBase64}),
+      });
+      return {id:response.documentId,fileName:file.name,mimeType:actualMime,sizeBytes:file.size,sha256,createdAt:response.version.createdAt,category};
+    }
+    const id = globalThis.crypto?.randomUUID?.() ?? `attachment-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    const createdAt = new Date().toISOString();
+    const metadata:AttachmentMetadata = {id,fileName:file.name,mimeType:actualMime,sizeBytes:file.size,sha256,createdAt,category};
+    const db = await openDb();
+    if (db) {
+      await new Promise<void>((resolve,reject)=>{const tx=db.transaction(STORE,'readwrite');tx.objectStore(STORE).put({...metadata,blob:new Blob([buffer],{type:actualMime})} satisfies StoredAttachment,'attachment:'+id);tx.oncomplete=()=>resolve();tx.onerror=tx.onabort=()=>reject(tx.error??new Error('BROWSER_STORAGE_QUOTA_EXCEEDED'));});
+    } else {
+      if (!writeLs('attachment:'+id,{...metadata,contentBase64:bytesToBase64(bytes)} satisfies StoredAttachment)) throw new Error('BROWSER_STORAGE_QUOTA_EXCEEDED');
+    }
+    const index=(await readOverlay<AttachmentMetadata[]>('attachment-index'))??[];
+    await writeOverlay('attachment-index',[metadata,...index]);
+    notifyDataChanged('attachments');
+    return metadata;
+  }
+  async listAttachments(): Promise<AttachmentMetadata[]> {
+    if (!this.isStatic) return this.request<AttachmentMetadata[]>('documents');
+    return (await readOverlay<AttachmentMetadata[]>('attachment-index'))??[];
+  }
+  async getAttachment(id:string): Promise<{fileName:string;mimeType:string;blob:Blob}> {
+    if (!this.isStatic) {
+      const item=await this.request<{fileName:string;mimeType:string;contentBase64:string}>(`documents/${encodeURIComponent(id)}/download`);
+      return {fileName:item.fileName,mimeType:item.mimeType,blob:base64ToBlob(item.contentBase64,item.mimeType)};
+    }
+    const stored=await readOverlay<StoredAttachment>('attachment:'+id);
+    if(!stored) throw new Error('ATTACHMENT_NOT_FOUND');
+    const blob=stored.blob??(stored.contentBase64?base64ToBlob(stored.contentBase64,stored.mimeType):null);
+    if(!blob) throw new Error('ATTACHMENT_CONTENT_UNAVAILABLE');
+    return {fileName:stored.fileName,mimeType:stored.mimeType,blob};
   }
   async listForumTopics<T>(): Promise<T[]> {
     if (this.isStatic) return (await readOverlay<T[]>('public-community-forum-v1')) ?? [];
