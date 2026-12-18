@@ -3,6 +3,9 @@
  * static: JSON из public/data + локальный overlay (IndexedDB, localStorage fallback).
  * api: REST /api с HttpOnly JWT-cookie (credentials: include).
  */
+import { createCrossTabChange, isCrossTabChange, publishCrossTabChange, CROSS_TAB_CHANGE_KEY } from '../utils/crossTabSync';
+import { createLocalRegistrationStore } from './registrationLocalStore';
+
 export type DataMode = 'static' | 'api';
 type JsonRecord = Record<string, unknown>;
 export type BudgetPeriodId = '2025-2026' | '2026-2027';
@@ -82,17 +85,15 @@ const dataListeners = new Map<string, Set<() => void>>();
 let dataChannel: BroadcastChannel | null = null;
 function notifyDataChanged(collection: string) {
   dataListeners.get(collection)?.forEach(listener => listener());
-  const payload = { collection, changedAt: Date.now() };
-  try { dataChannel?.postMessage(payload); } catch { /* browser may close channel */ }
-  try { localStorage.setItem(LS_PREFIX + 'change-event', JSON.stringify(payload)); } catch { /* storage can be disabled */ }
+  const payload = createCrossTabChange(collection);
+  try { publishCrossTabChange(payload, dataChannel, typeof localStorage === 'undefined' ? null : localStorage); } catch { /* storage can be disabled */ }
 }
 function ensureDataChannel() {
   if (typeof BroadcastChannel === 'undefined' || dataChannel) return;
   try {
     dataChannel = new BroadcastChannel('spk-data-adapter');
     dataChannel.onmessage = event => {
-      const collection = (event.data as { collection?: unknown } | null)?.collection;
-      if (typeof collection === 'string') dataListeners.get(collection)?.forEach(listener => listener());
+      for (const [collection, listeners] of dataListeners) if (isCrossTabChange(event.data, collection)) listeners.forEach(listener => listener());
     };
   } catch { dataChannel = null; }
 }
@@ -138,6 +139,7 @@ async function writeOverlay(key: string, value: unknown): Promise<void> {
     tx.onerror = tx.onabort = () => reject(tx.error ?? Object.assign(new Error('BROWSER_STORAGE_QUOTA_EXCEEDED'), { name: 'QuotaExceededError' }));
   });
 }
+const localRegistrationStore = createLocalRegistrationStore({ read: readOverlay, write: writeOverlay, notify: notifyDataChanged });
 async function deleteOverlays(): Promise<void> {
   try { for (let i=localStorage.length-1;i>=0;i--) { const key=localStorage.key(i); if (key?.startsWith(LS_PREFIX)) localStorage.removeItem(key); } } catch { /* ignore */ }
   const db = await openDb();
@@ -181,20 +183,17 @@ export class DataAdapter {
   async submitRegistration(input:RegistrationInput):Promise<RegistrationResult>{ return this.request<RegistrationResult>('auth/register',{method:'POST',body:JSON.stringify(input)}); }
   async verifyRegistrationContact(requestId:string,channel:'phone'|'email',code:string):Promise<{verified:boolean;channel:string}>{ return this.request('auth/verify-contact',{method:'POST',body:JSON.stringify({requestId,channel,code})}); }
   async getEsiaStatus():Promise<{status:'configured'|'not_configured';esiaEnabled:boolean}>{ if(this.isStatic)return {status:'not_configured',esiaEnabled:false}; return this.request('auth/esia/status'); }
-  async listRegistrationRequests():Promise<RegistrationAdminItem[]>{ if(this.isStatic)return (await readOverlay<RegistrationAdminItem[]>('local-registration-requests'))??[]; return this.request('admin/registration-requests'); }
+  async listRegistrationRequests():Promise<RegistrationAdminItem[]>{ if(this.isStatic)return localRegistrationStore.list(); return this.request('admin/registration-requests'); }
   async decideRegistration(requestId:string,decision:'approve'|'reject'):Promise<{approvalStatus:string}>{
-    if(this.isStatic){const rows=await this.listRegistrationRequests();const next=rows.map(item=>item.id===requestId?{...item,approvalStatus:decision==='approve'?'approved':'rejected'}:item);await writeOverlay('local-registration-requests',next);notifyDataChanged('registration-requests');return {approvalStatus:decision==='approve'?'approved':'rejected'};}
+    if(this.isStatic){const result=await localRegistrationStore.decide(requestId,decision);if(!result.found)throw new Error('REGISTRATION_REQUEST_NOT_PENDING');return {approvalStatus:result.approvalStatus};}
     const result=await this.request<{approvalStatus:string}>('admin/registration-requests/'+encodeURIComponent(requestId)+'/'+decision,{method:'POST',body:'{}'});notifyDataChanged('registration-requests');return result;
   }
   async saveLocalRegistration(input:RegistrationInput):Promise<{requestId:string;phoneCode:string;emailCode:string}>{
-    if(!this.isStatic)throw new Error('LOCAL_REGISTRATION_ONLY_IN_STATIC_MODE');const rows=await this.listRegistrationRequests();const requestId=globalThis.crypto?.randomUUID?.()??'local-'+Date.now();
-    const phoneCode=String(Math.floor(100000+Math.random()*900000)),emailCode=String(Math.floor(100000+Math.random()*900000));
-    const item:RegistrationAdminItem={id:requestId,plotNumber:input.plotNumber,requestedRole:input.requestedRole,emailVerifiedAt:null,phoneVerifiedAt:null,esiaVerifiedAt:null,approvalStatus:'pending_approval',createdAt:new Date().toISOString(),phone:input.phone,email:input.email,localOnly:true,phoneCode,emailCode};
-    await writeOverlay('local-registration-requests',[item,...rows]);notifyDataChanged('registration-requests');return {requestId,phoneCode,emailCode};
+    if(!this.isStatic)throw new Error('LOCAL_REGISTRATION_ONLY_IN_STATIC_MODE');
+    return localRegistrationStore.save(input);
   }
   async verifyLocalRegistration(requestId:string,channel:'phone'|'email',code:string):Promise<boolean>{
-    const rows=await this.listRegistrationRequests();let matched=false;const next=rows.map(item=>{if(item.id!==requestId)return item;const expected=channel==='phone'?item.phoneCode:item.emailCode;if(expected!==code||item.approvalStatus!=='pending_approval')return item;matched=true;return {...item,[channel==='phone'?'phoneVerifiedAt':'emailVerifiedAt']:new Date().toISOString()};});
-    if(matched){await writeOverlay('local-registration-requests',next);notifyDataChanged('registration-requests');}return matched;
+    return this.isStatic ? localRegistrationStore.verify(requestId,channel,code) : false;
   }
   async loadFile<T>(fileName: string): Promise<T> {
     const collection = Object.keys(STATIC_FILES).find(key => STATIC_FILES[key] === fileName);
@@ -275,8 +274,8 @@ export class DataAdapter {
     if (!listeners) { listeners = new Set(); dataListeners.set(collection, listeners); }
     listeners.add(listener);
     const onStorage = (event: StorageEvent) => {
-      if (event.key !== LS_PREFIX + 'change-event' || !event.newValue) return;
-      try { if ((JSON.parse(event.newValue) as {collection?:string}).collection === collection) listener(); } catch { /* ignore malformed event */ }
+      if (event.key !== CROSS_TAB_CHANGE_KEY || !event.newValue) return;
+      try { if (isCrossTabChange(JSON.parse(event.newValue), collection)) listener(); } catch { /* ignore malformed event */ }
     };
     if (typeof window !== 'undefined') window.addEventListener('storage', onStorage);
     let timer: ReturnType<typeof setInterval> | undefined;
