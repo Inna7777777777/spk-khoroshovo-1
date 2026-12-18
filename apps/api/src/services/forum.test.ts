@@ -6,6 +6,7 @@ function mockDb(overrides: Record<string, any> = {}) {
  const db: any = {
   chatChannel:{findUnique:async()=>({id:'channel-1',allowedRoles:['GARDENER_MEMBER']})},
   chatMessage:{findMany:async()=>[],findFirst:async()=>({id:'topic-1'})},
+  auditLog:{create:async()=>({})},
   forumReply:{create:async({data}:any)=>({id:'reply-1',...data,createdAt:new Date('2026-12-17T10:00:00Z'),author:{activeRole:'GARDENER_MEMBER'}})},
   forumTopicLike:{findUnique:async()=>null,create:async()=>({}),delete:async()=>({}),count:async()=>1},
   $transaction:async(fn:(tx:any)=>unknown)=>fn(db),...overrides
