@@ -136,7 +136,7 @@ export default function PublicCalendarRadio({events=[],onLogin,weather}:{events?
         <Button onClick={()=>setView(new Date(year,month+1,1))} aria-label="Следующий месяц">›</Button>
         <Button onClick={()=>{setView(new Date(today.getFullYear(),today.getMonth(),1));setSelected(dateKey(today));setActiveEvent(null);}}>Сегодня</Button>
       </div>
-      <div className="public-calendar-grid" role="grid" aria-label={monthNames[month]+' '+year}>
+      <div className="public-calendar-grid" role="grid" aria-colcount={7} aria-rowcount={Math.ceil(cells.length/7)+1} aria-label={monthNames[month]+' '+year}>
         {['Пн','Вт','Ср','Чт','Пт','Сб','Вс'].map(day=><strong className="public-calendar-weekday" key={day}>{day}</strong>)}
         {cells.map((day,index)=>{const valid=day>0&&day<=daysInMonth;const key=valid?dateKey(new Date(year,month,day)):'';const has=valid&&(calendarEvents.get(key)?.length??0)>0;return <button key={index} type="button" disabled={!valid} className={`public-calendar-day ${key===selected?'is-selected':''} ${has?'has-events':''} ${valid&&key===dateKey(today)?'is-today':''}`} onClick={()=>{if(valid){setSelected(key);setActiveEvent(null);}}} aria-label={valid?new Date(year,month,day).toLocaleDateString('ru-RU')+(has?', есть события':''):undefined}>{valid?day:''}{has&&<i/>}</button>;})}
       </div>
