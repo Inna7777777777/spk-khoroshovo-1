@@ -69,7 +69,7 @@ else
 fi
 
 echo "Configuring static website documents..."
-yc storage bucket update --name "$YC_BUCKET_NAME" --website-settings "index=index.html,error=index.html" >/dev/null
+yc storage bucket update --name "$YC_BUCKET_NAME" --website-settings '{"index":"index.html","error":"index.html"}' --public-read >/dev/null
 
 SA_NAME="spk-khoroshovo-1-web-uploader"
 if SA_JSON="$(yc iam service-account get --name "$SA_NAME" --format json 2>/dev/null)"; then
@@ -82,8 +82,11 @@ else
 fi
 [[ -n "$SA_ID" ]] || { echo "Could not determine service-account ID." >&2; exit 1; }
 
+BUCKET_JSON="$(yc storage bucket get "$YC_BUCKET_NAME" --format json)"
+BUCKET_ID="$(jq -r '.resource_id // empty' <<<"$BUCKET_JSON")"
+[[ -n "$BUCKET_ID" ]] || { echo "Could not determine bucket resource ID." >&2; exit 1; }
 echo "Granting storage.uploader on the bucket..."
-yc storage bucket add-access-binding --name "$YC_BUCKET_NAME" --role storage.uploader --service-account-id "$SA_ID" >/dev/null
+yc storage bucket add-access-binding --id "$BUCKET_ID" --role storage.uploader --subject "serviceAccount:$SA_ID" >/dev/null
 
 echo "Issuing a fresh static access key (secret is kept out of terminal output)..."
 KEY_JSON="$(yc iam access-key create --service-account-id "$SA_ID" --description "GitHub Actions uploader for $REPO" --format json)"
@@ -129,22 +132,16 @@ fi
 jq -e '(.dataSource == "static" or .dataSource == "api") and (.captchaProvider == "hmac") and (.esiaOptional == true) and (if .dataSource == "api" then (.apiUrl | startswith("https://")) else true end)' "$RUNTIME_CONFIG" >/dev/null
 echo "Created a validated public runtime-config.json in a temporary file (no secrets)."
 
-if [[ "$MODE" == "api" ]]; then
-  command -v aws >/dev/null 2>&1 || {
-    echo "AWS CLI is required to upload runtime-config.json to Yandex Object Storage." >&2
-    exit 1
-  }
-  echo "Uploading runtime-config.json separately (ordinary mirror sync excludes this object)..."
-  AWS_ACCESS_KEY_ID="$YC_SA_KEY_ID" AWS_SECRET_ACCESS_KEY="$YC_SA_SECRET_KEY" \
-    aws s3 cp "$RUNTIME_CONFIG" "s3://$YC_BUCKET_NAME/runtime-config.json" \
-      --endpoint-url https://storage.yandexcloud.net --region ru-central1 \
-      --content-type application/json
-  unset YC_SA_KEY_ID YC_SA_SECRET_KEY
-else
-  echo "Static mode selected; runtime-config.json will explicitly retain static data source."
-  unset YC_SA_KEY_ID YC_SA_SECRET_KEY
-fi
-
+command -v aws >/dev/null 2>&1 || {
+  echo "AWS CLI is required to upload runtime-config.json to Yandex Object Storage." >&2
+  exit 1
+}
+echo "Uploading runtime-config.json separately (ordinary mirror sync excludes this object)..."
+AWS_ACCESS_KEY_ID="$YC_SA_KEY_ID" AWS_SECRET_ACCESS_KEY="$YC_SA_SECRET_KEY" \
+  aws s3 cp "$RUNTIME_CONFIG" "s3://$YC_BUCKET_NAME/runtime-config.json" \
+    --endpoint-url https://storage.yandexcloud.net --region ru-central1 \
+    --content-type application/json
+unset YC_SA_KEY_ID YC_SA_SECRET_KEY
 echo
 echo "Dispatching GitHub Pages deployment for main..."
 gh workflow run deploy-pages.yml --ref main --repo "$REPO"
