@@ -1,6 +1,6 @@
 # Публикация СПК «Хорошово-1»
 
-Все GitHub Actions workflow ниже запускаются вручную через **Actions → нужный workflow → Run workflow**. Они не запускаются на обычный `push`. GitHub Pages остаётся существующим бесплатным вариантом.
+GitHub Pages и зеркала публикуются отдельным workflow. Полный VPS-стек можно выгружать автоматически при push в main или вручную через **Actions → Deploy full stack to Russian VPS → Run workflow**.
 
 ## Выбор режима
 
@@ -55,6 +55,26 @@
 - `VPS_SSH_KEY` — приватный SSH-ключ пользователя деплоя.
 
 **Однократная подготовка VPS:** установить Git с поддержкой SHA-256 object format, Docker Engine и Compose v2; создать `.env` в `VPS_APP_DIR` по образцу `.env.example`; указать домен, ACME email, PostgreSQL password, JWT secrets и LiveKit key/secret; направить DNS A/AAAA на VPS; открыть TCP 80/443/7881 и UDP 50000–50100. Workflow не создаёт DNS, домен, VPS или секреты и не копирует локальный `.env`. Проверка здоровья выполняется по `https://<APP_DOMAIN>/health`.
+**Способы запуска VPS-деплоя**
+- **Автоматически:** каждый push в main запускает `.github/workflows/deploy-vps.yml`. Concurrency-группа `deploy-vps-main` не допускает наложения двух деплоев; ожидающий запуск не отменяет выполняющийся.
+- **Вручную:** открой **Actions → Deploy full stack to Russian VPS → Run workflow** и запусти workflow для ветки `main`. Шаги и порядок развёртывания те же.
+
+В `.env` замени все вхождения `<APP_DOMAIN>` на реальный домен, направленный на VPS в Selectel (без `https://` в значении `APP_DOMAIN`). После этого проверь `APP_ORIGIN`, `CORS_ALLOWED_ORIGINS`, `API_DOMAIN`, `ACME_EMAIL` и HTTPS callback. Для CORS указываются origins без пути: GitHub Pages — `https://inna7777777777.github.io`, VPS — `https://<твой-домен>`. Не оставляй угловые скобки в рабочем `.env`.
+
+### Режимы онлайн-эквайринга
+
+Переключение выполняется одной переменной `ACQUIRING_PROVIDER`; значения секретов задаются только в серверном `.env`:
+
+| Значение | Режим | Настройки |
+|---|---|---|
+| пустое (`ACQUIRING_PROVIDER=`) | Без онлайн-эквайринга: резервный QR по реквизитам РСХБ и ручной импорт выписки 1С | Дополнительные ключи не нужны |
+| `mock` | Локальная/тестовая проверка полного цикла | `ACQUIRING_MOCK_WEBHOOK_SECRET` |
+| `rshb` | Боевой или тестовый шлюз АО «Россельхозбанк» | Все `RSHB_ACQUIRING_*`: URL шлюза, логин/пароль или токен, return/fail/callback URL, пути API, фискальная проверка и webhook secret |
+| `yookassa` | YooKassa | `YOOKASSA_SHOP_ID`, `YOOKASSA_SECRET_KEY`, `YOOKASSA_RETURN_URL` |
+| `tkassa` | Т-Банк / Т-Касса | `TKASSA_TERMINAL_KEY`, `TKASSA_PASSWORD`, `TKASSA_SUCCESS_URL`, `TKASSA_FAIL_URL` |
+| `cloudpayments` | CloudPayments | `CLOUDPAYMENTS_PUBLIC_ID`, `CLOUDPAYMENTS_API_SECRET` |
+
+Для YooKassa и Т-Кассы return/success/fail URL в примере направлены на GitHub Pages. У RSHB callback должен быть публичным HTTPS endpoint сервера: `https://<APP_DOMAIN>/api/payments/provider/webhook`. Сначала сохрани изменения `.env`, затем выполни новый деплой. Не помещай секреты эквайринга в `VITE_*`, runtime-config или Git.
 
 ## Существующий Layero
 

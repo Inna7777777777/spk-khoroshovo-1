@@ -1,13 +1,15 @@
 name: Deploy full stack to Russian VPS
 
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: deploy-vps
+  group: deploy-vps-main
   cancel-in-progress: false
 
 jobs:
