@@ -35,8 +35,8 @@ async function unzipText(buffer:ArrayBuffer, wanted:string):Promise<string> {
   }
   throw new Error('В архиве не найден текстовый раздел '+wanted);
 }
-export function parseCsv(text:string):Record<string,unknown>[] {
-  const first=text.split(/\r?\n/,1)[0]??''; const delimiter=(first.match(/;/g)?.length??0)>(first.match(/,/g)?.length??0)?';':',';
+export function parseCsv(text:string, delimiterOverride?:string):Record<string,unknown>[] {
+  const first=text.split(/\r?\n/,1)[0]??''; const delimiter=delimiterOverride??((first.match(/;/g)?.length??0)>(first.match(/,/g)?.length??0)?';':',');
   const rows:string[][]=[]; let row:string[]=[], cell='', quoted=false;
   for(let i=0;i<text.length;i++){const c=text[i];if(c==='"'){if(quoted&&text[i+1]==='"'){cell+='"';i++;}else quoted=!quoted;}else if(c===delimiter&&!quoted){row.push(cell.trim());cell='';}else if((c==='\n'||c==='\r')&&!quoted){if(c==='\r'&&text[i+1]==='\n')i++;row.push(cell.trim());if(row.some(Boolean))rows.push(row);row=[];cell='';}else cell+=c;}
   row.push(cell.trim());if(row.some(Boolean))rows.push(row);
@@ -109,7 +109,7 @@ async function extractPdfText(buffer:ArrayBuffer):Promise<string> {
 export async function parseBulkFile(file:File,role='RESIDENT'):Promise<BulkImportResult> {
   const name=file.name; const ext=name.split('.').pop()?.toLowerCase()??''; const warnings:ImportWarning[]=[]; let text=''; let sections:Record<string,unknown>={}; let document:ImportedDocument|undefined;
   if(file.size>15*1024*1024)throw new Error('Максимальный размер файла — 15 МБ.');
-  const expectedMime:Record<string,string>={csv:'text/csv',json:'application/json',xlsx:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',pdf:'application/pdf',docx:'application/vnd.openxmlformats-officedocument.wordprocessingml.document'};
+  const expectedMime:Record<string,string>={csv:'text/csv',tsv:'text/tab-separated-values',json:'application/json',xlsx:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',pdf:'application/pdf',docx:'application/vnd.openxmlformats-officedocument.wordprocessingml.document'};
   if(expectedMime[ext]&&file.type!==expectedMime[ext])throw new Error('MIME-тип файла не соответствует расширению.');
   if(!expectedMime[ext]&&!['txt','md'].includes(ext))throw new Error('Формат файла не поддерживается.');
   if(!globalThis.crypto?.subtle)throw new Error('SHA-256 недоступен в этом браузере или контексте.');
@@ -126,7 +126,7 @@ export async function parseBulkFile(file:File,role='RESIDENT'):Promise<BulkImpor
     const budget=parseBudgetRows(objects,role); warnings.push(...budget.warnings); sections={membershipBudget:{lines:budget.lines,ownerPlots:budget.ownerPlots},targetBudget:{lines:budget.lines,ownerPlots:budget.ownerPlots}};
     text=objects.map(o=>Object.values(o).join('\t')).join('\n');
   }
-  else if(ext==='csv') { const rows=parseCsv(await file.text()); const budget=parseBudgetRows(rows,role);warnings.push(...budget.warnings);sections={membershipBudget:{lines:budget.lines,ownerPlots:budget.ownerPlots},targetBudget:{lines:budget.lines,ownerPlots:budget.ownerPlots}};text=rows.map(r=>Object.values(r).join('\t')).join('\n'); }
+  else if(ext==='csv'||ext==='tsv') { const rows=parseCsv(await file.text(),ext==='tsv'?'\t':undefined); const budget=parseBudgetRows(rows,role);warnings.push(...budget.warnings);sections={membershipBudget:{lines:budget.lines,ownerPlots:budget.ownerPlots},targetBudget:{lines:budget.lines,ownerPlots:budget.ownerPlots}};text=rows.map(r=>Object.values(r).join('\t')).join('\n'); }
   else if(ext==='json') {
     const parsed=JSON.parse(await file.text()) as Record<string,unknown>;
     sections=parsed.sections&&typeof parsed.sections==='object'?parsed.sections as Record<string,unknown>:parsed;
