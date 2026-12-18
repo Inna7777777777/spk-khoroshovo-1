@@ -6,10 +6,10 @@ const CHANNEL = 'general';
 const MAX_REPLY_LENGTH = 2000;
 const safeAuthor = (role: string) => ({ displayName: 'Участник' as const, role });
 
-export async function listForumTopics(db: PrismaClient, actor: AuthenticatedActor, take = 100) {
-  requirePermission(actor, 'chat:use');
+export async function listForumTopics(db: PrismaClient, actor: AuthenticatedActor | undefined, take = 100) {
+  if (actor) requirePermission(actor, 'chat:use');
   const channel = await db.chatChannel.findUnique({ where: { slug: CHANNEL }, select: { id: true, allowedRoles: true } });
-  if (!channel || !actor.roles.some(role => channel.allowedRoles.includes(role))) return [];
+  if (!channel || (actor && !actor.roles.some(role => channel.allowedRoles.includes(role)))) return [];
   const topics = await db.chatMessage.findMany({
     where: { channelId: channel.id, replyToId: null },
     orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
@@ -18,7 +18,7 @@ export async function listForumTopics(db: PrismaClient, actor: AuthenticatedActo
       id: true, body: true, createdAt: true, author: { select: { activeRole: true } },
       forumReplies: { orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], select: { id: true, topicId: true, body: true, createdAt: true, author: { select: { activeRole: true } } } },
       _count: { select: { forumLikes: true } },
-      forumLikes: { where: { userId: actor.userId }, select: { id: true }, take: 1 },
+      forumLikes: { where: { userId: actor?.userId ?? '__public_reader__' }, select: { id: true }, take: 1 },
     },
   });
   return topics.map(topic => ({
@@ -26,7 +26,7 @@ export async function listForumTopics(db: PrismaClient, actor: AuthenticatedActo
     author: safeAuthor(topic.author.activeRole),
     repliesCount: topic.forumReplies.length,
     replies: topic.forumReplies.map(reply => ({ id: reply.id, topicId: reply.topicId, body: reply.body, createdAt: reply.createdAt, author: safeAuthor(reply.author.activeRole) })),
-    likesCount: topic._count.forumLikes, likedByMe: topic.forumLikes.length > 0,
+    likesCount: topic._count.forumLikes, likedByMe: !!actor && topic.forumLikes.length > 0,
   }));
 }
 
