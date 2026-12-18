@@ -46,6 +46,25 @@ app.get('/ready', async (_request, reply) => {
   catch { return reply.code(503).send({ status: 'not_ready', database: 'unavailable' }); }
 });
 
+const allowedWebOrigins = new Set((process.env.APP_ORIGIN ?? '').split(',').map((value) => {
+  try { return new URL(value.trim()).origin; } catch { return ''; }
+}).filter(Boolean));
+app.addHook('onRequest', async (request, reply) => {
+  const origin = request.headers.origin;
+  let normalizedOrigin = '';
+  try { if (origin) normalizedOrigin = new URL(origin).origin; } catch { normalizedOrigin = ''; }
+  if (normalizedOrigin && allowedWebOrigins.has(normalizedOrigin)) {
+    reply.header('Access-Control-Allow-Origin', normalizedOrigin);
+    reply.header('Access-Control-Allow-Credentials', 'true');
+    reply.header('Access-Control-Allow-Methods', 'GET,POST,PUT,PATCH,DELETE,OPTIONS');
+    reply.header('Access-Control-Allow-Headers', 'Content-Type,Authorization,X-Requested-With');
+    reply.header('Vary', 'Origin');
+  }
+  if (request.method === 'OPTIONS') {
+    return reply.code(normalizedOrigin && allowedWebOrigins.has(normalizedOrigin) ? 204 : 403).send();
+  }
+});
+
 const publicPaths = new Set(['/api/public/landing','/api/health','/health', '/ready', '/api/auth/login', '/api/auth/logout', '/api/auth/esia/status', '/api/auth/esia/start', '/api/auth/esia/callback', '/api/integrations/max/webhook']);
 app.addHook('preHandler', async (request, reply) => {
   if (publicPaths.has(request.url.split('?')[0] ?? '')) return;
