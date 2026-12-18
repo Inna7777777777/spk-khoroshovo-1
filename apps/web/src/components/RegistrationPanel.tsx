@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Alert, App as AntApp, Button, Card, Form, Input, Select, Space, Tabs, Typography } from 'antd';
 import { api } from '../lib/api';
-import { dataAdapter, type CaptchaChallenge, type RegistrationInput, type RegistrationResult } from '../lib/dataAdapter';
+import { dataAdapter, type CaptchaChallenge, type RegistrationInput } from '../lib/dataAdapter';
 const { Title, Text, Paragraph } = Typography;
 type Session = { userId:string; assignedRoles:string[]; activeRole:string };
 type CaptchaState = { challenge:CaptchaChallenge|null; answer:string; response:string };
@@ -22,12 +22,27 @@ function useCaptcha(){
 }
 function CaptchaField({value,onChange,onRefresh,loading}:{value:CaptchaState;onChange:(v:CaptchaState)=>void;onRefresh:()=>void;loading:boolean}){
  const challenge=value.challenge;
+ useEffect(()=>{
+  if(!challenge?.siteKey||challenge.provider==='hmac')return;
+  const host=document.createElement('div');host.id='spk-captcha-'+Math.random().toString(36).slice(2);
+  const parent=document.getElementById('spk-captcha-mount');if(!parent)return;parent.replaceChildren(host);
+  const render=()=>{const w=window as any;try{
+   if(challenge.provider==='turnstile'&&w.turnstile)w.turnstile.render(host,{sitekey:challenge.siteKey,callback:(token:string)=>onChange({...value,response:token})});
+   if(challenge.provider==='smartcaptcha'&&w.smartCaptcha)w.smartCaptcha.render(host,{sitekey:challenge.siteKey,callback:(token:string)=>onChange({...value,response:token})});
+  }catch{/* manual token fallback remains available */}};
+  const src=challenge.provider==='turnstile'?'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit':'https://smartcaptcha.yandexcloud.net/captcha.js?render=onload';
+  let script=document.querySelector<HTMLScriptElement>('script[data-spk-captcha]');
+  if(!script){script=document.createElement('script');script.src=src;script.async=true;script.defer=true;script.dataset.spkCaptcha=challenge.provider;document.head.appendChild(script);}
+  if((challenge.provider==='turnstile'&&(window as any).turnstile)||(challenge.provider==='smartcaptcha'&&(window as any).smartCaptcha))render();else script.addEventListener('load',render,{once:true});
+  return()=>{script?.removeEventListener('load',render);parent.replaceChildren();};
+ },[challenge?.provider,challenge?.siteKey]);
+
  return <Card size="small" style={{marginBottom:12,background:'#F8F4EA',borderColor:'#C79248'}} title="Проверка капчи">
   {challenge?.provider==='hmac'?<><Text>{challenge.question}</Text><Input value={value.answer} onChange={e=>onChange({...value,answer:e.target.value})} placeholder="Ответ" inputMode="numeric" style={{marginTop:8}}/></>:<><Text type="secondary">{challenge?.provider==='smartcaptcha'?'Проверка Яндекс SmartCaptcha':'Проверка Cloudflare Turnstile'}: завершите проверку в виджете ниже. Если внешний виджет не загрузился, обновите задачу или обратитесь к администратору.</Text><Input value={value.response} onChange={e=>onChange({...value,response:e.target.value})} placeholder="Токен проверки (если виджет не заполнил автоматически)" style={{marginTop:8}}/></>}
   <Button type="link" size="small" loading={loading} onClick={onRefresh}>Обновить задачу</Button>
  </Card>;
 }
-export default function RegistrationPanel({onLogin,onStaticContinue}:{onLogin:(s:Session)=>void;onStaticContinue:()=>void}){
+export default function RegistrationPanel({onLogin,onStaticContinue,onExit}:{onLogin:(s:Session)=>void;onStaticContinue:()=>void;onExit:()=>void}){
  const {message}=AntApp.useApp();
  const [busy,setBusy]=useState(false);const [error,setError]=useState('');const [notice,setNotice]=useState('');
  const loginCaptcha=useCaptcha(),registerCaptcha=useCaptcha();
@@ -85,7 +100,7 @@ export default function RegistrationPanel({onLogin,onStaticContinue}:{onLogin:(s
     <Form.Item name="password" label="Пароль" rules={[{required:true,min:12,message:'Не менее 12 символов'}]}><Input.Password autoComplete="new-password"/></Form.Item>
     <CaptchaField value={registerCaptcha.captcha} onChange={registerCaptcha.setCaptcha} onRefresh={()=>void registerCaptcha.refresh()} loading={registerCaptcha.loading}/>
     <Button type="primary" htmlType="submit" block loading={busy}>Отправить заявку</Button>
-    <Button block style={{marginTop:8}} onClick={()=>void startEsia()}>Подтвердить через Госуслуги (по желанию)</Button><Text type="secondary" style={{display:'block',fontSize:12,marginTop:6}}>{esiaHint}</Text>
+    {isEsiaOptional()&&<><Button block style={{marginTop:8}} onClick={()=>void startEsia()}>Подтвердить через Госуслуги (по желанию)</Button><Text type="secondary" style={{display:'block',fontSize:12,marginTop:6}}>{esiaHint}</Text></>}
     {requestId&&<Card size="small" title="Подтверждение контактов" style={{marginTop:14}}>
       <Text type="secondary">Заявка: {requestId}. Статус: ожидает подтверждения и решения администратора.</Text>
       {localDemo&&<Alert type="warning" showIcon message={`Демо-коды только для этого браузера: телефон ${localDemo.phone}, e-mail ${localDemo.email}. Это не реальные SMS или письма.`} style={{marginTop:8}}/>}
@@ -94,5 +109,5 @@ export default function RegistrationPanel({onLogin,onStaticContinue}:{onLogin:(s
    </Form>}
   ]}/>
   <Paragraph type="secondary" style={{fontSize:12,margin:'12px 0 0'}}>Повышенные полномочия выдаются только после проверки заявки администратором. Госуслуги — необязательный способ подтверждения.</Paragraph>
- </Card></div>;
+ </Card><Button type="link" block onClick={onExit}>Вернуться на главную</Button></div>;
 }
