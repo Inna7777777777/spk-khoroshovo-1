@@ -61,7 +61,7 @@ describe('registration lifecycle', () => {
 
     const listed = await listRegistrationRequests(db, admin);
     assert.equal(listed.length, 1);
-    assert.equal(listed[0].approvalStatus, 'pending_approval');
+    assert.equal(listed[0]!.approvalStatus, 'pending_approval');
     const decision = await decideRegistration(db, admin, 'request-1', 'approve', '192.0.2.20');
     assert.equal(decision.approvalStatus, 'approved');
     assert.equal(decision.grantedRole, 'GARDENER_MEMBER');
