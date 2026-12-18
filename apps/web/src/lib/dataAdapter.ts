@@ -6,6 +6,10 @@
 export type DataMode = 'static' | 'api';
 type JsonRecord = Record<string, unknown>;
 export type BudgetPeriodId = '2025-2026' | '2026-2027';
+export const FORUM_CATEGORIES = ['Общие вопросы', 'Инфраструктура', 'Взносы и сметы', 'Благоустройство', 'Безопасность'] as const;
+export type ForumCategory = typeof FORUM_CATEGORIES[number];
+export type LocalForumReply = { id: string; topicId: string; body: string; createdAt: string };
+export type LocalForumState = { categories: Record<string, ForumCategory>; replies: LocalForumReply[]; helpful: Record<string, boolean> };
 export type AccessPoint = { id: string; name: string; detail: string; lat?: number | null; lon?: number | null; xPercent?: number | null; yPercent?: number | null; approximate?: boolean; coordinateNote?: string };
 export function isValidAccessPointCoordinates(lat: unknown, lon: unknown): lat is number { return typeof lat === 'number' && Number.isFinite(lat) && lat >= -90 && lat <= 90 && typeof lon === 'number' && Number.isFinite(lon) && lon >= -180 && lon <= 180; }
 export type BudgetLine = { id: string; label: string; planRub: number | null; spentRub: number | null; note?: string };
@@ -159,7 +163,7 @@ export class DataAdapter {
     await writeOverlay(collection, rows.filter(row => row.id !== id));
     notifyDataChanged(collection);
   }
-  async saveSnapshot(key: string, value: unknown): Promise<void> { if (!this.isStatic) throw new Error('SNAPSHOT_ONLY_AVAILABLE_LOCALLY'); await writeOverlay(key, value); }
+  async saveSnapshot(key: string, value: unknown): Promise<void> { await writeOverlay(key, value); notifyDataChanged(key); }
   async getMusicPlaylist(): Promise<string> {
     if (this.isStatic) return (await readOverlay<string>('musicPlaylistLink')) ?? '';
     const response = await this.request<{content?:{radioSettings?:{playlistUrl?:string}}}>('public/landing');
