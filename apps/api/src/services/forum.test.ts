@@ -22,6 +22,12 @@ describe('forum persistence',()=>{
   assert.deepEqual(topic.replies[0].author,{displayName:'Участник',role:'BOARD'});
   assert.equal(JSON.stringify(topic).includes('private@example.test'),false);assert.equal(JSON.stringify(topic).includes('+79990000000'),false);
  });
+ it('allows anonymous read-only forum listing and never marks an anonymous user as liked',async()=>{
+  const db=mockDb({chatMessage:{findMany:async()=>[{id:'topic-public',body:'Public topic',createdAt:new Date(),author:{activeRole:'BOARD'},forumReplies:[],_count:{forumLikes:4},forumLikes:[]}]}});
+  const [topic]=await listForumTopics(db,undefined);
+  assert.equal(topic.likesCount,4);assert.equal(topic.likedByMe,false);
+  assert.equal(JSON.stringify(topic).includes('email'),false);
+ });
  it('validates reply body and length',async()=>{
   await assert.rejects(()=>createForumReply(mockDb(),actor,'topic-1','  '),/FORUM_REPLY_REQUIRED/);
   await assert.rejects(()=>createForumReply(mockDb(),actor,'topic-1','x'.repeat(2001)),/FORUM_REPLY_TOO_LONG/);
