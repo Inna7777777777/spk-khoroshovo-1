@@ -87,7 +87,7 @@ function WeatherWidget(){
  return <Card title="Погода · ХОРОШОВО-1" size="small">
   {w.sourceAvailable===false&&<Alert type="info" showIcon message="Показываем последний доступный прогноз; данные могут быть устаревшими." style={{marginBottom:12}}/>}
   <Row gutter={12}><Col><Statistic title="Сейчас" value={w.current.temperatureC} suffix="°C"/></Col><Col><Statistic title="Ветер" value={w.current.windSpeedKmh} suffix="км/ч"/></Col><Col><Statistic title="Осадки" value={w.current.precipitationMm} suffix="мм"/></Col></Row>
-  <Space wrap style={{marginTop:10}}>{w.flags.frost&&<Tag color="blue">Заморозки</Tag>}{w.flags.strongWind&&<Tag color="orange">Сильный ветер</Tag>}{w.flags.snowfall&&<Tag color="blue">Снег</Tag>}{w.flags.rain&&<Tag color="cyan">Дождь</Tag>}{!w.flags.frost&&!w.flags.strongWind&&!w.flags.snowOrRain&&<Tag color="cyan">Опасных флагов нет</Tag>}</Space>
+  <Space wrap style={{marginTop:10}}>{w.flags.frost&&<Tag color="cyan">Заморозки</Tag>}{w.flags.strongWind&&<Tag color="orange">Сильный ветер</Tag>}{w.flags.snowfall&&<Tag color="cyan">Снег</Tag>}{w.flags.rain&&<Tag color="cyan">Дождь</Tag>}{!w.flags.frost&&!w.flags.strongWind&&!w.flags.snowOrRain&&<Tag color="cyan">Опасных флагов нет</Tag>}</Space>
   <List size="small" dataSource={w.daily} renderItem={d=><List.Item><Space style={{width:'100%',justifyContent:'space-between'}}><Text>{new Date(d.date+'T12:00:00').toLocaleDateString('ru-RU',{weekday:'short',day:'numeric',month:'short'})}</Text><Text>{d.minC}…{d.maxC}°C</Text><Text type="secondary">Ветер {d.maxWindKmh} · осадки {d.precipitationMm} мм</Text></Space></List.Item>}/>
  </Card>;
 }
