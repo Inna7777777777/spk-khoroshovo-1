@@ -2975,3 +2975,33 @@ html[data-contrast="high"] .community-reply{border:2px solid #111}
 #root .moscow-clock-link *,#root .moscow-clock-link *:hover,#root .moscow-clock-link *:focus-visible{text-decoration:none!important}
 html[data-contrast="high"] #root .moscow-clock-link,html[data-large-text="true"] #root .moscow-clock-link{color:#0B2224!important;background:#FFFFFF!important;border:2px solid #0B2224!important;box-shadow:0 0 0 2px #FFFFFF,0 0 0 4px #0B2224!important}
 html[data-contrast="high"] #root .moscow-clock-link .moscow-clock-time,html[data-contrast="high"] #root .moscow-clock-link .moscow-clock-meta,html[data-large-text="true"] #root .moscow-clock-link .moscow-clock-time,html[data-large-text="true"] #root .moscow-clock-link .moscow-clock-meta{color:#0B2224!important}
+
+/* Calendar layout: give the seven-column month grid a predictable minimum width. */
+.public-calendar-radio-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;align-items:stretch}
+.public-calendar-weather-grid{display:contents}
+.public-calendar-radio-grid>.public-calendar-weather-grid>.public-calendar-card,
+.public-calendar-radio-grid>.public-calendar-weather-grid .public-calendar-card{grid-column:1/-1;min-width:0;width:100%}
+.public-calendar-weather-slot,.public-radio-card{min-width:0;width:100%}
+.public-calendar-grid{display:grid;grid-template-columns:repeat(7,minmax(42px,1fr));gap:6px;width:100%}
+.public-calendar-weekday{min-width:0;white-space:nowrap;text-align:center}
+.public-calendar-day{min-width:0;min-height:44px}
+.contact-detail-label{display:block;margin-bottom:4px}
+#root .contact-detail-label{display:block;margin-bottom:4px}
+#root .public-landing .contact-detail-label{display:block;margin-bottom:4px}
+#root .cabinet-widgets{grid-template-columns:repeat(2,minmax(0,1fr))!important;align-items:stretch}
+#root .cabinet-widgets>.cabinet-widget{min-width:0}
+#root .cabinet-widgets .public-calendar-card,
+#root .cabinet-widgets .cabinet-calendar-widget,
+#root .cabinet-widgets [data-widget="calendar"]{grid-column:1/-1;min-width:0;width:100%}
+#root .cabinet-widgets .public-calendar-grid{grid-template-columns:repeat(7,minmax(42px,1fr));gap:6px;width:100%}
+@media(max-width:899px){
+ .public-calendar-radio-grid{grid-template-columns:minmax(0,1fr)}
+ #root .cabinet-widgets{grid-template-columns:minmax(0,1fr)!important}
+ #root .cabinet-widgets .public-calendar-card,
+ #root .cabinet-widgets .cabinet-calendar-widget,
+ #root .cabinet-widgets [data-widget="calendar"]{grid-column:auto}
+}
+@media(max-width:419px){
+ .public-calendar-grid,#root .cabinet-widgets .public-calendar-grid{grid-template-columns:repeat(7,minmax(36px,1fr));gap:4px}
+ .public-calendar-radio-grid{grid-template-columns:minmax(0,1fr)}
+}
