@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { createLocalRegistrationStore } from './registrationLocalStore.ts';
+import { createLocalRegistrationStore } from '../lib/registrationLocalStore.ts';
 
 describe('static local registration persistence', () => {
   it('persists the request, demo codes, verification flags and ADMIN decision through shared storage', async () => {
