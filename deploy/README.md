@@ -132,3 +132,31 @@ aws s3 cp ./runtime-config.json s3://ИМЯ_БАКЕТА/runtime-config.json \
 Для GitFlic Pages положи тот же публичный JSON в CI/CD variable `RUNTIME_CONFIG_JSON` (не secret) и добавь его создание в Pages pipeline перед публикацией, например `printf '%s' "$RUNTIME_CONFIG_JSON" > public/runtime-config.json`, если проект GitFlic Pages раздаёт каталог `public`. Не храни runtime-файл с персональными данными или серверными секретами.
 
 После переключения проверь, что `/runtime-config.json` доступен по HTTPS, `apiUrl` ведёт на работающий API, а сервер разрешает запросы с origin сайта (CORS). Отсутствие файла оставляет прежний режим `static`.
+
+
+## Единая интерактивная настройка зеркал
+
+Из корня репозитория запусти:
+
+```sh
+bash deploy/bootstrap-all.sh
+```
+
+Для переключения на общий API-режим сразу при настройке:
+
+```sh
+bash deploy/bootstrap-all.sh --mode api --api-url https://api.example.ru/api
+```
+
+Нужны авторизованные CLI `yc` (Yandex Cloud), `gh` (GitHub CLI) и `jq`; для загрузки runtime-файла в режиме `api` также нужен AWS CLI. До запуска настрой профиль `yc` и авторизуй `gh` с правами на управление бакетом/IAM и GitHub Actions Variables/Secrets в репозитории. Скрипт запросит folder ID и имя бакета (по умолчанию `spk-khoroshovo-1-web`), создаст/проверит бакет, настроит website index/error на `index.html`, назначит сервисному аккаунту `storage.uploader`, выпустит статический ключ и передаст значения в GitHub Variables/Secrets. Секретный ключ не печатается; при повторном запуске выпускается новый ключ и обновляются GitHub Secrets.
+
+GitFlic настраивается по желанию: введи HTTPS remote URL и токен в скрытом приглашении; пустой URL пропускает шаг. Не вставляй токен в URL.
+
+Скрипт создаёт временный публичный `runtime-config.json` (без серверных секретов). В режиме `api` он отдельно загружает его в корень бакета, не затрагивая обычную синхронизацию статики; в режиме `static` файл явно фиксирует статический источник. Для режима `api` API URL должен быть публичным HTTPS адресом. Затем скрипт запускает `deploy-pages.yml` на `main`. После запуска проверь workflow в GitHub Actions, доступность `/runtime-config.json` и здоровье API:
+
+```sh
+curl -fsS https://<API_HOST>/api/health
+curl -fsS https://<SITE_HOST>/runtime-config.json
+```
+
+Скрипт не разворачивает сам API/VPS, не создаёт домен/DNS/БД и не настраивает CORS; эти компоненты должны быть готовы заранее. Права и параметры команд Yandex Cloud зависят от установленной версии `yc`; при ошибке CLI остановится, не продолжая настройку GitHub.
