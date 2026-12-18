@@ -16,15 +16,15 @@ function mockDb(overrides: Record<string, any> = {}) {
 describe('forum persistence',()=>{
  it('returns replies and aggregate likes without contact details',async()=>{
   const db=mockDb({chatMessage:{findMany:async()=>[{id:'topic-1',body:'Topic',createdAt:new Date(),author:{activeRole:'GARDENER_MEMBER',phone:'+79990000000',email:'private@example.test'},forumReplies:[{id:'r1',topicId:'topic-1',body:'Answer',createdAt:new Date(),author:{activeRole:'BOARD'}}],_count:{forumLikes:3},forumLikes:[{id:'l1'}]}]}});
-  const [topic]=await listForumTopics(db,actor);
+  const topic=(await listForumTopics(db,actor))[0]!;
   assert.equal(topic.repliesCount,1);assert.equal(topic.likesCount,3);assert.equal(topic.likedByMe,true);
   assert.deepEqual(topic.author,{displayName:'Участник',role:'GARDENER_MEMBER'});
-  assert.deepEqual(topic.replies[0].author,{displayName:'Участник',role:'BOARD'});
+  assert.deepEqual(topic.replies[0]!.author,{displayName:'Участник',role:'BOARD'});
   assert.equal(JSON.stringify(topic).includes('private@example.test'),false);assert.equal(JSON.stringify(topic).includes('+79990000000'),false);
  });
  it('allows anonymous read-only forum listing and never marks an anonymous user as liked',async()=>{
   const db=mockDb({chatMessage:{findMany:async()=>[{id:'topic-public',body:'Public topic',createdAt:new Date(),author:{activeRole:'BOARD'},forumReplies:[],_count:{forumLikes:4},forumLikes:[]}]}});
-  const [topic]=await listForumTopics(db,undefined);
+  const topic=(await listForumTopics(db,undefined))[0]!;
   assert.equal(topic.likesCount,4);assert.equal(topic.likedByMe,false);
   assert.equal(JSON.stringify(topic).includes('email'),false);
  });
