@@ -76,6 +76,6 @@ jobs:
             if curl -fsS "https://$(grep '^APP_DOMAIN=' .env | cut -d= -f2-)/health" >/dev/null; then exit 0; fi
             sleep 10
           done
-          echo "HTTPS API health check failed"
+          echo "DIAG_APP_DOMAIN=$(grep "^APP_DOMAIN=" .env | cut -d= -f2-)"; ss -tln | grep -E ":(80|443)\b" || true; docker compose -f deploy/docker-compose.prod.yml --env-file .env ps || true; echo "HTTPS API health check failed"
           exit 1
           REMOTE
