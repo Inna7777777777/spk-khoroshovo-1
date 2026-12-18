@@ -36,7 +36,7 @@ export function buildGostQrString(amount: Prisma.Decimal, purposeKind: ReceiptPu
   const bank = bankDetails();
   if (!plotNumber?.trim()) throw new Error('PLOT_NUMBER_REQUIRED');
   if (!Object.prototype.hasOwnProperty.call(purposeLabel, purposeKind)) throw new Error('INVALID_RECEIPT_PURPOSE');
-  const purpose = `${purposeLabel[purposeKind]} (участок №${plotNumber.trim()})`;
+  const purpose = `${purposeLabel[purposeKind]}${purposeKind === 'ELECTRICITY' ? ' (только для участков без прямого договора с Мосэнерго)' : ''} (участок №${plotNumber.trim()})`;
   const fields = [
     'ST00012',
     `Name=${cleanQrValue(bank.payeeName, 100)}`,
