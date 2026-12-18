@@ -3009,3 +3009,5 @@ html[data-contrast="high"] #root .moscow-clock-link .moscow-clock-time,html[data
  .public-calendar-grid,#root .cabinet-widgets .public-calendar-grid{grid-template-columns:repeat(7,minmax(36px,1fr));gap:4px}
  .public-calendar-radio-grid{grid-template-columns:minmax(0,1fr)}
 }
+
+.public-calendar-featured-wide{width:100%;min-width:0}
