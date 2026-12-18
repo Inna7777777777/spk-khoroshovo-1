@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Alert, App as AntApp, Button, Card, Form, Input, Select, Space, Tabs, Typography } from 'antd';
 import { api } from '../lib/api';
-import { dataAdapter, type CaptchaChallenge, type RegistrationInput } from '../lib/dataAdapter';
+import { dataAdapter, isEsiaOptional, type CaptchaChallenge, type RegistrationInput } from '../lib/dataAdapter';
 const { Title, Text, Paragraph } = Typography;
-type Session = { userId:string; assignedRoles:string[]; activeRole:string };
+import type { SessionContextResponse } from '@spk/contracts';
+type Session = SessionContextResponse;
 type CaptchaState = { challenge:CaptchaChallenge|null; answer:string; response:string };
 const roles = [
  {value:'GARDENER_MEMBER',label:'Садовод'},
