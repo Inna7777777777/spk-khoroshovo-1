@@ -34,7 +34,7 @@ fi
 
 export DEBIAN_FRONTEND=noninteractive
 apt-get update
-apt-get install -y ca-certificates curl git openssl gnupg
+apt-get install -y ca-certificates curl git openssl gnupg openssh-client
 
 if ! command -v docker >/dev/null 2>&1 || ! docker compose version >/dev/null 2>&1; then
   install -m 0755 -d /etc/apt/keyrings
@@ -71,7 +71,7 @@ chmod 0600 "$KEY_PATH" "$SSH_DIR/authorized_keys"
 chmod 0644 "$KEY_PATH.pub"
 chmod 0700 "$SSH_DIR"
 
-install -d -o "$DEPLOY_USER" -g "$DEPLOY_USER" -m 0755 /opt
+install -d -m 0755 /opt
 if [[ ! -d "$APP_DIR/.git" ]]; then
   if [[ -e "$APP_DIR" ]]; then
     echo "$APP_DIR exists but is not a Git checkout; refusing to overwrite it." >&2
