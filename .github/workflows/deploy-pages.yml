@@ -69,3 +69,61 @@ jobs:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v5
+      - name: Download built site artifact for mirrors
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/download-artifact@v4
+        with:
+          name: github-pages
+          path: pages-artifact
+
+      - name: Extract built site for mirrors
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: |
+          mkdir -p apps/web/dist
+          tar -xf pages-artifact/artifact.tar -C apps/web/dist
+
+      - name: Publish static site to Yandex Object Storage (optional)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          YC_BUCKET_NAME: ${{ vars.YC_BUCKET_NAME }}
+          YC_SA_KEY_ID: ${{ secrets.YC_SA_KEY_ID }}
+          YC_SA_SECRET_KEY: ${{ secrets.YC_SA_SECRET_KEY }}
+        run: |
+          if [ -z "$YC_BUCKET_NAME" ] || [ -z "$YC_SA_KEY_ID" ] || [ -z "$YC_SA_SECRET_KEY" ]; then
+            echo "Yandex Object Storage mirror is not configured; skipping successfully."
+            exit 0
+          fi
+          AWS_ACCESS_KEY_ID="$YC_SA_KEY_ID" \
+          AWS_SECRET_ACCESS_KEY="$YC_SA_SECRET_KEY" \
+            aws s3 sync apps/web/dist "s3://$YC_BUCKET_NAME" \
+              --endpoint-url https://storage.yandexcloud.net \
+              --region ru-central1 \
+              --exclude "runtime-config.json"
+
+      - name: Mirror main branch to GitFlic (optional)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          GITFLIC_REMOTE_URL: ${{ secrets.GITFLIC_REMOTE_URL }}
+          GITFLIC_TOKEN: ${{ secrets.GITFLIC_TOKEN }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: |
+          if [ -z "$GITFLIC_REMOTE_URL" ] || [ -z "$GITFLIC_TOKEN" ]; then
+            echo "GitFlic mirror is not configured; skipping successfully."
+            exit 0
+          fi
+          mirror_dir="$(mktemp -d)"
+          trap 'rm -rf "$mirror_dir"' EXIT
+          git init --quiet --object-format=sha256 "$mirror_dir"
+          git -C "$mirror_dir" remote add github "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          git -C "$mirror_dir" fetch --quiet github refs/heads/main:refs/heads/main
+          # GitFlic hosting commonly expects SHA-1 repositories; convert the fetched
+          # branch history without changing its tracked file contents.
+          gitflic_dir="$(mktemp -d)"
+          trap 'rm -rf "$mirror_dir" "$gitflic_dir"' EXIT
+          git init --quiet --object-format=sha1 "$gitflic_dir"
+          git -C "$mirror_dir" fast-export refs/heads/main | git -C "$gitflic_dir" fast-import --quiet
+          GIT_CONFIG_COUNT=1 \
+          GIT_CONFIG_KEY_0=http.extraheader \
+          GIT_CONFIG_VALUE_0="Authorization: Bearer ${GITFLIC_TOKEN}" \
+            git -C "$gitflic_dir" push "$GITFLIC_REMOTE_URL" refs/heads/main:refs/heads/main

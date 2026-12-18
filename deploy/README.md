@@ -80,3 +80,55 @@
 Для compose используй URL-безопасный пароль PostgreSQL (буквы/цифры/дефис/подчёркивание), поскольку он входит в `DATABASE_URL`. Перед эксплуатацией отдельно выполни `pnpm --filter @spk/db prisma migrate deploy` с корректным `DATABASE_URL`. Не запускай миграции автоматически при каждом старте контейнера.
 
 Фронтенд сначала проверяет необязательный `/runtime-config.json`, затем использует безопасные build-time значения. Для GitHub Pages отсутствие runtime-файла означает static-режим; для VPS или Serverless Containers можно переключить тот же `dist` в API-режим и указать относительный `/api` либо публичный HTTPS API URL. Runtime-файл содержит только публичные параметры, никогда не секреты.
+
+## Опциональные зеркала при push в `main`
+
+Workflow `.github/workflows/deploy-pages.yml` сохраняет обычную публикацию GitHub Pages. После неё он может дополнительно отправить тот же собранный `apps/web/dist` в российские зеркала. Оба шага выполняются **только для push в `refs/heads/main`**; на pull request они не запускаются. Если обязательные настройки конкретного зеркала не заданы, его шаг завершается успешно с сообщением о пропуске.
+
+### 1. Yandex Object Storage
+
+Открой **Settings → Secrets and variables → Actions** и добавь:
+
+**Repository variable**
+- `YC_BUCKET_NAME` — имя заранее созданного бакета.
+
+**Repository secrets**
+- `YC_SA_KEY_ID` — идентификатор статического ключа сервисного аккаунта.
+- `YC_SA_SECRET_KEY` — секрет статического ключа.
+
+Ключ должен иметь права записи в выбранный бакет. Публикация использует S3 endpoint `https://storage.yandexcloud.net` и регион `ru-central1`. Синхронизация исключает `runtime-config.json`, поэтому ранее загруженная runtime-конфигурация не затирается.
+
+### 2. GitFlic
+
+Добавь в **Settings → Secrets and variables → Actions → Secrets**:
+
+- `GITFLIC_REMOTE_URL` — Git HTTPS URL репозитория GitFlic, без токена/пароля в самом URL.
+- `GITFLIC_TOKEN` — персональный токен GitFlic с правом записи в репозиторий.
+
+Workflow передаёт токен Git через HTTP-заголовок из переменной окружения; он не помещается в URL и не выводится в команды/логи. Ветка GitFlic обновляется из GitHub `main`; перед отправкой история преобразуется в SHA-1 формат для совместимости Git-хостинга, содержимое файлов не меняется. Для GitFlic Pages подключи этот репозиторий и используй корневой `.gitflic-ci.yaml`: pipeline собирает `apps/web/dist` и публикует содержимое как Pages artifact.
+
+### 3. Переключение сайта со `static` на `api`
+
+`runtime-config.json` — публичный runtime-файл, не секрет. Создай его вне Git-репозитория (не коммить токены, пароли, приватные ключи или JWT secrets) с параметрами API, например:
+
+```json
+{
+  "dataSource": "api",
+  "apiUrl": "https://api.example.ru/api",
+  "captchaProvider": "hmac",
+  "esiaOptional": true
+}
+```
+
+Замени `https://api.example.ru/api` на реальный публичный HTTPS URL своего API. Затем загрузи файл **отдельной операцией** в корень бакета Yandex под точным ключом `runtime-config.json` (Object Storage Console → бакет → Upload) или командой AWS CLI:
+
+```sh
+aws s3 cp ./runtime-config.json s3://ИМЯ_БАКЕТА/runtime-config.json \
+  --endpoint-url https://storage.yandexcloud.net \
+  --region ru-central1 \
+  --content-type application/json
+```
+
+Для GitFlic Pages положи тот же публичный JSON в CI/CD variable `RUNTIME_CONFIG_JSON` (не secret) и добавь его создание в Pages pipeline перед публикацией, например `printf '%s' "$RUNTIME_CONFIG_JSON" > public/runtime-config.json`, если проект GitFlic Pages раздаёт каталог `public`. Не храни runtime-файл с персональными данными или серверными секретами.
+
+После переключения проверь, что `/runtime-config.json` доступен по HTTPS, `apiUrl` ведёт на работающий API, а сервер разрешает запросы с origin сайта (CORS). Отсутствие файла оставляет прежний режим `static`.
