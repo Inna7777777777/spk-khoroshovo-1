@@ -64,11 +64,11 @@ export interface AcquiringIntent {
   redirectUrl: string;
 }
 export interface AcquiringProvider {
-  createIntent(input: { idempotencyKey: string; amount: string; currency: 'RUB'; method: 'CARD'|'SBP'|'SBER_PAY'|'T_PAY'|'MIR_PAY'; description: string }): Promise<AcquiringIntent>;
-  verifyWebhook(headers: Record<string, string | string[] | undefined>, rawBody: string): Promise<{ providerPaymentId: string; status: 'SUCCEEDED'|'FAILED'|'REFUNDED'; fiscalReceiptId?: string; fiscalUrl?: string; eventId?: string }>;
+  createIntent(input: { idempotencyKey: string; amount: string; currency: 'RUB'; method: 'CARD'|'SBP'|'SBER_PAY'|'T_PAY'|'MIR_PAY'; description: string; plotNumber: string }): Promise<AcquiringIntent>;
+  verifyWebhook(headers: Record<string, string | string[] | undefined>, rawBody: string): Promise<{ providerPaymentId: string; status: 'SUCCEEDED'|'FAILED'|'REFUNDED'; amountRub: string; currency: string; plotNumber: string; fiscalReceiptId?: string; fiscalUrl?: string; eventId?: string }>;
 }
 let acquiringProvider: AcquiringProvider | null = null;
-export function configureAcquiringProvider(provider: AcquiringProvider) { acquiringProvider = provider; }
+export function configureAcquiringProvider(provider: AcquiringProvider | null) { acquiringProvider = provider; }
 
 export async function hasDirectMosenergoContract(db: PrismaClient, plotId: string) {
   const plot = await db.plot.findUnique({ where: { id: plotId }, include: { meters: true } });
@@ -119,10 +119,10 @@ export async function createPaymentReceipt(db: PrismaClient, actor: Authenticate
   if (input.method !== 'GOST_QR_RECEIPT') {
     const provider = acquiringProvider;
     if (!provider) throw new Error('ACQUIRING_PROVIDER_NOT_CONFIGURED');
-    providerIntent = await provider.createIntent({ idempotencyKey: input.idempotencyKey, amount: amount.toFixed(2), currency: 'RUB', method: input.method, description: purpose });
+    providerIntent = await provider.createIntent({ idempotencyKey: input.idempotencyKey, amount: amount.toFixed(2), currency: 'RUB', method: input.method, description: purpose, plotNumber: plot.plotNumber });
   }
   const payment = await db.payment.create({ data: {
-    idempotencyKey: input.idempotencyKey, method: input.method, amountRub: amount,
+    idempotencyKey: input.idempotencyKey, method: input.method, amountRub: amount, plotNumber: plot.plotNumber,
     externalId: providerIntent?.providerPaymentId,
     status: providerIntent ? 'PENDING' : 'AWAITING_MANUAL_REVIEW',
   }});
@@ -142,7 +142,7 @@ export async function applyAcquiringWebhook(db: PrismaClient, provider: Acquirin
   const event = await activeProvider.verifyWebhook(headers, rawBody);
   const payment = await db.payment.findFirst({ where: { externalId: event.providerPaymentId } });
   if (!payment) throw new Error('PAYMENT_NOT_FOUND');
-  if (event.status === 'SUCCEEDED' && (!event.fiscalReceiptId || !event.fiscalUrl || !event.fiscalUrl.startsWith('https://'))) throw new Error('FISCAL_RECEIPT_REQUIRED');
+  if (!new Prisma.Decimal(event.amountRub).equals(payment.amountRub) || event.currency !== 'RUB' || event.plotNumber !== payment.plotNumber) throw new Error('PROVIDER_PAYMENT_DETAILS_MISMATCH');\n  if (event.status === 'SUCCEEDED' && (!event.fiscalReceiptId || !event.fiscalUrl || !event.fiscalUrl.startsWith('https://'))) throw new Error('FISCAL_RECEIPT_REQUIRED');
   if (payment.status === event.status && payment.fiscalReceiptId === event.fiscalReceiptId && payment.fiscalUrl === event.fiscalUrl) return payment;
   const updated = await db.payment.update({ where: { id: payment.id }, data: { status: event.status, fiscalReceiptId: event.fiscalReceiptId, fiscalUrl: event.fiscalUrl } });
   await appendAuditLog(db, { action: 'PAYMENT_PROVIDER_WEBHOOK', entity: 'Payment', entityId: payment.id, meta: { providerEventId: event.eventId ?? null, status: event.status, fiscalReceiptId: event.fiscalReceiptId ?? null }, ip });
