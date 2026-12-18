@@ -26,12 +26,31 @@ export function calculateBudgetPeriod(periodId: BudgetPeriodId, lines: BudgetLin
   const monthTotalRub = meta.months === 17 ? periodTotalRub / 17 : yearTotalRub / 12;
   return { ...meta, ownerPlots, lines, yearTotalRub, periodTotalRub, monthTotalRub, perPlotYearRub: yearTotalRub / ownerPlots, perPlotPeriodRub: periodTotalRub / ownerPlots };
 }
-const MODE: DataMode = import.meta.env.VITE_DATA_SOURCE === 'api' ? 'api' : import.meta.env.VITE_DATA_SOURCE === 'static' ? 'static' : import.meta.env.VITE_USE_API !== 'false' ? 'api' : 'static';
+type RuntimeConfig = { dataSource?: DataMode; apiUrl?: string };
+declare global { interface Window { __SPK_RUNTIME_CONFIG__?: RuntimeConfig } }
+let MODE: DataMode = window.__SPK_RUNTIME_CONFIG__?.dataSource ?? (import.meta.env.VITE_DATA_SOURCE === 'api' ? 'api' : import.meta.env.VITE_DATA_SOURCE === 'static' ? 'static' : import.meta.env.VITE_USE_API !== 'false' ? 'api' : 'static');
 const DB_NAME = 'spk-khoroshovo-data-v1';
 const DB_VERSION = 1;
 const STORE = 'overlays';
 const LS_PREFIX = 'spk-data-overlay:';
-const API_ROOT = (import.meta.env.VITE_API_URL ?? '/api').replace(/\/$/, '');
+let API_ROOT = (window.__SPK_RUNTIME_CONFIG__?.apiUrl ?? import.meta.env.VITE_API_URL ?? '/api').replace(/\/$/, '');
+function validApiRoot(value: unknown): value is string {
+  if (typeof value !== 'string' || !value.trim()) return false;
+  const candidate = value.trim();
+  if (candidate.startsWith('/') && !candidate.startsWith('//')) return true;
+  try { const url = new URL(candidate); return url.protocol === 'https:' && !url.username && !url.password; } catch { return false; }
+}
+export async function initializeRuntimeConfig(): Promise<void> {
+  if (typeof window === 'undefined') return;
+  let config: RuntimeConfig = window.__SPK_RUNTIME_CONFIG__ ?? {};
+  try {
+    const response = await fetch(`${import.meta.env.BASE_URL}runtime-config.json`, { cache: 'no-store', credentials: 'omit' });
+    if (response.ok) config = { ...config, ...await response.json() as RuntimeConfig };
+  } catch { /* Optional runtime config: build-time defaults remain usable. */ }
+  if (config.dataSource === 'api' || config.dataSource === 'static') MODE = config.dataSource;
+  if (validApiRoot(config.apiUrl)) API_ROOT = config.apiUrl.replace(/\/$/, '');
+  window.__SPK_RUNTIME_CONFIG__ = config;
+}
 const STATIC_FILES: Record<string, string> = {
   landing: 'landing.json', infrastructure: 'infrastructure.json',
   announcements: 'announcements.json', meetings: 'meetings.json',
@@ -112,7 +131,7 @@ async function fetchBase<T>(collection: string): Promise<T> {
   return response.json() as Promise<T>;
 }
 export class DataAdapter {
-  readonly mode = MODE;
+  get mode(): DataMode { return MODE; }
   get isStatic() { return this.mode === 'static'; }
   async request<T>(path: string, init: RequestInit = {}): Promise<T> {
     if (this.isStatic) throw new Error('API_OPERATION_UNAVAILABLE_IN_STATIC_MODE');
