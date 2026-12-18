@@ -4,7 +4,8 @@ type Challenge = { nonce: string; expiresAt: number; answer: string; ip: string 
 const pending = new Map<string, Challenge>();
 const requests = new Map<string, { count: number; resetAt: number }>();
 const TTL = 5 * 60_000;
-const secret = () => process.env.CAPTCHA_HMAC_SECRET || process.env.JWT_SECRET || 'development-only-captcha-secret-change-me';
+const ephemeralSecret = randomBytes(32).toString('hex');
+const secret = () => process.env.CAPTCHA_HMAC_SECRET || process.env.JWT_SECRET || ephemeralSecret;
 const digest = (value: string) => createHmac('sha256', secret()).update(value).digest('hex');
 const safeEqual = (a: string, b: string) => { const x=Buffer.from(a); const y=Buffer.from(b); return x.length===y.length && timingSafeEqual(x,y); };
 
