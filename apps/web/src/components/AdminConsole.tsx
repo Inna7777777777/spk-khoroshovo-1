@@ -1,4 +1,5 @@
 import { Button, Card, Col, Row, Space, Typography, Alert } from 'antd';
+import CabinetWeatherCalendar from './CabinetWeatherCalendar';
 
 import SiteContacts from './SiteContacts';
 const { Title, Text } = Typography;
