@@ -38,7 +38,7 @@ function CaptchaField({value,onChange,onRefresh,loading}:{value:CaptchaState;onC
  },[challenge?.provider,challenge?.siteKey]);
 
  return <Card size="small" style={{marginBottom:12,background:'#F8F4EA',borderColor:'#C79248'}} title="Проверка капчи">
-  {challenge?.provider==='hmac'?<><Text>{challenge.question}</Text><Input value={value.answer} onChange={e=>onChange({...value,answer:e.target.value})} placeholder="Ответ" inputMode="numeric" style={{marginTop:8}}/></>:<><Text type="secondary">{challenge?.provider==='smartcaptcha'?'Проверка Яндекс SmartCaptcha':'Проверка Cloudflare Turnstile'}: завершите проверку в виджете ниже. Если внешний виджет не загрузился, обновите задачу или обратитесь к администратору.</Text><Input value={value.response} onChange={e=>onChange({...value,response:e.target.value})} placeholder="Токен проверки (если виджет не заполнил автоматически)" style={{marginTop:8}}/></>}
+  {challenge?.provider==='hmac'?<><Text>{challenge.question}</Text><Input value={value.answer} onChange={e=>onChange({...value,answer:e.target.value})} placeholder="Ответ" inputMode="numeric" style={{marginTop:8}}/></>:<><div id="spk-captcha-mount" style={{marginTop:8}}/><Text type="secondary">{challenge?.provider==='smartcaptcha'?'Проверка Яндекс SmartCaptcha':'Проверка Cloudflare Turnstile'}: завершите проверку в виджете ниже. Если внешний виджет не загрузился, обновите задачу или обратитесь к администратору.</Text><Input value={value.response} onChange={e=>onChange({...value,response:e.target.value})} placeholder="Токен проверки (если виджет не заполнил автоматически)" style={{marginTop:8}}/></>}
   <Button type="link" size="small" loading={loading} onClick={onRefresh}>Обновить задачу</Button>
  </Card>;
 }
@@ -56,7 +56,7 @@ export default function RegistrationPanel({onLogin,onStaticContinue,onExit}:{onL
   setBusy(true);setError('');try{
    const cap=loginCaptcha.captcha;const captcha=cap.challenge?.provider==='hmac'?{token:cap.challenge.token,answer:cap.answer}:{response:cap.response};
    if(!cap.challenge||((cap.challenge.provider==='hmac')?!cap.answer.trim():!cap.response.trim()))throw new Error('CAPTCHA_REQUIRED');
-   if(isStatic){setNotice('В автономном режиме серверная авторизация недоступна. Можно продолжить в локальном демо-кабинете.');return;}
+   if(isStatic){if(cap.challenge.provider==='hmac'&&cap.answer.trim()!==cap.challenge.localAnswer)throw new Error('CAPTCHA_INVALID');setNotice('В автономном режиме серверная авторизация недоступна. Можно продолжить в локальном демо-кабинете.');return;}
    onLogin(await api<Session>('auth/login',{method:'POST',body:JSON.stringify({login:v.phone,password:v.password,captcha})}));
   }catch(e){const code=e instanceof Error?e.message:'';setError(code==='INVALID_CREDENTIALS'?'Неверный телефон или пароль.':code==='CAPTCHA_INVALID'?'Проверка капчи не пройдена.':code==='CAPTCHA_REQUIRED'?'Реши капчу перед отправкой.':code==='NETWORK_UNAVAILABLE'?'Сервер временно недоступен.':code||'Не удалось войти.');await loginCaptcha.refresh();}finally{setBusy(false);}
  }
