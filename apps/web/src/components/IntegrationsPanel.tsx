@@ -105,7 +105,7 @@ export default function IntegrationsPanel({role}:{role:string}) {
   return <Space direction="vertical" size="middle" style={{width:'100%'}}>
     <Card title="Интеграции: 1С и Контур.Экстерн" extra={<Button icon={<ReloadOutlined/>} onClick={()=>void refreshStatus()}>Обновить статус</Button>}>
       {local?<Alert type="info" showIcon message="Локальное хранение" description="В режиме static разбор и сохранение выполняются в браузере (IndexedDB с fallback на localStorage). На сервер и во внешние сервисы данные не отправляются."/>:
-        <Space wrap><Tag color={status?.oneC?.status==='configured'?'green':'default'}>1С: {status?.oneC?.status??'проверка'}</Tag><Tag color={status?.kontur?.status==='configured'?'green':'default'}>Контур: {status?.kontur?.status??'проверка'}</Tag><Text type="secondary">Секреты не передаются в браузер.</Text></Space>}
+        <Space wrap><Tag color={status?.oneC?.status==='configured'?'cyan':'default'}>1С: {status?.oneC?.status??'проверка'}</Tag><Tag color={status?.kontur?.status==='configured'?'green':'default'}>Контур: {status?.kontur?.status??'проверка'}</Tag><Text type="secondary">Секреты не передаются в браузер.</Text></Space>}
       <Typography.Title level={5}>Импорт сметы из 1С</Typography.Title>
       <Button onClick={()=>void syncOneC()} loading={busy} disabled={local}>Синхронизировать 1С по OData</Button>
       {oneCMessage&&<Alert type="info" showIcon message={oneCMessage}/>}

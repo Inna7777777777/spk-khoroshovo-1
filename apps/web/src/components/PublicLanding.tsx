@@ -671,7 +671,6 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
           {!hasAccessPointCoordinates && apiEnabled && <Button type="link" onClick={() => onLogin()}>Настроить точку доступа</Button>}
         </div>
       </Card>
-      <GateCameras />
       <figure className="public-nature-panel"><Text className="public-eyebrow">ПЕЙЗАЖИ И ВПЕЧАТЛЕНИЯ</Text><Title level={3}>Природа и настроение</Title>
         <img className="public-nature-image" src={`${imageBase}Cartina.png`} alt="Художественный пейзаж: река и деревянный мостик" width="1200" height="675" loading="lazy" decoding="async" />
         <figcaption>Художественный пейзаж: река и деревянный мостик (художник Екатерина Нуждина)</figcaption>
@@ -709,6 +708,10 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
     <section className="public-section public-reveal" id="contacts">
       <div className="public-section-heading"><div><Text className="public-eyebrow">ОФИЦИАЛЬНЫЕ КАНАЛЫ</Text><Title level={2}>Контакты СПК «ХОРОШОВО-1»</Title></div></div>
       <SiteContacts />
+    </section>
+
+    <section className="public-section public-reveal public-gate-cameras-section" id="gate-cameras">
+      <GateCameras />
     </section>
 
     <footer className="public-footer"><div><strong>{content.organization}</strong><span>{content.legal.fullName}</span></div>
