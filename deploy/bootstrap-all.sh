@@ -44,7 +44,7 @@ elif [[ -n "$API_URL" ]]; then
   exit 2
 fi
 
-for tool in yc gh jq aws; do
+for tool in yc gh jq aws curl; do
   command -v "$tool" >/dev/null 2>&1 || {
     echo "Required command not found: $tool" >&2
     exit 1
@@ -86,7 +86,17 @@ BUCKET_JSON="$(yc storage bucket get "$YC_BUCKET_NAME" --format json)"
 BUCKET_ID="$(jq -r '.resource_id // empty' <<<"$BUCKET_JSON")"
 [[ -n "$BUCKET_ID" ]] || { echo "Could not determine bucket resource ID." >&2; exit 1; }
 echo "Granting storage.uploader on the bucket..."
-yc storage bucket add-access-binding --id "$BUCKET_ID" --role storage.uploader --subject "serviceAccount:$SA_ID" >/dev/null
+IAM_TOKEN="$(yc iam create-token)"
+BINDING_BODY="$(jq -n --arg serviceAccountId "$SA_ID" '{accessBindingDeltas:[{action:"ADD",accessBinding:{roleId:"storage.uploader",subject:{id:$serviceAccountId,type:"serviceAccount"}}}]}')"
+BINDING_OPERATION="$(curl -fsS -X PATCH \
+  -H "Authorization: Bearer $IAM_TOKEN" \
+  -H "Content-Type: application/json" \
+  --data "$BINDING_BODY" \
+  "https://storage.api.cloud.yandex.net/storage/v1/buckets/$BUCKET_ID:updateAccessBindings")"
+BINDING_OPERATION_ID="$(jq -r '.id // empty' <<<"$BINDING_OPERATION")"
+[[ -n "$BINDING_OPERATION_ID" ]] || { echo "Yandex Cloud did not return an access-binding operation ID." >&2; exit 1; }
+yc operation wait "$BINDING_OPERATION_ID" >/dev/null
+unset IAM_TOKEN BINDING_BODY BINDING_OPERATION
 
 echo "Issuing a fresh static access key (secret is kept out of terminal output)..."
 KEY_JSON="$(yc iam access-key create --service-account-id "$SA_ID" --description "GitHub Actions uploader for $REPO" --format json)"
