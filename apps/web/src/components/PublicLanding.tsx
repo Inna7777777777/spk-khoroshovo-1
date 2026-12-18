@@ -320,19 +320,24 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
   const [budgetPeriodId, setBudgetPeriodId] = useState<BudgetPeriodId>('2025-2026');
   const [budgetQuery, setBudgetQuery] = useState('');
   const [budgetSort, setBudgetSort] = useState<'label' | 'plan'>('label');
-  const [selectedPoint, setSelectedPoint] = useState(0);
+  const [selectedPoint, setSelectedPoint] = useState(-1);
   const [territoryPlanOpen, setTerritoryPlanOpen] = useState(false);
   const [selectedPlan, setSelectedPlan] = useState<'territory'|'topo'>('territory');
   const [documentCategory, setDocumentCategory] = useState('all');
   const [selectedPublicEvent, setSelectedPublicEvent] = useState<{id:string;title:string;date:string;category:string;description:string;target:'calendar'|'meetings'|'billing'|'contacts'}|null>(null);
   
   const imageBase = `${import.meta.env.BASE_URL}images/`;
-  const activeAccessPoint = content?.accessPoints?.[selectedPoint];
+  const activeAccessPoint = content?.accessPoints?.[selectedPoint] ?? null;
   const hasAccessPointCoordinates = !!activeAccessPoint && isValidAccessPointCoordinates(activeAccessPoint.lat, activeAccessPoint.lon);
+  // Nominatim did not provide a verifiable exact СПК «ХОРОШОВО-1» feature for the requested queries.
+  // Keep the supplied array-centre fallback; it is an approximate reference, not a surveyed boundary.
   const mapLat = hasAccessPointCoordinates ? activeAccessPoint!.lat! : 55.1417;
   const mapLon = hasAccessPointCoordinates ? activeAccessPoint!.lon! : 38.8144;
-  const osmEmbed = `https://www.openstreetmap.org/export/embed.html?bbox=${mapLon-0.0025}%2C${mapLat-0.0018}%2C${mapLon+0.0025}%2C${mapLat+0.0018}&layer=mapnik&marker=${mapLat}%2C${mapLon}`;
-  const osmPointUrl = `https://www.openstreetmap.org/?mlat=${mapLat}&mlon=${mapLon}#map=18/${mapLat}/${mapLon}`;
+  const mapLabel = activeAccessPoint?.name ?? 'СПК «ХОРОШОВО-1» — центр массива (ориентировочно)';
+  const mapBbox = `${mapLon-0.0045}%2C${mapLat-0.0028}%2C${mapLon+0.0045}%2C${mapLat+0.0028}`;
+  const osmEmbed = `https://www.openstreetmap.org/export/embed.html?bbox=${mapBbox}&layer=mapnik&marker=${mapLat}%2C${mapLon}`;
+  const osmPointUrl = `https://www.openstreetmap.org/?mlat=${mapLat}&mlon=${mapLon}#map=16/${mapLat}/${mapLon}`;
+  const yandexPointUrl = `https://yandex.ru/maps/?pt=${mapLon},${mapLat}&z=16&l=map`;
 
   useEffect(() => {
     const updateScrollState = () => setIsScrolled(window.scrollY > 18);
@@ -661,10 +666,8 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
           <button type="button" className="territory-plan-image-button" onClick={() => { setSelectedPlan('topo'); setTerritoryPlanOpen(true); }} aria-label="Увеличить инженерную схему"><img src={publicAssetUrl('images/topo-plan.png')} alt="Инженерная схема территории и отметки рельефа" width="1600" height="1100" loading="lazy" decoding="async" /><span>Открыть крупнее</span></button></details>
         <div className="public-osm-territory" id="territory-osm-map">
           <iframe title={`Точка доступа: ${activeAccessPoint?.name ?? 'массив СПК ХОРОШОВО-1'}`} loading="lazy" src={osmEmbed} />
-          <a href={osmPointUrl} target="_blank" rel="noopener noreferrer">{hasAccessPointCoordinates ? 'Открыть выбранную точку на OpenStreetMap' : 'Открыть точку массива на OpenStreetMap'}</a>
-          {' '}
-          {activeAccessPoint?.approximate && <span className="territory-coordinate-note">{activeAccessPoint.coordinateNote ?? 'Ориентировочные координаты по адресу и схеме территории — при необходимости уточните в редакторе'}.</span>}
-          <span>Выбрана точка: {activeAccessPoint?.name ?? 'общая точка массива'}.</span>
+          <div className="territory-map-location-pill"><strong>{mapLabel}</strong><span>{mapLat.toFixed(6)}, {mapLon.toFixed(6)}</span>{(activeAccessPoint?.approximate || !activeAccessPoint) && <small>{activeAccessPoint?.coordinateNote ?? 'Координаты центра массива ориентировочные; точный полигон и геодезическая привязка не подтверждены.'}</small>}</div>
+          <div className="territory-map-external-links"><a href={osmPointUrl} target="_blank" rel="noopener noreferrer">Открыть метку СПК «ХОРОШОВО-1» на OpenStreetMap</a><a href={yandexPointUrl} target="_blank" rel="noopener noreferrer">Открыть на Яндекс Картах</a></div>
           {!hasAccessPointCoordinates && apiEnabled && <Button type="link" onClick={() => onLogin()}>Настроить точку доступа</Button>}
         </div>
       </Card>
