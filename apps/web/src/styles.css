@@ -1912,3 +1912,158 @@ html[data-contrast="high"] .public-landing .public-messenger-card .ant-typograph
 }
 html[data-contrast="high"] .public-landing .public-hero-copy .ant-btn-primary,
 html[data-contrast="high"] .public-landing .public-hero-copy .ant-btn-primary span { background:#000!important;color:#fff!important; }
+
+
+/* ── Focused public landing contrast + brand polish (2026-12) ── */
+:root {
+  --spk-turquoise:#0F8A92;
+  --spk-turquoise-deep:#0B6E75;
+  --spk-turquoise-soft:#E2F4F3;
+  --spk-ochre:#D48A29;
+  --spk-ochre-deep:#B4690E;
+  --spk-ochre-soft:#FFF3DF;
+  --spk-pearl:#FAF7F0;
+  --spk-ink:#1A2422;
+  --spk-muted:#5A6B66;
+  --spk-white:#FFFFFF;
+  --spk-gradient-hero:linear-gradient(135deg,#0B6E75 0%,#0F8A92 45%,#1A9A8A 100%);
+  --spk-gradient-cta:linear-gradient(135deg,#D48A29 0%,#E09A3A 100%);
+  --spk-gradient-card:linear-gradient(145deg,#FFFFFF 0%,#F3FBFA 100%);
+  --spk-gradient-ochre-card:linear-gradient(145deg,#FFFFFF 0%,#FFF3DF 100%);
+}
+.public-landing { width:100%;max-width:100%;overflow-x:clip;background:var(--spk-pearl)!important;color:var(--spk-ink); }
+.public-landing .public-brand { color:#0B6E75!important;min-width:0; }
+.public-landing .public-brand strong { color:#0B6E75!important;font-size:clamp(13px,1.15vw,16px);font-weight:800;letter-spacing:.015em;line-height:1.25; }
+.public-landing .public-brand small { color:#5A6B66!important;font-size:11px;font-weight:600;line-height:1.35;opacity:1!important; }
+.public-landing .public-hero {
+  grid-template-columns:minmax(0,1fr) minmax(0,1fr);
+  gap:clamp(16px,2.5vw,34px);
+  padding:clamp(24px,4vw,48px) clamp(16px,4vw,48px);
+}
+.public-landing .public-hero-copy {
+  display:flex;flex-direction:column;align-items:flex-start;gap:clamp(12px,1.5vw,18px);
+  width:100%;max-width:100%;min-width:0;justify-self:stretch;
+  padding:clamp(24px,2.5vw,32px);
+  background:#FFFFFF!important;color:#1A2422!important;
+}
+.public-landing .public-hero-copy > * { max-width:100%;margin-block:0!important; }
+.public-landing .public-hero-copy :is(.ant-typography,p,.public-location,.public-location a,.public-kicker) {
+  color:#1A2422!important;opacity:1!important;text-shadow:none!important;
+}
+.public-landing .public-hero-copy h1.ant-typography,
+.public-landing .public-hero-copy .hero-title-last {
+  color:#0D4247!important;font-weight:850;opacity:1!important;text-shadow:none!important;
+}
+.public-landing .public-hero-copy .public-kicker { color:#0B6E75!important;background:#E2F4F3!important; }
+.public-landing .public-hero-copy .public-hero-actions { display:flex;flex-wrap:wrap;gap:10px;margin:0!important; }
+.public-landing .public-hero-copy .public-hero-actions .ant-btn { min-height:44px;white-space:normal;font-weight:800; }
+.public-landing .public-hero-copy .public-hero-actions .public-cta-primary {
+  color:#FFFFFF!important;background:linear-gradient(135deg,#B4690E 0%,#D48A29 100%)!important;border:1px solid #B4690E!important;
+}
+.public-landing .public-hero-copy .public-hero-actions .public-cta-secondary {
+  color:#FFFFFF!important;background:#0B6E75!important;border:1px solid #0B6E75!important;
+  box-shadow:0 5px 14px rgba(11,110,117,.16);
+}
+.public-landing .public-hero-copy .public-hero-actions .public-cta-secondary:hover {
+  color:#FFFFFF!important;background:#084F55!important;border-color:#084F55!important;
+}
+.public-landing .public-hero-copy .public-location { margin:0!important;color:#5A6B66!important;line-height:1.55;overflow-wrap:anywhere; }
+.public-landing .public-hero-copy .public-location a { color:#0B6E75!important;font-weight:750; }
+.public-landing .public-hero-art { min-width:0;width:100%; }
+.public-landing .public-facts {
+  width:100%;max-width:1360px;margin:0 auto;padding:clamp(14px,2vw,22px) clamp(16px,4vw,48px);
+  grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;background:#FAF7F0;
+}
+.public-landing .public-facts>div,
+.public-landing .public-facts>div:first-child,
+.public-landing .public-facts>div:last-child {
+  min-width:0;min-height:92px;padding:clamp(14px,1.8vw,20px);
+  display:flex;flex-direction:column;justify-content:center;gap:5px;
+  border:1px solid #D7E8E6;border-radius:14px;
+  background:#FFFFFF!important;box-shadow:0 5px 16px rgba(11,110,117,.07);
+  opacity:1!important;
+}
+.public-landing .public-facts>div:nth-child(even) { background:#F3FBFA!important; }
+.public-landing .public-facts strong { color:#0B6E75!important;font-weight:850;opacity:1!important; }
+.public-landing .public-facts span { color:#5A6B66!important;font-weight:700;opacity:1!important; }
+
+/* Two canonical office cards: chairman (turquoise) and board (ochre). */
+.public-landing .public-contact-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+.public-landing .public-contact-card {
+  height:100%;background:linear-gradient(145deg,#FFFFFF 0%,#F3FBFA 100%)!important;
+  border:1px solid #D7E8E6!important;border-left:5px solid #0F8A92!important;
+  box-shadow:0 7px 20px rgba(11,110,117,.07)!important;
+}
+.public-landing .public-contact-card.contact-board { border-left-color:#D48A29!important; }
+.public-landing .public-contact-card .ant-card-head { background:transparent!important; }
+.public-landing .public-contact-card .ant-card-head-title { color:#1A2422!important; }
+.public-landing .contact-phone-link { color:#0F8A92!important; }
+.public-landing .contact-email-link { color:#B4690E!important; }
+
+/* Channel and bot cards use light surfaces; the brand is a narrow top stripe + icon. */
+.public-landing :is(.public-messenger-grid,.public-bot-grid) .public-messenger-card {
+  min-width:0;overflow:hidden;border:1px solid #D7E8E6!important;border-top:5px solid #0F8A92!important;
+  border-radius:18px!important;background:linear-gradient(180deg,#FFFFFF 0%,#F3FBFA 100%)!important;
+  box-shadow:0 7px 20px rgba(11,110,117,.07)!important;
+}
+.public-landing .public-messenger-card.messenger-max { border-top-color:#2B5CFF!important; }
+.public-landing .public-messenger-card.messenger-whatsapp { border-top-color:#128C7E!important; }
+.public-landing .public-messenger-card.messenger-vk { border-top-color:#0077FF!important; }
+.public-landing .public-messenger-card.messenger-telegram { border-top-color:#229ED9!important; }
+.public-landing .public-messenger-card .ant-card-head,
+.public-landing .public-messenger-card .ant-card-body { background:transparent!important; }
+.public-landing .public-messenger-card .ant-card-head-title,
+.public-landing .public-messenger-card .ant-card-body,
+.public-landing .public-messenger-card .ant-card-body :is(span,p,.ant-typography) {
+  color:#1A2422!important;opacity:1!important;
+}
+.public-landing .channel-icon { border-radius:50%!important;box-shadow:none!important; }
+.public-landing .channel-icon-max { background:#E8EDFF!important; }
+.public-landing .channel-icon-whatsapp { background:#DFF5EA!important; }
+.public-landing .channel-icon-vk { background:#E3F0FF!important; }
+.public-landing .channel-icon-telegram { background:#E2F5FF!important; }
+.public-landing .public-messenger-card.messenger-max .ant-btn { color:#2148CC!important;border-color:#2B5CFF!important;background:#FFFFFF!important; }
+.public-landing .public-messenger-card.messenger-whatsapp .ant-btn { color:#0B6E5F!important;border-color:#128C7E!important;background:#FFFFFF!important; }
+.public-landing .public-messenger-card.messenger-vk .ant-btn { color:#0057CC!important;border-color:#0077FF!important;background:#FFFFFF!important; }
+.public-landing .public-messenger-card.messenger-telegram .ant-btn { color:#0874A8!important;border-color:#229ED9!important;background:#FFFFFF!important; }
+.public-landing .public-messenger-card.messenger-max .ant-btn:hover { color:#FFFFFF!important;background:#2148CC!important; }
+.public-landing .public-messenger-card.messenger-whatsapp .ant-btn:hover { color:#FFFFFF!important;background:#0B6E5F!important; }
+.public-landing .public-messenger-card.messenger-vk .ant-btn:hover { color:#FFFFFF!important;background:#0057CC!important; }
+.public-landing .public-messenger-card.messenger-telegram .ant-btn:hover { color:#FFFFFF!important;background:#0874A8!important; }
+.public-landing .public-bot-card { min-height:148px; }
+.public-landing .public-bot-label { display:inline-flex;align-items:center;padding:3px 7px;border:1px solid #D7E8E6;border-radius:6px;background:#F3FBFA;color:#5A6B66!important;font-size:10px;font-weight:850;letter-spacing:.08em; }
+.public-landing .public-bot-status { background:#F3FBFA!important;color:#5A6B66!important;border:1px solid #D7E8E6!important;opacity:1!important; }
+
+/* Responsive gutters and overflow guards. */
+@media(max-width:900px) {
+  .public-landing .public-hero { grid-template-columns:minmax(0,1fr); }
+  .public-landing .public-hero-copy { justify-self:stretch; }
+  .public-landing .public-hero-art { min-height:280px; }
+  .public-landing .public-facts { grid-template-columns:repeat(2,minmax(0,1fr)); }
+}
+@media(max-width:640px) {
+  .public-landing .public-contact-grid { grid-template-columns:minmax(0,1fr); }
+  .public-landing .public-hero { padding-inline:clamp(12px,4vw,20px); }
+  .public-landing .public-hero-copy { padding:clamp(20px,5vw,28px); }
+  .public-landing .public-hero-copy h1.ant-typography { font-size:clamp(34px,9vw,46px);overflow-wrap:anywhere; }
+  .public-landing .public-hero-copy .public-hero-actions { width:100%; }
+  .public-landing .public-hero-copy .public-hero-actions .ant-btn { flex:1 1 100%; }
+  .public-landing .public-facts { padding-inline:clamp(12px,4vw,18px);gap:8px; }
+  .public-landing .public-facts>div { padding:13px 11px; }
+  .public-landing .public-facts strong { font-size:clamp(19px,5vw,26px);overflow-wrap:anywhere; }
+}
+@media(max-width:360px) {
+  .public-landing .public-facts { grid-template-columns:minmax(0,1fr); }
+}
+html[data-contrast="high"] .public-landing .public-hero-copy,
+html[data-contrast="high"] .public-landing .public-facts>div,
+html[data-contrast="high"] .public-landing .public-contact-card,
+html[data-contrast="high"] .public-landing .public-messenger-card {
+  background:#FFFFFF!important;color:#000000!important;border:2px solid #000000!important;box-shadow:none!important;
+}
+html[data-contrast="high"] .public-landing .public-hero-copy :is(*),
+html[data-contrast="high"] .public-landing .public-facts :is(*),
+html[data-contrast="high"] .public-landing .public-contact-card :is(*),
+html[data-contrast="high"] .public-landing .public-messenger-card :is(*) { color:#000000!important;opacity:1!important; }
+html[data-contrast="high"] .public-landing .public-hero-copy .ant-btn,
+html[data-contrast="high"] .public-landing .public-messenger-card .ant-btn { background:#000000!important;color:#FFFFFF!important;border:2px solid #000000!important; }
