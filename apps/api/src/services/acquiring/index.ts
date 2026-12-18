@@ -171,6 +171,12 @@ function createRshb(): AcquiringProvider {
     if (found) return String(found);
     return String(state.orderDescription ?? '').match(/участок\s*№\s*([^\s)]+)/i)?.[1] ?? '';
   };
+  const receiptByOrder = async (orderId: string) => {
+    const params = auth();
+    params.set('orderId', orderId);
+    params.set('language', 'ru');
+    return postForm(endpoint('RSHB_ACQUIRING_RECEIPT_STATUS_PATH', 'getReceiptStatus.do'), params);
+  };
   return {
     async createIntent(input: IntentInput) {
       const params = auth();
@@ -207,7 +213,15 @@ function createRshb(): AcquiringProvider {
       if ([1,5,7,8].includes(bankStatus)) throw new Error('RSHB_PAYMENT_NOT_FINAL');
       const status = bankStatus === 2 ? 'SUCCEEDED' : bankStatus === 4 ? 'REFUNDED' : 'FAILED';
       if (status === 'SUCCEEDED' && callbackStatus !== '1') throw new Error('RSHB_CALLBACK_STATUS_MISMATCH');
-      return resultEvent(id, status, { amount: Number(state.amount) / 100, currency: String(state.currency) === '643' ? 'RUB' : String(state.currency), plotNumber, fiscalReceiptId: state.fiscalReceiptId, fiscalUrl: state.fiscalUrl }, id + ':' + operation + ':' + callbackStatus);
+      let fiscalReceiptId: string | undefined, fiscalUrl: string | undefined;
+      if (status === 'SUCCEEDED') {
+        const receipts = await receiptByOrder(id);
+        const receipt = (Array.isArray(receipts.receipt) ? receipts.receipt : []).find((item: any) => Number(item.receiptStatus) === 1 && item.uuid && item.ofd_receipt_url);
+        if (!receipt) throw new Error('RSHB_FISCAL_RECEIPT_PENDING');
+        fiscalReceiptId = String(receipt.uuid);
+        fiscalUrl = String(receipt.ofd_receipt_url);
+      }
+      return resultEvent(id, status, { amount: Number(state.amount) / 100, currency: String(state.currency) === '643' ? 'RUB' : String(state.currency), plotNumber, fiscalReceiptId, fiscalUrl }, id + ':' + operation + ':' + callbackStatus);
     },
   };
 }
