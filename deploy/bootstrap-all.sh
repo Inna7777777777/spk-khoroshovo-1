@@ -98,7 +98,7 @@ echo "Saving Yandex settings to GitHub Actions..."
 gh variable set YC_BUCKET_NAME --body "$YC_BUCKET_NAME" --repo "$REPO"
 printf '%s' "$YC_SA_KEY_ID" | gh secret set YC_SA_KEY_ID --repo "$REPO"
 printf '%s' "$YC_SA_SECRET_KEY" | gh secret set YC_SA_SECRET_KEY --repo "$REPO"
-unset KEY_JSON YC_SA_SECRET_KEY YC_SA_KEY_ID
+unset KEY_JSON
 
 echo
 echo "Optional GitFlic mirror (press Enter at the URL prompt to skip)."
@@ -135,20 +135,14 @@ if [[ "$MODE" == "api" ]]; then
     exit 1
   }
   echo "Uploading runtime-config.json separately (ordinary mirror sync excludes this object)..."
-  AWS_ACCESS_KEY_ID="$(gh secret list --repo "$REPO" 2>/dev/null | awk '$1=="YC_SA_KEY_ID"{found=1} END{exit !found}' && true)"
-  # Use the freshly issued key held by this process; it is deliberately not persisted.
-  # Re-issue an upload-only key here because the secret values are never read back from GitHub.
-  UPLOAD_KEY_JSON="$(yc iam access-key create --service-account-id "$SA_ID" --description "One-time runtime config upload for $REPO" --format json)"
-  UPLOAD_KEY_ID="$(jq -r '.access_key.key_id // .key_id // empty' <<<"$UPLOAD_KEY_JSON")"
-  UPLOAD_KEY_SECRET="$(jq -r '.secret // .secret_access_key // empty' <<<"$UPLOAD_KEY_JSON")"
-  [[ -n "$UPLOAD_KEY_ID" && -n "$UPLOAD_KEY_SECRET" ]] || { echo "Could not obtain temporary upload credentials." >&2; exit 1; }
-  AWS_ACCESS_KEY_ID="$UPLOAD_KEY_ID" AWS_SECRET_ACCESS_KEY="$UPLOAD_KEY_SECRET" \
+  AWS_ACCESS_KEY_ID="$YC_SA_KEY_ID" AWS_SECRET_ACCESS_KEY="$YC_SA_SECRET_KEY" \
     aws s3 cp "$RUNTIME_CONFIG" "s3://$YC_BUCKET_NAME/runtime-config.json" \
       --endpoint-url https://storage.yandexcloud.net --region ru-central1 \
       --content-type application/json
-  unset UPLOAD_KEY_JSON UPLOAD_KEY_ID UPLOAD_KEY_SECRET
+  unset YC_SA_KEY_ID YC_SA_SECRET_KEY
 else
   echo "Static mode selected; runtime-config.json will explicitly retain static data source."
+  unset YC_SA_KEY_ID YC_SA_SECRET_KEY
 fi
 
 echo
