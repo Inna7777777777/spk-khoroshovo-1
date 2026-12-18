@@ -2222,3 +2222,253 @@ html[data-contrast="high"] :where(.ant-card,.ant-input,.ant-select-selector,.ant
 #root .public-landing .public-hero-copy h1.ant-typography,#root .public-landing .public-hero-title,#root .public-landing .hero-title-last { font-size:clamp(28px,3.6vw,44px)!important;line-height:1.15!important;letter-spacing:-.02em!important;white-space:normal!important; }
 #root .public-landing .public-hero-copy { padding:clamp(24px,3vw,36px)!important;display:flex!important;flex-direction:column!important;gap:16px!important;align-items:flex-start!important;text-align:left!important; }
 #root .public-landing :where(.public-messenger-card,.public-bot-card) { border:1px solid #CFE3E2!important;border-top:3px solid #0F8A92!important;background:#FFFFFF!important; }
+
+
+/* ── Final premium turquoise + pearl + ochre layer (all public pages and cabinets) ── */
+:root {
+  --color-paper:#FAF7F0; --color-surface:#FFFFFF; --color-sage:#EBF7F6;
+  --color-meadow:#EBF7F6; --color-sun:#FBF6EC;
+  --color-pine:#0B6E75; --color-pine-soft:#0F8A92; --color-pine-bright:#0F8A92;
+  --color-ink:#122628; --color-muted:#3B5254; --color-clay:#B4690E; --color-line:#CFE3E2;
+  --pub-paper:#FAF7F0; --pub-card:#FFFFFF; --pub-pine:#0B6E75; --pub-pine-2:#0F8A92;
+  --pub-forest:#0B6E75; --pub-green:#0F8A92; --pub-green-bright:#0F8A92;
+  --pub-teal:#0F8A92; --pub-indigo:#8F5108; --pub-clay:#B4690E; --pub-gold:#C97E1D;
+  --pub-ink:#122628; --pub-muted:#3B5254; --pub-line:#CFE3E2; --pub-border:#CFE3E2;
+  --spk-ink:#122628; --spk-muted:#3B5254; --spk-turquoise-deep:#0B6E75;
+  --spk-turquoise:#0F8A92; --spk-turquoise-soft:#EBF7F6; --spk-turquoise-mist:#EBF7F6;
+  --spk-ochre:#B4690E; --spk-ochre-deep:#8F5108; --spk-ochre-light:#C97E1D;
+  --spk-ochre-soft:#FBF1E2; --spk-pearl:#FAF7F0; --spk-white:#FFFFFF;
+  --spk-gradient-hero:linear-gradient(135deg,#D9F4F2 0%,#BCEBE7 52%,#EBF9F8 100%);
+  --spk-gradient-cta:linear-gradient(110deg,#0B6E75 0%,#0F8A92 72%,#B4690E 100%);
+  --spk-gradient-card:linear-gradient(160deg,#FFFFFF 0%,#FBF6EC 100%);
+  --spk-gradient-ochre-card:linear-gradient(160deg,#FFFFFF 0%,#FBF6EC 100%);
+  --messenger-gradient:linear-gradient(110deg,#0B6E75 0%,#0F8A92 72%,#B4690E 100%);
+  color:#122628; background:#FAF7F0; font-size:16px;
+}
+html,body,#root { background:#FAF7F0!important;color:#122628!important; }
+body,#root { font-size:16px!important;line-height:1.65!important; }
+:where(p,li,label,small,.ant-typography,.ant-table,.ant-list,.ant-descriptions,.ant-statistic-content,.ant-form-item-label) { color:#122628;opacity:1; }
+:where(small,.ant-typography-secondary,.ant-form-item-extra,.ant-form-item-explain,.portal-muted,.public-location,.public-source-note) { color:#3B5254!important;opacity:1!important; }
+a,.ant-typography a,.ant-btn-link { color:#8F5108!important;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:3px; }
+a:hover,.ant-typography a:hover,.ant-btn-link:hover { color:#B4690E!important; }
+a:focus-visible,.ant-btn-link:focus-visible { outline:3px solid #C97E1D!important;outline-offset:3px!important; }
+:where(button,.ant-btn) { min-height:44px; }
+.ant-btn { border-color:#CFE3E2!important;color:#0B6E75!important;font-weight:750; }
+.ant-btn-primary,.ant-btn-primary:not(:disabled) {
+  background:linear-gradient(110deg,#0B6E75 0%,#0F8A92 72%,#B4690E 100%)!important;
+  border-color:#0B6E75!important;color:#FFFFFF!important;box-shadow:0 6px 16px rgba(11,110,117,.13)!important;
+}
+.ant-btn-primary:hover,.ant-btn-primary:focus-visible { background:linear-gradient(110deg,#0F8A92 0%,#B4690E 100%)!important;border-color:#B4690E!important;color:#FFFFFF!important; }
+.ant-btn-default,.ant-btn:not(.ant-btn-primary):not(.ant-btn-link) { background:#FFFFFF!important; }
+.ant-btn-default:hover,.ant-btn:not(.ant-btn-primary):hover { border-color:#B4690E!important;color:#8F5108!important;background:#FBF6EC!important; }
+:where(button,a,input,textarea,select,[tabindex]):focus-visible { outline:3px solid #C97E1D!important;outline-offset:3px!important; }
+:where(.ant-input,.ant-input-affix-wrapper,.ant-select-selector,.ant-picker,.ant-input-number,.ant-segmented) { border-color:#CFE3E2!important;color:#122628!important; }
+:where(.ant-input:focus,.ant-input-focused,.ant-input-affix-wrapper-focused,.ant-select-focused .ant-select-selector,.ant-picker-focused,.ant-input-number-focused) { border-color:#0F8A92!important;box-shadow:0 0 0 3px rgba(15,138,146,.18)!important; }
+.ant-layout,.ant-layout-content,.portal-shell,.portal-content,.portal-login-wrap { background:#FAF7F0!important;color:#122628!important; }
+.portal-shell .ant-layout-sider,.portal-shell .ant-menu-dark,.portal-shell .ant-menu-dark>.ant-menu,
+#root .ant-layout-sider,#root .ant-menu-dark,#root .ant-menu-dark>.ant-menu { background:#0B6E75!important; }
+.portal-shell .ant-menu-dark .ant-menu-item-selected,.portal-shell .ant-menu-dark .ant-menu-submenu-selected,
+#root .ant-menu-dark .ant-menu-item-selected,#root .ant-menu-dark .ant-menu-submenu-selected { background:#0F8A92!important;color:#FFFFFF!important; }
+.portal-shell .ant-menu-dark .ant-menu-item:hover,.portal-shell .ant-menu-dark .ant-menu-submenu-title:hover,
+#root .ant-menu-dark .ant-menu-item:hover,#root .ant-menu-dark .ant-menu-submenu-title:hover { background:rgba(255,255,255,.14)!important;color:#FFFFFF!important; }
+.portal-header { background:linear-gradient(100deg,#FFFFFF 0%,#EBF7F6 75%,#FBF6EC 100%)!important;border-bottom:1px solid #CFE3E2!important; }
+.portal-page-title,.portal-brand-title { color:#0B6E75!important; }
+.portal-muted,.portal-brand-subtitle { color:#3B5254!important;opacity:1!important; }
+.ant-tabs .ant-tabs-tab-active .ant-tabs-tab-btn,.ant-tabs .ant-tabs-tab:hover { color:#8F5108!important; }
+.ant-tabs .ant-tabs-ink-bar { background:linear-gradient(90deg,#0B6E75,#0F8A92,#B4690E)!important; }
+.ant-menu-light .ant-menu-item-selected,.ant-menu-light .ant-menu-submenu-selected { color:#0B6E75!important;background:#EBF7F6!important; }
+.ant-menu-light .ant-menu-item:hover,.ant-menu-light .ant-menu-submenu-title:hover { color:#8F5108!important; }
+.ant-pagination .ant-pagination-item-active { border-color:#B4690E!important; }
+.ant-pagination .ant-pagination-item-active a { color:#8F5108!important; }
+.ant-progress-bg,.ant-switch-checked,.ant-checkbox-checked .ant-checkbox-inner,.ant-radio-checked .ant-radio-inner,.ant-slider-track { background:#0F8A92!important;border-color:#0F8A92!important; }
+.ant-checkbox-checked:after { border-color:#0F8A92!important; }
+.ant-tag-blue,.ant-tag-geekblue,.ant-tag-cyan,.ant-tag-green,.ant-tag-processing,.ant-tag-success,.ant-tag-lime,.ant-tag-purple,.ant-tag-magenta,.ant-tag-volcano {
+  color:#0B6E75!important;background:#EBF7F6!important;border-color:#CFE3E2!important;
+}
+.ant-tag-orange,.ant-tag-gold,.ant-tag-yellow,.ant-tag-warning { color:#8F5108!important;background:#FBF1E2!important;border-color:#E8CFA8!important; }
+.ant-badge-status-success .ant-badge-status-dot,.ant-badge-status-processing .ant-badge-status-dot { background:#0F8A92!important; }
+.ant-badge-status-warning .ant-badge-status-dot { background:#B4690E!important; }
+.ant-alert-success,.ant-alert-info { background:#EBF7F6!important;border-color:#CFE3E2!important; }
+.ant-alert-success .ant-alert-icon,.ant-alert-info .ant-alert-icon { color:#0B6E75!important; }
+.ant-card,.ant-table-wrapper,.ant-modal-content,.ant-drawer-content,.ant-popover-inner { color:#122628; }
+.ant-card { border-color:#CFE3E2; }
+.ant-card-head { background:linear-gradient(100deg,#EBF7F6 0%,#FFFFFF 65%,#FBF6EC 100%); }
+.ant-card-head-title { color:#0B6E75; }
+.ant-table-thead>tr>th { background:linear-gradient(100deg,#EBF7F6 0%,#FBF6EC 100%)!important;color:#122628!important; }
+.ant-table-tbody>tr:hover>td { background:#EBF7F6!important; }
+.ant-statistic-content-value,.ant-statistic-content-suffix { color:#0B6E75; }
+
+/* Public landing: requested exact hero/help gradients and readable dark copy. */
+.public-landing { background:#FAF7F0!important;color:#122628!important; }
+.public-landing .public-hero {
+  background:linear-gradient(135deg,#D9F4F2 0%,#BCEBE7 52%,#EBF9F8 100%)!important;
+  color:#122628!important;border-radius:28px;
+}
+.public-landing .public-hero :where(p,li,.ant-typography,.public-location,.public-brand small) { color:#122628!important;opacity:1!important; }
+.public-landing .public-hero h1.ant-typography,.public-landing .public-hero-title { color:#0B6E75!important; }
+.public-landing .public-help {
+  background:linear-gradient(135deg,#D9F4F2 0%,#BCEBE7 55%,#F7EFE0 100%)!important;
+  color:#122628!important;border:1px solid #CFE3E2!important;box-shadow:0 16px 34px rgba(11,110,117,.09)!important;
+}
+.public-landing .public-help :where(p,li,strong,span,small,.ant-typography,.public-eyebrow,.public-channel-label) { color:#122628!important;opacity:1!important; }
+.public-landing .public-help .public-eyebrow { color:#8F5108!important; }
+.public-landing .public-help .public-helper { background:rgba(255,255,255,.82)!important;border:1px solid #CFE3E2!important;color:#122628!important; }
+.public-landing .public-help .public-helper :where(span,small,strong) { color:#122628!important; }
+.public-landing .public-help .ant-btn-primary { color:#FFFFFF!important; }
+.public-landing .public-help .ant-btn-default { color:#0B6E75!important;background:#FFFFFF!important;border:1px solid #0B6E75!important; }
+.public-landing .public-section-heading {
+  padding:14px 18px;border-radius:16px;
+  background:linear-gradient(100deg,#EBF7F6 0%,#FFFFFF 68%,#FBF6EC 100%);
+}
+.public-landing .public-section-heading h2.ant-typography,.public-landing .public-help h2.ant-typography { color:#0B6E75!important; }
+.public-landing :where(.public-info-card,.public-place-card,.territory-map-card,.public-budget-card,.public-calendar-card,.public-radio-card,.community-shell) {
+  background:linear-gradient(160deg,#FFFFFF 0%,#FBF6EC 100%)!important;border-color:#CFE3E2!important;
+}
+.public-landing .public-hero-copy { background:rgba(255,255,255,.82)!important; }
+
+/* Community: prominent title, tabs and neighbour-help shortcuts. */
+.public-community-section .public-section-heading h2.ant-typography {
+  font-size:clamp(32px,4.2vw,48px)!important;font-weight:800!important;line-height:1.12!important;
+}
+.public-community-section .ant-tabs-nav { margin-bottom:18px!important; }
+.public-community-section .ant-tabs-tab {
+  min-height:52px!important;padding:0 28px!important;font-size:20px!important;font-weight:850!important;
+  border-radius:12px 12px 0 0;
+}
+.public-community-section .ant-tabs-tab-active {
+  background:linear-gradient(110deg,#EBF7F6 0%,#FBF6EC 100%)!important;
+}
+.public-community-section .ant-tabs-tab-active .ant-tabs-tab-btn { color:#8F5108!important;font-size:20px!important; }
+.public-community-section .ant-tabs-ink-bar { height:4px!important;background:linear-gradient(90deg,#0B6E75,#0F8A92,#B4690E)!important; }
+.public-community-section .community-toolbar .ant-btn,
+.public-community-section .community-auth-panel .ant-btn,
+.public-community-section .community-new-topic .ant-btn { min-height:52px!important;padding:0 28px!important;font-size:19px!important; }
+.public-landing .public-help-shortcuts .ant-btn {
+  min-height:52px!important;padding:0 28px!important;font-size:20px!important;font-weight:850!important;
+}
+.public-landing .public-help-shortcuts .ant-btn-primary {
+  background:linear-gradient(110deg,#0B6E75 0%,#0F8A92 72%,#B4690E 100%)!important;color:#FFFFFF!important;
+}
+.public-landing .public-help-shortcuts .ant-btn-default {
+  background:#FFFFFF!important;color:#0B6E75!important;border:1px solid #0B6E75!important;
+}
+.public-landing .public-help-shortcuts .ant-btn-default:hover { background:#FBF6EC!important;color:#8F5108!important;border-color:#B4690E!important; }
+
+/* Premium contact and channel cards: pearl paper, gold hairline, original SVG emblems retained. */
+.public-landing .public-contact-card {
+  position:relative;overflow:hidden;border:1px solid #E7D9BE!important;border-top:2px solid #C98A2E!important;
+  border-radius:18px!important;background:linear-gradient(160deg,#FFFFFF 0%,#FBF6EC 100%)!important;
+  box-shadow:0 12px 28px rgba(83,61,25,.07)!important;
+}
+.public-landing .public-contact-card .ant-card-head { padding:0 26px!important;background:transparent!important;border-bottom:1px solid #EFE6D7!important; }
+.public-landing .public-contact-card .ant-card-head-title { padding:19px 0!important;color:#122628!important; }
+.public-landing .public-contact-card .ant-card-body { padding:24px 28px!important;background:transparent!important; }
+.contact-role-badge { color:#8F5108!important;background:#FBF1E2!important;border:1px solid #E8CFA8!important;border-left:3px solid #C98A2E!important; }
+.public-landing .public-contact-card :where(.contact-detail-label,.contact-role-badge) { opacity:1!important; }
+.public-landing .public-contact-card .contact-detail { display:grid;gap:4px;margin:0 0 14px; }
+.public-landing .public-contact-card .contact-detail-label { color:#3B5254!important;font-size:13px;font-weight:700; }
+.public-landing .public-contact-card a[href^="tel:"],
+.public-landing .public-contact-card .contact-phone-link { color:#8F5108!important;font-size:clamp(20px,2vw,24px)!important;font-weight:850!important;text-decoration:underline!important;text-underline-offset:4px; }
+.public-landing .public-contact-card a[href^="mailto:"],
+.public-landing .public-contact-card .contact-email-link { color:#8F5108!important;font-size:18px!important;font-weight:750!important;overflow-wrap:anywhere;text-decoration:underline!important; }
+.public-landing :is(.public-messenger-grid,.public-bot-grid) .public-messenger-card {
+  position:relative;min-height:168px;overflow:hidden;border:1px solid #E7D9BE!important;border-top:2px solid #C98A2E!important;
+  border-radius:18px!important;background:linear-gradient(160deg,#FFFFFF 0%,#FBF6EC 100%)!important;
+  box-shadow:0 12px 28px rgba(83,61,25,.07)!important;
+}
+.public-landing .public-messenger-card .ant-card-head { min-height:76px;padding:8px 18px!important;background:transparent!important;border-bottom:1px solid #EFE6D7!important; }
+.public-landing .public-messenger-card .ant-card-head-title { color:#122628!important;font-weight:850!important;white-space:normal; }
+.public-landing .public-messenger-card .ant-card-body { display:flex;flex-direction:column;align-items:flex-start;gap:12px;padding:20px 24px 24px!important;background:transparent!important;color:#122628!important; }
+.public-landing .public-messenger-card .ant-card-body .ant-typography,
+.public-landing .public-messenger-card .messenger-pending,
+.public-landing .public-messenger-card .public-bot-status { color:#3B5254!important;opacity:1!important; }
+.public-landing .public-messenger-card .ant-btn {
+  min-height:46px!important;padding:0 22px!important;background:transparent!important;color:#0B6E75!important;
+  border:1px solid #0B6E75!important;box-shadow:none!important;
+}
+.public-landing .public-messenger-card .ant-btn:hover { background:#EBF7F6!important;color:#8F5108!important;border-color:#B4690E!important; }
+.public-landing .channel-icon {
+  width:58px!important;height:58px!important;flex:0 0 58px!important;display:grid;place-items:center;
+  border-radius:50%!important;background:linear-gradient(160deg,#FFFFFF 0%,#FBF6EC 100%)!important;
+  border:1px solid #E8D8B9!important;box-shadow:0 3px 10px rgba(83,61,25,.07)!important;
+}
+.public-landing .channel-icon svg { width:48px!important;height:48px!important;display:block; }
+.public-landing .channel-icon-max,.public-landing .channel-icon-whatsapp,.public-landing .channel-icon-vk,.public-landing .channel-icon-telegram { background:linear-gradient(160deg,#FFFFFF 0%,#FBF6EC 100%)!important; }
+.public-landing .public-bot-label { display:inline-flex;align-items:center;padding:4px 9px!important;border:1px solid #E8CFA8!important;border-radius:999px!important;background:#FBF1E2!important;color:#8F5108!important;font-size:11px!important;font-weight:850!important;letter-spacing:.08em; }
+.public-landing .public-bot-status { display:inline-block;padding:7px 10px;border-radius:9px;background:#FBF6EC;border:1px solid #E8CFA8; }
+.public-landing .public-contact-editor { background:#FFFFFF!important; }
+
+/* Territory plan: clickable numbered markers, separated from the enlarge control. */
+.territory-plan-markers,.territory-plan-markers-modal { pointer-events:none; }
+.territory-plan-marker {
+  pointer-events:auto!important;cursor:pointer!important;user-select:none;
+  background:#0B6E75!important;color:#FFFFFF!important;border:2px solid #FFFFFF!important;
+  box-shadow:0 2px 8px rgba(18,38,40,.32)!important;
+}
+.territory-plan-marker:hover,.territory-plan-marker:focus-visible { background:#B4690E!important;outline:3px solid #FFFFFF!important;outline-offset:2px!important; }
+.territory-plan-marker.is-active { background:#B4690E!important;border-color:#FFFFFF!important;outline:3px solid #0B6E75!important; }
+.territory-plan-image-button > span:not(.territory-plan-marker) { right:auto!important;left:12px!important;bottom:12px!important;background:rgba(11,110,117,.94)!important;color:#FFFFFF!important; }
+.territory-plan-markers-modal .territory-plan-marker { pointer-events:auto!important; }
+
+/* Keep the high-contrast accessibility mode strong while retaining the brand accents. */
+html[data-contrast="high"] :where(body,#root,.portal-shell,.portal-content,.public-landing) { background:#FFFFFF!important;color:#000000!important; }
+html[data-contrast="high"] :where(p,li,label,small,.ant-typography,.ant-typography-secondary,.portal-muted) { color:#000000!important;opacity:1!important; }
+html[data-contrast="high"] :where(.ant-card,.ant-input,.ant-select-selector,.ant-picker,.public-contact-card,.public-messenger-card) { border:2px solid #122628!important;box-shadow:none!important; }
+html[data-contrast="high"] .public-landing .public-hero { background:#FFFFFF!important;border:2px solid #000000!important; }
+html[data-contrast="high"] .public-landing .public-help { background:#FFFFFF!important;border:2px solid #000000!important; }
+html[data-contrast="high"] .public-landing .public-contact-card,
+html[data-contrast="high"] .public-landing .public-messenger-card { background:#FFFFFF!important; }
+html[data-contrast="high"] .public-landing .public-contact-card :is(*),
+html[data-contrast="high"] .public-landing .public-messenger-card :is(*) { color:#000000!important;opacity:1!important; }
+html[data-contrast="high"] .public-landing .public-contact-card a,
+html[data-contrast="high"] .public-landing .public-messenger-card a { color:#000000!important;text-decoration:underline!important; }
+html[data-contrast="high"] .public-landing .public-messenger-card .ant-btn,
+html[data-contrast="high"] .public-landing .public-help .ant-btn { background:#000000!important;color:#FFFFFF!important;border:2px solid #000000!important; }
+@media(max-width:800px) {
+  .public-landing .public-hero { background:linear-gradient(135deg,#D9F4F2 0%,#BCEBE7 52%,#EBF9F8 100%)!important; }
+  .public-landing .public-help { background:linear-gradient(135deg,#D9F4F2 0%,#BCEBE7 55%,#F7EFE0 100%)!important; }
+}
+
+
+/* Exact-specificity final cleanup for legacy channel-brand styling and all anchors. */
+#root a:not(.ant-btn),#root .ant-typography a,#root .ant-btn-link {
+  color:#8F5108!important;text-decoration:underline!important;text-decoration-thickness:1px!important;text-underline-offset:3px!important;
+}
+#root a:not(.ant-btn):hover,#root .ant-typography a:hover,#root .ant-btn-link:hover { color:#B4690E!important; }
+#root .public-landing .public-messenger-grid .public-messenger-card.messenger-max,
+#root .public-landing .public-bot-grid .public-messenger-card.messenger-max,
+#root .public-landing .public-messenger-grid .public-messenger-card.messenger-whatsapp,
+#root .public-landing .public-bot-grid .public-messenger-card.messenger-whatsapp,
+#root .public-landing .public-messenger-grid .public-messenger-card.messenger-vk,
+#root .public-landing .public-messenger-grid .public-messenger-card.messenger-telegram {
+  background:linear-gradient(160deg,#FFFFFF 0%,#FBF6EC 100%)!important;
+  border:1px solid #E7D9BE!important;border-top:2px solid #C98A2E!important;
+  box-shadow:0 12px 28px rgba(83,61,25,.07)!important;
+}
+#root .public-landing .public-messenger-grid .public-messenger-card.messenger-max .ant-card-head-title,
+#root .public-landing .public-bot-grid .public-messenger-card.messenger-max .ant-card-head-title,
+#root .public-landing .public-messenger-grid .public-messenger-card.messenger-whatsapp .ant-card-head-title,
+#root .public-landing .public-bot-grid .public-messenger-card.messenger-whatsapp .ant-card-head-title,
+#root .public-landing .public-messenger-grid .public-messenger-card.messenger-vk .ant-card-head-title,
+#root .public-landing .public-messenger-grid .public-messenger-card.messenger-telegram .ant-card-head-title { color:#122628!important; }
+#root .public-landing .public-messenger-grid .public-messenger-card.messenger-max .ant-btn,
+#root .public-landing .public-bot-grid .public-messenger-card.messenger-max .ant-btn,
+#root .public-landing .public-messenger-grid .public-messenger-card.messenger-whatsapp .ant-btn,
+#root .public-landing .public-bot-grid .public-messenger-card.messenger-whatsapp .ant-btn,
+#root .public-landing .public-messenger-grid .public-messenger-card.messenger-vk .ant-btn,
+#root .public-landing .public-messenger-grid .public-messenger-card.messenger-telegram .ant-btn {
+  background:#FFFFFF!important;color:#0B6E75!important;border:1px solid #0B6E75!important;
+}
+#root .public-landing .public-messenger-grid .public-messenger-card.messenger-max .ant-btn:hover,
+#root .public-landing .public-bot-grid .public-messenger-card.messenger-max .ant-btn:hover,
+#root .public-landing .public-messenger-grid .public-messenger-card.messenger-whatsapp .ant-btn:hover,
+#root .public-landing .public-bot-grid .public-messenger-card.messenger-whatsapp .ant-btn:hover,
+#root .public-landing .public-messenger-grid .public-messenger-card.messenger-vk .ant-btn:hover,
+#root .public-landing .public-messenger-grid .public-messenger-card.messenger-telegram .ant-btn:hover {
+  background:#EBF7F6!important;color:#8F5108!important;border-color:#B4690E!important;
+}
+#root .public-landing .channel-icon-max,#root .public-landing .channel-icon-whatsapp,
+#root .public-landing .channel-icon-vk,#root .public-landing .channel-icon-telegram {
+  background:linear-gradient(160deg,#FFFFFF 0%,#FBF6EC 100%)!important;
+  border:1px solid #E8D8B9!important;box-shadow:0 3px 10px rgba(83,61,25,.07)!important;
+}

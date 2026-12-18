@@ -122,7 +122,7 @@ export default function PublicCommunity({onLogin}:Props){
   </div>;
 
   return <section className="public-community-section public-section" id="community">
-    <div className="public-section-heading"><div><Text className="public-eyebrow">ОБЩЕНИЕ СОСЕДЕЙ</Text><Typography.Title level={2}>Чат и форум</Typography.Title></div><Tag color={local?'cyan':'green'}>{local?'Локальный режим':'Подключение к серверу'}</Tag></div>
+    <div className="public-section-heading"><div><Text className="public-eyebrow">ОБЩЕНИЕ СОСЕДЕЙ</Text><Typography.Title level={2}>Чат и форум</Typography.Title></div><Tag color="gold">{local?'Локальный режим':'Подключение к серверу'}</Tag></div>
     {local&&<div className="community-local-note"><strong>Локальный режим</strong><span>Записи сохраняются только в этом браузере и не видны другим участникам.</span></div>}
     <Card className="public-info-card community-shell">
       <Tabs activeKey={tab} onChange={key=>{setTab(key as 'chat'|'forum');setQuery('');setNewTopic(false);}} items={[{key:'chat',label:'Чат'},{key:'forum',label:'Форум'}]}/>
