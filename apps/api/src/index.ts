@@ -309,11 +309,17 @@ app.post('/api/documents/upload', async (request, reply) => {
   const fileName = input.fileName?.split(/[\\/]/).pop()?.trim() ?? '';
   const ext = fileName.split('.').pop()?.toLowerCase() ?? '';
   const mimeByExt: Record<string, string> = {
-    pdf: 'application/pdf',
-    xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-    csv: 'text/csv', json: 'application/json',
+    pdf: 'application/pdf', doc: 'application/msword',
     docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-    png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg',
+    odt: 'application/vnd.oasis.opendocument.text', rtf: 'application/rtf',
+    txt: 'text/plain', md: 'text/markdown',
+    xls: 'application/vnd.ms-excel',
+    xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    ods: 'application/vnd.oasis.opendocument.spreadsheet',
+    csv: 'text/csv', tsv: 'text/tab-separated-values', json: 'application/json',
+    jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp',
+    heic: 'image/heic', heif: 'image/heif', gif: 'image/gif',
+    bmp: 'image/bmp', tif: 'image/tiff', tiff: 'image/tiff',
   };
   if (!input.title?.trim() || !fileName || !mimeByExt[ext]) return reply.code(400).send({ error: 'DOCUMENT_EXTENSION_NOT_ALLOWED' });
   if (input.mimeType !== mimeByExt[ext]) return reply.code(400).send({ error: 'DOCUMENT_MIME_MISMATCH' });
