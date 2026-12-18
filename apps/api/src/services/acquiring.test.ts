@@ -9,7 +9,7 @@ const keys = [
  'YOOKASSA_SHOP_ID','YOOKASSA_SECRET_KEY','YOOKASSA_RETURN_URL',
  'TKASSA_TERMINAL_KEY','TKASSA_PASSWORD','TKASSA_SUCCESS_URL','TKASSA_FAIL_URL',
  'CLOUDPAYMENTS_PUBLIC_ID','CLOUDPAYMENTS_API_SECRET',
- 'RSHB_ACQUIRING_BASE_URL','RSHB_ACQUIRING_USERNAME','RSHB_ACQUIRING_PASSWORD','RSHB_ACQUIRING_TOKEN','RSHB_ACQUIRING_RETURN_URL','RSHB_ACQUIRING_WEBHOOK_SECRET','RSHB_ACQUIRING_REGISTER_PATH','RSHB_ACQUIRING_STATUS_PATH','RSHB_ACQUIRING_RECEIPT_STATUS_PATH','RSHB_ACQUIRING_CALLBACK_URL','RSHB_ACQUIRING_FAIL_URL',
+ 'RSHB_ACQUIRING_BASE_URL','RSHB_ACQUIRING_USERNAME','RSHB_ACQUIRING_PASSWORD','RSHB_ACQUIRING_TOKEN','RSHB_ACQUIRING_RETURN_URL','RSHB_ACQUIRING_WEBHOOK_SECRET','RSHB_ACQUIRING_REGISTER_PATH','RSHB_ACQUIRING_STATUS_PATH','RSHB_ACQUIRING_RECEIPT_STATUS_PATH','RSHB_ACQUIRING_REQUIRE_FISCAL_RECEIPT','RSHB_ACQUIRING_CALLBACK_URL','RSHB_ACQUIRING_FAIL_URL',
  'SPK_BANK_NAME','SPK_BANK_BIC','SPK_BANK_CORR_ACCOUNT','SPK_BANK_SETTLEMENT_ACCOUNT',
 ];
 const before = new Map(keys.map(k => [k, process.env[k]]));
@@ -97,7 +97,7 @@ test('CloudPayments: validates raw-body HMAC, confirms transaction, and rejects 
 });
 
 test('RSHB: registers through standard REST path, redirects to formUrl and checks gateway status on every callback',async()=>{
- cleanEnv();set(rshbCredentials);let calls:string[]=[];
+ cleanEnv();set({...rshbCredentials,RSHB_ACQUIRING_REQUIRE_FISCAL_RECEIPT:'true'});let calls:string[]=[];
  globalThis.fetch=async(url,init)=>{calls.push(String(url));const form=new URLSearchParams(String(init?.body));if(String(url).endsWith('/register.do')){assert.equal(form.get('amount'),'12500');assert.equal(form.get('currency'),'643');assert.equal(form.get('orderNumber'),'merchant-order-001');return response({orderId:'gateway-order-123',formUrl:'https://rshb.rbsgate.com/payment/form?mdOrder=gateway-order-123'});}if(String(url).endsWith('/getReceiptStatus.do'))return response({errorCode:'0',receipt:[{receiptStatus:1,uuid:'fiscal-123',ofd_receipt_url:'https://ofd.example.test/receipt/123'}]});assert.equal(form.get('orderId'),'gateway-order-123');return response({errorCode:'0',orderNumber:'merchant-order-001',orderStatus:2,amount:12500,currency:'643',orderDescription:'Членские взносы (участок №17) | Заказ СПК merchant-order-001'});};
  const provider=createAcquiringProvider()!;
  const intent=await provider.createIntent({idempotencyKey:'merchant-order-001',amount:'125.00',currency:'RUB',method:'CARD',description:'Членские взносы (участок №17)',plotNumber:'17'});
@@ -105,6 +105,38 @@ test('RSHB: registers through standard REST path, redirects to formUrl and check
  const raw=rshbCallback(),one=await provider.verifyWebhook({},raw),two=await provider.verifyWebhook({},raw);
  assert.deepEqual(one,two);assert.equal(one.amountRub,'125.00');assert.equal(one.currency,'RUB');assert.equal(one.plotNumber,'17');assert.equal(one.fiscalReceiptId,'fiscal-123');assert.equal(one.fiscalUrl,'https://ofd.example.test/receipt/123');assert.equal(calls.filter(x=>x.endsWith('/getOrderStatusExtended.do')).length,2);assert.equal(calls.filter(x=>x.endsWith('/getReceiptStatus.do')).length,2);
  await assert.rejects(()=>provider.verifyWebhook({},JSON.stringify({...JSON.parse(raw),checksum:'00'})),/WEBHOOK_SIGNATURE_INVALID/);
+});
+
+test('RSHB: fiscal receipt is optional by default and when the flag is false',async()=>{
+ for (const flag of [undefined,'false']) {
+  cleanEnv();
+  const config:Record<string,string>={...rshbCredentials};
+  if(flag!==undefined) config.RSHB_ACQUIRING_REQUIRE_FISCAL_RECEIPT=flag;
+  set(config);
+  let receiptCalls=0;
+  globalThis.fetch=async(url)=>{
+   if(String(url).endsWith('/getReceiptStatus.do')){receiptCalls++;return response({errorCode:'0',receipt:[]});}
+   return response({errorCode:'0',orderNumber:'merchant-order-001',orderStatus:2,amount:12500,currency:'643',orderDescription:'Членские взносы (участок №17)'});
+  };
+  const provider=createAcquiringProvider()!;
+  const event=await provider.verifyWebhook({},rshbCallback());
+  assert.equal(event.status,'SUCCEEDED');
+  assert.equal(event.amountRub,'125.00');
+  assert.equal(event.plotNumber,'17');
+  assert.equal(event.fiscalReceiptId,undefined);
+  assert.equal(event.fiscalUrl,undefined);
+  assert.equal(receiptCalls,0);
+ }
+});
+
+test('RSHB: strict fiscal receipt mode rejects missing UUID or OFD URL',async()=>{
+ cleanEnv();set({...rshbCredentials,RSHB_ACQUIRING_REQUIRE_FISCAL_RECEIPT:'true'});
+ globalThis.fetch=async(url)=>{
+  if(String(url).endsWith('/getReceiptStatus.do'))return response({errorCode:'0',receipt:[{receiptStatus:1,uuid:'fiscal-123'}]});
+  return response({errorCode:'0',orderNumber:'merchant-order-001',orderStatus:2,amount:12500,currency:'643',orderDescription:'Членские взносы (участок №17)'});
+ };
+ const provider=createAcquiringProvider()!;
+ await assert.rejects(()=>provider.verifyWebhook({},rshbCallback()),/RSHB_FISCAL_RECEIPT_PENDING/);
 });
 
 test('RSHB: endpoint paths are overridable and a gateway amount mismatch remains visible for server rejection',async()=>{
