@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Room, RoomEvent } from 'livekit-client';
-import { Alert, App as AntApp, Avatar, Button, Card, Col, Empty, Form, Input, Layout, List, Menu, Modal, Row, Select, Space, Spin, Statistic, Table, Tag, Typography } from 'antd';
+import { Alert, App as AntApp, Avatar, Button, Card, Col, Empty, Input, Layout, List, Menu, Modal, Row, Select, Space, Spin, Statistic, Table, Tag, Typography } from 'antd';
 import type { MenuProps } from 'antd';
 import { AppstoreOutlined, ArrowRightOutlined, CalendarOutlined, CommentOutlined, DashboardOutlined, FileTextOutlined, LogoutOutlined, MessageOutlined, SafetyCertificateOutlined, TeamOutlined, UserOutlined, WalletOutlined, WifiOutlined } from '@ant-design/icons';
 import { api } from './lib/api';
@@ -9,6 +9,7 @@ import PublicLanding from './components/PublicLanding';
 import LocalCabinet from './components/LocalCabinet';
 import AccountingCabinet from './components/AccountingCabinet';
 import AdminConsole from './components/AdminConsole';
+import RegistrationPanel from './components/RegistrationPanel';
 import ClaimsPanel from './components/ClaimsPanel';
 import LandingEditor from './components/LandingEditor';
 import RecordTools from './components/RecordTools';
@@ -55,19 +56,6 @@ const nav: NavItem[] = [
  {key:'integrations',label:'Интеграции: 1С и Контур.Экстерн',icon:<FileTextOutlined/>,permission:'integrations:manage'},
  {key:'landing',label:'Публичная главная',icon:<FileTextOutlined/>,anyPermission:['landing:edit_infrastructure','landing:edit_access_points','landing:edit_announcements','landing:edit_messengers','landing:edit_projects','landing:edit_budget','landing:edit_finance','landing:edit_revision']}
 ];
-function Login({onLogin}:{onLogin:(s:Session)=>void}) {
- const esia=useResource<{esiaEnabled:boolean}>('auth/esia/status');
- const [busy,setBusy]=useState(false); const [error,setError]=useState('');
- async function submit(v:{phone:string;password:string}) { setBusy(true);setError('');try{onLogin(await api<Session>('auth/login',{method:'POST',body:JSON.stringify({login:v.phone,password:v.password})}));}catch(e){const code=e instanceof Error?e.message:'';setError(code==='INVALID_CREDENTIALS'?'Неверный телефон или пароль.':code==='NETWORK_UNAVAILABLE'?'Сервер временно недоступен. Проверь подключение и попробуй ещё раз.':code==='SESSION_EXPIRED'?'Сессия истекла. Войди повторно.':code==='ACCESS_DENIED'?'У этой учётной записи нет доступа.':code||'Не удалось войти.');}finally{setBusy(false);} }
- return <div className="portal-login-wrap"><Card className="portal-login-card" bordered={false}>
-  <Space direction="vertical" size={4} style={{width:'100%',marginBottom:22}}><Avatar size={54} style={{background:'#0B6E75'}}>Х1</Avatar><Title level={3} style={{margin:'12px 0 0'}}>СПК «ХОРОШОВО-1»</Title><Text type="secondary">Официальный портал кооператива</Text></Space>
-  {error&&<Alert type="error" message={error} showIcon style={{marginBottom:16}}/>}
-  <Form layout="vertical" onFinish={submit}><Form.Item name="phone" label="Телефон" rules={[{required:true,message:'Укажи телефон'},{pattern:/^\\+?[0-9\\s()\\-]{10,18}$/,message:'Проверь формат телефона'}]}><Input autoComplete="username" inputMode="tel" placeholder="+7…"/></Form.Item><Form.Item name="password" label="Пароль" rules={[{required:true,message:'Укажи пароль'}]}><Input.Password autoComplete="current-password"/></Form.Item><Button type="primary" htmlType="submit" block loading={busy}>Войти</Button></Form>
-  <Button block style={{marginTop:10}} disabled={!esia.data?.esiaEnabled} onClick={()=>window.location.assign('/api/auth/esia/start')}>Войти через Госуслуги</Button>
-  {!esia.data?.esiaEnabled&&<Text type="secondary" style={{display:'block',fontSize:12,marginTop:8}}>Вход через ЕСИА станет доступен после регистрации организации и подключения интеграции.</Text>}
-  <Paragraph type="secondary" style={{fontSize:12,margin:'16px 0 0'}}>Авторизация и проверка полномочий выполняются сервером. Сессионные данные передаются через защищённую cookie.</Paragraph>
- </Card></div>;
-}
 function useResource<T>(path:string) {
  const [data,setData]=useState<T|null>(null);const [loading,setLoading]=useState(true);const [error,setError]=useState('');
  useEffect(()=>{let live=true;setLoading(true);setError('');api<T>(path).then(v=>{if(live)setData(v);}).catch(e=>{if(live)setError(e instanceof Error?e.message:'Ошибка загрузки');}).finally(()=>{if(live)setLoading(false);});return()=>{live=false;};},[path]);
@@ -312,8 +300,8 @@ export default function App(){
  const menuItems=useMemo<MenuProps['items']>(()=>visibleNav.map(n=>({key:n.key,icon:n.icon,label:n.label})),[visibleNav]);
  useEffect(()=>{if(!visibleNav.some(n=>n.key===page))setPage('overview');},[visibleNav,page]);
  useEffect(()=>{const open=()=>setPage('landing');const navigate=(event:Event)=>{const target=(event as CustomEvent<NavKey>).detail;if(['meetings','documents','appeals','chat','forum','calendar','accounting','landing','contacts','admin','member','chair','board','audit','integrations','weather' ,'calls','billing','plots','claims'].includes(target))setPage(target);};window.addEventListener('spk:open-landing-editor',open);window.addEventListener('spk:navigate',navigate);return()=>{window.removeEventListener('spk:open-landing-editor',open);window.removeEventListener('spk:navigate',navigate);};},[]);
- if(!USE_API)return localMode?<LocalCabinet initialTab={pendingPage??'overview'} onExit={()=>{setLocalMode(false);setPendingPage(null);}}/>:<PublicLanding onLogin={target=>{setPendingPage(target??null);setLocalMode(true);}} apiEnabled={false}/>;
- if(checking)return <div className="portal-login-wrap"><Spin size="large"/></div>;if(!session)return loginMode ? <Login onLogin={value=>{setSession(value);if(pendingPage)setPage(pendingPage);setPendingPage(null);}}/> : <PublicLanding onLogin={target=>{setPendingPage(target??null);setLoginMode(true);}}/>;
+ if(!USE_API)return localMode?<LocalCabinet initialTab={pendingPage??'overview'} onExit={()=>{setLocalMode(false);setPendingPage(null);}}/>:loginMode?<AntApp><RegistrationPanel onLogin={()=>{}} onStaticContinue={()=>{setLocalMode(true);setLoginMode(false);}} onExit={()=>setLoginMode(false)}/></AntApp>:<PublicLanding onLogin={target=>{setPendingPage(target??null);setLoginMode(true);}} apiEnabled={false}/>;
+ if(checking)return <div className="portal-login-wrap"><Spin size="large"/></div>;if(!session)return loginMode ? <AntApp><RegistrationPanel onLogin={value=>{setSession(value);if(pendingPage)setPage(pendingPage);setPendingPage(null);}} onStaticContinue={()=>{}} onExit={()=>setLoginMode(false)}/></AntApp> : <PublicLanding onLogin={target=>{setPendingPage(target??null);setLoginMode(true);}}/>;
  async function logout(){try{await api('auth/logout',{method:'POST'});}finally{setSession(null);}}
  return <AntApp><Layout className="portal-shell"><Sider collapsible collapsed={collapsed} onCollapse={setCollapsed} breakpoint="lg" theme="dark" width={260}>
   <div className="portal-brand"><div className="portal-mark">Х1</div>{!collapsed&&<div><div className="portal-brand-title">СПК «ХОРОШОВО-1»</div><div className="portal-brand-subtitle">Официальный портал</div></div>}</div>
