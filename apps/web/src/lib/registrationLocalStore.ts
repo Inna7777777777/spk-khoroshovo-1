@@ -16,6 +16,7 @@ export type LocalRegistrationRecord = {
   phone: string;
   email: string;
   localOnly: true;
+  deliveryStatus: 'local_demo';
   phoneCode: string;
   emailCode: string;
 };
@@ -39,7 +40,7 @@ export function createLocalRegistrationStore(io: IO, options: { id?: () => strin
       id: requestId, plotNumber: input.plotNumber, requestedRole: input.requestedRole,
       emailVerifiedAt: null, phoneVerifiedAt: null, esiaVerifiedAt: null,
       approvalStatus: 'pending_approval', createdAt: now().toISOString(),
-      phone: input.phone, email: input.email, localOnly: true, phoneCode, emailCode,
+      phone: input.phone, email: input.email, localOnly: true, deliveryStatus: 'local_demo', phoneCode, emailCode,
     };
     await io.write(KEY, [item, ...rows]);
     io.notify(COLLECTION);
@@ -63,6 +64,7 @@ export function createLocalRegistrationStore(io: IO, options: { id?: () => strin
     let found = false;
     const next = rows.map(item => {
       if (item.id !== requestId || item.approvalStatus !== 'pending_approval') return item;
+      if (decision === 'approve' && (!item.emailVerifiedAt || !item.phoneVerifiedAt)) throw new Error('REGISTRATION_CONTACTS_NOT_VERIFIED');
       found = true;
       return { ...item, approvalStatus: decision === 'approve' ? 'approved' : 'rejected' };
     });

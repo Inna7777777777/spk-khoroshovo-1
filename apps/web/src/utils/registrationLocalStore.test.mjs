@@ -12,6 +12,7 @@ describe('static local registration persistence', () => {
     assert.deepEqual(created, { requestId:'local-1', phoneCode:'111111', emailCode:'222222' });
     const visibleInOtherTab = await secondTab.list();
     assert.equal(visibleInOtherTab[0].localOnly, true);
+    assert.equal(visibleInOtherTab[0].deliveryStatus, 'local_demo');
     assert.equal(visibleInOtherTab[0].phoneCode, '111111');
     assert.equal(visibleInOtherTab[0].emailCode, '222222');
     assert.equal(await secondTab.verify('local-1','phone','000000'), false);

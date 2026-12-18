@@ -46,7 +46,7 @@ export type CaptchaProvider = 'hmac'|'smartcaptcha'|'turnstile';
 export type CaptchaChallenge = { provider:CaptchaProvider; question?:string; token?:string; expiresAt?:string; localAnswer?:string; siteKey?:string };
 export type RegistrationInput = { plotNumber:string; phone:string; email:string; password:string; requestedRole:'GARDENER_MEMBER'|'USER_NON_MEMBER'|'BOARD'|'CHAIRMAN'|'AUDITOR'|'ACCOUNTANT'; captcha?:{token?:string;answer?:string;response?:string} };
 export type RegistrationResult = { requestId:string; approvalStatus:string; delivery:{email:string;phone:string} };
-export type RegistrationAdminItem = { id:string; plotNumber:string; requestedRole:string; emailVerifiedAt:string|null; phoneVerifiedAt:string|null; esiaVerifiedAt:string|null; approvalStatus:string; createdAt:string; phone?:string; email?:string; localOnly?:boolean; phoneCode?:string; emailCode?:string };
+export type RegistrationAdminItem = { id:string; plotNumber:string; requestedRole:string; emailVerifiedAt:string|null; phoneVerifiedAt:string|null; esiaVerifiedAt:string|null; approvalStatus:string; createdAt:string; phone?:string; email?:string; localOnly?:boolean; deliveryStatus?:'local_demo'; phoneCode?:string; emailCode?:string };
 type RuntimeConfig = { dataSource?: DataMode; apiUrl?: string; captchaProvider?:CaptchaProvider; captchaSiteKey?:string; esiaOptional?:boolean };
 declare global { interface Window { __SPK_RUNTIME_CONFIG__?: RuntimeConfig } }
 let MODE: DataMode = (typeof window !== 'undefined' ? window.__SPK_RUNTIME_CONFIG__?.dataSource : undefined) ?? (import.meta.env.VITE_DATA_SOURCE === 'api' ? 'api' : import.meta.env.VITE_DATA_SOURCE === 'static' ? 'static' : import.meta.env.VITE_USE_API !== 'false' ? 'api' : 'static');
@@ -136,7 +136,10 @@ async function writeOverlay(key: string, value: unknown): Promise<void> {
     const tx = db.transaction(STORE, 'readwrite');
     tx.objectStore(STORE).put(value, key);
     tx.oncomplete = () => resolve();
-    tx.onerror = tx.onabort = () => reject(tx.error ?? Object.assign(new Error('BROWSER_STORAGE_QUOTA_EXCEEDED'), { name: 'QuotaExceededError' }));
+    tx.onerror = tx.onabort = () => {
+      if (localStored) resolve();
+      else reject(tx.error ?? Object.assign(new Error('BROWSER_STORAGE_QUOTA_EXCEEDED'), { name: 'QuotaExceededError' }));
+    };
   });
 }
 const localRegistrationStore = createLocalRegistrationStore({ read: readOverlay, write: writeOverlay, notify: notifyDataChanged });

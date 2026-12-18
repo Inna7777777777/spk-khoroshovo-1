@@ -4,7 +4,10 @@ import { describe, it } from 'node:test';
 import { createRegistration, verifyRegistrationContact, listRegistrationRequests, decideRegistration } from './registration.js';
 
 const fixedNow = new Date('2026-12-18T12:00:00.000Z');
-const hash = (value: string) => createHash('sha256').update(value).digest('hex');
+const deliveryKeys = ['SMTP_HOST','SMTP_USER','SMTP_PASSWORD','SMTP_FROM','SMS_GATEWAY_URL','SMS_GATEWAY_TOKEN'] as const;
+const originalDeliveryEnv = new Map(deliveryKeys.map(key => [key, process.env[key]]));
+beforeEach(() => { for (const key of deliveryKeys) delete process.env[key]; });
+afterEach(() => { for (const key of deliveryKeys) { const value = originalDeliveryEnv.get(key); if (value === undefined) delete process.env[key]; else process.env[key] = value; } });
 function mockDb() {
   const state: any = { request: null, codes: [], users: [], roles: [], audit: [], nextId: 1 };
   const db: any = {
@@ -40,7 +43,6 @@ describe('registration lifecycle', () => {
     const codes = ['123456', '654321'];
     const result = await createRegistration(db, registrationInput, '192.0.2.20', {
       now: () => fixedNow, generateCode: () => codes.shift()!,
-      deliverEmail: async () => 'not_configured', deliverPhone: async () => 'not_configured',
     });
     assert.equal(result.approvalStatus, 'pending_approval');
     assert.deepEqual(result.delivery, { email: 'not_configured', phone: 'not_configured' });
@@ -73,7 +75,6 @@ describe('registration lifecycle', () => {
     const { db, state } = mockDb();
     await createRegistration(db, registrationInput, undefined, {
       now: () => fixedNow, generateCode: () => '123456',
-      deliverEmail: async () => 'not_configured', deliverPhone: async () => 'not_configured',
     });
     for (let attempt = 0; attempt < 5; attempt++) {
       await assert.rejects(() => verifyRegistrationContact(db, { requestId: 'request-1', channel: 'email', code: '000000' }, undefined, fixedNow), /VERIFICATION_CODE_INVALID/);
@@ -90,7 +91,6 @@ describe('registration lifecycle', () => {
     await assert.rejects(() => createRegistration(db, { ...registrationInput, requestedRole: 'ADMIN' }), /REGISTRATION_INPUT_INVALID/);
     await createRegistration(db, { ...registrationInput, requestedRole: 'GARDENER_MEMBER' }, undefined, {
       now: () => fixedNow, generateCode: () => '222222',
-      deliverEmail: async () => 'not_configured', deliverPhone: async () => 'not_configured',
     });
     const decision = await decideRegistration(db, admin, 'request-1', 'reject');
     assert.equal(decision.approvalStatus, 'rejected');
