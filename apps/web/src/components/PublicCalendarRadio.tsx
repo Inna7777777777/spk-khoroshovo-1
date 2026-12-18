@@ -70,7 +70,7 @@ function ExternalMusicPlayer({onLogin}:{onLogin?:()=>void}){
  </Card>;
 }
 
-export default function PublicCalendarRadio({events=[],onLogin}:{events?:CalendarEvent[];onLogin?:()=>void}) {
+export default function PublicCalendarRadio({events=[],onLogin,weather}:{events?:CalendarEvent[];onLogin?:()=>void;weather?:ReactNode}) {
   const today=new Date();
   const [view,setView]=useState(new Date(today.getFullYear(),today.getMonth(),1));
   const [selected,setSelected]=useState(dateKey(today));
