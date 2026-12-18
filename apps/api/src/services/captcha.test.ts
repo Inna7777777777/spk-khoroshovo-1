@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import { createCaptcha, verifyCaptcha, resolveCaptchaConfig } from './captcha.js';
 
-const envKeys = ['CAPTCHA_PROVIDER','SMARTCAPTCHA_SERVER_KEY','TURNSTILE_SECRET_KEY','CAPTCHA_HMAC_SECRET'] as const;
+const envKeys = ['CAPTCHA_PROVIDER','SMARTCAPTCHA_SERVER_KEY','SMARTCAPTCHA_SITE_KEY','TURNSTILE_SECRET_KEY','TURNSTILE_SITE_KEY','CAPTCHA_HMAC_SECRET'] as const;
 const previous = new Map<string, string | undefined>();
 for (const key of envKeys) previous.set(key, process.env[key]);
 beforeEach(() => { for (const key of envKeys) delete process.env[key]; });
@@ -39,9 +39,9 @@ describe('external captcha configuration', () => {
     assert.deepEqual(resolveCaptchaConfig({ CAPTCHA_PROVIDER: 'turnstile' }), { provider: 'hmac', configured: true });
   });
   it('accepts one valid external provider', () => {
-    assert.equal(resolveCaptchaConfig({ SMARTCAPTCHA_SERVER_KEY: 'test-key' }).provider, 'smartcaptcha');
-    assert.equal(resolveCaptchaConfig({ TURNSTILE_SECRET_KEY: 'test-key' }).provider, 'turnstile');
-    assert.equal(resolveCaptchaConfig({ CAPTCHA_PROVIDER: 'turnstile', TURNSTILE_SECRET_KEY: 'test-key' }).provider, 'turnstile');
+    assert.equal(resolveCaptchaConfig({ SMARTCAPTCHA_SERVER_KEY: 'secret', SMARTCAPTCHA_SITE_KEY: 'public' }).provider, 'smartcaptcha');
+    assert.equal(resolveCaptchaConfig({ TURNSTILE_SECRET_KEY: 'secret', TURNSTILE_SITE_KEY: 'public' }).provider, 'turnstile');
+    assert.equal(resolveCaptchaConfig({ CAPTCHA_PROVIDER: 'turnstile', TURNSTILE_SECRET_KEY: 'secret', TURNSTILE_SITE_KEY: 'public' }).provider, 'turnstile');
   });
   it('rejects conflicting or unknown provider configuration', () => {
     assert.throws(() => resolveCaptchaConfig({ SMARTCAPTCHA_SERVER_KEY: 'a', TURNSTILE_SECRET_KEY: 'b' }), /CAPTCHA_CONFIGURATION_INVALID/);

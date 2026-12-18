@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { describe, it } from 'node:test';
+import { afterEach, beforeEach, describe, it } from 'node:test';
 import { createRegistration, verifyRegistrationContact, listRegistrationRequests, decideRegistration } from './registration.js';
 
 const fixedNow = new Date('2026-12-18T12:00:00.000Z');
