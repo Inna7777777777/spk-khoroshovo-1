@@ -180,7 +180,7 @@ function createRshb(): AcquiringProvider {
       params.set('returnUrl', env('RSHB_ACQUIRING_RETURN_URL'));
       if (env('RSHB_ACQUIRING_FAIL_URL')) params.set('failUrl', env('RSHB_ACQUIRING_FAIL_URL'));
       if (env('RSHB_ACQUIRING_CALLBACK_URL')) params.set('dynamicCallbackUrl', env('RSHB_ACQUIRING_CALLBACK_URL'));
-      params.set('description', input.description);
+      params.set('description', input.description + ' | Заказ СПК ' + input.idempotencyKey);
       params.set('language', 'ru');
       params.set('jsonParams', JSON.stringify({ plotNumber: input.plotNumber ?? '', method: input.method, idempotencyKey: input.idempotencyKey }));
       const data = await postForm(endpoint('RSHB_ACQUIRING_REGISTER_PATH', 'register.do'), params);
