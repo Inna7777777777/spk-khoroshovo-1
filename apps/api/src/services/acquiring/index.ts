@@ -141,6 +141,7 @@ function createCloudPayments(): AcquiringProvider {
 }
 function createRshb(): AcquiringProvider {
   const base = env('RSHB_ACQUIRING_BASE_URL').replace(/\/+$/, '');
+  const requireFiscalReceipt = env('RSHB_ACQUIRING_REQUIRE_FISCAL_RECEIPT').toLowerCase() === 'true';
   const auth = () => {
     const params = new URLSearchParams();
     if (env('RSHB_ACQUIRING_TOKEN')) params.set('token', env('RSHB_ACQUIRING_TOKEN'));
@@ -214,7 +215,7 @@ function createRshb(): AcquiringProvider {
       const status = bankStatus === 2 ? 'SUCCEEDED' : bankStatus === 4 ? 'REFUNDED' : 'FAILED';
       if (status === 'SUCCEEDED' && callbackStatus !== '1') throw new Error('RSHB_CALLBACK_STATUS_MISMATCH');
       let fiscalReceiptId: string | undefined, fiscalUrl: string | undefined;
-      if (status === 'SUCCEEDED') {
+      if (status === 'SUCCEEDED' && requireFiscalReceipt) {
         const receipts = await receiptByOrder(id);
         const receipt = (Array.isArray(receipts.receipt) ? receipts.receipt : []).find((item: any) => Number(item.receiptStatus) === 1 && item.uuid && item.ofd_receipt_url);
         if (!receipt) throw new Error('RSHB_FISCAL_RECEIPT_PENDING');
