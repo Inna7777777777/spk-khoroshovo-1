@@ -326,6 +326,14 @@ app.post('/api/documents/upload', async (request, reply) => {
   if (typeof input.contentBase64 !== 'string' || !/^[A-Za-z0-9+/]*={0,2}$/.test(input.contentBase64) || input.contentBase64.length % 4 !== 0) return reply.code(400).send({ error: 'DOCUMENT_BASE64_INVALID' });
   const bytes = Buffer.from(input.contentBase64, 'base64');
   if (!bytes.length || bytes.length > 15 * 1024 * 1024 || bytes.toString('base64') !== input.contentBase64) return reply.code(400).send({ error: 'DOCUMENT_SIZE_OR_ENCODING_INVALID' });
+  const signature = bytes.subarray(0, 16);
+  const textPrefix = bytes.subarray(0, Math.min(bytes.length, 8192)).toString('utf8').replace(/^\uFEFF/, '').trimStart();
+  const executableSignature = (signature.length >= 2 && signature[0] === 0x4d && signature[1] === 0x5a)
+    || (signature.length >= 4 && signature[0] === 0x7f && signature.toString('ascii', 1, 4) === 'ELF')
+    || textPrefix.startsWith('#!');
+  const activeMarkup = /^<(?:!doctype\s+html|html\b|script\b|svg\b)/i.test(textPrefix)
+    || /<svg\b[\s\S]{0,8192}(?:<script\b|\bon[a-z]+\s*=|<foreignObject\b)/i.test(textPrefix);
+  if (executableSignature || activeMarkup) return reply.code(400).send({ error: 'DOCUMENT_CONTENT_NOT_ALLOWED' });
   const allowedCategories = ['CHARTER','PROTOCOL','BUDGET_ESTIMATE','CONTRACT','ACT','REVISION_ACT','LAW_RF','TAX_REPORT'];
   if (!allowedCategories.includes(input.category)) return reply.code(400).send({ error: 'DOCUMENT_CATEGORY_INVALID' });
   const sha256 = createHash('sha256').update(bytes).digest('hex');
