@@ -15,6 +15,7 @@ describe('static local registration persistence', () => {
     assert.equal(visibleInOtherTab[0].deliveryStatus, 'local_demo');
     assert.equal(visibleInOtherTab[0].phoneCode, '111111');
     assert.equal(visibleInOtherTab[0].emailCode, '222222');
+    await assert.rejects(() => firstTab.decide('local-1','approve'), /REGISTRATION_CONTACTS_NOT_VERIFIED/);
     assert.equal(await secondTab.verify('local-1','phone','000000'), false);
     assert.equal(await secondTab.verify('local-1','phone','111111'), true);
     assert.equal(await firstTab.verify('local-1','email','222222'), true);

@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
-import { afterEach, describe, it } from 'node:test';
+import { afterEach, beforeEach, describe, it } from 'node:test';
 import { createCaptcha, verifyCaptcha, resolveCaptchaConfig } from './captcha.js';
 
 const envKeys = ['CAPTCHA_PROVIDER','SMARTCAPTCHA_SERVER_KEY','TURNSTILE_SECRET_KEY','CAPTCHA_HMAC_SECRET'] as const;
 const previous = new Map<string, string | undefined>();
 for (const key of envKeys) previous.set(key, process.env[key]);
+beforeEach(() => { for (const key of envKeys) delete process.env[key]; });
 afterEach(() => { for (const key of envKeys) { const value = previous.get(key); if (value === undefined) delete process.env[key]; else process.env[key] = value; } });
 
 describe('HMAC captcha', () => {
