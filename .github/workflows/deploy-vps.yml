@@ -61,6 +61,13 @@ jobs:
           git checkout -B "$REF_NAME" FETCH_HEAD
           test "$(git rev-parse HEAD)" = "$COMMIT_SHA"
           test -f .env || { echo "Create $APP_DIR/.env from .env.example before first deployment"; exit 1; }
+          for var in LIVEKIT_API_KEY LIVEKIT_API_SECRET POSTGRES_PASSWORD; do
+            cur="$(grep -E "^${var}=" .env | tail -n1 | cut -d= -f2- || true)"
+            if [ -z "$cur" ]; then
+              sed -i "/^${var}=/d" .env
+              printf "%s=%s\n" "$var" "$(openssl rand -hex 24)" >> .env
+            fi
+          done
           docker compose --env-file .env -f deploy/docker-compose.prod.yml build
           docker compose --env-file .env -f deploy/docker-compose.prod.yml up -d postgres livekit
           docker compose --env-file .env -f deploy/docker-compose.prod.yml run --rm --no-deps api pnpm --filter @spk/db exec prisma migrate deploy --schema prisma/schema.prisma
