@@ -69,13 +69,13 @@
 
 ## Универсальный Docker-стек и runtime-конфигурация
 
-Дополнительно доступны `compose.yaml`, `apps/api/Dockerfile` и `runtime-config.json.example`. Они не привязаны к Yandex Cloud: compose поднимает PostgreSQL 16, API и Nginx, а Nginx раздаёт предварительно собранный SPA и проксирует `/api/`.
+Доступны `docker-compose.yml`, `Dockerfile` и `runtime-config.json.example`. Они не привязаны к Yandex Cloud: compose поднимает PostgreSQL 16, API и Nginx, а Nginx раздаёт предварительно собранный SPA и проксирует `/api/`.
 
 Из корня репозитория:
 1. `pnpm --filter @spk/web build`
 2. Скопируй `deploy/runtime-config.json.example` в `apps/web/dist/runtime-config.json`.
 3. Создай секретный `.env` (не коммить его), задай `POSTGRES_PASSWORD` и `JWT_SECRET`.
-4. Из `deploy/`: `docker compose --env-file .env -f compose.yaml up -d --build`.
+4. Из `deploy/`: `docker compose --env-file .env -f docker-compose.yml up -d --build`.
 
 Для compose используй URL-безопасный пароль PostgreSQL (буквы/цифры/дефис/подчёркивание), поскольку он входит в `DATABASE_URL`. Перед эксплуатацией отдельно выполни `pnpm --filter @spk/db prisma migrate deploy` с корректным `DATABASE_URL`. Не запускай миграции автоматически при каждом старте контейнера.
 
