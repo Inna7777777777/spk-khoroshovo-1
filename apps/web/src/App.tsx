@@ -14,6 +14,9 @@ import LandingEditor from './components/LandingEditor';
 import RecordTools from './components/RecordTools';
 import { dataAdapter } from './lib/dataAdapter';
 import BulkImportPanel from './components/BulkImportPanel';
+import CabinetWeatherCalendar from './components/CabinetWeatherCalendar';
+import GateCameras from './components/GateCameras';
+import MoscowClock from './components/MoscowClock';
 import IntegrationsPanel from './components/IntegrationsPanel';
 import { SPK_REQUISITES, UNVERIFIED_EMPTY_PLOTS_COUNT } from '@spk/config';
 import { hasPermission } from '@spk/permissions';
@@ -288,5 +291,5 @@ export default function App(){
  return <AntApp><Layout className="portal-shell"><Sider collapsible collapsed={collapsed} onCollapse={setCollapsed} breakpoint="lg" theme="dark" width={260}>
   <div className="portal-brand"><div className="portal-mark">Х1</div>{!collapsed&&<div><div className="portal-brand-title">СПК «ХОРОШОВО-1»</div><div className="portal-brand-subtitle">Официальный портал</div></div>}</div>
   <Menu theme="dark" mode="inline" selectedKeys={[page]} items={menuItems} onClick={({key})=>setPage(key as NavKey)}/>
- </Sider><Layout><Header className="portal-header"><Text strong>Портал кооператива</Text><Space><Avatar icon={<UserOutlined/>}/><Text>{session.user?.fullName??session.userId}</Text><Button type="text" icon={<LogoutOutlined/>} onClick={logout}>Выйти</Button></Space></Header><Content className="portal-content"><BulkImportPanel role={session.activeRole}/><Page page={page} session={session}/></Content></Layout></Layout></AntApp>;
+ </Sider><Layout><Header className="portal-header"><Text strong>Портал кооператива</Text><Space><MoscowClock onNavigate={()=>setPage("meetings")}/><Avatar icon={<UserOutlined/>}/><Text>{session.user?.fullName??session.userId}</Text><Button type="text" icon={<LogoutOutlined/>} onClick={logout}>Выйти</Button></Space></Header><Content className="portal-content"><div className="cabinet-widgets"><CabinetWeatherCalendar/></div><BulkImportPanel role={session.activeRole}/><Page page={page} session={session}/><div className="cabinet-gate-cameras"><GateCameras/></div></Content></Layout></Layout></AntApp>;
 }
