@@ -2202,3 +2202,23 @@ html[data-contrast="high"] :where(.portal-shell .ant-layout-sider,.portal-shell 
 html[data-contrast="high"] :where(.portal-shell .ant-menu-item-selected) { background:#0F8A92!important; }
 html[data-contrast="high"] :where(p,li,label,small,.ant-typography,.ant-typography-secondary,.portal-muted) { color:#000000!important;opacity:1!important; }
 html[data-contrast="high"] :where(.ant-card,.ant-input,.ant-select-selector,.ant-picker) { border:2px solid #122628!important; }
+
+
+/* Final semantic component overrides for every authenticated cabinet and page. */
+#root .ant-layout-sider,#root .ant-menu-dark,#root .ant-menu-dark>.ant-menu { background:#0B6E75!important; }
+#root .ant-menu-dark .ant-menu-item-selected,#root .ant-menu-dark .ant-menu-submenu-selected { background:#0F8A92!important;color:#FFFFFF!important; }
+#root .ant-menu-dark .ant-menu-item:hover,#root .ant-menu-dark .ant-menu-submenu-title:hover { color:#FFFFFF!important;background:rgba(255,255,255,.13)!important; }
+#root .ant-btn-primary,#root .ant-btn-primary:not(:disabled) { background:#0B6E75!important;border-color:#0B6E75!important;color:#FFFFFF!important; }
+#root .ant-btn-primary:hover,#root .ant-btn-primary:focus-visible { background:#0F8A92!important;border-color:#0F8A92!important;color:#FFFFFF!important; }
+#root .ant-progress-bg,#root .ant-switch-checked,#root .ant-checkbox-checked .ant-checkbox-inner,#root .ant-radio-checked .ant-radio-inner,#root .ant-slider-track { background:#0F8A92!important;border-color:#0F8A92!important; }
+#root .ant-tabs .ant-tabs-tab-active .ant-tabs-tab-btn,#root .ant-tabs .ant-tabs-tab:hover { color:#0B6E75!important; }
+#root .ant-tabs .ant-tabs-ink-bar { background:#0F8A92!important; }
+#root .ant-statistic-content-value,#root .ant-statistic-content-suffix { color:#0B6E75; }
+#root .ant-tag-blue,#root .ant-tag-geekblue,#root .ant-tag-cyan,#root .ant-tag-green,#root .ant-tag-processing { color:#0B6E75!important;background:#EBF7F6!important;border-color:#CFE3E2!important; }
+#root .ant-tag-orange,#root .ant-tag-gold,#root .ant-tag-yellow { color:#8A4E08!important;background:#FFF4E3!important;border-color:#E9D3B1!important; }
+#root :where(.ant-input,.ant-input-affix-wrapper,.ant-select-selector,.ant-picker,.ant-input-number) { border-color:#CFE3E2!important; }
+#root :where(.ant-input:focus,.ant-input-affix-wrapper-focused,.ant-select-focused .ant-select-selector,.ant-picker-focused,.ant-input-number-focused) { border-color:#0F8A92!important;box-shadow:0 0 0 3px rgba(15,138,146,.18)!important; }
+#root :where(.portal-shell,.portal-content,.portal-login-wrap,.ant-layout,.ant-layout-content) { background:#FAF7F0!important; }
+#root .public-landing .public-hero-copy h1.ant-typography,#root .public-landing .public-hero-title,#root .public-landing .hero-title-last { font-size:clamp(28px,3.6vw,44px)!important;line-height:1.15!important;letter-spacing:-.02em!important;white-space:normal!important; }
+#root .public-landing .public-hero-copy { padding:clamp(24px,3vw,36px)!important;display:flex!important;flex-direction:column!important;gap:16px!important;align-items:flex-start!important;text-align:left!important; }
+#root .public-landing :where(.public-messenger-card,.public-bot-card) { border:1px solid #CFE3E2!important;border-top:3px solid #0F8A92!important;background:#FFFFFF!important; }
