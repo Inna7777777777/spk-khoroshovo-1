@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Alert, Button, Card, List, Select, Spin, Tag, Typography } from 'antd';
 import { api } from '../lib/api';
 
-const { Title, Text, Paragraph } = Typography;
+const { Title, Text } = Typography;
 type Charge = { id:string; category:string; principalRub:string|number; plot:{plotNumber:string}; allocations?:Array<{amountRub:string|number}> };
 type Payment = { id:string; status:string; amountRub:string|number; fiscalUrl?:string|null; fiscalReceiptId?:string|null };
 const finalStatuses = new Set(['SUCCEEDED','FAILED','REFUNDED','AWAITING_MANUAL_REVIEW']);
@@ -18,6 +18,8 @@ export default function PaymentsPage() {
  const [busy,setBusy]=useState(false);
  const [idempotencyKey,setIdempotencyKey]=useState('');
  const [error,setError]=useState('');
+ const [copied,setCopied]=useState(false);
+ const qrImageUrl=useMemo(()=>qr?'https://api.qrserver.com/v1/create-qr-code/?format=svg&size=320x320&ecc=M&data='+encodeURIComponent(qr):'',[qr]);
  useEffect(()=>{let active=true;api<Charge[]>('billing/charges').then(data=>{if(active){setCharges(data);setPlot(data[0]?.plot.plotNumber??'');}}).catch(e=>{if(active)setError(e instanceof Error?e.message:'Не удалось загрузить начисления');}).finally(()=>{if(active)setLoading(false);});return()=>{active=false;};},[]);
  const plots=useMemo(()=>Array.from(new Set(charges.map(c=>c.plot.plotNumber))).sort((a,b)=>a.localeCompare(b,'ru',{numeric:true})),[charges]);
  const due=useMemo(()=>charges.filter(c=>c.plot.plotNumber===plot&&['MEMBERSHIP_FEE','ADDITIONAL_FEE','ELECTRICITY'].includes(c.category)).map(c=>({...c,outstanding:Math.max(0,Number(c.principalRub)-(c.allocations??[]).reduce((n,a)=>n+Number(a.amountRub),0))})).filter(c=>c.outstanding>0),[charges,plot]);
@@ -28,7 +30,15 @@ export default function PaymentsPage() {
  return <><Title level={2}>Начисления и оплата</Title>{error&&<Alert type="error" showIcon message={error} style={{marginBottom:12}}/>}
  <Card title="Начисления по участку" style={{marginBottom:16}}>{loading?<Spin/>:<><Text>Участок</Text><Select style={{width:'100%',margin:'8px 0 16px'}} value={plot||undefined} placeholder="Выбери участок" options={plots.map(v=>({value:v,label:'Участок №'+v}))} onChange={setPlot}/><List dataSource={due} locale={{emptyText:'Открытых начислений нет'}} renderItem={c=><List.Item onClick={()=>setChargeId(c.id)} style={{cursor:'pointer',background:chargeId===c.id?'#f6f2e9':undefined,padding:12}}><div><Text strong>{c.category==='MEMBERSHIP_FEE'?'Членские взносы':c.category==='ELECTRICITY'?'Электричество':'Целевой взнос'}</Text><div><Text type="secondary">К оплате: {c.outstanding.toLocaleString('ru-RU',{minimumFractionDigits:2,maximumFractionDigits:2})} ₽</Text></div></div><Tag color={chargeId===c.id?'green':'default'}>{chargeId===c.id?'Выбрано':'Выбрать'}</Tag></List.Item>}/>{due.some(c=>c.category==='ELECTRICITY')&&<Alert type="info" showIcon message="Электричество через СПК оплачивается только при отсутствии прямого договора с Мосэнерго." style={{marginTop:12}}/>}</>}</Card>
  <Card title="Способ оплаты"><Select style={{width:'100%',marginBottom:16}} value={method} onChange={value=>setMethod(value as 'SBP'|'CARD'|'GOST_QR_RECEIPT')} options={[{value:'SBP',label:'СБП'},{value:'CARD',label:'Банковская карта'},{value:'GOST_QR_RECEIPT',label:'Запасной QR-код по реквизитам СПК'}]}/><Button type="primary" block disabled={!chargeId||busy} loading={busy} onClick={()=>void pay()}>Оплатить</Button></Card>
- {qr&&<Card title="QR-строка по реквизитам СПК" style={{marginTop:16}}><Paragraph copyable>{qr}</Paragraph><Text type="secondary">Поступление проверяется вручную после зачисления средств на расчётный счёт.</Text></Card>}
+ {qr&&<Card title="QR-код для оплаты по реквизитам РСХБ" style={{marginTop:16}}>
+ <div style={{display:'flex',justifyContent:'center',padding:12}}><img src={qrImageUrl} alt="QR-код платёжного поручения СПК" width={280} height={280} style={{maxWidth:'100%',height:'auto',imageRendering:'pixelated'}}/></div>
+ <div style={{display:'flex',gap:8,flexWrap:'wrap',marginBottom:12}}>
+ <Button onClick={()=>{void navigator.clipboard.writeText(qr).then(()=>setCopied(true)).catch(()=>setError('Не удалось скопировать строку QR.'));}}>{copied?'Скопировано':'Копировать платёжную строку'}</Button>
+ <Button href={qrImageUrl} download="spk-payment-qr.svg" target="_blank">Скачать QR (SVG)</Button>
+ </div>
+ <Text type="secondary">Получатель: СПК «Хорошово-1». РСХБ. Назначение включает номер участка. Перед оплатой проверь сумму и назначение. Поступление проверяется вручную по выписке банка.</Text>
+ <details style={{marginTop:12}}><summary>Показать платёжную строку</summary><pre style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{qr}</pre></details>
+ </Card>}
  {paymentId&&<Card title="Проверка оплаты" style={{marginTop:16}}><Text>Платёж: {paymentId}</Text><div style={{marginTop:8}}>{payment?<><Tag color={payment.status==='SUCCEEDED'?'success':payment.status==='FAILED'?'error':'processing'}>{payment.status}</Tag><Text> {Number(payment.amountRub).toLocaleString('ru-RU',{minimumFractionDigits:2})} ₽</Text>{payment.fiscalUrl&&<div><a href={payment.fiscalUrl} target="_blank" rel="noreferrer">Фискальный чек</a></div>}</>:<><Spin size="small"/> Проверяем статус у сервера…</>}</div></Card>}
  </>;
 }
