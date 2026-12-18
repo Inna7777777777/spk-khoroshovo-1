@@ -1,0 +1,96 @@
+import { createHash, randomInt, randomUUID } from 'node:crypto';
+import bcrypt from 'bcryptjs';
+import type { PrismaClient } from '@spk/db';
+import { appendAuditLog } from '@spk/audit';
+import { ROLE_CODES, type RoleCode } from '@spk/permissions';
+import { requirePermission, type AuthenticatedActor } from './authorization.js';
+
+const elevated = new Set<RoleCode>(['ADMIN','CHAIRMAN','BOARD','ACCOUNTANT','AUDITOR']);
+const sha = (value: string) => createHash('sha256').update(value).digest('hex');
+const phonePattern = /^\+[1-9]\d{7,14}$/;
+const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+async function deliverEmail(to: string, code: string): Promise<'sent'|'not_configured'|'failed'> {
+  if (!process.env.SMTP_HOST || !process.env.SMTP_USER || !process.env.SMTP_PASSWORD || !process.env.SMTP_FROM) return 'not_configured';
+  try {
+    const nodemailer = await import('nodemailer');
+    const transport = nodemailer.default.createTransport({ host: process.env.SMTP_HOST, port: Number(process.env.SMTP_PORT || 587), secure: process.env.SMTP_SECURE === 'true', auth: { user: process.env.SMTP_USER, pass: process.env.SMTP_PASSWORD } });
+    await transport.sendMail({ from: process.env.SMTP_FROM, to, subject: 'Код подтверждения СПК Хорошово-1', text: `Код подтверждения: ${code}. Срок действия — 10 минут.` });
+    return 'sent';
+  } catch { return 'failed'; }
+}
+async function deliverPhone(to: string, code: string): Promise<'sent'|'not_configured'|'failed'> {
+  if (!process.env.SMS_GATEWAY_URL || !process.env.SMS_GATEWAY_TOKEN) return 'not_configured';
+  try {
+    const response = await fetch(process.env.SMS_GATEWAY_URL, { method: 'POST', headers: { authorization: `Bearer ${process.env.SMS_GATEWAY_TOKEN}`, 'content-type': 'application/json' }, body: JSON.stringify({ to, message: `Код подтверждения СПК: ${code}` }), signal: AbortSignal.timeout(8000) });
+    return response.ok ? 'sent' : 'failed';
+  } catch { return 'failed'; }
+}
+
+export async function createRegistration(db: PrismaClient, input: { plotNumber?: string; phone?: string; email?: string; password?: string; requestedRole?: string }, ip?: string) {
+  const plotNumber = input.plotNumber?.trim() ?? '', phone = input.phone?.trim() ?? '', email = input.email?.trim().toLowerCase() ?? '', requestedRole = input.requestedRole as RoleCode;
+  if (!plotNumber || plotNumber.length > 32 || !phonePattern.test(phone) || !emailPattern.test(email) || email.length > 254 || !input.password || input.password.length < 12 || input.password.length > 128 || !ROLE_CODES.includes(requestedRole)) throw new Error('REGISTRATION_INPUT_INVALID');
+  if (elevated.has(requestedRole) && !['ADMIN','CHAIRMAN','BOARD','ACCOUNTANT','AUDITOR'].includes(requestedRole)) throw new Error('REGISTRATION_ROLE_INVALID');
+  const plot = await db.plot.findUnique({ where: { plotNumber }, select: { id: true } });
+  if (!plot) throw new Error('REGISTRATION_PLOT_NOT_FOUND');
+  const duplicate = await db.registrationRequest.findFirst({ where: { approvalStatus: 'pending_approval', OR: [{ phone }, { email }] }, select: { id: true } });
+  const existingUser = await db.user.findFirst({ where: { OR: [{ phone }, { email }] }, select: { id: true } });
+  if (duplicate || existingUser) throw new Error('REGISTRATION_ALREADY_EXISTS');
+  const passwordHash = await bcrypt.hash(input.password, 12);
+  const request = await db.registrationRequest.create({ data: { plotNumber, phone, email, passwordHash, requestedRole } });
+  const emailCode = String(randomInt(100000, 1000000)), phoneCode = String(randomInt(100000, 1000000));
+  const expiresAt = new Date(Date.now() + 10 * 60_000);
+  await db.verificationCode.createMany({ data: [{ requestId: request.id, channel: 'email', codeHash: sha(emailCode), expiresAt }, { requestId: request.id, channel: 'phone', codeHash: sha(phoneCode), expiresAt }] });
+  const [emailDelivery, phoneDelivery] = await Promise.all([deliverEmail(email, emailCode), deliverPhone(phone, phoneCode)]);
+  await appendAuditLog(db, { action: 'AUTH_REGISTRATION_REQUESTED', entity: 'RegistrationRequest', entityId: request.id, meta: { requestedRole, emailDelivery, phoneDelivery }, ip });
+  return { requestId: request.id, approvalStatus: 'pending_approval', delivery: { email: emailDelivery, phone: phoneDelivery } };
+}
+
+export async function verifyRegistrationContact(db: PrismaClient, input: { requestId?: string; channel?: 'email'|'phone'; code?: string }, ip?: string) {
+  if (!input.requestId || !['email','phone'].includes(input.channel ?? '') || !/^\d{6}$/.test(input.code ?? '')) throw new Error('VERIFICATION_INPUT_INVALID');
+  const request = await db.registrationRequest.findUnique({ where: { id: input.requestId } });
+  if (!request || request.approvalStatus !== 'pending_approval') throw new Error('REGISTRATION_REQUEST_NOT_FOUND');
+  const code = await db.verificationCode.findFirst({ where: { requestId: request.id, channel: input.channel, consumedAt: null, expiresAt: { gt: new Date() } }, orderBy: { expiresAt: 'desc' } });
+  if (!code || code.attempts >= 5) throw new Error('VERIFICATION_CODE_EXPIRED_OR_LOCKED');
+  if (code.codeHash !== sha(input.code!)) {
+    await db.verificationCode.update({ where: { id: code.id }, data: { attempts: { increment: 1 } } });
+    await appendAuditLog(db, { action: 'AUTH_CONTACT_VERIFICATION_FAILED', entity: 'RegistrationRequest', entityId: request.id, meta: { channel: input.channel }, ip });
+    throw new Error('VERIFICATION_CODE_INVALID');
+  }
+  const now = new Date();
+  await db.$transaction(async tx => {
+    await tx.verificationCode.update({ where: { id: code.id }, data: { consumedAt: now } });
+    await tx.registrationRequest.update({ where: { id: request.id }, data: input.channel === 'email' ? { emailVerifiedAt: now } : { phoneVerifiedAt: now } });
+    await appendAuditLog(tx, { action: 'AUTH_CONTACT_VERIFIED', entity: 'RegistrationRequest', entityId: request.id, meta: { channel: input.channel }, ip });
+  });
+  return { verified: true, channel: input.channel };
+}
+
+export async function listRegistrationRequests(db: PrismaClient, actor: AuthenticatedActor) {
+  requirePermission(actor, 'users:manage');
+  return db.registrationRequest.findMany({ orderBy: { createdAt: 'desc' }, take: 200, select: { id: true, plotNumber: true, phone: true, email: true, requestedRole: true, emailVerifiedAt: true, phoneVerifiedAt: true, esiaVerifiedAt: true, approvalStatus: true, createdAt: true } });
+}
+
+export async function decideRegistration(db: PrismaClient, actor: AuthenticatedActor, requestId: string, decision: 'approve'|'reject', ip?: string) {
+  requirePermission(actor, 'users:manage');
+  const request = await db.registrationRequest.findUnique({ where: { id: requestId } });
+  if (!request || request.approvalStatus !== 'pending_approval') throw new Error('REGISTRATION_REQUEST_NOT_PENDING');
+  if (decision === 'approve') {
+    if (!request.emailVerifiedAt || !request.phoneVerifiedAt) throw new Error('REGISTRATION_CONTACTS_NOT_VERIFIED');
+    const role = request.requestedRole as RoleCode;
+    const user = await db.$transaction(async tx => {
+      const created = await tx.user.create({ data: { email: request.email, phone: request.phone, fullName: `Участник участка ${request.plotNumber}`, passwordHash: request.passwordHash, activeRole: elevated.has(role) ? 'GARDENER_MEMBER' : role } });
+      await tx.userRole.create({ data: { userId: created.id, role: elevated.has(role) ? 'GARDENER_MEMBER' : role } });
+      if (elevated.has(role)) await tx.registrationRequest.update({ where: { id: request.id }, data: { approvalStatus: 'approved' } });
+      else await tx.registrationRequest.update({ where: { id: request.id }, data: { approvalStatus: 'approved' } });
+      await appendAuditLog(tx, { actorId: actor.userId, action: 'AUTH_REGISTRATION_APPROVED', entity: 'RegistrationRequest', entityId: request.id, meta: { grantedRole: elevated.has(role) ? 'GARDENER_MEMBER' : role, elevatedRoleRequiresSeparateAdminGrant: elevated.has(role) }, ip });
+      return created;
+    });
+    return { approvalStatus: 'approved', userId: user.id, grantedRole: elevated.has(role) ? 'GARDENER_MEMBER' : role, elevatedRolePendingSeparateGrant: elevated.has(role) };
+  }
+  await db.$transaction(async tx => {
+    await tx.registrationRequest.update({ where: { id: request.id }, data: { approvalStatus: 'rejected' } });
+    await appendAuditLog(tx, { actorId: actor.userId, action: 'AUTH_REGISTRATION_REJECTED', entity: 'RegistrationRequest', entityId: request.id, ip });
+  });
+  return { approvalStatus: 'rejected' };
+}
