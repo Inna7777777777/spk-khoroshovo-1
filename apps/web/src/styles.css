@@ -2917,3 +2917,30 @@ html[data-contrast="high"] .ant-card,html[data-contrast="high"] .public-info-car
   #root .public-landing p,#root .portal-content p,#root .local-cabinet p,
   #root .accounting-cabinet p,#root .admin-console p {font-size:16px;}
 }
+
+/* Pinned payment announcement and redesigned Moscow clock. */
+#root .public-announcement-payment{margin:12px 0;padding:16px 18px;border:1px solid #E8D8B8;border-left:4px solid #C79248;border-radius:12px;background:linear-gradient(135deg,#FFFFFF 0%,#FBF6EC 100%);box-shadow:0 5px 16px rgba(11,110,117,.07);}
+#root .public-announcement-payment .public-payment-title{display:block;margin:0 0 10px;color:#0B5E64;font-size:17px;font-weight:800;line-height:1.35;}
+#root .public-announcement-payment p{margin:0 0 10px;}
+#root .public-payment-table-wrap{width:100%;margin:12px 0 14px;overflow-x:auto;overscroll-behavior-x:contain;border:1px solid #E7D9BF;border-radius:9px;background:rgba(255,255,255,.78);}
+#root .public-payment-table{width:100%;min-width:300px;border-collapse:collapse;table-layout:fixed;font-variant-numeric:tabular-nums;}
+#root .public-payment-table th,#root .public-payment-table td{padding:8px 10px;border-bottom:1px solid #EEE4D2;text-align:left;vertical-align:top;line-height:1.4;font-size:14px;font-variant-numeric:tabular-nums;}
+#root .public-payment-table thead th{color:#0B5E64;background:#EAF5F3;font-weight:800;}
+#root .public-payment-table tbody th{width:31%;color:#765322;font-weight:700;}
+#root .public-payment-table td{color:#172F31;overflow-wrap:anywhere;word-break:normal;}
+#root .public-payment-table tr:last-child th,#root .public-payment-table tr:last-child td{border-bottom:0;}
+#root .public-announcement-payment ol{margin:0 0 12px;padding-left:24px;}
+#root .public-announcement-payment li{padding-left:3px;margin:3px 0;}
+#root .public-announcement-payment .ant-btn{margin-top:4px;}
+#root .moscow-clock-link,#root .moscow-clock-link:visited,#root .moscow-clock-link:hover,#root .moscow-clock-link:active,#root .moscow-clock-link:focus-visible{display:inline-flex;flex-direction:row;align-items:center;justify-content:center;gap:9px;padding:6px 14px;border:1.5px solid #D9A45B;border-radius:14px;color:#FFFFFF!important;background:linear-gradient(135deg,#0B6E75 0%,#10848C 100%);box-shadow:0 6px 16px rgba(11,110,117,.22);font-size:16px;font-weight:800;line-height:1.2;white-space:nowrap;font-variant-numeric:tabular-nums;text-decoration:none!important;transition:transform .18s ease,box-shadow .18s ease,border-color .18s ease;}
+#root .moscow-clock-link:hover{color:#FFFFFF!important;border-color:#F0BE6E;box-shadow:0 9px 20px rgba(11,110,117,.28),0 0 0 2px rgba(240,190,110,.16);transform:translateY(-1px);text-decoration:none!important;}
+#root .moscow-clock-link:focus-visible{text-decoration:none!important;}
+#root .moscow-clock-link .moscow-clock-dot{display:inline-block;flex:0 0 8px;width:8px;height:8px;border-radius:50%;background:#F0BE6E;box-shadow:0 0 0 3px rgba(240,190,110,.18);}
+#root .moscow-clock-link .moscow-clock-time{color:#FFFFFF!important;font-size:16px;font-weight:800;letter-spacing:.025em;font-variant-numeric:tabular-nums;text-decoration:none!important;}
+#root .moscow-clock-link .moscow-clock-meta{display:inline!important;margin:0!important;color:#FCE6BC!important;font-size:12px!important;font-weight:600!important;line-height:1.2;white-space:nowrap;text-decoration:none!important;}
+#root .moscow-clock-link *,#root .moscow-clock-link *:hover,#root .moscow-clock-link *:focus-visible{text-decoration:none!important;}
+@media(prefers-reduced-motion:no-preference){#root .moscow-clock-link .moscow-clock-dot{animation:moscow-clock-pulse 1.8s ease-in-out infinite;}@keyframes moscow-clock-pulse{0%,100%{opacity:1;transform:scale(1);box-shadow:0 0 0 3px rgba(240,190,110,.18);}50%{opacity:.72;transform:scale(.82);box-shadow:0 0 0 6px rgba(240,190,110,.08);}}}
+html[data-contrast="high"] #root .moscow-clock-link,html[data-large-text="true"] #root .moscow-clock-link{color:#FFFFFF!important;background:#000000!important;border:2px solid #FFFFFF!important;box-shadow:0 0 0 2px #000000,0 0 0 4px #FFFFFF!important;}
+html[data-contrast="high"] #root .moscow-clock-link .moscow-clock-time,html[data-contrast="high"] #root .moscow-clock-link .moscow-clock-meta,html[data-large-text="true"] #root .moscow-clock-link .moscow-clock-time,html[data-large-text="true"] #root .moscow-clock-link .moscow-clock-meta{color:#FFFFFF!important;}
+html[data-contrast="high"] #root .moscow-clock-link .moscow-clock-dot,html[data-large-text="true"] #root .moscow-clock-link .moscow-clock-dot{background:#FFFFFF;box-shadow:0 0 0 3px #000000;}
+@media(max-width:480px){#root .public-announcement-payment{padding:13px 12px;}#root .moscow-clock-link{gap:7px;padding:6px 10px;}#root .moscow-clock-link .moscow-clock-meta{font-size:11px!important;}}
