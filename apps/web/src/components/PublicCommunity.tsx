@@ -26,7 +26,7 @@ export default function PublicCommunity({onLogin}:Props){
   setLoading(true);setNeedsAuth(false);
   try{
    if(local){const [c,f,m]=await Promise.all([dataAdapter.readSnapshot<Entry[]>(CHAT_KEY),dataAdapter.readSnapshot<Entry[]>(FORUM_KEY),dataAdapter.readSnapshot<LocalForumState>(FORUM_LOCAL_KEY)]);setChat(c??[]);setTopics(f??[]);setForumState(m??emptyForumState);}
-   else{const [c,f]=await Promise.all([dataAdapter.request<Entry[]>('chat/general/messages?take=50'),dataAdapter.listForumTopics<Entry>()]);const rows=Array.isArray(f)?f:[];setChat(Array.isArray(c)?c:[]);setTopics(rows);setForumState(emptyForumState);setSelectedTopic(current=>current?rows.find(x=>x.id===current.id)??current:rows[0]??null);}
+   else{const [c,f,m]=await Promise.all([dataAdapter.request<Entry[]>('chat/general/messages?take=50'),dataAdapter.listForumTopics<Entry>(),dataAdapter.readSnapshot<LocalForumState>(FORUM_LOCAL_KEY)]);const rows=Array.isArray(f)?f:[];setChat(Array.isArray(c)?c:[]);setTopics(rows);setForumState({...emptyForumState,categories:m?.categories??{}});setSelectedTopic(current=>current?rows.find(x=>x.id===current.id)??current:rows[0]??null);}
   }catch(error){if(error instanceof Error&&['SESSION_EXPIRED','UNAUTHENTICATED','ACCESS_DENIED'].includes(error.message))setNeedsAuth(true);else message.error('Не удалось загрузить сообщения и темы.');}
   finally{setLoading(false);}
  },[local]);
