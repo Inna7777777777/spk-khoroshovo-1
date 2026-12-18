@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Alert, Button, Card, Col, Modal, Progress, Row, Segmented, Skeleton, Space, Tag, Typography } from 'antd';
+import { Alert, Button, Card, Col, message, Modal, Progress, Row, Segmented, Skeleton, Space, Tag, Typography } from 'antd';
 import { BUDGET_PERIODS, calculateBudgetPeriod, dataAdapter, isValidAccessPointCoordinates, type AccessPoint, type BudgetPeriod, type BudgetPeriodId } from '../lib/dataAdapter';
 import PublicCalendarRadio from './PublicCalendarRadio';
 import SiteContacts from './SiteContacts';
@@ -19,7 +19,9 @@ type WeatherData = {
   sourceAvailable?: boolean;
   flags?: { frost?: boolean; strongWind?: boolean; snowfall?: boolean; rain?: boolean };
 };
-type Announcement = { id?: string; title: string; body: string; publishedAt?: string };
+type Announcement = { id?: string; title: string; body: string; publishedAt?: string; pinned?: boolean; kind?: 'payment-details'; intro?: string; paymentDetails?: Array<{label:string;value:string}>; paymentNote?: string; paymentPurposes?: string[]; paymentFooter?: string };
+const PAYMENT_ANNOUNCEMENT: Announcement = {"id":"payment-details","pinned":true,"kind":"payment-details","title":"Напоминание: реквизиты для оплаты взносов и электричества","intro":"Оплачивать взносы по членским и целевым взносам необходимо по следующим реквизитам:","body":"Оплачивать взносы по членским и целевым взносам необходимо по следующим реквизитам:","paymentDetails":[{"label":"ИНН","value":"7720352009"},{"label":"КПП","value":"772401001"},{"label":"ОГРН","value":"1167746829579"},{"label":"Р/с","value":"40703810663070000020"},{"label":"Банк","value":"Московский РФ АО «Россельхозбанк» г. Москва"},{"label":"К/с","value":"30101810045250000430"},{"label":"БИК","value":"044525430"}],"paymentNote":"Не забывайте указывать номер участка и назначение платежа. Назначение платежа может быть:","paymentPurposes":["Членские взносы","Целевой взнос","Электричество"],"paymentFooter":"Электричество оплачивается тоже на этот р/с, но только теми, кто не подписывал прямые договоры с Мосэнерго."};
+const withPaymentAnnouncement = (items: Announcement[] | null | undefined): Announcement[] => [PAYMENT_ANNOUNCEMENT, ...(items ?? []).filter(item => item.id !== PAYMENT_ANNOUNCEMENT.id)];
 type PublicMeeting = { id: string; title: string; date: string; detail?: string; startsAt?: string };
 type MeetingData = { id: string; title: string; date?: string; quorum?: string; points?: string[]; startsAt?: string; form?: string; documents?: PublicDocument[] };
 type BudgetLine = { id: string; label: string; planRub: number | null; spentRub: number | null; note?: string; documents?: PublicDocument[] };
@@ -128,7 +130,7 @@ function normaliseMeetings(items: MeetingData[]): PublicMeeting[] {
 const IMPORT_STORAGE_KEY = 'spk-imported-public-data-v1';
 function applyImportedSections(data: LoadedPublicData, imported: Record<string, unknown>): LoadedPublicData {
   const content = { ...data.content };
-  const announcements = [...data.announcements];
+  const announcements = withPaymentAnnouncement(data.announcements);
   const meetings = [...data.meetings];
   const items = (key:string): any[] => {
     const section = imported[key] as { items?: any[] } | undefined;
@@ -139,7 +141,7 @@ function applyImportedSections(data: LoadedPublicData, imported: Record<string, 
   if (imported.membershipBudget) content.budget = ((imported.membershipBudget as {lines?:BudgetLine[]}).lines ?? []) as BudgetLine[];
   if (imported.targetBudget) content.targetBudget = ((imported.targetBudget as {lines?:BudgetLine[]}).lines ?? []) as BudgetLine[];
   if (imported.documents) content.documents = [...(content.documents ?? []).filter(d=>!items('documents').some(x=>x.id===d.id)), ...items('documents')] as PublicDocument[];
-  if (imported.announcements) announcements.splice(0,announcements.length,...items('announcements').map((v:any,i)=>({id:String(v.id??'import-'+i),title:String(v.title??'Объявление'),body:String(v.body??''),publishedAt:v.publishedAt})));
+  if (imported.announcements) announcements.splice(0,announcements.length,...withPaymentAnnouncement(items('announcements') as Announcement[]));
   if (imported.meetings) meetings.splice(0,meetings.length,...items('meetings').map((v:any,i)=>({id:String(v.id??'import-'+i),title:String(v.title??'Собрание'),date:String(v.date??v.body??'Дата не указана')})));
   return { ...data, content, announcements, meetings };
 }
@@ -196,7 +198,7 @@ async function fetchApiData(force: boolean): Promise<LoadedPublicData> {
         messengerLinks:mergeServerBotUrls(sectionItems('messengerLinks',messengersFallback) as MessengerLink[]),
         documents:sectionItems('documents',base.documents??[]) as PublicDocument[],
       },
-      announcements:sectionItems('announcements',announcementsFallback) as Announcement[],
+      announcements:withPaymentAnnouncement(sectionItems('announcements',announcementsFallback) as Announcement[]),
       meetings:[
         ...normaliseMeetings(Array.isArray(landing.meetings)?landing.meetings:[]),
         ...sectionItems('meetings',[]).map((m:any,i:number)=>({id:String(m.id??'import-'+i),title:String(m.title??'Собрание'),date:String(m.date??m.body??'Дата не указана')})),
@@ -240,7 +242,7 @@ async function fetchApiData(force: boolean): Promise<LoadedPublicData> {
       accessPoints,
       messengerLinks: mergeServerBotUrls(messengers),
     },
-    announcements,
+    announcements:withPaymentAnnouncement(announcements),
     meetings: normaliseMeetings(meetings),
     weather,
     weatherFallback: landing.weatherFallback ?? (await fetchJson<{ message?: string }>(`${import.meta.env.BASE_URL}data/weather-fallback.json`, force)).message ?? '',
@@ -289,7 +291,7 @@ export async function loadPublicData(force = false): Promise<LoadedPublicData> {
   const budgetPeriods = Object.fromEntries(periodPairs) as PublicContent['budgetPeriods'];
   const result: LoadedPublicData = {
     content: { ...landing, infrastructure, budget, targetBudget, budgetPeriods, accessPoints, messengerLinks: messengers },
-    announcements,
+    announcements:withPaymentAnnouncement(announcements),
     meetings: normaliseMeetings(meetings),
     weather: null,
     weatherFallback: weatherFallbackData.message ?? '',
@@ -313,7 +315,7 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
   const [loading, setLoading] = useState(!initialData);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [lastUpdated, setLastUpdated] = useState<string | null>(initialData?.updatedAt ?? null);
-  const [announcements, setAnnouncements] = useState<Announcement[]>(initialData?.announcements ?? []);
+  const [announcements, setAnnouncements] = useState<Announcement[]>(withPaymentAnnouncement(initialData?.announcements));
   const [weather, setWeather] = useState<WeatherData | null>(initialData?.weather ?? null);
   const [weatherFallbackText, setWeatherFallbackText] = useState(initialData?.weatherFallback ?? '');
   const [meetings, setMeetings] = useState<PublicMeeting[]>(initialData?.meetings ?? []);
@@ -322,6 +324,26 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
   const [budgetQuery, setBudgetQuery] = useState('');
   const [budgetSort, setBudgetSort] = useState<'label' | 'plan'>('label');
   const [selectedPoint, setSelectedPoint] = useState(-1);
+  const copyPaymentDetails = async () => {
+    const notice = announcements.find(item => item.kind === 'payment-details') ?? PAYMENT_ANNOUNCEMENT;
+    const lines = [notice.title,
+      ...(notice.paymentDetails ?? PAYMENT_ANNOUNCEMENT.paymentDetails!).map(row => `${row.label}: ${row.value}`),
+      notice.paymentNote ?? PAYMENT_ANNOUNCEMENT.paymentNote!,
+      ...(notice.paymentPurposes ?? PAYMENT_ANNOUNCEMENT.paymentPurposes!).map((purpose,index) => `${index+1}. ${purpose}`),
+      notice.paymentFooter ?? PAYMENT_ANNOUNCEMENT.paymentFooter!];
+    const value = lines.join('\n');
+    try {
+      if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(value);
+      else {
+        const field = document.createElement('textarea'); field.value = value;
+        field.setAttribute('readonly',''); field.style.position = 'fixed'; field.style.opacity = '0';
+        document.body.appendChild(field); field.select();
+        const copied = document.execCommand('copy'); field.remove();
+        if (!copied) throw new Error('Clipboard copy failed');
+      }
+      message.success('Реквизиты скопированы');
+    } catch { message.error('Не удалось скопировать реквизиты. Выделите и скопируйте их вручную.'); }
+  };
   const [territoryPlanOpen, setTerritoryPlanOpen] = useState(false);
   const [selectedPlan, setSelectedPlan] = useState<'territory'|'topo'>('territory');
   const [documentCategory, setDocumentCategory] = useState('all');
@@ -381,7 +403,7 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
 
   const applyLoadedData = useCallback((data: LoadedPublicData) => {
     setContent(data.content);
-    setAnnouncements(data.announcements);
+    setAnnouncements(withPaymentAnnouncement(data.announcements));
     setMeetings(data.meetings);
     setWeather(data.weather);
     setWeatherFallbackText(data.weatherFallback);
@@ -449,7 +471,7 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
       const detail = (event as CustomEvent<Record<string, unknown>> | undefined)?.detail;
       const imported = detail ?? readImportedSections();
       setContent(current => current ? applyImportedSections({content:current,announcements,meetings,weather,weatherFallback:weatherFallbackText,updatedAt:lastUpdated??new Date().toISOString()}, imported).content : current);
-      if (imported.announcements) setAnnouncements(((imported.announcements as {items?:Announcement[]}).items ?? []));
+      if (imported.announcements) setAnnouncements(withPaymentAnnouncement((imported.announcements as {items?:Announcement[]}).items ?? []));
       if (imported.meetings) setMeetings(((imported.meetings as {items?:MeetingData[]}).items ?? []).map((m:any,i)=>({id:String(m.id??i),title:String(m.title??'Собрание'),date:String(m.date??m.body??'Дата не указана')})));
     };
     window.addEventListener('spk-imported-data-changed', sync);
@@ -584,9 +606,18 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
             <p><a href="https://yandex.ru/pogoda/?lat=55.1417&lon=38.8144" target="_blank" rel="noopener noreferrer">Прогноз Яндекс Погоды по координатам СПК</a></p>
           </Card>
           <Card className="public-info-card public-announcements-card" title={<><CalendarOutlined /> Объявления</>}>
-            {announcements.length ? announcements.map((item, index) => <article className="public-announcement" key={item.id ?? index}>
-              <strong>{item.title}</strong><p>{item.body}</p>{item.publishedAt && <small>{item.publishedAt}</small>}
-            </article>) : <p className="public-empty-state">Здесь будут появляться объявления правления и важные новости кооператива.</p>}
+            {announcements.length ? announcements.map((item, index) => item.kind === 'payment-details' ? <article className="public-announcement public-announcement-payment" key={item.id ?? index}>
+              <strong className="public-payment-title">{item.title}</strong><p>{item.intro ?? item.body}</p>
+              <div className="public-payment-table-wrap" role="region" aria-label="Банковские реквизиты" tabIndex={0}>
+                <table className="public-payment-table"><thead><tr><th scope="col">Реквизит</th><th scope="col">Значение</th></tr></thead>
+                  <tbody>{(item.paymentDetails ?? PAYMENT_ANNOUNCEMENT.paymentDetails ?? []).map(row => <tr key={row.label}><th scope="row">{row.label}</th><td>{row.value}</td></tr>)}</tbody>
+                </table>
+              </div>
+              <p>{item.paymentNote ?? PAYMENT_ANNOUNCEMENT.paymentNote}</p>
+              <ol>{(item.paymentPurposes ?? PAYMENT_ANNOUNCEMENT.paymentPurposes ?? []).map(purpose => <li key={purpose}>{purpose}</li>)}</ol>
+              <p>{item.paymentFooter ?? PAYMENT_ANNOUNCEMENT.paymentFooter}</p>
+              <Button type="primary" onClick={() => void copyPaymentDetails()}>Скопировать реквизиты</Button>
+            </article> : <article className="public-announcement" key={item.id ?? index}><strong>{item.title}</strong><p>{item.body}</p>{item.publishedAt && <small>{item.publishedAt}</small>}</article>) : <p className="public-empty-state">Здесь будут появляться объявления правления и важные новости кооператива.</p>}
           </Card>
         </Col>
       </Row>
