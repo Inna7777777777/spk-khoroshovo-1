@@ -584,28 +584,15 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
 
     <section className="public-section public-reveal" id="open-info">
       <div className="public-section-heading"><div><Text className="public-eyebrow">ЖИЗНЬ КООПЕРАТИВА</Text><Title level={2}>Что происходит</Title></div><Text type="secondary">Публичные сведения и полезные обновления</Text></div>
-      <Row gutter={[18, 18]}>
-        <Col xs={24} lg={14}>
-          <Card className="public-info-card public-infrastructure-card" title={<><ThunderboltOutlined /> Инфраструктура</>}>
-            {content.infrastructure.map(item => <div className="public-status-row" key={item.id}>
-              <div><strong>{item.title}</strong><p>{item.detail}</p></div>
-              <span className="public-evidence-label">По опубликованным материалам: {item.stateLabel}</span>
-            </div>)}
-            <p className="public-source-note">Статусы и пояснения приведены по имеющимся документам и обращениям. Это не онлайн-мониторинг оборудования.</p>
-          </Card>
-        </Col>
-        <Col xs={24} lg={10}>
-          <Card id="weather" className="public-weather-card public-bento-card" title={<><WifiOutlined /> Погода в Хорошово</>}>
-            {weather ? <>
-              <div className="public-weather-main"><strong>{weather.current.temperatureC}°</strong><span>Текущая температура</span></div>
-              <div className="public-weather-stats"><span>Ветер <b>{weather.current.windSpeedKmh} км/ч</b></span><span>Осадки <b>{weather.current.precipitationMm} мм</b></span></div>
-              <Space wrap>{weather.flags?.frost && <Tag color="blue">Заморозки</Tag>}{weather.flags?.strongWind && <Tag color="orange">Сильный ветер</Tag>}{weather.flags?.snowfall && <Tag color="blue">Снег</Tag>}{weather.flags?.rain && <Tag color="cyan">Дождь</Tag>}</Space>
-              {weather.daily?.length ? <div className="public-weather-forecast" aria-label="Прогноз на ближайшие дни">{weather.daily.slice(0,7).map(day=><div key={day.date}><strong>{new Intl.DateTimeFormat('ru-RU',{weekday:'short',day:'numeric',month:'short'}).format(new Date(day.date+'T12:00:00'))}</strong><span>{Math.round(day.minC)}…{Math.round(day.maxC)}°</span><small>Осадки {day.precipitationMm} мм · ветер {Math.round(day.maxWindKmh)} км/ч</small></div>)}</div> : null}
-              {weather.sourceAvailable===false&&<Text type="secondary">Показаны последние доступные данные.</Text>}
-            </> : <div className="public-weather-fallback"><span className="weather-sun">☀</span><strong>Погода меняется — планы остаются</strong><p>{weatherFallbackText}</p></div>}
-            <p><a href="https://yandex.ru/pogoda/?lat=55.1417&lon=38.8144" target="_blank" rel="noopener noreferrer">Прогноз Яндекс Погоды по координатам СПК</a></p>
-          </Card>
-          <Card className="public-info-card public-announcements-card" title={<><CalendarOutlined /> Объявления</>}>
+      <div className="public-open-info-stack">
+        <Card className="public-info-card public-infrastructure-card" title={<><ThunderboltOutlined /> Инфраструктура</>}>
+          {content.infrastructure.map(item => <div className="public-status-row" key={item.id}>
+            <div><strong>{item.title}</strong><p>{item.detail}</p></div>
+            <span className="public-evidence-label">По опубликованным материалам: {item.stateLabel}</span>
+          </div>)}
+          <p className="public-source-note">Статусы и пояснения приведены по имеющимся документам и обращениям. Это не онлайн-мониторинг оборудования.</p>
+        </Card>
+                  <Card className="public-info-card public-announcements-card" title={<><CalendarOutlined /> Объявления</>}>
             {announcements.length ? announcements.map((item, index) => item.kind === 'payment-details' ? <article className="public-announcement public-announcement-payment" key={item.id ?? index}>
               <strong className="public-payment-title">{item.title}</strong><p>{item.intro ?? item.body}</p>
               <div className="public-payment-table-wrap" role="region" aria-label="Банковские реквизиты" tabIndex={0}>
@@ -619,8 +606,7 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
               <Button type="primary" onClick={() => void copyPaymentDetails()}>Скопировать реквизиты</Button>
             </article> : <article className="public-announcement" key={item.id ?? index}><strong>{item.title}</strong><p>{item.body}</p>{item.publishedAt && <small>{item.publishedAt}</small>}</article>) : <p className="public-empty-state">Здесь будут появляться объявления правления и важные новости кооператива.</p>}
           </Card>
-        </Col>
-      </Row>
+      </div>
     </section>
 
     <section className="public-section public-budget-section public-reveal" id="budget">
@@ -671,7 +657,16 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
             <CalendarOutlined /><div><button type="button" className="public-event-title" onClick={()=>setSelectedPublicEvent({id:item.id,title:item.title,date:item.date,category:"Собрание",description:item.detail??"Информация о собрании доступна в личном кабинете.",target:"meetings"})}>{item.title}</button><span>{item.date}</span></div>
           </article>) : <p className="public-empty-state">Ближайшие даты собраний пока не опубликованы.</p>}
         </div>
-        <div className="public-calendar-featured"><div className="public-calendar-featured-label"><CalendarOutlined /> Календарь собраний и событий · месяц целиком</div><PublicCalendarRadio events={publicCalendarItems} onLogin={()=>onLogin()} /></div>
+        <div className="public-calendar-featured"><div className="public-calendar-featured-label"><CalendarOutlined /> Календарь собраний и событий · месяц целиком</div><PublicCalendarRadio events={publicCalendarItems} onLogin={()=>onLogin()} weather={<Card id="weather" className="public-weather-card public-bento-card" title={<><WifiOutlined /> Погода в Хорошово</>}>
+  {weather ? <>
+    <div className="public-weather-main"><strong>{weather.current.temperatureC}°</strong><span>Текущая температура</span></div>
+    <div className="public-weather-stats"><span>Ветер <b>{weather.current.windSpeedKmh} км/ч</b></span><span>Осадки <b>{weather.current.precipitationMm} мм</b></span></div>
+    <Space wrap>{weather.flags?.frost && <Tag color="blue">Заморозки</Tag>}{weather.flags?.strongWind && <Tag color="orange">Сильный ветер</Tag>}{weather.flags?.snowfall && <Tag color="blue">Снег</Tag>}{weather.flags?.rain && <Tag color="cyan">Дождь</Tag>}</Space>
+    {weather.daily?.length ? <div className="public-weather-forecast" aria-label="Прогноз на ближайшие дни">{weather.daily.slice(0,7).map(day=><div key={day.date}><strong>{new Intl.DateTimeFormat('ru-RU',{weekday:'short',day:'numeric',month:'short'}).format(new Date(day.date+'T12:00:00'))}</strong><span>{Math.round(day.minC)}…{Math.round(day.maxC)}°</span><small>Осадки {day.precipitationMm} мм · ветер {Math.round(day.maxWindKmh)} км/ч</small></div>)}</div> : null}
+    {weather.sourceAvailable===false&&<Text type="secondary">Показаны последние доступные данные.</Text>}
+  </> : <div className="public-weather-fallback"><span className="weather-sun">☀</span><strong>Погода меняется — планы остаются</strong><p>{weatherFallbackText}</p></div>}
+  <p><a href="https://yandex.ru/pogoda/?lat=55.1417&lon=38.8144" target="_blank" rel="noopener noreferrer">Прогноз Яндекс Погоды по координатам СПК</a></p>
+</Card>} /></div>
         <div className="public-meetings">{publicCalendarItems.map(item => <article className="public-meeting" key={item.id}><CalendarOutlined /><div><button type="button" className="public-event-title" onClick={()=>setSelectedPublicEvent(item)}>{item.title}</button><span>{item.date}{" · "}{item.category}</span></div></article>)}</div>
         <p className="public-source-note">В списке могут отображаться как опубликованные сведения, так и действующие регламентные положения. Проект протокола не означает, что документ подписан.</p>
         {apiEnabled && <Button type="link" onClick={()=>onLogin()}>Документы и решения в кабинете <ArrowRightOutlined /></Button>}
