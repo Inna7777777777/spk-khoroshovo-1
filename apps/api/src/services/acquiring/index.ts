@@ -140,7 +140,7 @@ function createCloudPayments(): AcquiringProvider {
   };
 }
 function createRshb(): AcquiringProvider {
-  const base = env('RSHB_ACQUIRING_BASE_URL').replace(/\\/+$/, '');
+  const base = env('RSHB_ACQUIRING_BASE_URL').replace(/\/+$/, '');
   const auth = () => {
     const params = new URLSearchParams();
     if (env('RSHB_ACQUIRING_TOKEN')) params.set('token', env('RSHB_ACQUIRING_TOKEN'));
@@ -149,9 +149,9 @@ function createRshb(): AcquiringProvider {
   };
   const endpoint = (pathName: string, fallback: string) => {
     const path = env(pathName) || fallback;
-    if (/^https:\\/\\//i.test(path)) return path;
+    if (/^https:\/\/\//i.test(path)) return path;
     if (path.startsWith('/')) return new URL(path, base).toString();
-    return base + '/' + path.replace(/^\\/+/, '');
+    return base + '/' + path.replace(/^\/+/, '');
   };
   const postForm = async (url: string, values: URLSearchParams) => {
     const response = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: values.toString() });
@@ -169,7 +169,7 @@ function createRshb(): AcquiringProvider {
     const list = Array.isArray(state.merchantOrderParams) ? state.merchantOrderParams : [];
     const found = list.find((item: any) => item?.name === 'plotNumber')?.value;
     if (found) return String(found);
-    return String(state.orderDescription ?? '').match(/участок\\s*№\\s*([^\\s)]+)/i)?.[1] ?? '';
+    return String(state.orderDescription ?? '').match(/участок\s*№\s*([^\s)]+)/i)?.[1] ?? '';
   };
   return {
     async createIntent(input: IntentInput) {
