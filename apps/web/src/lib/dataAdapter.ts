@@ -176,7 +176,7 @@ export class DataAdapter {
   async loadCaptcha(): Promise<CaptchaChallenge> {
     if (this.isStatic) { const a=Math.floor(Math.random()*8)+2,b=Math.floor(Math.random()*8)+2; return {provider:'hmac',question:'Сколько будет '+a+' + '+b+'?',localAnswer:String(a+b),expiresAt:new Date(Date.now()+5*60_000).toISOString()}; }
     const response=await this.request<CaptchaChallenge & {captchaProvider?:CaptchaProvider}>('auth/captcha'); const config=getRuntimeConfig();
-    return {...response,provider:config.captchaProvider??response.captchaProvider??response.provider,siteKey:config.captchaSiteKey};
+    return {...response,provider:response.captchaProvider??response.provider??config.captchaProvider??'hmac',siteKey:config.captchaSiteKey};
   }
   async submitRegistration(input:RegistrationInput):Promise<RegistrationResult>{ return this.request<RegistrationResult>('auth/register',{method:'POST',body:JSON.stringify(input)}); }
   async verifyRegistrationContact(requestId:string,channel:'phone'|'email',code:string):Promise<{verified:boolean;channel:string}>{ return this.request('auth/verify-contact',{method:'POST',body:JSON.stringify({requestId,channel,code})}); }
