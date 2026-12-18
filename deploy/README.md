@@ -148,7 +148,7 @@ bash deploy/bootstrap-all.sh
 bash deploy/bootstrap-all.sh --mode api --api-url https://api.example.ru/api
 ```
 
-Нужны авторизованные CLI `yc` (Yandex Cloud), `gh` (GitHub CLI), `jq` и AWS CLI (для отдельной загрузки runtime-файла в обоих режимах). До запуска настрой профиль `yc` и авторизуй `gh` с правами на управление бакетом/IAM и GitHub Actions Variables/Secrets в репозитории. Скрипт запросит folder ID и имя бакета (по умолчанию `spk-khoroshovo-1-web`), создаст/проверит бакет, настроит website index/error на `index.html`, назначит сервисному аккаунту `storage.uploader`, выпустит статический ключ и передаст значения в GitHub Variables/Secrets. Секретный ключ не печатается; при повторном запуске выпускается новый ключ и обновляются GitHub Secrets.
+Нужны авторизованные CLI `yc` (Yandex Cloud), `gh` (GitHub CLI), а также `jq`, `curl` и AWS CLI. До запуска настрой профиль `yc` и авторизуй `gh` с правами на управление бакетом/IAM и GitHub Actions Variables/Secrets в репозитории. Скрипт запросит folder ID и имя бакета (по умолчанию `spk-khoroshovo-1-web`), создаст/проверит бакет, настроит website index/error на `index.html`, назначит сервисному аккаунту роль `storage.uploader` непосредственно на бакет через IAM API, выпустит статический ключ и передаст значения в GitHub Variables/Secrets. Секретный ключ не печатается; при повторном запуске выпускается новый ключ и обновляются GitHub Secrets.
 
 GitFlic настраивается по желанию: введи HTTPS remote URL и токен в скрытом приглашении; пустой URL пропускает шаг. Не вставляй токен в URL.
 
