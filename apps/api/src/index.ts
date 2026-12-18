@@ -1,5 +1,5 @@
 import Fastify, { type FastifyRequest } from 'fastify';
-import { createHash } from 'node:crypto';
+import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import { createCaptcha, verifyCaptcha, resolveCaptchaConfig } from './services/captcha.js';
 import { createRegistration, verifyRegistrationContact, listRegistrationRequests, decideRegistration } from './services/registration.js';
 import { appendAuditLog } from '@spk/audit';
@@ -71,7 +71,7 @@ app.addHook('onRequest', async (request, reply) => {
   }
 });
 
-const publicPaths = new Set(['/api/public/landing','/api/forum/topics','/api/health','/health', '/ready', '/api/auth/login', '/api/auth/register', '/api/auth/verify-contact', '/api/auth/captcha', '/api/auth/logout', '/api/auth/esia/status', '/api/auth/esia/start', '/api/auth/esia/callback', '/api/integrations/max/webhook']);
+const publicPaths = new Set(['/api/public/landing','/api/forum/topics','/api/health','/health', '/ready', '/api/auth/login', '/api/auth/register', '/api/auth/verify-contact', '/api/auth/captcha', '/api/auth/logout', '/api/auth/esia/status', '/api/auth/esia/start', '/api/auth/esia/callback', '/api/integrations/max/webhook', '/api/payments/mock/checkout', '/api/payments/mock/complete']);
 app.addHook('preHandler', async (request, reply) => {
   if (publicPaths.has(request.url.split('?')[0] ?? '')) return;
   try { request.actor = await authenticateSession(prisma, request); }
@@ -575,16 +575,23 @@ app.post('/api/payments/bank-statement/rshb/import', async (request) => {
 app.get('/api/payments/mock/checkout', async (request, reply) => {
   if (process.env.ACQUIRING_PROVIDER !== 'mock') return reply.code(404).send({ error: 'NOT_FOUND' });
   const q = request.query as { id?: string; sig?: string; amount?: string; method?: string; plotNumber?: string };
-  return reply.type('text/html; charset=utf-8').send(`<!doctype html><html lang="ru"><meta charset="utf-8"><title>Тестовая оплата</title><body style="font:16px sans-serif;max-width:560px;margin:4rem auto;padding:1rem"><h1>Тестовая оплата</h1><p>Участок №${String(q.plotNumber ?? '').replace(/[<>&"]/g,'')} · ${String(q.amount ?? '')} ₽</p><p>Метод: ${String(q.method ?? '')}</p><form method="post" action="/api/payments/mock/complete"><input type="hidden" name="id" value="${String(q.id ?? '')}"><input type="hidden" name="sig" value="${String(q.sig ?? '')}"><input type="hidden" name="amount" value="${String(q.amount ?? '')}"><input type="hidden" name="plotNumber" value="${String(q.plotNumber ?? '')}"><button name="status" value="SUCCEEDED">Имитировать успешную оплату</button> <button name="status" value="FAILED">Имитировать отказ</button></form></body></html>`);
+  const escape = (v: unknown) => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]!));
+  const common = new URLSearchParams({ id: q.id ?? '', sig: q.sig ?? '', amount: q.amount ?? '', plotNumber: q.plotNumber ?? '' });
+  const ok = new URLSearchParams(common); ok.set('status', 'SUCCEEDED');
+  const fail = new URLSearchParams(common); fail.set('status', 'FAILED');
+  return reply.type('text/html; charset=utf-8').send(`<!doctype html><html lang="ru"><meta charset="utf-8"><title>Тестовая оплата</title><body style="font:16px sans-serif;max-width:560px;margin:4rem auto;padding:1rem"><h1>Тестовая оплата</h1><p>Участок №${escape(q.plotNumber)} · ${escape(q.amount)} ₽</p><p>Метод: ${escape(q.method)}</p><p><a href="/api/payments/mock/complete?${ok}">Имитировать успешную оплату</a></p><p><a href="/api/payments/mock/complete?${fail}">Имитировать отказ</a></p></body></html>`);
 });
-app.post('/api/payments/mock/complete', async (request, reply) => {
+app.get('/api/payments/mock/complete', async (request, reply) => {
   if (process.env.ACQUIRING_PROVIDER !== 'mock') return reply.code(404).send({ error: 'NOT_FOUND' });
-  const input = body<{ id?: string; sig?: string; amount?: string; plotNumber?: string; status?: string }>(request);
-  const expected = createHash('sha256').update(String(input.id ?? '') + ':' + String(input.amount ?? '') + ':' + String(input.plotNumber ?? '') + ':' + (process.env.ACQUIRING_MOCK_WEBHOOK_SECRET ?? '')).digest('hex');
-  if (!input.id || !input.sig || input.sig !== expected || !['SUCCEEDED','FAILED'].includes(String(input.status))) return reply.code(400).send({ error: 'MOCK_SIGNATURE_INVALID' });
-  const raw = JSON.stringify({ id: input.id, status: input.status, amountRub: input.amount, currency: 'RUB', plotNumber: input.plotNumber, eventId: input.id + ':' + input.status });
-  const signature = createHash('sha256').update(raw).digest('hex');
-  return reply.code(501).send({ error: 'MOCK_WEBHOOK_SIGNING_REQUIRES_HMAC' });
+  const q = request.query as { id?: string; sig?: string; amount?: string; plotNumber?: string; status?: string };
+  const expected = createHmac('sha256', process.env.ACQUIRING_MOCK_WEBHOOK_SECRET ?? '').update(String(q.id ?? '')).digest('hex');
+  const supplied = Buffer.from(String(q.sig ?? ''), 'hex'), expectedBytes = Buffer.from(expected, 'hex');
+  if (!q.id || supplied.length !== expectedBytes.length || !timingSafeEqual(supplied, expectedBytes) || !['SUCCEEDED','FAILED'].includes(String(q.status))) return reply.code(400).send({ error: 'MOCK_SIGNATURE_INVALID' });
+  const rawBody = JSON.stringify({ id: q.id, status: q.status, amountRub: q.amount, currency: 'RUB', plotNumber: q.plotNumber, eventId: q.id + ':' + q.status });
+  const signature = createHmac('sha256', process.env.ACQUIRING_MOCK_WEBHOOK_SECRET ?? '').update(rawBody).digest('hex');
+  try { await applyAcquiringWebhook(prisma, null, { 'x-mock-signature': signature }, rawBody, request.ip); }
+  catch (error) { return reply.code(400).send({ error: error instanceof Error ? error.message : 'MOCK_PAYMENT_FAILED' }); }
+  return reply.type('text/html; charset=utf-8').send('<!doctype html><html lang="ru"><meta charset="utf-8"><title>Результат оплаты</title><body><h1>Событие оплаты обработано</h1><p>Вернитесь в личный кабинет для проверки статуса.</p></body></html>');
 });
 app.post('/api/payments/provider/webhook', async (request, reply) => {
   if (typeof request.body !== 'string') return reply.code(400).send({ error: 'RAW_WEBHOOK_BODY_REQUIRED' });
