@@ -28,12 +28,12 @@ export function calculateBudgetPeriod(periodId: BudgetPeriodId, lines: BudgetLin
 }
 type RuntimeConfig = { dataSource?: DataMode; apiUrl?: string };
 declare global { interface Window { __SPK_RUNTIME_CONFIG__?: RuntimeConfig } }
-let MODE: DataMode = window.__SPK_RUNTIME_CONFIG__?.dataSource ?? (import.meta.env.VITE_DATA_SOURCE === 'api' ? 'api' : import.meta.env.VITE_DATA_SOURCE === 'static' ? 'static' : import.meta.env.VITE_USE_API !== 'false' ? 'api' : 'static');
+let MODE: DataMode = (typeof window !== 'undefined' ? window.__SPK_RUNTIME_CONFIG__?.dataSource : undefined) ?? (import.meta.env.VITE_DATA_SOURCE === 'api' ? 'api' : import.meta.env.VITE_DATA_SOURCE === 'static' ? 'static' : import.meta.env.VITE_USE_API !== 'false' ? 'api' : 'static');
 const DB_NAME = 'spk-khoroshovo-data-v1';
 const DB_VERSION = 1;
 const STORE = 'overlays';
 const LS_PREFIX = 'spk-data-overlay:';
-let API_ROOT = (window.__SPK_RUNTIME_CONFIG__?.apiUrl ?? import.meta.env.VITE_API_URL ?? '/api').replace(/\/$/, '');
+let API_ROOT = ((typeof window !== 'undefined' ? window.__SPK_RUNTIME_CONFIG__?.apiUrl : undefined) ?? import.meta.env.VITE_API_URL ?? '/api').replace(/\/$/, '');
 function validApiRoot(value: unknown): value is string {
   if (typeof value !== 'string' || !value.trim()) return false;
   const candidate = value.trim();
