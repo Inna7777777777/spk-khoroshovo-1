@@ -1,0 +1,36 @@
+# GitFlic CI pipeline: build the SPA for GitFlic Pages.
+image: node:22
+
+stages:
+  - build
+  - pages
+
+variables:
+  PNPM_VERSION: "9.15.0"
+
+before_script:
+  - corepack enable
+  - corepack prepare pnpm@$${PNPM_VERSION} --activate
+
+build_web:
+  stage: build
+  script:
+    - pnpm install --frozen-lockfile
+    - pnpm --filter @spk/web build
+  artifacts:
+    paths:
+      - apps/web/dist/
+    expire_in: 1 week
+
+pages:
+  stage: pages
+  needs:
+    - job: build_web
+      artifacts: true
+  script:
+    - mkdir -p public
+    - cp -a apps/web/dist/. public/
+    - if [ -n "$RUNTIME_CONFIG_JSON" ]; then printf '%s' "$RUNTIME_CONFIG_JSON" > public/runtime-config.json; fi
+  artifacts:
+    paths:
+      - public/
