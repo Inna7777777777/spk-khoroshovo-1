@@ -246,6 +246,29 @@ export class DataAdapter {
       if (timer !== undefined) window.clearInterval(timer);
     };
   }
+  async listForumTopics<T>(): Promise<T[]> {
+    if (this.isStatic) return (await readOverlay<T[]>('public-community-forum-v1')) ?? [];
+    return this.request<T[]>('forum/topics?take=100');
+  }
+  async createForumReply(topicId: string, body: string): Promise<unknown> {
+    if (!this.isStatic) return this.request(`forum/topics/${encodeURIComponent(topicId)}/replies`, { method: 'POST', body: JSON.stringify({ body }) });
+    const key = 'public-community-forum-local-v1';
+    const state = (await readOverlay<LocalForumState>(key)) ?? { categories: {}, replies: [], helpful: {} };
+    const reply: LocalForumReply = { id: globalThis.crypto?.randomUUID?.() ?? `local-${Date.now()}`, topicId, body, createdAt: new Date().toISOString() };
+    await writeOverlay(key, { ...state, replies: [...state.replies, reply] });
+    notifyDataChanged(key);
+    return reply;
+  }
+  async toggleForumTopicLike(topicId: string): Promise<{ likesCount: number; likedByMe: boolean }> {
+    if (!this.isStatic) return this.request(`forum/topics/${encodeURIComponent(topicId)}/like`, { method: 'POST', body: '{}' });
+    const key = 'public-community-forum-local-v1';
+    const state = (await readOverlay<LocalForumState>(key)) ?? { categories: {}, replies: [], helpful: {} };
+    const wasLiked = !!state.helpful[topicId + ':local'];
+    const helpful = { ...state.helpful, [topicId + ':local']: !wasLiked };
+    await writeOverlay(key, { ...state, helpful });
+    notifyDataChanged(key);
+    return { likesCount: wasLiked ? 0 : 1, likedByMe: !wasLiked };
+  }
   async readSnapshot<T>(key: string): Promise<T | undefined> { return readOverlay<T>(key); }
   async exportLocal(): Promise<Blob> {
     const entries: Record<string, unknown> = {};
