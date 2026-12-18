@@ -180,3 +180,20 @@ curl -fsS https://<SITE_HOST>/runtime-config.json
 ```
 
 Скрипт не разворачивает сам API/VPS, не создаёт домен/DNS/БД и не настраивает CORS; эти компоненты должны быть готовы заранее. Права и параметры команд Yandex Cloud зависят от установленной версии `yc`; при ошибке CLI остановится, не продолжая настройку GitHub.
+
+
+## Первичная подготовка Ubuntu 24.04 в Yandex Cloud
+
+Создай ВМ с Ubuntu 24.04 и публичным IP. Подключись под пользователем с sudo и запусти одноразовую идемпотентную подготовку (домен передаётся первым аргументом):
+
+```sh
+sudo bash deploy/bootstrap-yandex-vm.sh api.example.ru
+# или из каталога репозитория:
+sudo APP_DOMAIN=api.example.ru bash deploy/bootstrap-yandex-vm.sh
+```
+
+Скрипт установит Docker Engine/Compose v2 и необходимые утилиты, создаст пользователя `deploy`, подготовит SSH-доступ для GitHub Actions, получит `main` в `/opt/spk-khoroshovo-1` и создаст `.env` из `.env.example`, только если файла ещё нет. При первом запуске включается безопасный тестовый режим `ACQUIRING_PROVIDER=mock` с отдельным случайным webhook secret. Существующий `.env` не перезаписывается. После запуска открой в Security Group входящие TCP 22, 80 и 443 и добавь в GitHub Actions: Secrets `VPS_HOST`, `VPS_USER=deploy`, `VPS_SSH_KEY`; Variable `VPS_APP_DIR=/opt/spk-khoroshovo-1`. Публичный ключ уже добавлен в `authorized_keys`. Приватный ключ находится на ВМ в `/home/deploy/.ssh/id_ed25519_github_actions`; забери его непосредственно по SSH и сохрани только в GitHub Secret, не в репозитории. После добавления секретов запусти workflow **Deploy full stack to Russian VPS** вручную.
+
+### Переключение mock → РСХБ
+
+До получения от банка production/test URL шлюза, логина/пароля или токена, а также требований к callback и фискализации оставь `ACQUIRING_PROVIDER=mock`. После получения доступов внеси их только в серверный `/opt/spk-khoroshovo-1/.env`: заполни соответствующие `RSHB_ACQUIRING_*` поля, проверь публичный HTTPS callback `https://<APP_DOMAIN>/api/payments/provider/webhook`, return/fail URL и требования банка, затем измени `ACQUIRING_PROVIDER=rshb`. Не помещай банковские секреты в GitHub Variables, `VITE_*`, runtime-config или репозиторий. Перезапусти VPS deploy workflow, чтобы применить настройки.
