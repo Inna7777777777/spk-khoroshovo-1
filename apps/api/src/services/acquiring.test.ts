@@ -2,7 +2,7 @@ import { createHash, createHmac } from 'node:crypto';
 import { strict as assert } from 'node:assert';
 import { afterEach, test } from 'node:test';
 import { createAcquiringProvider } from './acquiring/index.js';
-import { importRshb1CClientBankExchange } from './receipts.js';
+import { applyAcquiringWebhook, importRshb1CClientBankExchange } from './receipts.js';
 
 const keys = [
  'ACQUIRING_PROVIDER','ACQUIRING_MOCK_WEBHOOK_SECRET',
@@ -127,4 +127,23 @@ test('RSHB 1C import: online-settled order reference is skipped rather than impo
  ].join('\n');
  const result=await importRshb1CClientBankExchange(db,{userId:'admin',roles:['ADMIN']},statement);
  assert.deepEqual(result,{imported:0,duplicates:1,skipped:0});assert.equal(findCalls,1);assert.equal(createCalls,0);
+});
+
+test('shared webhook handler is idempotent and rejects amount mismatches before mutation',async()=>{
+ let current:any={id:'payment-1',status:'PENDING',amountRub:'125.00',plotNumber:'17',fiscalReceiptId:null,fiscalUrl:null};
+ let updates=0,audits=0;
+ const db:any={
+  payment:{
+   findFirst:async()=>current,
+   update:async({data}:any)=>{updates++;current={...current,...data};return current;},
+  },
+  auditLog:{create:async({data}:any)=>{audits++;return data;}},
+ };
+ const provider:any={verifyWebhook:async()=>({providerPaymentId:'provider-order-1',status:'FAILED',amountRub:'125.00',currency:'RUB',plotNumber:'17',eventId:'evt-1'})};
+ const first=await applyAcquiringWebhook(db,provider,{},'{}');
+ const second=await applyAcquiringWebhook(db,provider,{},'{}');
+ assert.equal(first.status,'FAILED');assert.equal(second.status,'FAILED');assert.equal(updates,1);assert.equal(audits,1);
+ const mismatchProvider:any={verifyWebhook:async()=>({providerPaymentId:'provider-order-1',status:'FAILED',amountRub:'124.00',currency:'RUB',plotNumber:'17',eventId:'evt-2'})};
+ await assert.rejects(()=>applyAcquiringWebhook(db,mismatchProvider,{},'{}'),/PROVIDER_PAYMENT_DETAILS_MISMATCH/);
+ assert.equal(updates,1);assert.equal(audits,1);
 });
