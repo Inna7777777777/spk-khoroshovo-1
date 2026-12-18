@@ -140,24 +140,74 @@ function createCloudPayments(): AcquiringProvider {
   };
 }
 function createRshb(): AcquiringProvider {
-  const base = env('RSHB_ACQUIRING_BASE_URL').replace(/\/$/, ''), token = env('RSHB_ACQUIRING_TOKEN');
-  const headers = () => ({ 'Content-Type': 'application/json', Authorization: token ? `Bearer ${token}` : authHeader(env('RSHB_ACQUIRING_USERNAME'), env('RSHB_ACQUIRING_PASSWORD')) });
+  const base = env('RSHB_ACQUIRING_BASE_URL').replace(/\\/+$/, '');
+  const auth = () => {
+    const params = new URLSearchParams();
+    if (env('RSHB_ACQUIRING_TOKEN')) params.set('token', env('RSHB_ACQUIRING_TOKEN'));
+    else { params.set('userName', env('RSHB_ACQUIRING_USERNAME')); params.set('password', env('RSHB_ACQUIRING_PASSWORD')); }
+    return params;
+  };
+  const endpoint = (pathName: string, fallback: string) => {
+    const path = env(pathName) || fallback;
+    if (/^https:\\/\\//i.test(path)) return path;
+    if (path.startsWith('/')) return new URL(path, base).toString();
+    return base + '/' + path.replace(/^\\/+/, '');
+  };
+  const postForm = async (url: string, values: URLSearchParams) => {
+    const response = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: values.toString() });
+    const data = await response.json().catch(() => ({})) as Record<string, any>;
+    if (!response.ok || (data.errorCode && String(data.errorCode) !== '0') || data.error === true) throw new Error('RSHB_GATEWAY_ERROR:' + String(data.errorMessage ?? data.errorCode ?? response.status));
+    return data;
+  };
+  const statusByOrder = async (orderId: string, orderNumber?: string) => {
+    const params = auth();
+    if (orderId) params.set('orderId', orderId); else if (orderNumber) params.set('orderNumber', orderNumber);
+    params.set('language', 'ru');
+    return postForm(endpoint('RSHB_ACQUIRING_STATUS_PATH', 'getOrderStatusExtended.do'), params);
+  };
+  const merchantParams = (state: Record<string, any>) => {
+    const list = Array.isArray(state.merchantOrderParams) ? state.merchantOrderParams : [];
+    const found = list.find((item: any) => item?.name === 'plotNumber')?.value;
+    if (found) return String(found);
+    return String(state.orderDescription ?? '').match(/участок\\s*№\\s*([^\\s)]+)/i)?.[1] ?? '';
+  };
   return {
     async createIntent(input: IntentInput) {
-      const data = await request(`${base}/orders`, { method: 'POST', headers: { ...headers(), 'Idempotency-Key': input.idempotencyKey }, body: JSON.stringify({ orderId: input.idempotencyKey, amount: Number(input.amount), currency: 'RUB', description: input.description, returnUrl: env('RSHB_ACQUIRING_RETURN_URL'), metadata: { plotNumber: input.plotNumber ?? '', method: input.method } }) });
-      const id = data.orderId ?? data.id, url = data.paymentUrl ?? data.redirectUrl;
-      if (!id || !url) throw new Error('RSHB_INVALID_GATEWAY_RESPONSE');
-      return { providerPaymentId: String(id), redirectUrl: String(url) };
+      const params = auth();
+      params.set('orderNumber', input.idempotencyKey);
+      params.set('amount', String(Math.round(Number(amount(input.amount)) * 100)));
+      params.set('currency', '643');
+      params.set('returnUrl', env('RSHB_ACQUIRING_RETURN_URL'));
+      if (env('RSHB_ACQUIRING_FAIL_URL')) params.set('failUrl', env('RSHB_ACQUIRING_FAIL_URL'));
+      if (env('RSHB_ACQUIRING_CALLBACK_URL')) params.set('dynamicCallbackUrl', env('RSHB_ACQUIRING_CALLBACK_URL'));
+      params.set('description', input.description);
+      params.set('language', 'ru');
+      params.set('jsonParams', JSON.stringify({ plotNumber: input.plotNumber ?? '', method: input.method, idempotencyKey: input.idempotencyKey }));
+      const data = await postForm(endpoint('RSHB_ACQUIRING_REGISTER_PATH', 'register.do'), params);
+      if (!data.orderId || !data.formUrl) throw new Error('RSHB_INVALID_GATEWAY_RESPONSE');
+      return { providerPaymentId: String(data.orderId), redirectUrl: String(data.formUrl) };
     },
     async verifyWebhook(_headers, rawBody) {
-      const hook = json(rawBody), signature = String(hook.signature ?? hook.Signature ?? '');
-      const unsigned = { ...hook }; delete unsigned.signature; delete unsigned.Signature;
-      if (!equalHex(signature, hmac(env('RSHB_ACQUIRING_WEBHOOK_SECRET'), JSON.stringify(unsigned)))) throw new Error('WEBHOOK_SIGNATURE_INVALID');
-      const id = String(hook.orderId ?? hook.OrderId ?? '');
+      let hook: Record<string, any>;
+      try { hook = json(rawBody); } catch { hook = Object.fromEntries(new URLSearchParams(rawBody).entries()); }
+      const checksum = String(hook.checksum ?? hook.Checksum ?? '');
+      const signed = Object.entries(hook).filter(([key]) => !['checksum','Checksum','sign_alias','signAlias'].includes(key)).sort(([a],[b]) => a.localeCompare(b)).map(([key,value]) => key + ';' + String(value) + ';').join('');
+      if (!checksum || !equalHex(checksum, hmac(env('RSHB_ACQUIRING_WEBHOOK_SECRET'), signed))) throw new Error('WEBHOOK_SIGNATURE_INVALID');
+      const id = String(hook.mdOrder ?? hook.orderId ?? hook.OrderId ?? '');
+      const orderNumber = String(hook.orderNumber ?? hook.OrderNumber ?? '');
       if (!id) throw new Error('RSHB_ORDER_ID_REQUIRED');
-      const state = await request(`${base}/orders/${encodeURIComponent(id)}`, { headers: headers() });
-      if (String(state.orderId ?? state.id) !== id) throw new Error('PROVIDER_PAYMENT_ID_MISMATCH');
-      return resultEvent(id, String(state.status), { amount: state.amount, currency: state.currency, plotNumber: state.metadata?.plotNumber ?? hook.metadata?.plotNumber }, String(hook.eventId ?? id));
+      const state = await statusByOrder(id, orderNumber);
+      if (String(state.errorCode ?? '0') !== '0' || ![0,1,2,3,4,5,6,7,8].includes(Number(state.orderStatus))) throw new Error('RSHB_ORDER_STATUS_UNAVAILABLE');
+      if (orderNumber && String(state.orderNumber ?? '') !== orderNumber) throw new Error('PROVIDER_ORDER_NUMBER_MISMATCH');
+      if (Number(state.amount) < 1 || !state.currency) throw new Error('RSHB_STATUS_AMOUNT_MISSING');
+      const plotNumber = merchantParams(state);
+      if (!plotNumber) throw new Error('RSHB_PLOT_NUMBER_MISSING');
+      const bankStatus = Number(state.orderStatus), operation = String(hook.operation ?? '').toLowerCase(), callbackStatus = String(hook.status ?? '');
+      if (!['approved','deposited','reversed','refunded','declinedbytimeout','declinedcardpresent'].includes(operation) || !['0','1'].includes(callbackStatus)) throw new Error('RSHB_CALLBACK_EVENT_INVALID');
+      if ([1,5,7,8].includes(bankStatus)) throw new Error('RSHB_PAYMENT_NOT_FINAL');
+      const status = bankStatus === 2 ? 'SUCCEEDED' : bankStatus === 4 ? 'REFUNDED' : 'FAILED';
+      if (status === 'SUCCEEDED' && callbackStatus !== '1') throw new Error('RSHB_CALLBACK_STATUS_MISMATCH');
+      return resultEvent(id, status, { amount: Number(state.amount) / 100, currency: String(state.currency) === '643' ? 'RUB' : String(state.currency), plotNumber, fiscalReceiptId: state.fiscalReceiptId, fiscalUrl: state.fiscalUrl }, id + ':' + operation + ':' + callbackStatus);
     },
   };
 }
