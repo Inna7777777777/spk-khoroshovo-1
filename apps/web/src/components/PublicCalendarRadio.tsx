@@ -113,9 +113,11 @@ export default function PublicCalendarRadio({events=[],onLogin}:{events?:Calenda
   function chooseStation(value:string){audioRef.current?.pause();setPlaying(false);setStreamError(false);setDachaRequested(false);setStation(value);}
   async function togglePlayback(){
     if(station==='dacha'){
-      setDachaRequested(true);
+      const popup=window.open('https://www.radiodacha.ru/player.htm','_blank');
+      if(popup)popup.opener=null;
+      setDachaRequested(!popup);
       setPlaying(false);
-      setStreamError(true);
+      setStreamError(!popup);
       return;
     }
     const audio=audioRef.current;
@@ -150,7 +152,7 @@ export default function PublicCalendarRadio({events=[],onLogin}:{events?:Calenda
           <Button type="primary" onClick={()=>void togglePlayback()}>{playing?'Пауза':'Играть'}</Button>
           {playing&&<span className="radio-equalizer is-playing" aria-label="Музыка играет"><span/><span/><span/><span/></span>}
         </Space>
-        {station==='dacha'&&<Alert type="info" showIcon message="Радио Дача запускается только по нажатию «Играть». Для воспроизведения используется официальный веб-плеер." action={<a href="https://www.radiodacha.ru/player.htm" target="_blank" rel="noopener noreferrer"><Button type="primary">Перейти к плееру Радио Дача</Button></a>}/>}
+        {station==='dacha'&&dachaRequested&&<Alert type="info" showIcon message="Браузер заблокировал открытие плеера. Перейди на официальный сайт Радио Дача." action={<a href="https://www.radiodacha.ru/player.htm" target="_blank" rel="noopener noreferrer"><Button type="primary">Перейти к плееру Радио Дача</Button></a>}/>}
         {streamError&&station!=='dacha'&&<Alert type="warning" showIcon message="Поток не удалось воспроизвести в этом браузере. Попробуй другую станцию."/>}
         <label className="public-radio-volume">Громкость <Slider min={0} max={100} value={volume} onChange={changeVolume}/></label>
         <ExternalMusicPlayer onLogin={onLogin}/>
