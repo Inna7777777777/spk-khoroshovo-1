@@ -61,7 +61,8 @@ app.addHook('onRequest', async (request, reply) => {
     reply.header('Vary', 'Origin');
   }
   if (request.method === 'OPTIONS') {
-    return reply.code(normalizedOrigin && allowedWebOrigins.has(normalizedOrigin) ? 204 : 403).send();
+    reply.code(normalizedOrigin && allowedWebOrigins.has(normalizedOrigin) ? 204 : 403).send();
+    return;
   }
 });
 
