@@ -19,7 +19,8 @@ import { issueCallAccess, startCallRecording, stopCallRecording } from './servic
 import { previewClaimDocument, sendClaimDocument, listClaimHistory } from './services/claims.js';
 import { beginEsiaLogin, completeEsiaLogin, esiaStatus, recordEsiaAttempt } from './services/esia.js';
 import { createAppeal, listMyAppeals, listAppealsInbox, getAppeal, replyToAppeal, setAppealStatus } from './services/appeals.js';
-import { createPaymentReceipt, confirmManualPayment, applyAcquiringWebhook, importRshb1CClientBankExchange } from './services/receipts.js';
+import { createPaymentReceipt, confirmManualPayment, applyAcquiringWebhook, importRshb1CClientBankExchange, configureAcquiringProvider } from './services/receipts.js';
+import { createAcquiringProvider } from './services/acquiring/index.js';
 import { createVotingReceipt } from './services/voting-receipts.js';
 import { queueMeetingAgendaNotice, generateMeetingProtocolDraft, deliverAgendaNotice, type AgendaNoticeQueue } from './services/meeting-docs.js';
 import { handleMaxWebhook, createMaxBindingChallenge, configureMaxConversationLinkStore } from './services/max-notifier.js';
@@ -32,6 +33,7 @@ import {LANDING_SECTIONS,canEditLandingSection,validateLandingSectionPayload,ass
 
 const prisma = new PrismaClient();
 configureMaxConversationLinkStore(new PrismaMaxConversationLinkStore(prisma));
+configureAcquiringProvider(createAcquiringProvider());
 const app = Fastify({ logger: true, bodyLimit: 22 * 1024 * 1024 });
 app.decorateRequest('actor', null);
 
@@ -561,7 +563,7 @@ app.post('/api/calls/recordings/start', async (request) => startCallRecording(pr
 app.post('/api/calls/recordings/stop', async (request) => stopCallRecording(prisma, actor(request), body<{ meetingId: string; egressId: string }>(request), request.ip));
 
 
-app.post('/api/payments/receipts', async (request) => {
+app.get('/api/payments/:paymentId/status', async (request) => {\n  const { paymentId } = request.params as { paymentId: string };\n  const payment = await prisma.payment.findUnique({ where: { id: paymentId }, select: { id: true, status: true, amountRub: true, plotNumber: true, fiscalReceiptId: true, fiscalUrl: true } });\n  if (!payment) return { error: 'PAYMENT_NOT_FOUND' };\n  const current = actor(request);\n  const ownsPlot = payment.plotNumber ? await prisma.plot.findFirst({ where: { plotNumber: payment.plotNumber, tenures: { some: { userId: current.userId, validTo: null } } }, select: { id: true } }) : null;\n  if (!ownsPlot && !['ADMIN','CHAIRMAN','ACCOUNTANT'].includes(current.activeRole)) throw new Error('FORBIDDEN');\n  return payment;\n});\napp.post('/api/payments/receipts', async (request) => {
   const input = body<{ amountRub: string; method: 'GOST_QR_RECEIPT'|'CARD'|'SBP'|'SBER_PAY'|'T_PAY'|'MIR_PAY'; idempotencyKey: string; plotNumber: string; chargeId: string; purposeKind: 'MEMBERSHIP_FEE'|'TARGET_FEE'|'ELECTRICITY'; payerName?: string }>(request);
   return createPaymentReceipt(prisma, actor(request), input, request.ip);
 });
