@@ -526,7 +526,7 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
     <section className="public-hero" id="top">
       <div className="public-hero-copy">
         <Tag className="public-kicker"><span className="public-live-dot" /> МОСКОВСКАЯ ОБЛАСТЬ · КОЛОМЕНСКИЙ ОКРУГ</Tag>
-        <Title level={1} className="public-hero-title">СПК&nbsp;<span className="hero-title-last">«ХОРОШОВО-1»</span></Title>
+        <Title level={1} className="public-hero-title">СПК «ХОРОШОВО-1»</Title>
         <Paragraph>Место, где важны земля, природа и люди рядом. Открытая информация о жизни СПК «ХОРОШОВО-1» — для каждого садовода.</Paragraph>
         <Space wrap className="public-hero-actions">
           <Button className="public-cta-primary" type="primary" size="large" onClick={()=>onLogin()}>Войти в кабинет <ArrowRightOutlined /></Button>
