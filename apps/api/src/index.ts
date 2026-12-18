@@ -563,7 +563,16 @@ app.post('/api/calls/recordings/start', async (request) => startCallRecording(pr
 app.post('/api/calls/recordings/stop', async (request) => stopCallRecording(prisma, actor(request), body<{ meetingId: string; egressId: string }>(request), request.ip));
 
 
-app.get('/api/payments/:paymentId/status', async (request) => {\n  const { paymentId } = request.params as { paymentId: string };\n  const payment = await prisma.payment.findUnique({ where: { id: paymentId }, select: { id: true, status: true, amountRub: true, plotNumber: true, fiscalReceiptId: true, fiscalUrl: true } });\n  if (!payment) return { error: 'PAYMENT_NOT_FOUND' };\n  const current = actor(request);\n  const ownsPlot = payment.plotNumber ? await prisma.plot.findFirst({ where: { plotNumber: payment.plotNumber, tenures: { some: { userId: current.userId, validTo: null } } }, select: { id: true } }) : null;\n  if (!ownsPlot && !['ADMIN','CHAIRMAN','ACCOUNTANT'].includes(current.activeRole)) throw new Error('FORBIDDEN');\n  return payment;\n});\napp.post('/api/payments/receipts', async (request) => {
+app.get('/api/payments/:paymentId/status', async (request) => {
+  const { paymentId } = request.params as { paymentId: string };
+  const payment = await prisma.payment.findUnique({ where: { id: paymentId }, select: { id: true, status: true, amountRub: true, plotNumber: true, fiscalReceiptId: true, fiscalUrl: true } });
+  if (!payment) throw new Error('PAYMENT_NOT_FOUND');
+  const current = actor(request);
+  const ownsPlot = payment.plotNumber ? await prisma.plot.findFirst({ where: { plotNumber: payment.plotNumber, tenures: { some: { userId: current.userId, validTo: null } } }, select: { id: true } }) : null;
+  if (!ownsPlot && !['ADMIN','CHAIRMAN','ACCOUNTANT'].includes(current.activeRole)) throw new Error('FORBIDDEN');
+  return payment;
+});
+app.post('/api/payments/receipts', async (request) => {
   const input = body<{ amountRub: string; method: 'GOST_QR_RECEIPT'|'CARD'|'SBP'|'SBER_PAY'|'T_PAY'|'MIR_PAY'; idempotencyKey: string; plotNumber: string; chargeId: string; purposeKind: 'MEMBERSHIP_FEE'|'TARGET_FEE'|'ELECTRICITY'; payerName?: string }>(request);
   return createPaymentReceipt(prisma, actor(request), input, request.ip);
 });
