@@ -110,7 +110,7 @@ test('RSHB: registers through standard REST path, redirects to formUrl and check
 test('RSHB: endpoint paths are overridable and a gateway amount mismatch remains visible for server rejection',async()=>{
  cleanEnv();set({...rshbCredentials,RSHB_ACQUIRING_REGISTER_PATH:'v2/orders/register',RSHB_ACQUIRING_STATUS_PATH:'v2/orders/status'});
  let statusAmount=12400,lastUrl='';
- globalThis.fetch=async(url)=>{lastUrl=String(url);if(String(url).endsWith('/getReceiptStatus.do'))return response({errorCode:'0',receipt:[{receiptStatus:1,uuid:'fiscal-124',ofd_receipt_url:'https://ofd.example.test/receipt/124'}]});return response({errorCode:'0',orderNumber:'merchant-order-001',orderStatus:2,amount:statusAmount,currency:'643',orderDescription:'Целевой взнос (участок №17)'});};
+ globalThis.fetch=async(url)=>{if(String(url).endsWith('/getReceiptStatus.do'))return response({errorCode:'0',receipt:[{receiptStatus:1,uuid:'fiscal-124',ofd_receipt_url:'https://ofd.example.test/receipt/124'}]});lastUrl=String(url);return response({errorCode:'0',orderNumber:'merchant-order-001',orderStatus:2,amount:statusAmount,currency:'643',orderDescription:'Целевой взнос (участок №17)'});};
  const provider=createAcquiringProvider()!,raw=rshbCallback();
  const mismatch=await provider.verifyWebhook({},raw);
  assert.equal(mismatch.amountRub,'124.00');assert.notEqual(mismatch.amountRub,'125.00');assert.match(lastUrl,/v2\/orders\/status$/);
