@@ -67,7 +67,7 @@ app.addHook('onRequest', async (request, reply) => {
   }
 });
 
-const publicPaths = new Set(['/api/public/landing','/api/health','/health', '/ready', '/api/auth/login', '/api/auth/logout', '/api/auth/esia/status', '/api/auth/esia/start', '/api/auth/esia/callback', '/api/integrations/max/webhook']);
+const publicPaths = new Set(['/api/public/landing','/api/forum/topics','/api/health','/health', '/ready', '/api/auth/login', '/api/auth/logout', '/api/auth/esia/status', '/api/auth/esia/start', '/api/auth/esia/callback', '/api/integrations/max/webhook']);
 app.addHook('preHandler', async (request, reply) => {
   if (publicPaths.has(request.url.split('?')[0] ?? '')) return;
   try { request.actor = await authenticateSession(prisma, request); }
@@ -233,7 +233,7 @@ app.post('/api/chat/:channel/messages', async (request) => {
 });
 app.get('/api/forum/topics', async (request) => {
   const query = request.query as { take?: string };
-  return listForumTopics(prisma, actor(request), query.take ? Number(query.take) : 100);
+  return listForumTopics(prisma, request.actor ? actor(request) : undefined, query.take ? Number(query.take) : 100);
 });
 app.post('/api/forum/topics', async (request) => {
   const current = actor(request);
