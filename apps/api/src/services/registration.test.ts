@@ -1,0 +1,100 @@
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { describe, it } from 'node:test';
+import { createRegistration, verifyRegistrationContact, listRegistrationRequests, decideRegistration } from './registration.js';
+
+const fixedNow = new Date('2026-12-18T12:00:00.000Z');
+const hash = (value: string) => createHash('sha256').update(value).digest('hex');
+function mockDb() {
+  const state: any = { request: null, codes: [], users: [], roles: [], audit: [], nextId: 1 };
+  const db: any = {
+    plot: { findUnique: async () => ({ id: 'plot-1' }) },
+    registrationRequest: {
+      findFirst: async () => null,
+      create: async ({ data }: any) => { state.request = { id: 'request-1', ...data, approvalStatus: 'pending_approval', emailVerifiedAt: null, phoneVerifiedAt: null, createdAt: fixedNow }; return state.request; },
+      findUnique: async () => state.request,
+      findMany: async () => state.request ? [{ id: state.request.id, plotNumber: state.request.plotNumber, phone: state.request.phone, email: state.request.email, requestedRole: state.request.requestedRole, emailVerifiedAt: state.request.emailVerifiedAt, phoneVerifiedAt: state.request.phoneVerifiedAt, esiaVerifiedAt: null, approvalStatus: state.request.approvalStatus, createdAt: fixedNow }] : [],
+      update: async ({ data }: any) => { Object.assign(state.request, data); return state.request; },
+    },
+    user: {
+      findFirst: async () => null,
+      create: async ({ data }: any) => { const user = { id: 'user-1', ...data }; state.users.push(user); return user; },
+    },
+    userRole: { create: async ({ data }: any) => { state.roles.push(data); return data; } },
+    verificationCode: {
+      createMany: async ({ data }: any) => { state.codes.push(...data.map((item: any, index: number) => ({ id: 'code-' + index, attempts: 0, consumedAt: null, ...item }))); },
+      findFirst: async ({ where }: any) => state.codes.find((item: any) => item.requestId === where.requestId && item.channel === where.channel && item.consumedAt === null && item.expiresAt > where.expiresAt.gt) ?? null,
+      update: async ({ where, data }: any) => { const item = state.codes.find((code: any) => code.id === where.id); if (data.attempts?.increment) item.attempts += data.attempts.increment; if ('consumedAt' in data) item.consumedAt = data.consumedAt; return item; },
+    },
+    auditLog: { create: async ({ data }: any) => { state.audit.push(data); return data; } },
+    $transaction: async (callback: any) => callback(db),
+  };
+  return { db, state };
+}
+const admin = { userId: 'admin-1', roles: ['ADMIN'] as const };
+const registrationInput = { plotNumber: '120', phone: '+79990000000', email: 'member@example.org', password: 'long-password-123', requestedRole: 'BOARD' };
+
+describe('registration lifecycle', () => {
+  it('keeps elevated roles pending, reports unconfigured delivery without leaking codes, verifies both contacts, and audits ADMIN approval', async () => {
+    const { db, state } = mockDb();
+    const codes = ['123456', '654321'];
+    const result = await createRegistration(db, registrationInput, '192.0.2.20', {
+      now: () => fixedNow, generateCode: () => codes.shift()!,
+      deliverEmail: async () => 'not_configured', deliverPhone: async () => 'not_configured',
+    });
+    assert.equal(result.approvalStatus, 'pending_approval');
+    assert.deepEqual(result.delivery, { email: 'not_configured', phone: 'not_configured' });
+    assert.equal(JSON.stringify(result).includes('123456'), false);
+    assert.equal(JSON.stringify(result).includes('654321'), false);
+    assert.equal(state.users.length, 0);
+    assert.equal(state.roles.length, 0);
+    assert.equal(state.audit[0].action, 'AUTH_REGISTRATION_REQUESTED');
+    assert.equal(state.codes.length, 2);
+
+    await assert.rejects(() => verifyRegistrationContact(db, { requestId: 'request-1', channel: 'email', code: '000000' }, '192.0.2.20', fixedNow), /VERIFICATION_CODE_INVALID/);
+    await verifyRegistrationContact(db, { requestId: 'request-1', channel: 'email', code: '123456' }, '192.0.2.20', fixedNow);
+    await verifyRegistrationContact(db, { requestId: 'request-1', channel: 'phone', code: '654321' }, '192.0.2.20', fixedNow);
+    assert.ok(state.request.emailVerifiedAt);
+    assert.ok(state.request.phoneVerifiedAt);
+    assert.equal(state.codes.every((item: any) => item.consumedAt instanceof Date), true);
+
+    const listed = await listRegistrationRequests(db, admin);
+    assert.equal(listed.length, 1);
+    assert.equal(listed[0].approvalStatus, 'pending_approval');
+    const decision = await decideRegistration(db, admin, 'request-1', 'approve', '192.0.2.20');
+    assert.equal(decision.approvalStatus, 'approved');
+    assert.equal(decision.grantedRole, 'GARDENER_MEMBER');
+    assert.equal(decision.elevatedRoleGrantedByAdminApproval, true);
+    assert.deepEqual(state.roles.map((item: any) => item.role), ['GARDENER_MEMBER', 'BOARD']);
+    assert.equal(state.audit.some((item: any) => item.action === 'AUTH_REGISTRATION_APPROVED'), true);
+  });
+
+  it('enforces the five-attempt limit and rejects expired codes', async () => {
+    const { db, state } = mockDb();
+    await createRegistration(db, registrationInput, undefined, {
+      now: () => fixedNow, generateCode: () => '123456',
+      deliverEmail: async () => 'not_configured', deliverPhone: async () => 'not_configured',
+    });
+    for (let attempt = 0; attempt < 5; attempt++) {
+      await assert.rejects(() => verifyRegistrationContact(db, { requestId: 'request-1', channel: 'email', code: '000000' }, undefined, fixedNow), /VERIFICATION_CODE_INVALID/);
+    }
+    await assert.rejects(() => verifyRegistrationContact(db, { requestId: 'request-1', channel: 'email', code: '123456' }, undefined, fixedNow), /VERIFICATION_CODE_EXPIRED_OR_LOCKED/);
+    const phoneCode = state.codes.find((item: any) => item.channel === 'phone');
+    phoneCode.expiresAt = new Date(fixedNow.getTime() - 1);
+    await assert.rejects(() => verifyRegistrationContact(db, { requestId: 'request-1', channel: 'phone', code: '123456' }, undefined, fixedNow), /VERIFICATION_CODE_EXPIRED_OR_LOCKED/);
+    assert.equal(state.audit.filter((item: any) => item.action === 'AUTH_CONTACT_VERIFICATION_FAILED').length, 5);
+  });
+
+  it('rejects direct ADMIN self-registration and records an ADMIN rejection decision', async () => {
+    const { db, state } = mockDb();
+    await assert.rejects(() => createRegistration(db, { ...registrationInput, requestedRole: 'ADMIN' }), /REGISTRATION_INPUT_INVALID/);
+    await createRegistration(db, { ...registrationInput, requestedRole: 'GARDENER_MEMBER' }, undefined, {
+      now: () => fixedNow, generateCode: () => '222222',
+      deliverEmail: async () => 'not_configured', deliverPhone: async () => 'not_configured',
+    });
+    const decision = await decideRegistration(db, admin, 'request-1', 'reject');
+    assert.equal(decision.approvalStatus, 'rejected');
+    assert.equal(state.audit.some((item: any) => item.action === 'AUTH_REGISTRATION_REJECTED'), true);
+    assert.equal(state.users.length, 0);
+  });
+});
