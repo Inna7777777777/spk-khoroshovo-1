@@ -1,13 +1,28 @@
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 
 type Challenge = { nonce: string; expiresAt: number; answer: string; ip: string };
+type CaptchaEnv = Record<string, string | undefined>;
+export type CaptchaProvider = 'hmac'|'smartcaptcha'|'turnstile';
 const pending = new Map<string, Challenge>();
 const requests = new Map<string, { count: number; resetAt: number }>();
 const TTL = 5 * 60_000;
 const ephemeralSecret = randomBytes(32).toString('hex');
+const safeEqual = (a: string, b: string) => { const x=Buffer.from(a); const y=Buffer.from(b); return x.length===y.length && timingSafeEqual(x,y); };
+
+export function resolveCaptchaConfig(env: CaptchaEnv = process.env): { provider: CaptchaProvider; configured: boolean } {
+  const smart = !!env.SMARTCAPTCHA_SERVER_KEY?.trim();
+  const turnstile = !!env.TURNSTILE_SECRET_KEY?.trim();
+  const requested = env.CAPTCHA_PROVIDER?.trim().toLowerCase();
+  if (requested && !['hmac','smartcaptcha','turnstile'].includes(requested)) throw new Error('CAPTCHA_CONFIGURATION_INVALID');
+  if (smart && turnstile) throw new Error('CAPTCHA_CONFIGURATION_INVALID');
+  if (requested === 'smartcaptcha' && turnstile || requested === 'turnstile' && smart) throw new Error('CAPTCHA_CONFIGURATION_INVALID');
+  if (requested === 'smartcaptcha' && smart || !requested && smart) return { provider: 'smartcaptcha', configured: true };
+  if (requested === 'turnstile' && turnstile || !requested && turnstile) return { provider: 'turnstile', configured: true };
+  // Missing external keys deliberately falls back to the self-hosted HMAC challenge.
+  return { provider: 'hmac', configured: true };
+}
 const secret = () => process.env.CAPTCHA_HMAC_SECRET || process.env.JWT_SECRET || ephemeralSecret;
 const digest = (value: string) => createHmac('sha256', secret()).update(value).digest('hex');
-const safeEqual = (a: string, b: string) => { const x=Buffer.from(a); const y=Buffer.from(b); return x.length===y.length && timingSafeEqual(x,y); };
 
 export function createCaptcha(ip: string, now = Date.now()) {
   for (const [key, item] of pending) if (item.expiresAt <= now) pending.delete(key);
@@ -22,20 +37,25 @@ export async function verifyCaptcha(input: { token?: string; answer?: string; re
   const bucket = requests.get(ip);
   if (bucket && bucket.resetAt > now && bucket.count >= 30) return false;
   if (!bucket || bucket.resetAt <= now) requests.set(ip, { count: 1, resetAt: now + 10 * 60_000 }); else bucket.count++;
-  if (process.env.SMARTCAPTCHA_SERVER_KEY) {
+  const config = resolveCaptchaConfig();
+  if (config.provider === 'smartcaptcha') {
     if (!input.response) return false;
-    const body = new URLSearchParams({ secret: process.env.SMARTCAPTCHA_SERVER_KEY, token: input.response, ip });
-    const response = await fetch('https://smartcaptcha.yandexcloud.net/validate', { method: 'POST', body, signal: AbortSignal.timeout(5000) });
-    if (!response.ok) return false;
-    const result = await response.json() as { status?: string };
-    return result.status === 'ok';
+    try {
+      const body = new URLSearchParams({ secret: process.env.SMARTCAPTCHA_SERVER_KEY!, token: input.response, ip });
+      const response = await fetch('https://smartcaptcha.yandexcloud.net/validate', { method: 'POST', body, signal: AbortSignal.timeout(5000) });
+      if (!response.ok) return false;
+      const result = await response.json() as { status?: string };
+      return result.status === 'ok';
+    } catch { return false; }
   }
-  if (process.env.TURNSTILE_SECRET_KEY) {
+  if (config.provider === 'turnstile') {
     if (!input.response) return false;
-    const response = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ secret: process.env.TURNSTILE_SECRET_KEY, response: input.response, remoteip: ip }), signal: AbortSignal.timeout(5000) });
-    if (!response.ok) return false;
-    const result = await response.json() as { success?: boolean };
-    return result.success === true;
+    try {
+      const response = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ secret: process.env.TURNSTILE_SECRET_KEY!, response: input.response, remoteip: ip }), signal: AbortSignal.timeout(5000) });
+      if (!response.ok) return false;
+      const result = await response.json() as { success?: boolean };
+      return result.success === true;
+    } catch { return false; }
   }
   if (!input.token || typeof input.answer !== 'string') return false;
   const parts = input.token.split('.');
@@ -47,8 +67,4 @@ export async function verifyCaptcha(input: { token?: string; answer?: string; re
   return !!challenge && challenge.expiresAt === payload.expiresAt && challenge.ip === ip && challenge.expiresAt > now && safeEqual(challenge.answer, input.answer.trim());
 }
 
-export function captchaProvider() {
-  if (process.env.SMARTCAPTCHA_SERVER_KEY) return 'smartcaptcha';
-  if (process.env.TURNSTILE_SECRET_KEY) return 'turnstile';
-  return 'hmac';
-}
+export function captchaProvider() { return resolveCaptchaConfig().provider; }
