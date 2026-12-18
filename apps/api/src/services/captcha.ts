@@ -9,15 +9,17 @@ const TTL = 5 * 60_000;
 const ephemeralSecret = randomBytes(32).toString('hex');
 const safeEqual = (a: string, b: string) => { const x=Buffer.from(a); const y=Buffer.from(b); return x.length===y.length && timingSafeEqual(x,y); };
 
-export function resolveCaptchaConfig(env: CaptchaEnv = process.env): { provider: CaptchaProvider; configured: boolean } {
+export function resolveCaptchaConfig(env: CaptchaEnv = process.env): { provider: CaptchaProvider; configured: boolean; siteKey?: string } {
   const smart = !!env.SMARTCAPTCHA_SERVER_KEY?.trim();
   const turnstile = !!env.TURNSTILE_SECRET_KEY?.trim();
   const requested = env.CAPTCHA_PROVIDER?.trim().toLowerCase();
   if (requested && !['hmac','smartcaptcha','turnstile'].includes(requested)) throw new Error('CAPTCHA_CONFIGURATION_INVALID');
   if (smart && turnstile) throw new Error('CAPTCHA_CONFIGURATION_INVALID');
   if (requested === 'smartcaptcha' && turnstile || requested === 'turnstile' && smart) throw new Error('CAPTCHA_CONFIGURATION_INVALID');
-  if (requested === 'smartcaptcha' && smart || !requested && smart) return { provider: 'smartcaptcha', configured: true };
-  if (requested === 'turnstile' && turnstile || !requested && turnstile) return { provider: 'turnstile', configured: true };
+  const smartReady = smart && !!env.SMARTCAPTCHA_SITE_KEY?.trim();
+  const turnstileReady = turnstile && !!env.TURNSTILE_SITE_KEY?.trim();
+  if (requested === 'smartcaptcha' && smartReady || !requested && smartReady) return { provider: 'smartcaptcha', configured: true, siteKey: env.SMARTCAPTCHA_SITE_KEY!.trim() };
+  if (requested === 'turnstile' && turnstileReady || !requested && turnstileReady) return { provider: 'turnstile', configured: true, siteKey: env.TURNSTILE_SITE_KEY!.trim() };
   // Missing external keys deliberately falls back to the self-hosted HMAC challenge.
   return { provider: 'hmac', configured: true };
 }
