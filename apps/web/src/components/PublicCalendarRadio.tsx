@@ -8,11 +8,11 @@ const monthNames = ['Январь','Февраль','Март','Апрель','�
 const monthIndex:Record<string,number> = {января:0,февраля:1,марта:2,апреля:3,мая:4,июня:5,июля:6,августа:7,сентября:8,октября:9,ноября:10,декабря:11};
 function dateKey(date:Date){return [date.getFullYear(),String(date.getMonth()+1).padStart(2,'0'),String(date.getDate()).padStart(2,'0')].join('-');}
 function parseDate(value:string):Date|null {
-  const iso=value.match(/^(\\d{4})-(\\d{2})-(\\d{2})/);
+  const iso=value.match(/^(\d{4})-(\d{2})-(\d{2})/);
   if(iso) return new Date(Number(iso[1]),Number(iso[2])-1,Number(iso[3]));
-  const numeric=value.match(/^(\\d{1,2})[.](\\d{1,2})[.](\\d{4})$/);
+  const numeric=value.match(/^(\d{1,2})[.](\d{1,2})[.](\d{4})$/);
   if(numeric) return new Date(Number(numeric[3]),Number(numeric[2])-1,Number(numeric[1]));
-  const ru=value.toLocaleLowerCase('ru-RU').match(/(\\d{1,2})\\s+([а-яё]+)\\s+(\\d{4})/);
+  const ru=value.toLocaleLowerCase('ru-RU').match(/(\d{1,2})\s+([а-яё]+)\s+(\d{4})/);
   if(ru && monthIndex[ru[2]]!==undefined) return new Date(Number(ru[3]),monthIndex[ru[2]],Number(ru[1]));
   return null;
 }
@@ -27,10 +27,10 @@ export function parseMusicPlaylistLink(raw:string):MusicEmbed|null{
  if(YANDEX_HOSTS.includes(host)){
   const parts=url.pathname.split('/').filter(Boolean);
   let path='';
-  if(parts[0]==='album'&&/^\\d+$/.test(parts[1]??'')){
+  if(parts[0]==='album'&&/^\d+$/.test(parts[1]??'')){
    path='/iframe/#album/'+parts[1];
-   if(parts[2]==='track'&&/^\\d+$/.test(parts[3]??''))path='/iframe/#track/'+parts[3]+'/'+parts[1];
-  }else if(parts[0]==='users'&&parts[1]&&parts[2]==='playlists'&&/^[\\w-]+$/.test(parts[3]??'')){path='/iframe/#playlist/'+encodeURIComponent(parts[1])+'/'+encodeURIComponent(parts[3]);}
+   if(parts[2]==='track'&&/^\d+$/.test(parts[3]??''))path='/iframe/#track/'+parts[3]+'/'+parts[1];
+  }else if(parts[0]==='users'&&parts[1]&&parts[2]==='playlists'&&/^[\w-]+$/.test(parts[3]??'')){path='/iframe/#playlist/'+encodeURIComponent(parts[1])+'/'+encodeURIComponent(parts[3]);}
   else return null;
   return {provider:'yandex',kind:'embed',embedUrl:'https://music.yandex.ru'+path,openUrl:url.toString()};
  }
@@ -44,7 +44,7 @@ export function parseMusicPlaylistLink(raw:string):MusicEmbed|null{
 }
 function parseMusicInput(raw:string):MusicEmbed|null{
  const trimmed=raw.trim();
- if(trimmed.startsWith('<')){const match=trimmed.match(/<iframe\\b[^>]*\\bsrc\\s*=\\s*["']([^"']+)["']/i);if(!match)return null;const src=safeHttpsUrl(match[1]!);if(!src||src.hostname.toLowerCase()!=='vk.com'||!src.pathname.startsWith('/audio_playlist'))return null;return {provider:'vk',kind:'embed',embedUrl:src.toString(),openUrl:src.toString()};}
+ if(trimmed.startsWith('<')){const match=trimmed.match(/<iframe\b[^>]*\bsrc\s*=\s*["']([^"']+)["']/i);if(!match)return null;const src=safeHttpsUrl(match[1]!);if(!src||src.hostname.toLowerCase()!=='vk.com'||!src.pathname.startsWith('/audio_playlist'))return null;return {provider:'vk',kind:'embed',embedUrl:src.toString(),openUrl:src.toString()};}
  return parseMusicPlaylistLink(trimmed);
 }
 function ExternalMusicPlayer({onLogin}:{onLogin?:()=>void}){
@@ -57,18 +57,15 @@ function ExternalMusicPlayer({onLogin}:{onLogin?:()=>void}){
  const local=dataAdapter.isStatic;
  useEffect(()=>{let alive=true;(async()=>{try{const value=await dataAdapter.getMusicPlaylist();if(alive&&value){setSaved(value);const parsed=parseMusicInput(value);if(parsed){setPlayer(parsed);setSource(parsed.provider);setRaw(value);}}}catch{/* optional shared setting */}})();return()=>{alive=false;};},[local]);
  async function save(){const parsed=parseMusicInput(raw);if(!parsed){message.error('Укажи поддерживаемую HTTPS-ссылку на Яндекс Музыку или VK Музыку либо код iframe VK.');return;}const valueToSave=raw.trim().startsWith('<')?(parsed.embedUrl??parsed.openUrl):raw.trim();setBusy(true);setNeedsLogin(false);try{await dataAdapter.saveMusicPlaylist(valueToSave);setSaved(valueToSave);setPlayer(parsed);setSource(parsed.provider);message.success('Плейлист сохранён.');}catch(error){if(error instanceof Error&&['SESSION_EXPIRED','ACCESS_DENIED'].includes(error.message))setNeedsLogin(true);else message.error('Не удалось сохранить плейлист.');}finally{setBusy(false);}}
- const quickLink=source==='vk'?'https://vk.com/audio?q='+encodeURIComponent('Я, ты, он, она'):'https://music.yandex.ru/search?text='+encodeURIComponent('Я, ты, он, она');
- const quickLabel=source==='vk'?'Открыть поиск песни в VK Музыке':'Открыть поиск песни в Яндекс Музыке';
- return <Card size="small" className="public-external-music-card" title="Яндекс Музыка и VK Музыка">
-  <Select aria-label="Источник музыки" value={source} onChange={value=>setSource(value as typeof source)} style={{width:'100%'}} options={[{value:'site',label:'Радио и мелодии сайта'},{value:'yandex',label:'Яндекс Музыка'},{value:'vk',label:'VK Музыка'}]}/>
-  {source==='site'?<Text type="secondary">Выбери «Яндекс Музыка» или «VK Музыка», чтобы подключить свой плейлист. Радио и локальные мелодии сайта работают выше.</Text>:<>
-   <Input value={raw} onChange={event=>setRaw(event.target.value)} placeholder="https://music.yandex.ru/album/… или ссылка VK" aria-label="Подключить свой плейлист или трек"/>
-   <Space wrap><Button type="primary" loading={busy} onClick={()=>void save()}>Подключить свой плейлист или трек</Button>{saved&&<Button onClick={()=>{setRaw(saved);const p=parseMusicInput(saved);if(p)setPlayer(p);}}>Загрузить сохранённый</Button>}</Space>
+ return <Card size="small" className="public-external-music-card" title="Плейлисты Яндекс Музыки и VK Музыки">
+  <Select aria-label="Источник музыки" value={source} onChange={value=>setSource(value as typeof source)} style={{width:'100%'}} options={[{value:'site',label:'Интернет-радио'},{value:'yandex',label:'Яндекс Музыка'},{value:'vk',label:'VK Музыка'}]}/>
+  {source==='site'?<Text type="secondary">Выбери музыкальную платформу, чтобы подключить свой плейлист. Радиостанции доступны выше.</Text>:<>
+   <Input value={raw} onChange={event=>setRaw(event.target.value)} placeholder="HTTPS-ссылка на плейлист Яндекс Музыки или VK" aria-label="Подключить свой плейлист"/>
+   <Space wrap><Button type="primary" loading={busy} onClick={()=>void save()}>Подключить плейлист</Button>{saved&&<Button onClick={()=>{setRaw(saved);const p=parseMusicInput(saved);if(p)setPlayer(p);}}>Загрузить сохранённый</Button>}</Space>
    {needsLogin&&<Alert type="warning" showIcon message="Для сохранения общего плейлиста портала нужно войти с правами редактирования настроек." action={<Button type="primary" onClick={()=>onLogin?.()}>Войти</Button>}/>}
-   {player&&player.provider===source&&player.kind==='embed'&&player.embedUrl&&<iframe className="external-music-iframe" title={player.provider==='yandex'?'Плеер Яндекс Музыки':'Плеер VK Музыки'} src={player.embedUrl} loading="lazy" allow="clipboard-write" />}
-   {player&&player.provider===source&&player.kind==='open'&&<div className="external-music-open-card"><Text>Для этой ссылки VK не предоставил адрес встраивания с hash. Открой плейлист на официальном сайте.</Text><a href={player.openUrl} target="_blank" rel="noopener noreferrer"><Button type="primary">Открыть в VK Музыке</Button></a></div>}
+   {player&&player.provider===source&&player.kind==='embed'&&player.embedUrl&&<iframe className="external-music-iframe" title={player.provider==='yandex'?'Плеер Яндекс Музыки':'Плеер VK Музыки'} src={player.embedUrl} loading="lazy" allow="clipboard-write"/>}
+   {player&&player.provider===source&&player.kind==='open'&&<div className="external-music-open-card"><Text>Для этой ссылки VK не предоставлен адрес встраивания. Открой плейлист на официальном сайте.</Text><a href={player.openUrl} target="_blank" rel="noopener noreferrer"><Button type="primary">Открыть в VK Музыке</Button></a></div>}
   </>}
-  <div className="external-music-quick-links"><Text strong>Песня «Я, ты, он, она»</Text><a href={quickLink} target="_blank" rel="noopener noreferrer">{quickLabel}</a></div>
   {local&&<Text type="secondary">В локальном режиме плейлист сохраняется только в этом браузере.</Text>}
  </Card>;
 }
@@ -82,14 +79,8 @@ export default function PublicCalendarRadio({events=[],onLogin}:{events?:Calenda
   const [playing,setPlaying]=useState(false);
   const [volume,setVolume]=useState(35);
   const [streamError,setStreamError]=useState(false);
-  const [repeat,setRepeat]=useState(false);
-  const [shuffle,setShuffle]=useState(false);
+  const [dachaRequested,setDachaRequested]=useState(false);
   const audioRef=useRef<HTMLAudioElement|null>(null);
-  const audioContextRef=useRef<AudioContext|null>(null);
-  const oscillatorsRef=useRef<OscillatorNode[]>([]);
-  const gainRef=useRef<GainNode|null>(null);
-  const melodyTimerRef=useRef<number|undefined>(undefined);
-  const mixIndexRef=useRef(0);
   const years=Array.from({length:11},(_,i)=>today.getFullYear()-3+i);
   const calendarEvents=useMemo(()=>{
     const result=new Map<string,CalendarEvent[]>();
@@ -113,45 +104,31 @@ export default function PublicCalendarRadio({events=[],onLogin}:{events?:Calenda
   const selectedEvents=calendarEvents.get(selected)??[];
   const streams=[
     {value:'paradise',label:'Radio Paradise',url:'https://stream.radioparadise.com/aac-320'},
-    {value:'groovesalad',label:'SomaFM — Groove Salad',url:'https://ice1.somafm.com/groovesalad-128-mp3'},
-    {value:'missioncontrol',label:'SomaFM — Mission Control',url:'https://ice1.somafm.com/missioncontrol-128-mp3'},
-    {value:'jazz',label:'SomaFM — Smooth Jazz',url:'https://ice1.somafm.com/fluid-128-mp3'},
-    {value:'classical',label:'Classical Radio — спокойная классика',url:'https://streams.ilovemusic.de/iloveradio17.mp3'},
-    {value:'acoustic',label:'SomaFM — Folk Forward (акустика)',url:'https://ice1.somafm.com/folkfwd-128-mp3'},
-    {value:'ambient',label:'SomaFM — Drone Zone (эмбиент)',url:'https://ice1.somafm.com/dronezone-128-mp3'},
-    {value:'instrumental',label:'SomaFM — Deep Space One',url:'https://ice1.somafm.com/deepspaceone-128-mp3'},
-    {value:'dacha',label:'Радио Дача (92,4 FM)',url:''}
+    {value:'groovesalad',label:'SomaFM Groove Salad',url:'https://ice1.somafm.com/groovesalad-128-mp3'},
+    {value:'swiss-jazz',label:'Radio Swiss Jazz',url:'https://stream.srg-ssr.ch/m/rsj/mp3_128'},
+    {value:'swiss-classic',label:'Radio Swiss Classic',url:'https://stream.srg-ssr.ch/m/rsc_de/mp3_128'},
+    {value:'fip',label:'FIP Radio France',url:'https://icecast.radiofrance.fr/fip-midfi.mp3'},
+    {value:'dacha',label:'Радио Дача (92,4 FM)',url:''},
   ];
-  function stopGenerated(){if(melodyTimerRef.current!==undefined)window.clearTimeout(melodyTimerRef.current);melodyTimerRef.current=undefined;oscillatorsRef.current.forEach(o=>{try{o.stop();}catch{}});oscillatorsRef.current=[];gainRef.current?.disconnect();gainRef.current=null;}
-  async function playGenerated(track:string=station){
-    const AudioContextClass=window.AudioContext;
-    if(!AudioContextClass)return;
-    const context=audioContextRef.current??new AudioContextClass();
-    audioContextRef.current=context;
-    await context.resume();
-    stopGenerated();
-    const gain=context.createGain();gain.gain.value=volume/100*0.12;gain.connect(context.destination);gainRef.current=gain;
-    const melodies:Record<string,number[]>={local:[174.61,220,261.63,220,196,220,261.63,293.66],'local-piano':[261.63,329.63,392,329.63,293.66,349.23,440,392],'local-bells':[523.25,659.25,783.99,659.25,587.33,698.46,880,783.99],'local-rain':[146.83,196,246.94,196,164.81,220,261.63,220],'local-garden':[261.63,329.63,392,523.25,392,329.63,293.66,349.23],'local-pond':[196,246.94,293.66,392,293.66,246.94,220,261.63],'local-rain-warm':[174.61,207.65,261.63,311.13,261.63,207.65,196,233.08],'local-pine':[146.83,185,220,293.66,220,185,164.81,196],'local-breeze':[220,277.18,329.63,440,329.63,277.18,246.94,293.66]};
-    const funMix:number[][]=[[261.63,329.63,392,523.25,493.88,392,329.63,392,440,523.25,587.33,523.25],[293.66,369.99,440,587.33,554.37,440,369.99,440,493.88,587.33,659.25,587.33],[329.63,415.3,493.88,659.25,622.25,493.88,415.3,493.88,523.25,659.25,783.99,659.25]];
-    const notes=track==='fun-mix'?funMix[mixIndexRef.current++%funMix.length]!:melodies[track]??melodies.local;
-    notes.forEach((frequency,index)=>{const oscillator=context.createOscillator();const voice=context.createGain();oscillator.type=station==='local-bells'||track==='fun-mix'?'triangle':'sine';oscillator.frequency.value=frequency;const at=context.currentTime+index*0.72;voice.gain.setValueAtTime(0.0001,at);voice.gain.linearRampToValueAtTime(volume/100*0.10,at+0.08);voice.gain.exponentialRampToValueAtTime(0.0001,at+0.65);oscillator.connect(voice);voice.connect(gain);oscillator.start(at);oscillator.stop(at+0.7);oscillatorsRef.current.push(oscillator);});
-    setPlaying(true);
-    melodyTimerRef.current=window.setTimeout(()=>{if(track==='fun-mix')void playGenerated('fun-mix');else if(repeat)void playGenerated(track);else if(shuffle)nextStation();else setPlaying(false);},notes.length*560);
-  }
+  function chooseStation(value:string){audioRef.current?.pause();setPlaying(false);setStreamError(false);setDachaRequested(false);setStation(value);}
   async function togglePlayback(){
-    if(station==='dacha'){setStreamError(true);setPlaying(false);return;}
-    if(station.startsWith('local')||station==='fun-mix'){if(playing){stopGenerated();setPlaying(false);}else await playGenerated();return;}
-    if(!audioRef.current)return;
-    if(playing){audioRef.current.pause();setPlaying(false);}else{try{await audioRef.current.play();setStreamError(false);setPlaying(true);}catch{setStreamError(true);setPlaying(false);}}
+    if(station==='dacha'){
+      setDachaRequested(true);
+      setPlaying(false);
+      setStreamError(true);
+      return;
+    }
+    const audio=audioRef.current;
+    if(!audio)return;
+    if(playing){audio.pause();setPlaying(false);return;}
+    try{await audio.play();setStreamError(false);setPlaying(true);}catch{setStreamError(true);setPlaying(false);}
   }
-  function chooseStation(value:string){if(audioRef.current)audioRef.current.pause();stopGenerated();setPlaying(false);setStreamError(false);setStation(value);}
-  function nextStation(){const options=[...streams.map(s=>s.value),'fun-mix','local-garden','local-pond','local-rain-warm','local-pine','local-breeze'];const current=options.indexOf(station);const next=shuffle?options[Math.floor(Math.random()*options.length)]!:options[(current+1)%options.length]!;chooseStation(next);if(next.startsWith('local')||next==='fun-mix')void playGenerated(next);else if(next==='dacha')setStreamError(true);}
-  function changeVolume(value:number){setVolume(value);if(gainRef.current)gainRef.current.gain.value=value/100*0.12;if(audioRef.current)audioRef.current.volume=value/100;}
+  function changeVolume(value:number){setVolume(value);if(audioRef.current)audioRef.current.volume=value/100;}
   return <section className="public-calendar-radio-grid">
     <Card className="public-calendar-card" title={<Title level={3}>Календарь событий</Title>}>
       <div className="public-calendar-controls">
         <Button onClick={()=>setView(new Date(year,month-1,1))} aria-label="Предыдущий месяц">‹</Button>
-        <Select aria-label="Месяц" value={month} onChange={m=>setView(new Date(year,m,1))} options={monthNames.map((label,value)=>({label,value}))} />
+        <Select aria-label="Месяц" value={month} onChange={m=>setView(new Date(year,m,1))} options={monthNames.map((label,value)=>({label,value}))}/>
         <Select aria-label="Год" value={year} onChange={y=>setView(new Date(y,month,1))} options={years.map(value=>({label:String(value),value}))}/>
         <Button onClick={()=>setView(new Date(year,month+1,1))} aria-label="Следующий месяц">›</Button>
         <Button onClick={()=>{setView(new Date(today.getFullYear(),today.getMonth(),1));setSelected(dateKey(today));setActiveEvent(null);}}>Сегодня</Button>
@@ -166,14 +143,17 @@ export default function PublicCalendarRadio({events=[],onLogin}:{events?:Calenda
       {activeEvent&&<div className="public-calendar-detail"><Title level={4}>{activeEvent.title}</Title><Text strong>{activeEvent.date} · {activeEvent.category}</Text><Paragraph>{activeEvent.description}</Paragraph><a href={activeEvent.target==='billing'?'#budget':activeEvent.target==='contacts'?'#contacts':'#meetings'}>Перейти к разделу <span aria-hidden="true">→</span></a></div>}
     </Card>
     <Card className="public-radio-card" title={<Title level={3}>Радио и музыка</Title>}>
-      <audio ref={audioRef} src={station.startsWith('local')||station==='fun-mix'||station==='dacha'?undefined:streams.find(s=>s.value===station)?.url} preload="none" onError={()=>{setStreamError(true);setPlaying(false);}} onEnded={()=>{if(repeat&&audioRef.current){audioRef.current.currentTime=0;void audioRef.current.play().catch(()=>setStreamError(true));}else{setPlaying(false);if(shuffle)nextStation();}}}/>
+      <audio ref={audioRef} src={station==='dacha'?undefined:streams.find(s=>s.value===station)?.url} preload="none" onError={()=>{setStreamError(true);setPlaying(false);}} onEnded={()=>setPlaying(false)} />
       <Space direction="vertical" size="middle" style={{width:'100%'}}>
-        <Select value={station} onChange={chooseStation} options={[...streams.map(s=>({value:s.value,label:s.label})),{value:'local',label:'Тёплый эмбиент (офлайн)'},{value:'local-piano',label:'Мягкие клавиши (офлайн)'},{value:'local-bells',label:'Хрустальные колокольчики (офлайн)'},{value:'local-rain',label:'Дождливый вечер (офлайн)'},{value:'local-garden',label:'Утро в саду (офлайн)'},{value:'local-pond',label:'Вечер у пруда (офлайн)'},{value:'local-rain-warm',label:'Тёплый дождь (офлайн)'},{value:'local-pine',label:'Сосновый бор (офлайн)'},{value:'local-breeze',label:'Летний бриз (офлайн)'},{value:'fun-mix',label:'Автосмена / Весёлый микс'}]} />
-        <Space wrap><Button type="primary" onClick={()=>void togglePlayback()}>{playing?'Пауза':'Играть'}</Button><span className={'radio-equalizer'+(playing?' is-playing':'')} aria-label={playing?'Музыка играет':'Плеер остановлен'}><span/><span/><span/><span/></span><Button onClick={nextStation}>Следующая станция / мелодия</Button><Button type={repeat?'primary':'default'} onClick={()=>setRepeat(v=>!v)}>Повтор: {repeat?'вкл':'выкл'}</Button><Button type={shuffle?'primary':'default'} onClick={()=>setShuffle(v=>!v)}>Перемешивание: {shuffle?'вкл':'выкл'}</Button></Space>
-        {streamError&&<div className="public-radio-error" role="status">{station==='dacha'?'Для Радио Дача используй официальный веб-плеер: правообладатель запрещает стороннее встраивание и трансляцию прямого потока.':'Этот поток временно недоступен в браузере (возможны сеть, CORS или региональные ограничения). Переключись на соседнюю станцию или локальную мелодию.'}<Space wrap style={{marginTop:8}}>{station==='dacha'&&<a href="https://www.radiodacha.ru/player.htm" target="_blank" rel="noopener noreferrer"><Button type="primary">Открыть официальный плеер Радио Дача</Button></a>}<Button onClick={nextStation}>Переключиться на другую станцию</Button></Space></div>}
+        <Select aria-label="Радиостанция" value={station} onChange={chooseStation} style={{width:'100%'}} options={streams.map(s=>({value:s.value,label:s.label}))}/>
+        <Space wrap>
+          <Button type="primary" onClick={()=>void togglePlayback()}>{playing?'Пауза':'Играть'}</Button>
+          {playing&&<span className="radio-equalizer is-playing" aria-label="Музыка играет"><span/><span/><span/><span/></span>}
+        </Space>
+        {station==='dacha'&&<Alert type="info" showIcon message="Радио Дача запускается только по нажатию «Играть». Для воспроизведения используется официальный веб-плеер." action={<a href="https://www.radiodacha.ru/player.htm" target="_blank" rel="noopener noreferrer"><Button type="primary">Перейти к плееру Радио Дача</Button></a>}/>}
+        {streamError&&station!=='dacha'&&<Alert type="warning" showIcon message="Поток не удалось воспроизвести в этом браузере. Попробуй другую станцию."/>}
         <label className="public-radio-volume">Громкость <Slider min={0} max={100} value={volume} onChange={changeVolume}/></label>
-        {(station.startsWith('local')||station==='fun-mix')&&<Text type="secondary">Оригинальные мелодии генерируются на устройстве после нажатия «Играть». Весёлый микс автоматически меняет ритмичные мажорные темы.</Text>}
-        <ExternalMusicPlayer onLogin={onLogin} />\n        <Card size="small" title="Песня «Я, ты, он, она»"><Text type="secondary">Официальное прослушивание на музыкальных платформах — без копирования аудиофайла на сайт.</Text><Space wrap style={{marginTop:10}}><a href="https://music.yandex.ru/search?text=%D0%AF%2C%20%D1%82%D1%8B%2C%20%D0%BE%D0%BD%2C%20%D0%BE%D0%BD%D0%B0" target="_blank" rel="noopener noreferrer"><Button>Яндекс Музыка</Button></a><a href="https://vk.com/audio?q=%D0%AF%2C%20%D1%82%D1%8B%2C%20%D0%BE%D0%BD%2C%20%D0%BE%D0%BD%D0%B0" target="_blank" rel="noopener noreferrer"><Button>VK Музыка</Button></a></Space></Card>
+        <ExternalMusicPlayer onLogin={onLogin}/>
       </Space>
     </Card>
   </section>;
