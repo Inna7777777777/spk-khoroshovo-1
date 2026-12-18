@@ -20,7 +20,8 @@
     "@spk/contracts": "workspace:*",
     "@spk/permissions": "workspace:*",
     "livekit-client": "^2.20.2",
-    "@fontsource/manrope": "^5.2.6"
+    "@fontsource/manrope": "^5.2.6",
+    "qrcode.react": "^4.2.0"
   },
   "devDependencies": {
     "@types/react": "^18.3.12",
