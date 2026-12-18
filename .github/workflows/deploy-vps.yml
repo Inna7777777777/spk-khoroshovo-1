@@ -53,7 +53,7 @@ jobs:
           if [ ! -d "$APP_DIR/.git" ]; then
             mkdir -p "$(dirname "$APP_DIR")"
             git init --object-format=sha256 "$APP_DIR"
-            git -C "$APP_DIR" remote add origin "https://github.com/$REPOSITORY.git"
+            git -C "$APP_DIR" 'remote' add origin "https://github.com/$REPOSITORY.git"
           fi
           cd "$APP_DIR"
           git remote set-url origin "https://github.com/$REPOSITORY.git"
@@ -84,4 +84,4 @@ jobs:
           done
           echo "HTTPS API health check failed"
           exit 1
-          'REMOTE'
+          REMOTE
