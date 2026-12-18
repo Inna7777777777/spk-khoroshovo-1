@@ -70,7 +70,7 @@ jobs:
         id: deployment
         uses: actions/deploy-pages@v5
       - name: Download built site artifact for mirrors
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
         uses: actions/download-artifact@v4
         with:
           name: github-pages
