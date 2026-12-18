@@ -1,16 +1,25 @@
-import { createHash, randomInt, randomUUID } from 'node:crypto';
+import { createHash, randomInt } from 'node:crypto';
 import bcrypt from 'bcryptjs';
 import type { PrismaClient } from '@spk/db';
 import { appendAuditLog } from '@spk/audit';
 import { ROLE_CODES, type RoleCode } from '@spk/permissions';
 import { requirePermission, type AuthenticatedActor } from './authorization.js';
 
-const elevated = new Set<RoleCode>(['ADMIN','CHAIRMAN','BOARD','ACCOUNTANT','AUDITOR']);
+const elevated = new Set<RoleCode>(['CHAIRMAN','BOARD','ACCOUNTANT','AUDITOR']);
+const selfAssignable = new Set<RoleCode>(['GARDENER_MEMBER','USER_NON_MEMBER','CHAIRMAN','BOARD','ACCOUNTANT','AUDITOR']);
 const sha = (value: string) => createHash('sha256').update(value).digest('hex');
 const phonePattern = /^\+[1-9]\d{7,14}$/;
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-async function deliverEmail(to: string, code: string): Promise<'sent'|'not_configured'|'failed'> {
+type DeliveryStatus = 'sent'|'not_configured'|'failed';
+export type RegistrationRuntime = {
+  now?: () => Date;
+  generateCode?: () => string;
+  deliverEmail?: (to: string, code: string) => Promise<DeliveryStatus>;
+  deliverPhone?: (to: string, code: string) => Promise<DeliveryStatus>;
+};
+
+async function deliverEmail(to: string, code: string): Promise<DeliveryStatus> {
   if (!process.env.SMTP_HOST || !process.env.SMTP_USER || !process.env.SMTP_PASSWORD || !process.env.SMTP_FROM) return 'not_configured';
   try {
     const nodemailer = await import('nodemailer');
@@ -19,7 +28,7 @@ async function deliverEmail(to: string, code: string): Promise<'sent'|'not_confi
     return 'sent';
   } catch { return 'failed'; }
 }
-async function deliverPhone(to: string, code: string): Promise<'sent'|'not_configured'|'failed'> {
+async function deliverPhone(to: string, code: string): Promise<DeliveryStatus> {
   if (!process.env.SMS_GATEWAY_URL || !process.env.SMS_GATEWAY_TOKEN) return 'not_configured';
   try {
     const response = await fetch(process.env.SMS_GATEWAY_URL, { method: 'POST', headers: { authorization: `Bearer ${process.env.SMS_GATEWAY_TOKEN}`, 'content-type': 'application/json' }, body: JSON.stringify({ to, message: `Код подтверждения СПК: ${code}` }), signal: AbortSignal.timeout(8000) });
@@ -27,10 +36,15 @@ async function deliverPhone(to: string, code: string): Promise<'sent'|'not_confi
   } catch { return 'failed'; }
 }
 
-export async function createRegistration(db: PrismaClient, input: { plotNumber?: string; phone?: string; email?: string; password?: string; requestedRole?: string }, ip?: string) {
+export async function createRegistration(
+  db: PrismaClient,
+  input: { plotNumber?: string; phone?: string; email?: string; password?: string; requestedRole?: string },
+  ip?: string,
+  runtime: RegistrationRuntime = {},
+) {
   const plotNumber = input.plotNumber?.trim() ?? '', phone = input.phone?.trim() ?? '', email = input.email?.trim().toLowerCase() ?? '', requestedRole = input.requestedRole as RoleCode;
-  if (!plotNumber || plotNumber.length > 32 || !phonePattern.test(phone) || !emailPattern.test(email) || email.length > 254 || !input.password || input.password.length < 12 || input.password.length > 128 || !ROLE_CODES.includes(requestedRole)) throw new Error('REGISTRATION_INPUT_INVALID');
-  if (elevated.has(requestedRole) && !['ADMIN','CHAIRMAN','BOARD','ACCOUNTANT','AUDITOR'].includes(requestedRole)) throw new Error('REGISTRATION_ROLE_INVALID');
+  if (!plotNumber || plotNumber.length > 32 || !phonePattern.test(phone) || !emailPattern.test(email) || email.length > 254 || !input.password || input.password.length < 12 || input.password.length > 128 || !ROLE_CODES.includes(requestedRole) || !selfAssignable.has(requestedRole)) throw new Error('REGISTRATION_INPUT_INVALID');
+  if (requestedRole === 'ADMIN') throw new Error('REGISTRATION_ROLE_INVALID');
   const plot = await db.plot.findUnique({ where: { plotNumber }, select: { id: true } });
   if (!plot) throw new Error('REGISTRATION_PLOT_NOT_FOUND');
   const duplicate = await db.registrationRequest.findFirst({ where: { approvalStatus: 'pending_approval', OR: [{ phone }, { email }] }, select: { id: true } });
@@ -38,26 +52,30 @@ export async function createRegistration(db: PrismaClient, input: { plotNumber?:
   if (duplicate || existingUser) throw new Error('REGISTRATION_ALREADY_EXISTS');
   const passwordHash = await bcrypt.hash(input.password, 12);
   const request = await db.registrationRequest.create({ data: { plotNumber, phone, email, passwordHash, requestedRole } });
-  const emailCode = String(randomInt(100000, 1000000)), phoneCode = String(randomInt(100000, 1000000));
-  const expiresAt = new Date(Date.now() + 10 * 60_000);
+  const generateCode = runtime.generateCode ?? (() => String(randomInt(100000, 1000000)));
+  const emailCode = generateCode(), phoneCode = generateCode();
+  const expiresAt = new Date((runtime.now ?? (() => new Date()))().getTime() + 10 * 60_000);
   await db.verificationCode.createMany({ data: [{ requestId: request.id, channel: 'email', codeHash: sha(emailCode), expiresAt }, { requestId: request.id, channel: 'phone', codeHash: sha(phoneCode), expiresAt }] });
-  const [emailDelivery, phoneDelivery] = await Promise.all([deliverEmail(email, emailCode), deliverPhone(phone, phoneCode)]);
+  const [emailDelivery, phoneDelivery] = await Promise.all([
+    (runtime.deliverEmail ?? deliverEmail)(email, emailCode),
+    (runtime.deliverPhone ?? deliverPhone)(phone, phoneCode),
+  ]);
   await appendAuditLog(db, { action: 'AUTH_REGISTRATION_REQUESTED', entity: 'RegistrationRequest', entityId: request.id, meta: { requestedRole, emailDelivery, phoneDelivery }, ip });
-  return { requestId: request.id, approvalStatus: 'pending_approval', delivery: { email: emailDelivery, phone: phoneDelivery } };
+  // Verification codes are deliberately never included in the public API result.
+  return { requestId: request.id, approvalStatus: 'pending_approval' as const, delivery: { email: emailDelivery, phone: phoneDelivery } };
 }
 
-export async function verifyRegistrationContact(db: PrismaClient, input: { requestId?: string; channel?: 'email'|'phone'; code?: string }, ip?: string) {
+export async function verifyRegistrationContact(db: PrismaClient, input: { requestId?: string; channel?: 'email'|'phone'; code?: string }, ip?: string, now = new Date()) {
   if (!input.requestId || !['email','phone'].includes(input.channel ?? '') || !/^\d{6}$/.test(input.code ?? '')) throw new Error('VERIFICATION_INPUT_INVALID');
   const request = await db.registrationRequest.findUnique({ where: { id: input.requestId } });
   if (!request || request.approvalStatus !== 'pending_approval') throw new Error('REGISTRATION_REQUEST_NOT_FOUND');
-  const code = await db.verificationCode.findFirst({ where: { requestId: request.id, channel: input.channel, consumedAt: null, expiresAt: { gt: new Date() } }, orderBy: { expiresAt: 'desc' } });
+  const code = await db.verificationCode.findFirst({ where: { requestId: request.id, channel: input.channel, consumedAt: null, expiresAt: { gt: now } }, orderBy: { expiresAt: 'desc' } });
   if (!code || code.attempts >= 5) throw new Error('VERIFICATION_CODE_EXPIRED_OR_LOCKED');
   if (code.codeHash !== sha(input.code!)) {
     await db.verificationCode.update({ where: { id: code.id }, data: { attempts: { increment: 1 } } });
     await appendAuditLog(db, { action: 'AUTH_CONTACT_VERIFICATION_FAILED', entity: 'RegistrationRequest', entityId: request.id, meta: { channel: input.channel }, ip });
     throw new Error('VERIFICATION_CODE_INVALID');
   }
-  const now = new Date();
   await db.$transaction(async tx => {
     await tx.verificationCode.update({ where: { id: code.id }, data: { consumedAt: now } });
     await tx.registrationRequest.update({ where: { id: request.id }, data: input.channel === 'email' ? { emailVerifiedAt: now } : { phoneVerifiedAt: now } });

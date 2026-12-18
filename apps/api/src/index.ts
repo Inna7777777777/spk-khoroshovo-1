@@ -1,6 +1,6 @@
 import Fastify, { type FastifyRequest } from 'fastify';
 import { createHash } from 'node:crypto';
-import { createCaptcha, verifyCaptcha, captchaProvider } from './services/captcha.js';
+import { createCaptcha, verifyCaptcha, resolveCaptchaConfig } from './services/captcha.js';
 import { createRegistration, verifyRegistrationContact, listRegistrationRequests, decideRegistration } from './services/registration.js';
 import { appendAuditLog } from '@spk/audit';
 import { PrismaClient } from '@spk/db';
@@ -92,12 +92,16 @@ function dateValue(value: string | undefined): Date | undefined {
   return result;
 }
 
-app.get('/api/auth/captcha', async (request) => ({ ...createCaptcha(request.ip), captchaProvider: captchaProvider() }));
+app.get('/api/auth/captcha', async (request, reply) => {
+  try { const config = resolveCaptchaConfig(); return { ...createCaptcha(request.ip), captchaProvider: config.provider, siteKey: config.siteKey }; }
+  catch { return reply.code(503).send({ error: 'CAPTCHA_CONFIGURATION_INVALID' }); }
+});
 
 app.post('/api/auth/register', async (request, reply) => {
   const input = body<{ plotNumber?: string; phone?: string; email?: string; password?: string; requestedRole?: string; captcha?: { token?: string; answer?: string; response?: string } }>(request);
   try {
-    if (!await verifyCaptcha(input.captcha ?? {}, request.ip)) return reply.code(400).send({ error: 'CAPTCHA_INVALID' });
+    try { if (!await verifyCaptcha(input.captcha ?? {}, request.ip)) return reply.code(400).send({ error: 'CAPTCHA_INVALID' }); }
+    catch { return reply.code(503).send({ error: 'CAPTCHA_CONFIGURATION_INVALID' }); }
     return await createRegistration(prisma, input, request.ip);
   } catch (error) {
     const message = error instanceof Error ? error.message : 'REGISTRATION_FAILED';

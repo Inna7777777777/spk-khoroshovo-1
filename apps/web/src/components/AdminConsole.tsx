@@ -39,6 +39,7 @@ export default function AdminConsole({onOpen}:{onOpen:(key:string)=>void}){
   {title:'Телефон',dataIndex:'phoneVerifiedAt',key:'phone',render:verification},
   {title:'E-mail',dataIndex:'emailVerifiedAt',key:'email',render:verification},
   {title:'Госуслуги',dataIndex:'esiaVerifiedAt',key:'esia',render:verification},
+  {title:'Отправка',dataIndex:'deliveryStatus',key:'delivery',render:(value:string|undefined,item:RegistrationAdminItem)=>item.localOnly&&value==='local_demo'?<Tag color="gold">Демо: не отправлялось</Tag>:<Tag>Серверный канал</Tag>},
   {title:'Заявка',dataIndex:'approvalStatus',key:'status',render:(v:string)=><Tag color={v==='approved'?'cyan':v==='rejected'?'default':'gold'}>{v==='approved'?'Одобрена':v==='rejected'?'Отклонена':'Ожидает решения'}</Tag>},
   {title:'Дата',dataIndex:'createdAt',key:'createdAt',render:(v:string)=>new Date(v).toLocaleString('ru-RU')},
   {title:'Действия',key:'actions',render:(_,item)=><Space><Button size="small" type="primary" disabled={item.approvalStatus!=='pending_approval'||!item.phoneVerifiedAt||!item.emailVerifiedAt} onClick={()=>decide(item,'approve')}>Одобрить</Button><Button size="small" danger disabled={item.approvalStatus!=='pending_approval'} onClick={()=>decide(item,'reject')}>Отклонить</Button></Space>}
