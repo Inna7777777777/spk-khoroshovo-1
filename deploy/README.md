@@ -46,12 +46,12 @@ GitHub Pages и зеркала публикуются отдельным workflo
 ### `deploy-vps.yml`
 
 **Repository variables:**
-- `VPS_USER` — SSH-пользователь на сервере.
 - `VPS_PORT` — SSH-порт (необязательно; по умолчанию 22).
 - `VPS_APP_DIR` — абсолютный каталог checkout на VPS.
 
 **Repository secrets:**
 - `VPS_HOST` — IP-адрес или DNS-имя VPS.
+- `VPS_USER` — SSH-пользователь на сервере (например, `deploy`).
 - `VPS_SSH_KEY` — приватный SSH-ключ пользователя деплоя.
 
 **Однократная подготовка VPS:** установить Git с поддержкой SHA-256 object format, Docker Engine и Compose v2; создать `.env` в `VPS_APP_DIR` по образцу `.env.example`; указать домен, ACME email, PostgreSQL password, JWT secrets и LiveKit key/secret; направить DNS A/AAAA на VPS; открыть TCP 80/443/7881 и UDP 50000–50100. Workflow не создаёт DNS, домен, VPS или секреты и не копирует локальный `.env`. Проверка здоровья выполняется по `https://<APP_DOMAIN>/health`.
