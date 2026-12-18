@@ -149,7 +149,7 @@ function createRshb(): AcquiringProvider {
   };
   const endpoint = (pathName: string, fallback: string) => {
     const path = env(pathName) || fallback;
-    if (/^https:\/\/\//i.test(path)) return path;
+    if (path.startsWith('https://')) return path;
     if (path.startsWith('/')) return new URL(path, base).toString();
     return base + '/' + path.replace(/^\/+/, '');
   };
