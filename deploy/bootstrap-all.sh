@@ -72,7 +72,7 @@ echo "Configuring static website documents..."
 yc storage bucket update --name "$YC_BUCKET_NAME" --website-settings '{"index":"index.html","error":"index.html"}' --public-read >/dev/null
 
 SA_NAME="spk-khoroshovo-1-web-uploader"
-if SA_JSON="$(yc iam service-account get --name "$SA_NAME" --format json 2>/dev/null)"; then
+if SA_JSON="$(yc iam service-account get --name "$SA_NAME" --folder-id "$YC_FOLDER_ID" --format json 2>/dev/null)"; then
   SA_ID="$(jq -r '.id // empty' <<<"$SA_JSON")"
   echo "Using existing service account '$SA_NAME'."
 else
@@ -82,7 +82,7 @@ else
 fi
 [[ -n "$SA_ID" ]] || { echo "Could not determine service-account ID." >&2; exit 1; }
 
-BUCKET_JSON="$(yc storage bucket get "$YC_BUCKET_NAME" --format json)"
+BUCKET_JSON="$(yc storage bucket get "$YC_BUCKET_NAME" --folder-id "$YC_FOLDER_ID" --format json)"
 BUCKET_ID="$(jq -r '.resource_id // empty' <<<"$BUCKET_JSON")"
 [[ -n "$BUCKET_ID" ]] || { echo "Could not determine bucket resource ID." >&2; exit 1; }
 echo "Granting storage.uploader on the bucket..."
