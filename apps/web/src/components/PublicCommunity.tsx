@@ -31,6 +31,7 @@ export default function PublicCommunity({onLogin}:Props){
   finally{setLoading(false);}
  },[local]);
  useEffect(()=>{void load();},[load]);
+ useEffect(()=>{const stopForum=dataAdapter.subscribe(FORUM_KEY,()=>void load(),0);const stopLocal=dataAdapter.subscribe(FORUM_LOCAL_KEY,()=>void load(),0);const stopChat=dataAdapter.subscribe(CHAT_KEY,()=>void load(),0);return()=>{stopForum();stopLocal();stopChat();};},[load]);
  const forumRows=useMemo(()=>{const needle=query.trim().toLocaleLowerCase('ru');return topics.filter(item=>(!needle||safeText(item.body).toLocaleLowerCase('ru').includes(needle))&&(categoryFilter==='all'||(forumState.categories[item.id]??FORUM_CATEGORIES[0])===categoryFilter)).sort((a,b)=>sort==='activity'?((b.repliesCount??0)+forumState.replies.filter(r=>r.topicId===b.id).length)*2-((a.repliesCount??0)+forumState.replies.filter(r=>r.topicId===a.id).length)*2||new Date(b.createdAt??0).getTime()-new Date(a.createdAt??0).getTime():new Date(b.createdAt??0).getTime()-new Date(a.createdAt??0).getTime());},[topics,query,categoryFilter,sort,forumState]);
  const chatRows=useMemo(()=>chat.filter(row=>safeText(row.body).toLocaleLowerCase('ru').includes(query.trim().toLocaleLowerCase('ru'))),[chat,query]);
  const replies=useMemo<ForumReplyView[]>(()=>local?forumState.replies.filter(reply=>reply.topicId===selectedTopic?.id).sort((a,b)=>a.createdAt.localeCompare(b.createdAt)):selectedTopic?.replies??[],[local,forumState.replies,selectedTopic]);
