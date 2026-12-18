@@ -35,7 +35,7 @@ const prisma = new PrismaClient();
 configureMaxConversationLinkStore(new PrismaMaxConversationLinkStore(prisma));
 configureAcquiringProvider(createAcquiringProvider());
 const app = Fastify({ logger: true, bodyLimit: 22 * 1024 * 1024 });
-app.decorateRequest('actor', null);
+app.decorateRequest('actor', null);\napp.removeContentTypeParser('application/json');\napp.addContentTypeParser('application/json', { parseAs: 'string' }, (request, raw, done) => {\n  const rawBody = raw.toString();\n  (request as FastifyRequest & { rawBody?: string }).rawBody = rawBody;\n  try { done(null, JSON.parse(rawBody)); } catch (error) { done(error as Error, undefined); }\n});
 
 app.get('/api/health', async (_request, reply) => {
   try {
@@ -571,6 +571,20 @@ app.post('/api/payments/bank-statement/rshb/import', async (request) => {
   const input = body<{ fileText: string }>(request);
   if (typeof input.fileText !== 'string' || !input.fileText.trim()) throw new Error('BANK_STATEMENT_REQUIRED');
   return importRshb1CClientBankExchange(prisma, actor(request), input.fileText, request.ip);
+});
+app.get('/api/payments/mock/checkout', async (request, reply) => {
+  if (process.env.ACQUIRING_PROVIDER !== 'mock') return reply.code(404).send({ error: 'NOT_FOUND' });
+  const q = request.query as { id?: string; sig?: string; amount?: string; method?: string; plotNumber?: string };
+  return reply.type('text/html; charset=utf-8').send(`<!doctype html><html lang="ru"><meta charset="utf-8"><title>Тестовая оплата</title><body style="font:16px sans-serif;max-width:560px;margin:4rem auto;padding:1rem"><h1>Тестовая оплата</h1><p>Участок №${String(q.plotNumber ?? '').replace(/[<>&"]/g,'')} · ${String(q.amount ?? '')} ₽</p><p>Метод: ${String(q.method ?? '')}</p><form method="post" action="/api/payments/mock/complete"><input type="hidden" name="id" value="${String(q.id ?? '')}"><input type="hidden" name="sig" value="${String(q.sig ?? '')}"><input type="hidden" name="amount" value="${String(q.amount ?? '')}"><input type="hidden" name="plotNumber" value="${String(q.plotNumber ?? '')}"><button name="status" value="SUCCEEDED">Имитировать успешную оплату</button> <button name="status" value="FAILED">Имитировать отказ</button></form></body></html>`);
+});
+app.post('/api/payments/mock/complete', async (request, reply) => {
+  if (process.env.ACQUIRING_PROVIDER !== 'mock') return reply.code(404).send({ error: 'NOT_FOUND' });
+  const input = body<{ id?: string; sig?: string; amount?: string; plotNumber?: string; status?: string }>(request);
+  const expected = createHash('sha256').update(String(input.id ?? '') + ':' + String(input.amount ?? '') + ':' + String(input.plotNumber ?? '') + ':' + (process.env.ACQUIRING_MOCK_WEBHOOK_SECRET ?? '')).digest('hex');
+  if (!input.id || !input.sig || input.sig !== expected || !['SUCCEEDED','FAILED'].includes(String(input.status))) return reply.code(400).send({ error: 'MOCK_SIGNATURE_INVALID' });
+  const raw = JSON.stringify({ id: input.id, status: input.status, amountRub: input.amount, currency: 'RUB', plotNumber: input.plotNumber, eventId: input.id + ':' + input.status });
+  const signature = createHash('sha256').update(raw).digest('hex');
+  return reply.code(501).send({ error: 'MOCK_WEBHOOK_SIGNING_REQUIRES_HMAC' });
 });
 app.post('/api/payments/provider/webhook', async (request, reply) => {
   if (typeof request.body !== 'string') return reply.code(400).send({ error: 'RAW_WEBHOOK_BODY_REQUIRED' });
