@@ -2,7 +2,8 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Button, Card, Empty, Input, Select, Space, Tabs, Tag, Typography, message } from 'antd';
 import { dataAdapter, FORUM_CATEGORIES, type ForumCategory, type LocalForumReply, type LocalForumState } from '../lib/dataAdapter';
 
-type ForumReplyView = { id:string; topicId?:string; body:string; createdAt:string; author?:{displayName?:string;role?:string} };\ntype Entry = { id:string; body:string; createdAt?:string; author?:{fullName?:string;displayName?:string;role?:string}; repliesCount?:number; replies?:ForumReplyView[]; likesCount?:number; likedByMe?:boolean; lastReplyAt?:string; mine?:boolean };
+type ForumReplyView = { id:string; topicId?:string; body:string; createdAt:string; author?:{displayName?:string;role?:string} };
+type Entry = { id:string; body:string; createdAt?:string; author?:{fullName?:string;displayName?:string;role?:string}; repliesCount?:number; replies?:ForumReplyView[]; likesCount?:number; likedByMe?:boolean; lastReplyAt?:string; mine?:boolean };
 type Props = { onLogin:(target?:'chat'|'forum')=>void };
 const CHAT_KEY='public-community-chat-v1', FORUM_KEY='public-community-forum-v1', FORUM_LOCAL_KEY='public-community-forum-local-v1';
 const { Text }=Typography;
