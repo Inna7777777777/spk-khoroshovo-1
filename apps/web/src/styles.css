@@ -3006,7 +3006,8 @@ html[data-contrast="high"] #root .moscow-clock-link .moscow-clock-time,html[data
  #root .cabinet-widgets [data-widget="calendar"]{grid-column:auto}
 }
 @media(max-width:419px){
- .public-calendar-grid,#root .cabinet-widgets .public-calendar-grid{grid-template-columns:repeat(7,minmax(36px,1fr));gap:4px}
+ .public-calendar-grid,#root .cabinet-widgets .public-calendar-grid{grid-template-columns:repeat(7,minmax(36px,1fr));gap:2px}
+ .public-calendar-card .ant-card-body{padding:10px}
  .public-calendar-radio-grid{grid-template-columns:minmax(0,1fr)}
 }
 
