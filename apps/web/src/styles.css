@@ -2990,9 +2990,13 @@ html[data-contrast="high"] #root .moscow-clock-link .moscow-clock-time,html[data
 #root .public-landing .contact-detail-label{display:block;margin-bottom:4px}
 #root .cabinet-widgets{grid-template-columns:repeat(2,minmax(0,1fr))!important;align-items:stretch}
 #root .cabinet-widgets>.cabinet-widget{min-width:0}
+#root .cabinet-widgets>.cabinet-widget:has(.public-calendar-card),
+#root .cabinet-widgets>.cabinet-widget:has(.cabinet-calendar-widget),
+#root .cabinet-widgets>.cabinet-widget:has(.cabinet-calendar-events),
+#root .cabinet-widgets>.cabinet-widget:has([data-widget="calendar"]){grid-column:1/-1;min-width:0;width:100%}
 #root .cabinet-widgets .public-calendar-card,
 #root .cabinet-widgets .cabinet-calendar-widget,
-#root .cabinet-widgets [data-widget="calendar"]{grid-column:1/-1;min-width:0;width:100%}
+#root .cabinet-widgets [data-widget="calendar"]{min-width:0;width:100%}
 #root .cabinet-widgets .public-calendar-grid{grid-template-columns:repeat(7,minmax(42px,1fr));gap:6px;width:100%}
 @media(max-width:899px){
  .public-calendar-radio-grid{grid-template-columns:minmax(0,1fr)}
