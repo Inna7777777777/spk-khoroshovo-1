@@ -2857,7 +2857,7 @@ html[data-contrast="high"] .ant-card,html[data-contrast="high"] .public-info-car
 }
 #root .public-landing p,#root .portal-content p,#root .local-cabinet p,
 #root .accounting-cabinet p,#root .admin-console p,
-#root .public-landing .ant-typography:not(h1):not(h2):not(h3):not(h4),
+#root .public-landing .ant-typography:not(h1):not(h2):not(h3):not(h4):not(.public-eyebrow),
 #root .portal-content .ant-typography:not(h1):not(h2):not(h3):not(h4),
 #root .local-cabinet .ant-typography:not(h1):not(h2):not(h3):not(h4),
 #root .accounting-cabinet .ant-typography:not(h1):not(h2):not(h3):not(h4),
