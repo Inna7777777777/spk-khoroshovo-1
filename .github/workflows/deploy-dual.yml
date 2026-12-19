@@ -33,6 +33,9 @@ jobs:
     runs-on: ubuntu-latest
     env:
       DATABASE_URL: ${{ secrets.SHARED_DATABASE_URL }}
+      SHARED_JWT_SECRET: ${{ secrets.SHARED_JWT_SECRET }}
+      LIVEKIT_API_KEY: ${{ secrets.LIVEKIT_API_KEY }}
+      LIVEKIT_API_SECRET: ${{ secrets.LIVEKIT_API_SECRET }}
     steps:
       - name: Check out exact SHA-256 commit
         env:
@@ -64,6 +67,8 @@ jobs:
         run: |
           set -euo pipefail
           test -n "$DATABASE_URL" || { echo "Repository secret SHARED_DATABASE_URL is required"; exit 1; }
+          test "${#SHARED_JWT_SECRET}" -ge 32 || { echo "Repository secret SHARED_JWT_SECRET must be at least 32 characters"; exit 1; }
+          test -n "$LIVEKIT_API_KEY" -a -n "$LIVEKIT_API_SECRET" || { echo "Repository secrets LIVEKIT_API_KEY and LIVEKIT_API_SECRET are required"; exit 1; }
           case "$DATABASE_URL" in
             postgresql://*|postgres://*) ;;
             *) echo "SHARED_DATABASE_URL must be a PostgreSQL connection URL"; exit 1 ;;
