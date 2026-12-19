@@ -112,25 +112,30 @@ BEGIN
 END
 $$;
 
--- The application may read and append audit rows, but may not alter or remove them.
-REVOKE ALL PRIVILEGES ON TABLE public.audit_logs FROM PUBLIC, spk_runtime;
-GRANT SELECT, INSERT ON TABLE public.audit_logs TO spk_runtime;
-
--- Also remove column-level grants, which are independent of table-level ACLs.
+-- audit_logs is created by Prisma migrations, so it may not exist on the
+-- first pass against an empty database. Keep every audit ACL operation behind
+-- the existence check; dynamic SQL avoids resolving the relation too early.
 DO $$
 DECLARE obj record;
 BEGIN
-  FOR obj IN
-    SELECT a.attname
-    FROM pg_attribute a
-    WHERE a.attrelid = 'public.audit_logs'::regclass
-      AND a.attnum > 0 AND NOT a.attisdropped
-  LOOP
-    EXECUTE format(
-      'REVOKE ALL PRIVILEGES (%I) ON TABLE public.audit_logs FROM PUBLIC, spk_runtime',
-      obj.attname
-    );
-  END LOOP;
+  IF to_regclass('public.audit_logs') IS NOT NULL THEN
+    EXECUTE 'REVOKE ALL PRIVILEGES ON TABLE public.audit_logs FROM PUBLIC, spk_runtime';
+    EXECUTE 'GRANT SELECT, INSERT ON TABLE public.audit_logs TO spk_runtime';
+
+    -- Column-level ACLs are independent of table-level ACLs.
+    FOR obj IN
+      SELECT a.attname
+      FROM pg_attribute a
+      WHERE a.attrelid = to_regclass('public.audit_logs')
+        AND a.attnum > 0
+        AND NOT a.attisdropped
+    LOOP
+      EXECUTE format(
+        'REVOKE ALL PRIVILEGES (%I) ON TABLE public.audit_logs FROM PUBLIC, spk_runtime',
+        obj.attname
+      );
+    END LOOP;
+  END IF;
 END
 $$;
 
