@@ -35,7 +35,8 @@ jobs:
   migrate:
     name: Apply shared PostgreSQL migrations once
     needs: [ci-build, ci-db]
-    if: github.ref == 'refs/heads/main'
+    # Run production migrations only when a deployment is actually requested.
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || vars.DEPLOY_VPS == 'true' || inputs.deploy_vps)
     # Dedicated runner must be registered in the private network that can reach PostgreSQL.
     # Do not use this runner for pull_request jobs or untrusted repositories.
     runs-on: [self-hosted, linux, x64, spk-db-network]
