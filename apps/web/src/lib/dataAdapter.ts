@@ -46,6 +46,9 @@ export type CaptchaProvider = 'hmac'|'smartcaptcha'|'turnstile';
 export type CaptchaChallenge = { provider:CaptchaProvider; question?:string; token?:string; expiresAt?:string; localAnswer?:string; siteKey?:string };
 export type RegistrationInput = { plotNumber:string; phone:string; email:string; password:string; requestedRole:'GARDENER_MEMBER'|'USER_NON_MEMBER'|'BOARD'|'CHAIRMAN'|'AUDITOR'|'ACCOUNTANT'; captcha?:{token?:string;answer?:string;response?:string} };
 export type RegistrationResult = { requestId:string; approvalStatus:string; delivery:{email:string;phone:string} };
+export type AdminRoleCode = 'ADMIN'|'CHAIRMAN'|'BOARD'|'ACCOUNTANT'|'AUDITOR'|'GARDENER_MEMBER'|'USER_NON_MEMBER';
+export type AdminUser = {id:string;phone:string;fullName:string;activeRole:AdminRoleCode;roles:AdminRoleCode[];createdAt:string};
+export type AdminUserInput = {phone:string;fullName:string;password?:string;activeRole:AdminRoleCode;roles:AdminRoleCode[]};
 export type RegistrationAdminItem = { id:string; plotNumber:string; requestedRole:string; emailVerifiedAt:string|null; phoneVerifiedAt:string|null; esiaVerifiedAt:string|null; approvalStatus:string; createdAt:string; phone?:string; email?:string; localOnly?:boolean; deliveryStatus?:'local_demo'; phoneCode?:string; emailCode?:string };
 type RuntimeConfig = { dataSource?: DataMode; apiUrl?: string; captchaProvider?:CaptchaProvider; captchaSiteKey?:string; esiaOptional?:boolean };
 declare global { interface Window { __SPK_RUNTIME_CONFIG__?: RuntimeConfig } }
@@ -190,6 +193,18 @@ export class DataAdapter {
   async decideRegistration(requestId:string,decision:'approve'|'reject'):Promise<{approvalStatus:string}>{
     if(this.isStatic){const result=await localRegistrationStore.decide(requestId,decision);if(!result.found)throw new Error('REGISTRATION_REQUEST_NOT_PENDING');return {approvalStatus:result.approvalStatus};}
     const result=await this.request<{approvalStatus:string}>('admin/registration-requests/'+encodeURIComponent(requestId)+'/'+decision,{method:'POST',body:'{}'});notifyDataChanged('registration-requests');return result;
+  }
+  async listAdminUsers():Promise<AdminUser[]> {
+    if (this.isStatic) throw new Error('ADMIN_USER_MANAGEMENT_REQUIRES_API_MODE');
+    return this.request<AdminUser[]>('admin/users');
+  }
+  async createAdminUser(input:AdminUserInput):Promise<AdminUser> {
+    if (this.isStatic) throw new Error('ADMIN_USER_MANAGEMENT_REQUIRES_API_MODE');
+    return this.request<AdminUser>('admin/users',{method:'POST',body:JSON.stringify(input)});
+  }
+  async updateAdminUser(userId:string,input:AdminUserInput):Promise<AdminUser> {
+    if (this.isStatic) throw new Error('ADMIN_USER_MANAGEMENT_REQUIRES_API_MODE');
+    return this.request<AdminUser>('admin/users/'+encodeURIComponent(userId),{method:'PATCH',body:JSON.stringify(input)});
   }
   async saveLocalRegistration(input:RegistrationInput):Promise<{requestId:string;phoneCode:string;emailCode:string}>{
     if(!this.isStatic)throw new Error('LOCAL_REGISTRATION_ONLY_IN_STATIC_MODE');
