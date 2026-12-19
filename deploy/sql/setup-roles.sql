@@ -1,16 +1,36 @@
 -- PostgreSQL 16 role setup for the SPK shared database.
--- Run with a database administrator that can create roles and owns (or can alter)
--- the public schema and existing application objects.
+-- Run as a database administrator that can create roles and transfer ownership.
 -- Example:
 --   psql "$ADMIN_DATABASE_URL" -X -v ON_ERROR_STOP=1 -v db_name=spk_khoroshovo -f deploy/sql/setup-roles.sql
 --
--- Run this script a second time AFTER the first successful Prisma migration.
--- That second pass revokes runtime access from public._prisma_migrations, which
--- may have been created by Prisma after the initial role setup.
+-- Run once before the first Prisma migration and again after it. The second
+-- pass removes runtime access from public._prisma_migrations and reapplies
+-- the append-only audit_logs ACL.
+--
+-- Passwords are entered interactively, are not echoed, and are never CLI args.
+-- Both passwords must be different and at least 20 characters long.
 
 \set ON_ERROR_STOP on
-\prompt -s 'Password for spk_migrator: ' migrator_pass
-\prompt -s 'Password for spk_runtime: ' runtime_pass
+\prompt -s 'Password for spk_migrator (20+ chars): ' migrator_pass
+\prompt -s 'Password for spk_runtime (20+ chars): ' runtime_pass
+
+SELECT (
+  length(:'migrator_pass') >= 20
+  AND length(:'runtime_pass') >= 20
+  AND :'migrator_pass' <> :'runtime_pass'
+) AS role_passwords_valid
+\gset
+
+\if :role_passwords_valid
+  \echo 'Role password policy accepted.'
+\else
+  \echo 'ERROR: use two different passwords, each at least 20 characters long.'
+  \quit 3
+\endif
+
+-- Keep the role/ownership/ACL changes atomic. If psql exits on an error,
+-- PostgreSQL rolls the open transaction back; rerun the script after fixing it.
+BEGIN;
 
 DO $$
 BEGIN
@@ -26,8 +46,8 @@ $$;
 ALTER ROLE spk_migrator WITH LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION PASSWORD :'migrator_pass';
 ALTER ROLE spk_runtime  WITH LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION PASSWORD :'runtime_pass';
 
--- Membership lets a managed-service database administrator transfer ownership
--- without being a PostgreSQL superuser. Runtime must not inherit this role.
+-- Membership lets the invoking database administrator transfer ownership on
+-- managed PostgreSQL. Runtime must never inherit the migration role.
 GRANT spk_migrator TO CURRENT_USER;
 REVOKE spk_migrator FROM spk_runtime;
 
@@ -39,8 +59,9 @@ ALTER SCHEMA public OWNER TO spk_migrator;
 GRANT USAGE, CREATE ON SCHEMA public TO spk_migrator;
 GRANT USAGE ON SCHEMA public TO spk_runtime;
 
--- Transfer existing tables (including _prisma_migrations), sequences, enums,
--- and user-defined functions/procedures. Extension-owned routines are excluded.
+-- Transfer existing application tables (including _prisma_migrations),
+-- sequences, ENUMs and user-defined functions/procedures. Extension-owned
+-- routines are excluded.
 DO $$
 DECLARE obj record;
 BEGIN
@@ -94,10 +115,10 @@ BEGIN
 END
 $$;
 
+-- Runtime DML for application objects; no schema CREATE/DDL or ownership.
 GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO spk_runtime;
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO spk_runtime;
 
--- Grant USAGE on all existing public enum types (Prisma schema enums).
 DO $$
 DECLARE obj record;
 BEGIN
@@ -112,9 +133,9 @@ BEGIN
 END
 $$;
 
--- audit_logs is created by Prisma migrations, so it may not exist on the
--- first pass against an empty database. Keep every audit ACL operation behind
--- the existence check; dynamic SQL avoids resolving the relation too early.
+-- audit_logs is created by Prisma migrations and may be absent on the first
+-- pass. Keep ALL table/column ACL operations inside the existence guard.
+-- Dynamic SQL prevents early relation resolution before to_regclass succeeds.
 DO $$
 DECLARE obj record;
 BEGIN
@@ -122,7 +143,8 @@ BEGIN
     EXECUTE 'REVOKE ALL PRIVILEGES ON TABLE public.audit_logs FROM PUBLIC, spk_runtime';
     EXECUTE 'GRANT SELECT, INSERT ON TABLE public.audit_logs TO spk_runtime';
 
-    -- Column-level ACLs are independent of table-level ACLs.
+    -- Column ACLs are independent of table ACLs and can otherwise preserve
+    -- UPDATE/DELETE rights granted earlier to a role.
     FOR obj IN
       SELECT a.attname
       FROM pg_attribute a
@@ -139,10 +161,10 @@ BEGIN
 END
 $$;
 
--- Future objects created by spk_migrator inherit these runtime privileges.
--- PostgreSQL has no per-table exception in ALTER DEFAULT PRIVILEGES. Therefore,
--- after Prisma first creates _prisma_migrations, rerun this script to revoke
--- runtime access from that internal table (it is stable after creation).
+-- New objects created by spk_migrator receive only the runtime privileges
+-- needed by the application. PostgreSQL has no per-table default-ACL
+-- exception, so the second setup pass removes runtime rights from the
+-- newly-created Prisma migration ledger.
 ALTER DEFAULT PRIVILEGES FOR ROLE spk_migrator IN SCHEMA public
   GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO spk_runtime;
 ALTER DEFAULT PRIVILEGES FOR ROLE spk_migrator IN SCHEMA public
@@ -158,6 +180,9 @@ BEGIN
 END
 $$;
 
+COMMIT;
+
 \unset migrator_pass
 \unset runtime_pass
+\unset role_passwords_valid
 \echo 'Role setup completed. Run check-roles.sql; after the first Prisma migration, rerun this script and check again.'
