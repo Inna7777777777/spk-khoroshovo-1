@@ -1,7 +1,6 @@
 name: Database schema and audit immutability
 
 on:
-  pull_request:
   workflow_dispatch:
   workflow_call:
 
