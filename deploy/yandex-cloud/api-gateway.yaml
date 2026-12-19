@@ -1,0 +1,72 @@
+openapi: "3.0.0"
+info:
+  title: SPK Khoroshovo-1 dual-cloud frontend and API
+  version: "1.0.0"
+paths:
+  /api:
+    x-yc-apigateway-any-method:
+      x-yc-apigateway-integration:
+        type: serverless_containers
+        container_id: "@@YC_CONTAINER_ID@@"
+        service_account_id: "@@YC_GATEWAY_SERVICE_ACCOUNT_ID@@"
+  /api/{proxy+}:
+    x-yc-apigateway-any-method:
+      x-yc-apigateway-integration:
+        type: serverless_containers
+        container_id: "@@YC_CONTAINER_ID@@"
+        service_account_id: "@@YC_GATEWAY_SERVICE_ACCOUNT_ID@@"
+      parameters:
+        - name: proxy
+          in: path
+          required: false
+          schema:
+            type: string
+            default: "-"
+          style: simple
+          explode: false
+  /health:
+    get:
+      x-yc-apigateway-integration:
+        type: serverless_containers
+        container_id: "@@YC_CONTAINER_ID@@"
+        service_account_id: "@@YC_GATEWAY_SERVICE_ACCOUNT_ID@@"
+  /ready:
+    get:
+      x-yc-apigateway-integration:
+        type: serverless_containers
+        container_id: "@@YC_CONTAINER_ID@@"
+        service_account_id: "@@YC_GATEWAY_SERVICE_ACCOUNT_ID@@"
+  /:
+    get:
+      x-yc-apigateway-integration:
+        type: object_storage
+        bucket: "@@YC_BUCKET@@"
+        object: index.html
+        service_account_id: "@@YC_GATEWAY_SERVICE_ACCOUNT_ID@@"
+  /{path+}:
+    get:
+      parameters:
+        - name: path
+          in: path
+          required: true
+          schema:
+            type: string
+      x-yc-apigateway-integration:
+        type: object_storage
+        bucket: "@@YC_BUCKET@@"
+        object: "{path}"
+        error_object: index.html
+        service_account_id: "@@YC_GATEWAY_SERVICE_ACCOUNT_ID@@"
+    head:
+      parameters:
+        - name: path
+          in: path
+          required: true
+          schema:
+            type: string
+      x-yc-apigateway-integration:
+        type: object_storage
+        bucket: "@@YC_BUCKET@@"
+        object: "{path}"
+        error_object: index.html
+        service_account_id: "@@YC_GATEWAY_SERVICE_ACCOUNT_ID@@"

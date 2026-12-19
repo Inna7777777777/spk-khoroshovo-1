@@ -10,8 +10,12 @@ RUN pnpm install --no-frozen-lockfile \
  && pnpm --filter @spk/api build
 
 ENV NODE_ENV=production
+ENV HOST=0.0.0.0
+ENV PORT=4000
 ENV API_HOST=0.0.0.0
 ENV API_PORT=4000
 EXPOSE 4000
 
-CMD ["sh", "-c", "pnpm --filter @spk/db exec prisma migrate deploy --schema prisma/schema.prisma && node --import tsx apps/api/src/index.ts"]
+# tsx is resolved from the @spk/api workspace symlink; no pnpm-version-specific path.
+# node is PID 1. Production migrations are run once by deploy-dual.yml, never at container startup.
+CMD ["node", "--import", "./apps/api/node_modules/tsx/dist/loader.mjs", "apps/api/src/index.ts"]

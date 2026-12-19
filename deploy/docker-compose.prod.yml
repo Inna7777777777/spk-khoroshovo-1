@@ -1,13 +1,16 @@
 name: spk-khoroshovo1
 
 services:
+  # Retained only for a controlled one-time export from the former local DB.
+  # It is not used by either production API. Activate explicitly with --profile legacy-db.
   postgres:
+    profiles: ["legacy-db"]
     image: postgres:16
     restart: unless-stopped
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-spk}
       POSTGRES_USER: ${POSTGRES_USER:-spk}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-legacy-disabled}
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
@@ -23,18 +26,19 @@ services:
       dockerfile: deploy/api.Dockerfile
     restart: unless-stopped
     env_file: ../.env
-    command: ["node", "--import", "/app/node_modules/.pnpm/tsx@4.23.16/node_modules/tsx/dist/loader.mjs", "apps/api/src/index.ts"]
     environment:
       NODE_ENV: production
+      HOST: 0.0.0.0
+      PORT: 4000
       API_HOST: 0.0.0.0
       API_PORT: 4000
-      DATABASE_URL: postgresql://${POSTGRES_USER:-spk}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-spk}?schema=public
-      APP_ORIGIN: https://${APP_DOMAIN:?Set APP_DOMAIN in .env}
+      DATABASE_URL: ${DATABASE_URL:?Set shared DATABASE_URL in the deployment environment}
+      JWT_SECRET: ${JWT_SECRET:?Set shared JWT_SECRET in the deployment environment}
+      APP_ORIGIN: ${APP_ORIGIN:?Set APP_ORIGIN in the vps GitHub Environment}
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:?Set CORS_ALLOWED_ORIGINS in the deployment environment}
       AUTH_COOKIE_SECURE: "true"
       LIVEKIT_URL: wss://${APP_DOMAIN}/livekit
     depends_on:
-      postgres:
-        condition: service_healthy
       livekit:
         condition: service_started
     expose: ["4000"]
