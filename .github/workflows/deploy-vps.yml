@@ -1,6 +1,6 @@
 name: Deploy full stack to Russian VPS
 
-on:
+"on":
   push:
     branches: [main]
   workflow_dispatch:
