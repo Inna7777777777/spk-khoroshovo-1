@@ -83,9 +83,9 @@ jobs:
           }
 
           for var in LIVEKIT_API_KEY LIVEKIT_API_SECRET POSTGRES_PASSWORD; do
-            cur="$(grep -E "^\${var}=" .env | tail -n1 | cut -d= -f2- || true)"
+            cur="$(grep -E "^${var}=" .env | tail -n1 | cut -d= -f2- || true)"
             if [ -z "$cur" ]; then
-              sed -i "/^\${var}=/d" .env
+              sed -i "/^${var}=/d" .env
               printf "%s=%s\n" "$var" "$(openssl rand -hex 24)" >> .env
             fi
           done
