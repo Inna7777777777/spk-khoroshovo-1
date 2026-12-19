@@ -1,246 +1,285 @@
-# PostgreSQL roles and deployment runbook
+# PostgreSQL 16 roles and dual-cloud deployment runbook
 
-This runbook describes the shared PostgreSQL 16 database used by both API
-deployments in this branch. It does not run or authorize a production deploy.
+This runbook records the role, database and deployment rules for the current
+PR #22 branch. It is intentionally aligned with the checked-in role scripts,
+Compose file, API image and Caddy routing. It does not perform a deployment.
 
-## 1. Role model
+## 1. PostgreSQL role model
 
-Use exactly two application roles:
+Use only these two application login roles:
 
-| Role | Purpose | Ownership and privileges |
+| Role | Purpose | Required ownership and privileges |
 |---|---|---|
-| `spk_migrator` | Schema owner and migration/seed identity | Owns schema `public`, application tables (including `_prisma_migrations`), sequences, ENUM types and user-defined functions/procedures. Runs Prisma DDL and the one-time seed. |
-| `spk_runtime` | API runtime identity | Owns no schema or database objects. No DDL, role administration or membership in `spk_migrator`. Receives only application DML (SELECT/INSERT/UPDATE/DELETE), sequence USAGE/SELECT and ENUM USAGE. On `public.audit_logs`, it has strictly SELECT and INSERT. |
+| `spk_migrator` | Schema migration and one-time seed identity | Owns schema `public`, application tables, `public._prisma_migrations`, sequences, user-defined ENUM types and user-defined functions/procedures. Performs DDL through `prisma migrate deploy` and runs the one-time `prisma db seed`. |
+| `spk_runtime` | API runtime identity for both VPS and Yandex Serverless Containers | Owns no schema or application objects; has no DDL privileges and is not a member of `spk_migrator`. Uses `SHARED_DATABASE_URL`. Has no access to `public._prisma_migrations`. On `public.audit_logs`, has exactly SELECT and INSERT; UPDATE, DELETE and TRUNCATE are denied by ACLs and append-only triggers. |
 
-The scripts prompt for both role passwords without echoing them. Use a database
-administrator account for role setup; do not use either application role to
-create or alter roles.
+The only migration credential is `MIGRATION_DATABASE_URL`, stored as a secret
+in GitHub Environment `database` and consumed by the dedicated self-hosted
+runner with labels `self-hosted`, `linux`, `x64`, `spk-db-network`.
+The runtime credential is the repository secret `SHARED_DATABASE_URL`, used
+by both API deployments. Never give `MIGRATION_DATABASE_URL` to an API
+container or Serverless Container revision.
 
-## 2. Prepare the shared database
+### Password policy and setup script
 
-1. Provision PostgreSQL 16 and create the application database (for example,
-   `spk_khoroshovo`). The database must be reachable from the VPS, the Yandex
-   Serverless Containers VPC, and the dedicated GitHub Actions self-hosted
-   runner used by the `migrate` job.
-2. Require TLS for every connection. Use `sslmode=require`, `verify-ca` or
-   `verify-full`; prefer certificate and hostname verification where the
-   provider supports it.
-3. Do not assign a public IP or expose PostgreSQL to the public internet.
-   Permit access through the private VPC/network and narrowly scoped security
-   groups/firewall rules for the three required clients.
-4. Keep the migration and runtime credentials separate. The role names in the
-   URLs must be `spk_migrator` and `spk_runtime`, respectively.
+`deploy/sql/setup-roles.sql` prompts interactively using psql `\\prompt -s`.
+Use two different, randomly generated passwords, each at least 20 characters.
+They are not supplied as command-line arguments and must never be committed
+to Git, copied into deployment manifests, or written into logs. The script
+validates the minimum length and difference before making changes.
 
-### Yandex Managed PostgreSQL connection endpoints
+The setup script runs its role/ownership/ACL statements in one transaction.
+With `ON_ERROR_STOP`, a failed or interrupted run rolls back that transaction.
+Fix the cause and rerun the complete script as the database administrator;
+do not try to continue from the middle or grant migration privileges to
+`spk_runtime`.
 
-- `MIGRATOR_DATABASE_URL`: use the direct database endpoint on TCP port
-  **5432**. A session-mode connection pooler is also acceptable if the provider
-  supports it. Do not use transaction-mode pooling for Prisma Migrate: its
-  advisory-lock and prepared-statement behavior requires a session-preserving
-  connection.
-- `RUNTIME_DATABASE_URL` (or the shared runtime secret
-  `SHARED_DATABASE_URL`): use the runtime endpoint on TCP port **6432** when
-  using the Yandex pooler. If connecting directly instead, use the direct
-  endpoint and port 5432; port 6432 is the runtime pooler port, not the
-  migration endpoint.
-- Both URLs must use TLS, for example
-  `?sslmode=require` (or stricter `verify-ca` / `verify-full`). Use the
-  provider's actual CA/certificate requirements for stricter verification.
+## 2. Network and shared PostgreSQL prerequisites
 
-The workflow validates that the migration and runtime URLs target the same
-host, port and database, enforce TLS, and use different usernames. Configure
-the `database` GitHub Environment secret `MIGRATION_DATABASE_URL` with the
-`spk_migrator` URL, and repository secret `SHARED_DATABASE_URL` with the
-`spk_runtime` URL.
+Provision one PostgreSQL 16 database for both API deployments.
 
-## 3. First initialization on an empty database
+- Require TLS on every connection: `sslmode=require`, `verify-ca` or
+  `verify-full`. Prefer certificate and hostname verification when the
+  provider supports it.
+- For Yandex Managed PostgreSQL, keep the cluster without a public IP.
+  Permit connections through the private VPC and narrowly scoped security
+  groups/network rules only.
+- Enable automatic backups and deletion protection before production data is
+  stored. Confirm backup retention and perform a restore test.
+- The database must be reachable from the VPS, the Yandex Serverless
+  Containers VPC, and the dedicated GitHub Actions migration runner. Do not
+  expose PostgreSQL to the public internet or use GitHub-hosted runner IP
+  ranges as a substitute for a private runner.
+- Keep runtime and migration credentials separate. Both URLs must identify
+  the same logical cluster and database, but authenticate as different roles.
 
-Run these steps in order. The first role setup must tolerate missing
-`public.audit_logs` and `public._prisma_migrations`.
+### Yandex Managed PostgreSQL ports
 
-1. Create the empty PostgreSQL database.
-2. From the repository root, run the role setup as a database administrator.
-   The script prompts for passwords for both roles:
+- `MIGRATION_DATABASE_URL` and administrative DDL connections: use the
+  direct PostgreSQL endpoint on TCP **5432**, or a session-mode pooler that
+  preserves the session. Do not use transaction-mode pooling for Prisma
+  Migrate because advisory locks and prepared statements require a
+  session-preserving connection.
+- `SHARED_DATABASE_URL` for `spk_runtime`: transaction-pooling port
+  **6432** may be used for API runtime connections, subject to the cluster's
+  connection limits and application pool sizing. Keep the runtime connection
+  pool small enough for the Managed PostgreSQL connection budget.
+- Do not put port 6432 in `MIGRATION_DATABASE_URL`.
+
+**Current workflow compatibility caveat:** the unchanged
+`.github/workflows/deploy-dual.yml` currently validates that migration and
+runtime URLs have the same host, port and database. Therefore a 5432
+migration URL and a 6432 runtime URL will fail that validation even when
+they reach the same Managed PostgreSQL cluster. This PR deliberately does
+not modify the workflow. Until its validation is changed in a separately
+approved task to compare cluster/database identity while allowing the
+documented endpoint split, use a session-preserving/direct endpoint on the
+same port for both URLs or do not enable this Yandex pooler configuration.
+Do not bypass or weaken the workflow validation manually.
+
+## 3. First initialization on a clean database
+
+Perform these steps in order:
+
+1. Create the PostgreSQL 16 database if it does not already exist.
+2. Run the first role setup as a database administrator:
 
    ```sh
    psql "$ADMIN_DATABASE_URL" -X -v ON_ERROR_STOP=1 \
      -v db_name=spk_khoroshovo -f deploy/sql/setup-roles.sql
    ```
 
-   Replace `spk_khoroshovo` with the actual database name. The script creates
-   `spk_migrator` and `spk_runtime`, grants the administrator membership in
-   `spk_migrator` for managed-service ownership transfer, assigns ownership
-   and configures runtime/default privileges.
+   Replace `spk_khoroshovo` with the actual database name. Enter the two
+   different role passwords at the hidden prompts. The first pass tolerates
+   the absence of `public.audit_logs` and `public._prisma_migrations`.
 
-3. Apply Prisma migrations as `spk_migrator` (the workflow's
-   `MIGRATION_DATABASE_URL`):
+3. Apply Prisma migrations as `spk_migrator`, using only
+   `MIGRATION_DATABASE_URL`:
 
    ```sh
-   pnpm --filter @spk/db exec prisma migrate deploy --schema prisma/schema.prisma
+   DATABASE_URL="$MIGRATION_DATABASE_URL" \
+     pnpm --filter @spk/db exec prisma migrate deploy --schema prisma/schema.prisma
    ```
 
-   The production workflow runs this command once in its dedicated
-   `migrate` job before either API deployment. Do not run migrations from an
-   API container or at API startup.
+   In GitHub Actions, the `migrate` job obtains this URL from Environment
+   `database` and runs on the dedicated private-network self-hosted runner.
+   Never run migrations from either API container or during API startup.
 
 4. Run `deploy/sql/setup-roles.sql` a second time as the database
-   administrator. Prisma has now created `public._prisma_migrations`; the
-   second pass removes all table privileges on it from `PUBLIC` and
-   `spk_runtime`. It also reapplies the audit-log ACL if that table exists.
+   administrator. This pass transfers/aligns ownership again and revokes
+   `PUBLIC` and `spk_runtime` privileges on the now-created
+   `public._prisma_migrations`. It also reapplies the restricted audit-log
+   ACL.
 
-5. Verify the role configuration:
+5. Verify the result:
 
    ```sh
    psql "$RUNTIME_DATABASE_URL" -X -v ON_ERROR_STOP=1 \
      -f deploy/sql/check-roles.sql
    ```
 
-   The migration-ledger check must report no SELECT or INSERT access for
-   `spk_runtime`. The audit-log check must report SELECT and INSERT as true,
-   with UPDATE, DELETE and TRUNCATE false.
+   `RUNTIME_DATABASE_URL` here must authenticate as `spk_runtime`; the
+   read-only check script can also be run by an administrator. Confirm:
+   audit-log SELECT/INSERT are true and UPDATE/DELETE/TRUNCATE are false;
+   the append-only triggers are present and enabled; migration-ledger SELECT
+   and INSERT are false; and no role is inherited by `spk_runtime`.
 
-6. Perform the initial seed once as `spk_migrator`. The repository seed
-   initializes the first ADMIN account as well as the baseline tariff, plot,
-   channel and public-landing data. Supply the password only to this one
-   command; do not save `SEED_ADMIN_PASSWORD` in the API's persistent
-   environment, Compose `.env`, a container revision, or a GitHub repository
-   variable:
+6. Run the seed exactly once as `spk_migrator`. The repository seed creates
+   the baseline tariffs, unverified plot placeholders, chat channels and
+   public landing sections, and creates/assigns the first ADMIN role when
+   both seed variables are supplied. The administrator password must be at
+   least 12 characters:
 
    ```sh
    read -r -p "First administrator phone: " SEED_ADMIN_PHONE
    read -r -s -p "First administrator password: " SEED_ADMIN_PASSWORD
    printf '\\n'
-   DATABASE_URL="$MIGRATOR_DATABASE_URL" \
+   DATABASE_URL="$MIGRATION_DATABASE_URL" \
      SEED_ADMIN_PHONE="$SEED_ADMIN_PHONE" \
      SEED_ADMIN_PASSWORD="$SEED_ADMIN_PASSWORD" \
      pnpm --filter @spk/db exec prisma db seed
    unset SEED_ADMIN_PHONE SEED_ADMIN_PASSWORD
    ```
 
-   Use a strong password of at least 12 characters. The seed code creates the
-   first ADMIN account if the phone is not already registered and ensures the
-   ADMIN role is assigned. Keep the password in an approved password manager
-   and rotate it through the application's supported account process after
-   initial access.
+   Do not store `SEED_ADMIN_PASSWORD` in the API's persistent environment,
+   Compose `.env`, Serverless Container revision, GitHub repository secret,
+   or runtime configuration. Keep the initial password in an approved
+   password manager and rotate it after first access.
 
-## 4. Existing database migration to the role model
+   **Important current-workflow caveat:** the unchanged Yandex deploy job
+   conditionally adds `SEED_ADMIN_PHONE` and `SEED_ADMIN_PASSWORD` to the
+   Serverless Container revision when the corresponding Yandex Environment
+   variable/secret is populated. To meet the no-persistent-seed-secret rule,
+   do not configure those two Yandex values; if they were previously
+   configured, remove them from the Yandex Environment and remove the
+   variables from the existing revision. The workflow file is intentionally
+   outside the scope of this PR, so this behavior must be corrected in a
+   separately approved workflow change before anyone relies on automated
+   revision deployment with seed credentials configured.
 
-For a database that already contains application data:
+## 4. Cutover of an existing database
 
-1. Take and verify a recoverable backup before changing ownership or ACLs.
-   Use `pg_dump` (custom format recommended) and/or a provider snapshot.
-   Example:
+Before changing ownership or switching either API:
+
+1. Take a recoverable backup of the existing database using a custom-format
+   dump and/or a Managed PostgreSQL snapshot. Verify that the dump can be
+   listed and that restore instructions are available:
 
    ```sh
-   pg_dump --format=custom --no-owner --file=spk-before-role-cutover.dump \
+   pg_dump --format=custom --file=spk-before-role-cutover.dump \
      "$CURRENT_DATABASE_URL"
+   pg_restore --list spk-before-role-cutover.dump >/dev/null
    ```
 
-   Store the dump securely and verify that it can be listed/restored. A
-   snapshot is an additional recovery option, not a substitute for checking
-   the dump.
-
-2. Run `deploy/sql/setup-roles.sql` as a database administrator:
+2. If the current data is in the former VPS PostgreSQL volume, start the
+   `postgres` service only with the Compose profile `legacy-db`, export its
+   data, restore it into the shared PostgreSQL 16 database, and reconcile
+   row counts/critical records before cutover. The deployment workflow does
+   not copy data from the legacy volume.
+3. Run `deploy/sql/setup-roles.sql` as the database administrator:
 
    ```sh
    psql "$ADMIN_DATABASE_URL" -X -v ON_ERROR_STOP=1 \
      -v db_name=spk_khoroshovo -f deploy/sql/setup-roles.sql
    ```
 
-   This transfers ownership of existing public application objects to
-   `spk_migrator`, establishes default privileges for future objects and
-   restricts `public.audit_logs`. If the Prisma migration ledger exists,
-   runtime access to it is revoked in the same pass.
+4. Run `deploy/sql/check-roles.sql`; verify owners, audit-log ACLs/triggers,
+   migration-ledger denial and absence of inherited privileges.
+5. Switch both APIs to `SHARED_DATABASE_URL` authenticated as
+   `spk_runtime`. Keep the previous deployment and verified backup available
+   until health, login, writes and audit behavior have been accepted.
 
-3. Run `deploy/sql/check-roles.sql` and inspect all results before cutover.
-   In particular, verify ownership, ENUM usage, audit-log privileges and the
-   absence of inherited roles for `spk_runtime`.
-4. Switch the API runtime connection to the URL authenticated as
-   `spk_runtime`. Do not switch the API to `spk_migrator`. Confirm health
-   and application behavior before retiring the previous connection.
-5. If the schema is subsequently changed by Prisma migrations, run those
-   migrations only as `spk_migrator`. Re-run the role setup after migrations
-   if a new `_prisma_migrations` table was created or the migration process
-   changed its ACL; then re-run the checks.
+## 5. VPS Compose, Caddy and LiveKit
 
-## 5. VPS and dual-cloud runtime wiring
+- The VPS API image is built from the single `deploy/api.Dockerfile`.
+  Node runs as PID 1. The image/Compose startup does not run Prisma
+  migrations; the workflow's single `migrate` job is the only automated
+  production migration step.
+- The API service in `deploy/docker-compose.prod.yml` receives
+  `DATABASE_URL` from the deployment environment. The workflow maps the
+  repository secret `SHARED_DATABASE_URL` into that Compose variable.
+  The secret must contain the URL for `spk_runtime`, not
+  `spk_migrator`. Both VPS and Yandex API instances use the same shared
+  database and runtime role.
+- The former local PostgreSQL service and its `postgres_data` Docker volume
+  remain under the opt-in Compose profile `legacy-db`. It is for export,
+  backup and controlled rollback only. It is not the normal API database;
+  do not configure production API to use local `db:5432`.
+- To start the retained database for a controlled export:
 
-Both production API instances must connect to the same external PostgreSQL 16
-database, using the `spk_runtime` credential:
+  ```sh
+  docker compose --profile legacy-db -p spk-khoroshovo1 \
+    --env-file .env -f deploy/docker-compose.prod.yml up -d postgres
+  ```
 
-- The source secret is `SHARED_DATABASE_URL`. The current
-  `.github/workflows/deploy-dual.yml` passes that secret to the VPS deployment
-  as the Compose interpolation variable `DATABASE_URL`; the
-  `api` service in `deploy/docker-compose.prod.yml` injects it into the
-  container's `DATABASE_URL`. This is an intentional naming bridge in the
-  current workflow/Compose configuration; the secret itself must contain the
-  `spk_runtime` URL, never the migrator URL.
-- The Yandex Serverless Container revision receives the same
-  `SHARED_DATABASE_URL` secret as its runtime `DATABASE_URL`.
-- The previous local PostgreSQL service and its `postgres_data` Docker volume
-  remain in `deploy/docker-compose.prod.yml` under the opt-in Compose profile
-  `legacy-db`. It is not the production API database and must not be wired
-  back as `db:5432`. Keep it stopped during normal operation; use it only for
-  controlled export, backup or rollback.
+- Preserve the existing `deploy/Caddyfile` routing: `/health` and
+  `/ready` proxy to the API; `/api/*` proxies to the API;
+  `handle_path /livekit/*` proxies to the VPS LiveKit service; remaining
+  paths serve the SPA. Do not replace the Caddyfile with a config that drops
+  the LiveKit handler.
+- Yandex API uses the VPS LiveKit endpoint
+  `wss://153-51-190-90.sslip.io/livekit`. The VPS firewall/security group
+  must allow TCP **7881** and UDP **50000-50100** for LiveKit media.
+- Set `APP_ORIGIN` and `CORS_ALLOWED_ORIGINS` to the exact HTTPS origin for
+  each deployment (VPS and Yandex separately). Do not use `*` with
+  credentialed CORS. Authentication cookies must remain `HttpOnly`,
+  `Secure` and `SameSite=Lax`; test the actual browser cookie behavior on
+  both domains.
 
-The legacy service can be started explicitly when needed:
+Never add passwords, JWT secrets, private keys, database URLs or integration
+tokens to `VITE_*` variables, frontend build arguments or
+`runtime-config.json`. The frontend may receive public URLs/configuration
+only.
 
-```sh
-docker compose --profile legacy-db -p spk-khoroshovo1 \
-  --env-file .env -f deploy/docker-compose.prod.yml up -d postgres
-```
+## 6. Acceptance checklist
 
-Before the first shared-database cutover, export/restore the legacy data and
-verify it in the shared database. The dual deployment workflow does not copy
-database contents. Do not delete the legacy volume until the backup, restore
-and application cutover have been verified and the retention period approved.
+Run these checks independently against the VPS origin and the Yandex API
+Gateway origin:
 
-## 6. Verification checklist
+- [ ] `GET /health` returns HTTP 200.
+- [ ] `GET /ready` returns HTTP 200.
+- [ ] `GET /api/public/landing` returns valid JSON.
+- [ ] An ADMIN can sign in; the browser receives and sends the protected
+      `HttpOnly; Secure; SameSite=Lax` cookie.
+- [ ] CORS preflight `OPTIONS` succeeds for the exact configured origin, and
+      authenticated `PATCH` requests work through the proxy.
+- [ ] Server-side authorization rejects attempts by `CHAIRMAN` and
+      `BOARD` to modify `spentRub`; `spentRub: null` remains JSON null and
+      is not coerced to zero or an empty string.
+- [ ] `deploy/sql/check-roles.sql` reports `spk_runtime` SELECT/INSERT on
+      `public.audit_logs`, and no UPDATE/DELETE/TRUNCATE privileges.
+- [ ] The enabled migration-created triggers
+      `trg_audit_logs_immutable` (UPDATE/DELETE) and
+      `trg_audit_logs_immutable_truncate` (TRUNCATE) are present. Their
+      function `prevent_audit_logs_mutation()` raises an exception for
+      mutation attempts. ACL denial is the primary runtime control; triggers
+      are defense in depth.
+- [ ] `spk_runtime` has no access to `public._prisma_migrations`, owns no
+      application objects and inherits no role.
+- [ ] Logs redact `cookie`, `authorization`, passwords, tokens and phone
+      numbers. Check application, reverse-proxy and deployment logs.
+- [ ] Production pages do not show demo-mode banners. Empty states are
+      designed states, not raw placeholder/debug text.
+- [ ] Interactive buttons have a minimum target size of 44×44 px.
+- [ ] Monetary values and bank requisites use tabular numerals
+      (`tabular-nums`); the requisites copy button copies the expected value.
 
-Run the checks after role setup and again after cutover:
+For controlled negative audit tests, use a disposable database or a safe
+transaction and verify UPDATE, DELETE and TRUNCATE are rejected. Do not test
+TRUNCATE against production data. Verify migration-ledger access as
+`spk_runtime` is denied after the second role-setup pass.
 
-- [ ] `/health` responds successfully if the deployment's external routing
-      exposes this alias. The current workflow's explicit API health probe is
-      `/api/health` and expects `"database":"connected"`.
-- [ ] `/ready` responds successfully.
-- [ ] `/api/public/landing` returns the public landing payload.
-- [ ] `deploy/sql/check-roles.sql` shows
-      `spk_runtime` can SELECT and INSERT on `public.audit_logs`, but cannot
-      UPDATE, DELETE or TRUNCATE it.
-- [ ] `spk_runtime` has no column-level UPDATE/DELETE privileges on
-      `public.audit_logs`; the setup script removes column ACLs for
-      `PUBLIC` and `spk_runtime`.
-- [ ] `spk_runtime` has no SELECT/INSERT (or other table) privileges on
-      `public._prisma_migrations` once the table exists.
-- [ ] `spk_runtime` owns no schema/application objects and has no inherited
-      role membership.
-- [ ] Both APIs use the same shared database and the runtime URL authenticates
-      as `spk_runtime`; migrations use `spk_migrator`.
+## 7. Quick rollback and incident actions
 
-For an explicit negative permission test, connect as `spk_runtime` and
-confirm that the following statements fail with a permission error (use a
-disposable transaction and roll it back):
-
-```sql
-UPDATE public.audit_logs SET id = id WHERE false;
-DELETE FROM public.audit_logs WHERE false;
-TRUNCATE TABLE public.audit_logs;
-SELECT * FROM public._prisma_migrations;
-```
-
-The final SELECT is expected to fail after the second setup pass. Do not run
-the TRUNCATE test against production data; use a transaction and a controlled
-test database, or rely on the privilege check from `check-roles.sql`.
-
-## 7. Quick rollback table
-
-| Symptom | Immediate action | Recovery path |
+| Incident | Immediate action | Recovery |
 |---|---|---|
-| New API cannot connect to shared PostgreSQL | Stop/revert the API release; do not grant DDL to `spk_runtime` | Check TLS, VPC/security-group rules, URL host/database and runtime password. Restore the previous API environment only if it points to a verified database. |
-| Runtime permission error after cutover | Keep the previous API release available; do not promote `spk_migrator` to runtime | Inspect the failing object and required DML. Grant only the minimum required runtime privilege, then rerun `check-roles.sql`. |
-| Migration fails | Do not start either new API revision and do not manually edit migration history | Preserve logs; fix the migration/database issue and rerun the controlled migration job as `spk_migrator`. Restore from the pre-change backup only under an approved recovery decision. |
-| Shared database is unavailable or data is damaged | Stop writes from both API deployments to avoid divergent data | Recover the shared PostgreSQL service from provider snapshot or verified `pg_dump`; validate before reconnecting either API. |
-| Need to return to the former VPS database | Stop the new API and preserve the shared database for investigation | Start `postgres` with Compose profile `legacy-db` only after confirming the legacy volume is intact and the rollback data-loss window is accepted. Pointing the API back to local `db:5432` is a deliberate emergency rollback, not the normal configuration. |
+| `setup-roles.sql` stops or connection drops midway | Do not switch APIs or continue from the failed statement. The script's transaction should roll back. | Preserve the error output, fix the cause, reconnect as DB administrator and rerun the entire script with `ON_ERROR_STOP=1`. Re-run `check-roles.sql` before cutover. If transaction rollback cannot be confirmed, inspect role memberships, ownership and ACLs before retrying. |
+| API was accidentally started with `MIGRATION_DATABASE_URL` | Immediately replace it with the `spk_runtime` URL from `SHARED_DATABASE_URL`; stop/restart the affected API and verify its effective connection identity. | Rotate the `spk_migrator` password, update only the GitHub Environment `database` secret, inspect logs for DDL or migration activity, and rerun role/permission checks. Do not leave the migration URL in any API revision. |
+| Suspected audit-log bypass or missing/disabled trigger | Stop the affected write path and preserve database/application logs and a forensic snapshot. | Verify ACLs and both migration-created triggers. Restore the schema/trigger definitions from the approved migration/backup path; reconcile audit records from trusted backups. Do not silently rewrite or delete audit history. |
+| Failed schema migration or incompatible release | Do not start or continue deploying either new API revision. Preserve migration and deployment logs. | Restore the database from the verified pre-change backup/snapshot under an approved recovery decision, then deploy the matching compatible application revision. Do not manually edit `_prisma_migrations`. |
+| Shared database unavailable or data damaged | Stop writes from both API deployments to avoid divergent datasets. | Recover the shared PostgreSQL service from provider snapshot or verified custom dump; validate data and permissions before reconnecting either API. |
+| Return to former VPS database | Stop the new API and preserve the shared database for investigation. | Start the retained `postgres` service with profile `legacy-db` only after confirming the volume is intact and accepting the data-loss window. Repointing an API to that local database is an emergency rollback, not the normal topology. |
 
-Never run schema migrations from the API container. Never remove the legacy
-PostgreSQL volume or overwrite the shared database as an improvised rollback.
+Do not delete the `legacy-db` volume until backup, restore, data comparison
+and shared-database cutover have all been accepted. Do not promote
+`spk_migrator` to runtime as a workaround for a permission error.
