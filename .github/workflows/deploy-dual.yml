@@ -3,7 +3,6 @@ name: Dual deployment — VPS + Yandex Cloud
 on:
   push:
     branches: [main]
-  pull_request:
   workflow_dispatch:
 
 permissions:
@@ -11,8 +10,8 @@ permissions:
 
 # One production migration at a time; keep the lock for the complete dual deploy.
 concurrency:
-  group: ${{ github.event_name == 'pull_request' && format('spk-khoroshovo1-pr-{0}', github.event.pull_request.number) || 'spk-khoroshovo1-dual-production' }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: spk-khoroshovo1-dual-production
+  cancel-in-progress: false
 
 jobs:
   ci-build:
@@ -30,7 +29,7 @@ jobs:
   migrate:
     name: Apply shared PostgreSQL migrations once
     needs: [ci-build, ci-db]
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     env:
       DATABASE_URL: ${{ secrets.SHARED_DATABASE_URL }}
@@ -76,7 +75,7 @@ jobs:
   deploy-vps:
     name: Deploy VPS (Docker Compose + Caddy)
     needs: migrate
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     environment: vps
     steps:
@@ -179,7 +178,7 @@ jobs:
   deploy-yandex:
     name: Deploy Yandex Cloud (Object Storage + Serverless Containers + API Gateway)
     needs: migrate
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     environment: yandex
     steps:
