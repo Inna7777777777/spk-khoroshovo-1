@@ -1,0 +1,403 @@
+name: Dual deployment — VPS + Yandex Cloud
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      deploy_vps:
+        description: 'Deploy to VPS in addition to the normal Yandex-only flow'
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+# One production migration at a time; keep the lock for the complete dual deploy.
+concurrency:
+  group: spk-khoroshovo1-dual-production
+  cancel-in-progress: false
+
+jobs:
+  ci-build:
+    name: CI build and TypeScript checks
+    uses: ./.github/workflows/ci-build-check.yml
+    permissions:
+      contents: read
+
+  ci-db:
+    name: CI database schema and migration checks
+    uses: ./.github/workflows/ci-db-check.yml
+    permissions:
+      contents: read
+
+  migrate:
+    name: Apply shared PostgreSQL migrations once
+    needs: [ci-build, ci-db]
+    # Run production migrations only when a deployment is actually requested.
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || vars.DEPLOY_VPS == 'true' || inputs.deploy_vps)
+    # Dedicated runner must be registered in the private network that can reach PostgreSQL.
+    # Do not use this runner for pull_request jobs or untrusted repositories.
+    runs-on: [self-hosted, linux, x64, spk-db-network]
+    environment: database
+    timeout-minutes: 20
+    env:
+      DATABASE_URL: ${{ secrets.MIGRATION_DATABASE_URL }}
+      SHARED_DATABASE_URL: ${{ secrets.SHARED_DATABASE_URL }}
+    steps:
+      - name: Check out exact SHA-256 commit
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          GIT_VERSION="$(git --version | awk '{print $3}')"
+          MIN_GIT_VERSION=2.29.0
+          if [ "$(printf '%s\n' "$MIN_GIT_VERSION" "$GIT_VERSION" | sort -V | head -n1)" != "$MIN_GIT_VERSION" ]; then
+            echo "Migration runner Git $GIT_VERSION is too old; Git >= $MIN_GIT_VERSION with SHA-256 object-format support is required"
+            exit 1
+          fi
+          git init --object-format=sha256 .
+          git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          git fetch --depth=1 origin "${GITHUB_SHA}"
+          git checkout --force FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "${GITHUB_SHA}"
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          package-manager-cache: false
+
+      - name: Set up pnpm 9.15.0
+        uses: pnpm/action-setup@v6
+        with:
+          version: 9.15.0
+
+      - name: Install workspace dependencies
+        run: pnpm install --no-frozen-lockfile
+
+      - name: Validate migration and runtime database credentials
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$DATABASE_URL" || { echo "Environment secret MIGRATION_DATABASE_URL is required"; exit 1; }
+          test -n "$SHARED_DATABASE_URL" || { echo "Repository secret SHARED_DATABASE_URL is required"; exit 1; }
+          DATABASE_URL="$DATABASE_URL" SHARED_DATABASE_URL="$SHARED_DATABASE_URL" python3 - <<'PY'
+          import os
+          from urllib.parse import parse_qs, unquote, urlsplit
+
+          migration = urlsplit(os.environ["DATABASE_URL"])
+          runtime = urlsplit(os.environ["SHARED_DATABASE_URL"])
+          for label, parsed in (("MIGRATION_DATABASE_URL", migration), ("SHARED_DATABASE_URL", runtime)):
+              if parsed.scheme not in ("postgres", "postgresql") or not parsed.hostname or not parsed.path.strip("/"):
+                  raise SystemExit(f"{label} must be a complete PostgreSQL URL")
+              sslmode = parse_qs(parsed.query).get("sslmode", [""])[0]
+              if sslmode not in ("require", "verify-ca", "verify-full"):
+                  raise SystemExit(f"{label} must enforce TLS with sslmode=require, verify-ca or verify-full")
+          migration_port = migration.port or 5432
+          runtime_port = runtime.port or 5432
+          migration_database = unquote(migration.path.strip("/"))
+          runtime_database = unquote(runtime.path.strip("/"))
+          if (migration.hostname.lower(), migration_database) != (runtime.hostname.lower(), runtime_database):
+              raise SystemExit("Migration and runtime URLs must target the same PostgreSQL host and database")
+          if migration_port != runtime_port and (migration_port, runtime_port) != (5432, 6432):
+              raise SystemExit("Use the same port for both URLs, or 5432 for MIGRATION_DATABASE_URL and 6432 for SHARED_DATABASE_URL; migration port 6432 is not allowed")
+          if unquote(migration.username or "") != "spk_migrator":
+              raise SystemExit("MIGRATION_DATABASE_URL must authenticate as spk_migrator")
+          if unquote(runtime.username or "") != "spk_runtime":
+              raise SystemExit("SHARED_DATABASE_URL must authenticate as spk_runtime")
+          PY
+
+      - name: Apply production migrations exactly once
+        run: pnpm --filter @spk/db exec prisma migrate deploy --schema prisma/schema.prisma
+
+      - name: Remove temporary checkout credentials
+        if: always()
+        shell: bash
+        run: |
+          if [ -d .git ]; then
+            git remote set-url origin "https://github.com/${GITHUB_REPOSITORY}.git" || true
+          fi
+
+  deploy-vps:
+    name: Deploy VPS (Docker Compose + Caddy)
+    needs: migrate
+    # VPS is opt-in: set repository variable DEPLOY_VPS=true, or enable deploy_vps on manual dispatch.
+    if: github.ref == 'refs/heads/main' && (vars.DEPLOY_VPS == 'true' || (github.event_name == 'workflow_dispatch' && inputs.deploy_vps))
+    runs-on: ubuntu-latest
+    environment: vps
+    steps:
+      - name: Prepare SSH
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+          VPS_PORT: ${{ vars.VPS_PORT }}
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          VPS_KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          for value in "$VPS_HOST" "$VPS_USER" "$VPS_SSH_KEY" "$VPS_KNOWN_HOSTS"; do
+            test -n "$value" || { echo "VPS_HOST, VPS_USER, VPS_SSH_KEY and VPS_KNOWN_HOSTS are required in Environment vps"; exit 1; }
+          done
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          printf '%s\n' "$VPS_SSH_KEY" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          printf '%s\n' "$VPS_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          chmod 600 ~/.ssh/known_hosts
+          echo "VPS_PORT=${VPS_PORT:-22}" >> "$GITHUB_ENV"
+
+      - name: Update and restart VPS stack (no migrations)
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+          VPS_PORT: ${{ vars.VPS_PORT }}
+          SHARED_DATABASE_URL: ${{ secrets.SHARED_DATABASE_URL }}
+          SHARED_JWT_SECRET: ${{ secrets.SHARED_JWT_SECRET }}
+          LIVEKIT_API_KEY: ${{ secrets.LIVEKIT_API_KEY }}
+          LIVEKIT_API_SECRET: ${{ secrets.LIVEKIT_API_SECRET }}
+          APP_ORIGIN: ${{ vars.APP_ORIGIN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          for name in VPS_HOST VPS_USER SHARED_DATABASE_URL SHARED_JWT_SECRET LIVEKIT_API_KEY LIVEKIT_API_SECRET APP_ORIGIN; do
+            test -n "${!name}" || { echo "$name is required"; exit 1; }
+          done
+          [[ "$APP_ORIGIN" == https://* ]] || { echo "vps APP_ORIGIN must be HTTPS"; exit 1; }
+          test "${#SHARED_JWT_SECRET}" -ge 32 || { echo "SHARED_JWT_SECRET must be at least 32 characters"; exit 1; }
+
+          {
+            printf 'export REPOSITORY=%q\n' "$GITHUB_REPOSITORY"
+            printf 'export COMMIT_SHA=%q\n' "$GITHUB_SHA"
+            printf 'export DATABASE_URL=%q\n' "$SHARED_DATABASE_URL"
+            printf 'export JWT_SECRET=%q\n' "$SHARED_JWT_SECRET"
+            printf 'export LIVEKIT_API_KEY=%q\n' "$LIVEKIT_API_KEY"
+            printf 'export LIVEKIT_API_SECRET=%q\n' "$LIVEKIT_API_SECRET"
+            printf 'export APP_ORIGIN=%q\n' "$APP_ORIGIN"
+            printf 'export CORS_ALLOWED_ORIGINS=%q\n' "$APP_ORIGIN"
+            cat <<'REMOTE'
+          set -euo pipefail
+          APP_DIR=/opt/spk-khoroshovo-1
+          ENV_FILE="$APP_DIR/.env"
+          COMPOSE_FILE="$APP_DIR/deploy/docker-compose.prod.yml"
+
+          if [ ! -d "$APP_DIR/.git" ]; then
+            GIT_VERSION="$(git --version | awk '{print $3}')"
+            MIN_GIT_VERSION=2.29.0
+            if [ "$(printf '%s\n' "$MIN_GIT_VERSION" "$GIT_VERSION" | sort -V | head -n1)" != "$MIN_GIT_VERSION" ]; then
+              echo "VPS Git $GIT_VERSION is too old; Git >= $MIN_GIT_VERSION with SHA-256 object-format support is required"
+              exit 1
+            fi
+            mkdir -p "$(dirname "$APP_DIR")"
+            git init --object-format=sha256 "$APP_DIR"
+            git -C "$APP_DIR" remote add origin "https://github.com/$REPOSITORY.git"
+          fi
+          cd "$APP_DIR"
+          git remote set-url origin "https://github.com/$REPOSITORY.git"
+          git fetch --depth=1 origin "$COMMIT_SHA"
+          git checkout -B main FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$COMMIT_SHA"
+          test -f "$ENV_FILE" || { echo "Missing $ENV_FILE; create it from .env.example and set VPS-only settings first"; exit 1; }
+
+          APP_DOMAIN="$(grep -E '^APP_DOMAIN=' "$ENV_FILE" | tail -n1 | cut -d= -f2-)"
+          ACME_EMAIL="$(grep -E '^ACME_EMAIL=' "$ENV_FILE" | tail -n1 | cut -d= -f2-)"
+          test -n "$APP_DOMAIN" -a -n "$ACME_EMAIL"
+          test "$APP_ORIGIN" = "https://$APP_DOMAIN" || { echo "Environment vps APP_ORIGIN must exactly match https://$APP_DOMAIN"; exit 1; }
+
+          grep -Fq 'handle_path /livekit/*' deploy/Caddyfile
+          grep -Fq '@api path /api/*' deploy/Caddyfile
+          grep -Fq 'reverse_proxy api:4000' deploy/Caddyfile
+          grep -Fq 'email {$ACME_EMAIL}' deploy/Caddyfile
+
+          docker compose -p spk-khoroshovo1 --env-file "$ENV_FILE" -f "$COMPOSE_FILE" config -q
+          # DATABASE_URL, JWT_SECRET, APP_ORIGIN, CORS_ALLOWED_ORIGINS and LIVEKIT_* are injected from GitHub Environment/Secrets into the deployment process.
+          # Manual VPS stack restarts must use the same variables; .env alone does not contain this complete runtime environment.
+          # Keep the former local PostgreSQL volume intact for export/rollback, but stop its container.
+          docker compose --profile legacy-db -p spk-khoroshovo1 --env-file "$ENV_FILE" -f "$COMPOSE_FILE" stop postgres || true
+          docker compose -p spk-khoroshovo1 --env-file "$ENV_FILE" -f "$COMPOSE_FILE" up -d --build --remove-orphans
+
+          for attempt in $(seq 1 30); do
+            if curl -fsS "$APP_ORIGIN/api/health" | grep -q '"database":"connected"'; then
+              curl -fsS "$APP_ORIGIN/ready" >/dev/null
+              echo "VPS_HEALTH_OK=$APP_ORIGIN/api/health"
+              echo "DEPLOYED_SHA=$COMMIT_SHA"
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "VPS API/database health check failed"
+          docker compose -p spk-khoroshovo1 --env-file "$ENV_FILE" -f "$COMPOSE_FILE" logs --tail=100 api caddy
+          exit 1
+          REMOTE
+          } | ssh -o BatchMode=yes -p "${VPS_PORT:-22}" "$VPS_USER@$VPS_HOST" 'bash -s'
+
+  deploy-yandex:
+    name: Deploy Yandex Cloud (Object Storage + Serverless Containers + API Gateway)
+    needs: migrate
+    # Yandex is the automatic production target on pushes to main; manual dispatch is reserved for opt-in VPS rollout.
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    runs-on: ubuntu-latest
+    environment: yandex
+    steps:
+      - name: Check out exact SHA-256 commit
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          git init --object-format=sha256 .
+          git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          git fetch --depth=1 origin "${GITHUB_SHA}"
+          git checkout --force FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "${GITHUB_SHA}"
+
+      - name: Set up Node.js and pnpm
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          package-manager-cache: false
+
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 9.15.0
+
+      - name: Install dependencies and build web with same-origin API
+        env:
+          VITE_BASE_PATH: /
+          VITE_USE_API: 'true'
+          VITE_DATA_SOURCE: api
+          VITE_API_URL: /api
+        run: |
+          set -euo pipefail
+          pnpm install --no-frozen-lockfile
+          pnpm --filter @spk/web build
+          test -s apps/web/dist/index.html
+
+      - name: Upload static frontend to Yandex Object Storage
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.YC_S3_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.YC_S3_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: ru-central1
+          AWS_EC2_METADATA_DISABLED: 'true'
+          YC_BUCKET: ${{ vars.YC_BUCKET }}
+        run: |
+          set -euo pipefail
+          test -n "$YC_BUCKET" || { echo "vars.YC_BUCKET is required"; exit 1; }
+          test -n "$AWS_ACCESS_KEY_ID" -a -n "$AWS_SECRET_ACCESS_KEY" || { echo "YC S3 access-key secrets are required"; exit 1; }
+          sudo apt-get update -y
+          sudo apt-get install -y awscli
+          aws s3 sync apps/web/dist "s3://$YC_BUCKET/" --endpoint-url https://storage.yandexcloud.net --region ru-central1 --delete
+
+      - name: Install Yandex Cloud CLI
+        run: |
+          set -euo pipefail
+          curl -sSL https://storage.yandexcloud.net/yandexcloud-yc/install.sh | bash -s -- -a
+          echo "$HOME/yandex-cloud/bin" >> "$GITHUB_PATH"
+
+      - name: Authenticate Yandex Cloud CLI
+        env:
+          YC_SERVICE_ACCOUNT_KEY_JSON: ${{ secrets.YC_SERVICE_ACCOUNT_KEY_JSON }}
+          YC_FOLDER_ID: ${{ vars.YC_FOLDER_ID }}
+        run: |
+          set -euo pipefail
+          test -n "$YC_SERVICE_ACCOUNT_KEY_JSON" -a -n "$YC_FOLDER_ID" || { echo "YC_SERVICE_ACCOUNT_KEY_JSON and YC_FOLDER_ID are required"; exit 1; }
+          printf '%s' "$YC_SERVICE_ACCOUNT_KEY_JSON" > "$RUNNER_TEMP/yc-key.json"
+          chmod 600 "$RUNNER_TEMP/yc-key.json"
+          yc config profile create github-dual-deploy
+          yc config set service-account-key "$RUNNER_TEMP/yc-key.json"
+          yc config set folder-id "$YC_FOLDER_ID"
+
+      - name: Build and deploy API image to Serverless Containers
+        env:
+          YC_REGISTRY_ID: ${{ vars.YC_REGISTRY_ID }}
+          YC_CONTAINER_ID: ${{ vars.YC_CONTAINER_ID }}
+          YC_FOLDER_ID: ${{ vars.YC_FOLDER_ID }}
+          YC_NETWORK_ID: ${{ vars.YC_NETWORK_ID }}
+          YC_RUNTIME_SERVICE_ACCOUNT_ID: ${{ vars.YC_RUNTIME_SERVICE_ACCOUNT_ID }}
+          SHARED_DATABASE_URL: ${{ secrets.SHARED_DATABASE_URL }}
+          SHARED_JWT_SECRET: ${{ secrets.SHARED_JWT_SECRET }}
+          APP_ORIGIN: ${{ vars.APP_ORIGIN }}
+          LIVEKIT_API_KEY: ${{ secrets.LIVEKIT_API_KEY }}
+          LIVEKIT_API_SECRET: ${{ secrets.LIVEKIT_API_SECRET }}
+          ONEC_ODATA_URL: ${{ vars.ONEC_ODATA_URL }}
+          ONEC_USERNAME: ${{ secrets.ONEC_USERNAME }}
+          ONEC_PASSWORD: ${{ secrets.ONEC_PASSWORD }}
+          KONTUR_API_URL: ${{ vars.KONTUR_API_URL }}
+          KONTUR_API_KEY: ${{ secrets.KONTUR_API_KEY }}
+          KONTUR_ORG_ID: ${{ vars.KONTUR_ORG_ID }}
+          SPK_LAT: ${{ vars.SPK_LAT }}
+          SPK_LON: ${{ vars.SPK_LON }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          for name in YC_REGISTRY_ID YC_CONTAINER_ID YC_FOLDER_ID YC_NETWORK_ID YC_RUNTIME_SERVICE_ACCOUNT_ID SHARED_DATABASE_URL SHARED_JWT_SECRET APP_ORIGIN LIVEKIT_API_KEY LIVEKIT_API_SECRET; do
+            test -n "${!name}" || { echo "$name is required in Environment yandex / repository secrets"; exit 1; }
+          done
+          [[ "$APP_ORIGIN" =~ ^https://[^/]+$ ]] || { echo "yandex APP_ORIGIN must be an HTTPS origin without a path"; exit 1; }
+          [[ "$APP_ORIGIN" != "https://153-51-190-90.sslip.io" ]] || { echo "yandex APP_ORIGIN must use the Yandex site domain, not the VPS domain"; exit 1; }
+          test "${#SHARED_JWT_SECRET}" -ge 32 || { echo "SHARED_JWT_SECRET must be at least 32 characters"; exit 1; }
+
+          # yc's --environment flag is a comma-separated map; use comma-free secret values or Lockbox for values containing commas.
+          for name in SHARED_DATABASE_URL SHARED_JWT_SECRET APP_ORIGIN LIVEKIT_API_KEY LIVEKIT_API_SECRET ONEC_ODATA_URL ONEC_USERNAME ONEC_PASSWORD KONTUR_API_URL KONTUR_API_KEY KONTUR_ORG_ID SPK_LAT SPK_LON; do
+            value="${!name:-}"
+            case "$value" in *,*) echo "$name contains a comma; use a comma-free value or inject it from Lockbox"; exit 1 ;; esac
+          done
+
+          IMAGE="cr.yandex/$YC_REGISTRY_ID/spk-api:$GITHUB_SHA"
+          docker build -f deploy/api.Dockerfile -t "$IMAGE" .
+          yc container registry configure-docker
+          docker push "$IMAGE"
+
+          ENV_MAP="DATABASE_URL=$SHARED_DATABASE_URL,JWT_SECRET=$SHARED_JWT_SECRET,APP_ORIGIN=$APP_ORIGIN,CORS_ALLOWED_ORIGINS=$APP_ORIGIN,PORT=8080,HOST=0.0.0.0,API_PORT=8080,API_HOST=0.0.0.0,LIVEKIT_URL=wss://153-51-190-90.sslip.io/livekit,LIVEKIT_API_KEY=$LIVEKIT_API_KEY,LIVEKIT_API_SECRET=$LIVEKIT_API_SECRET"
+          for name in ONEC_ODATA_URL ONEC_USERNAME ONEC_PASSWORD KONTUR_API_URL KONTUR_API_KEY KONTUR_ORG_ID SPK_LAT SPK_LON; do
+            value="${!name:-}"
+            if [ -n "$value" ]; then
+              ENV_MAP+=",${name}=${value}"
+            fi
+          done
+          yc serverless container revision deploy \
+            --container-id "$YC_CONTAINER_ID" \
+            --image "$IMAGE" \
+            --service-account-id "$YC_RUNTIME_SERVICE_ACCOUNT_ID" \
+            --network-id "$YC_NETWORK_ID" \
+            --memory 1GB --cores 1 --concurrency 4 --execution-timeout 60s \
+            --environment "$ENV_MAP" >/dev/null
+
+      - name: Update API Gateway routes for /api and Object Storage SPA
+        env:
+          YC_API_GATEWAY_ID: ${{ vars.YC_API_GATEWAY_ID }}
+          YC_CONTAINER_ID: ${{ vars.YC_CONTAINER_ID }}
+          YC_BUCKET: ${{ vars.YC_BUCKET }}
+          YC_GATEWAY_SERVICE_ACCOUNT_ID: ${{ vars.YC_GATEWAY_SERVICE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          for name in YC_API_GATEWAY_ID YC_CONTAINER_ID YC_BUCKET YC_GATEWAY_SERVICE_ACCOUNT_ID; do
+            test -n "${!name}" || { echo "$name is required in Environment yandex"; exit 1; }
+          done
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+          template = Path("deploy/yandex-cloud/api-gateway.yaml").read_text()
+          for key in ("YC_CONTAINER_ID", "YC_BUCKET", "YC_GATEWAY_SERVICE_ACCOUNT_ID"):
+              template = template.replace("@@" + key + "@@", os.environ[key])
+          if "@@YC_" in template:
+              raise SystemExit("Unresolved API Gateway template variable")
+          Path(os.environ["RUNNER_TEMP"], "api-gateway.yaml").write_text(template)
+          PY
+          yc serverless api-gateway update --id "$YC_API_GATEWAY_ID" --spec "$RUNNER_TEMP/api-gateway.yaml" >/dev/null
+
+      - name: Verify Yandex HTTPS frontend and API
+        env:
+          APP_ORIGIN: ${{ vars.APP_ORIGIN }}
+        run: |
+          set -euo pipefail
+          for attempt in $(seq 1 30); do
+            if curl -fsS "$APP_ORIGIN/api/health" | grep -q '"database":"connected"'; then
+              curl -fsS "$APP_ORIGIN/" >/dev/null
+              echo "YANDEX_HEALTH_OK=$APP_ORIGIN/api/health"
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "Yandex API Gateway / API / shared database health check failed"
+          exit 1
