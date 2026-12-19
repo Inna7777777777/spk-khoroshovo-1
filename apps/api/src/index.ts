@@ -245,13 +245,14 @@ app.post('/api/auth/login', async (request, reply) => {
   if (!input.login || !input.password) return reply.code(400).send({ error: 'LOGIN_AND_PASSWORD_REQUIRED' });
   const user = await prisma.user.findFirst({
     where: { OR: [{ email: input.login }, { phone: input.login }] },
-    select: { id: true, passwordHash: true, roles: { select: { role: true }, orderBy: { assignedAt: 'asc' } } },
+    select: { id: true, passwordHash: true, activeRole: true, roles: { select: { role: true }, orderBy: { assignedAt: 'asc' } } },
   });
   if (!user || !user.roles.length || !(await validateLoginPassword(input.password, user.passwordHash))) {
     return reply.code(401).send({ error: 'INVALID_CREDENTIALS' });
   }
   const roles = user.roles.map((item) => item.role);
-  const activeRole = roles[0]!;
+  const activeRole = roles.includes(user.activeRole) ? user.activeRole : roles[0]!;
+  if (activeRole !== user.activeRole) await prisma.user.update({ where: { id: user.id }, data: { activeRole } });
   setSessionCookie(reply, issueSessionToken(user.id, activeRole));
   await appendAuditLog(prisma, { actorId: user.id, action: 'AUTH_LOGIN', entity: 'User', entityId: user.id, ip: request.ip });
   return { userId: user.id, assignedRoles: roles, activeRole };
@@ -531,7 +532,7 @@ app.get('/api/integrations/status', async (request) => {
 app.post('/api/integrations/1c/import', async (request, reply) => {
   const current = actor(request); requirePermission(current, 'integrations:manage');
   const input = body<{ fileName: string; mimeType: string; contentBase64: string; section: 'membershipBudget'|'targetBudget'; periodId: '2024-2025'|'2025-2026'|'2026-2027'; ownerPlots?: number }>(request);
-  const fileName = input.fileName?.split(/[\\\\/]/).pop()?.trim() ?? '';
+  const fileName = input.fileName?.split(/[\\/]/).pop()?.trim() ?? '';
   const ext = fileName.split('.').pop()?.toLowerCase() ?? '';
   if (!IMPORT_MIME[ext]) return reply.code(400).send({ error: 'IMPORT_EXTENSION_NOT_ALLOWED' });
   if (input.mimeType !== IMPORT_MIME[ext]) return reply.code(400).send({ error: 'IMPORT_MIME_MISMATCH' });
@@ -586,7 +587,7 @@ app.post('/api/integrations/kontur/sync', async (request) => {
 app.post('/api/integrations/documents/import', async (request, reply) => {
   const current = actor(request); requirePermission(current, 'integrations:manage');
   const input = body<{ fileName: string; mimeType: string; contentBase64: string; title?: string; periodId?: string; category?: 'PROTOCOL'|'TAX_REPORT'|'BUDGET_ESTIMATE' }>(request);
-  const fileName = input.fileName?.split(/[\\\\/]/).pop()?.trim() ?? '';
+  const fileName = input.fileName?.split(/[\\/]/).pop()?.trim() ?? '';
   const ext = fileName.split('.').pop()?.toLowerCase() ?? '';
   const allowed: Record<string,string> = { ...IMPORT_MIME, pdf:'application/pdf' };
   if (!allowed[ext]) return reply.code(400).send({ error: 'DOCUMENT_EXTENSION_NOT_ALLOWED' });
@@ -608,7 +609,7 @@ app.post('/api/integrations/documents/import', async (request, reply) => {
 app.post('/api/integrations/kontur/receipts', async (request, reply) => {
   const current = actor(request); requirePermission(current, 'integrations:manage');
   const input = body<{ fileName: string; mimeType: string; contentBase64: string; title?: string; periodId?: string }>(request);
-  const fileName = input.fileName?.split(/[\\\\/]/).pop()?.trim() ?? '';
+  const fileName = input.fileName?.split(/[\\/]/).pop()?.trim() ?? '';
   if (!fileName.toLowerCase().endsWith('.pdf') || input.mimeType !== 'application/pdf') return reply.code(400).send({ error: 'KONTUR_RECEIPT_PDF_REQUIRED' });
   if (typeof input.contentBase64 !== 'string' || !/^[A-Za-z0-9+/]*={0,2}$/.test(input.contentBase64) || input.contentBase64.length % 4 !== 0) return reply.code(400).send({ error: 'DOCUMENT_BASE64_INVALID' });
   const bytes = Buffer.from(input.contentBase64, 'base64');
