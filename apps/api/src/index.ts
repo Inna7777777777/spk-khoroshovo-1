@@ -165,9 +165,9 @@ app.get('/api/admin/users', async (request, reply) => {
 app.post('/api/admin/users', async (request, reply) => {
   if (!requireAdminRole(request, reply)) return;
   const input = body<{ phone?: string; fullName?: string; password?: string; roles?: RoleCode[]; activeRole?: RoleCode }>(request);
-  const phone = input.phone?.trim() ?? '';
-  const fullName = input.fullName?.trim() ?? '';
-  const password = input.password ?? '';
+  const phone = typeof input.phone === 'string' ? input.phone.trim() : '';
+  const fullName = typeof input.fullName === 'string' ? input.fullName.trim() : '';
+  const password = typeof input.password === 'string' ? input.password : '';
   const roles = Array.isArray(input.roles) ? [...new Set(input.roles)] : [];
   const activeRole = input.activeRole;
   if (!/^\+79\d{9}$/.test(phone) || fullName.length < 2 || fullName.length > 200 ||
@@ -201,18 +201,18 @@ app.patch('/api/admin/users/:userId', async (request, reply) => {
   if (!requireAdminRole(request, reply)) return;
   const { userId } = request.params as { userId: string };
   const input = body<{ phone?: string; fullName?: string; password?: string; roles?: RoleCode[]; activeRole?: RoleCode }>(request);
-  const phone = input.phone?.trim() ?? '';
-  const fullName = input.fullName?.trim() ?? '';
+  const phone = typeof input.phone === 'string' ? input.phone.trim() : '';
+  const fullName = typeof input.fullName === 'string' ? input.fullName.trim() : '';
   const roles = Array.isArray(input.roles) ? [...new Set(input.roles)] : [];
   const activeRole = input.activeRole;
   if (!/^\+79\d{9}$/.test(phone) || fullName.length < 2 || fullName.length > 200 ||
       !roles.length || roles.some(role => !ROLE_CODES.includes(role)) ||
       !activeRole || !ROLE_CODES.includes(activeRole) || !roles.includes(activeRole) ||
-      (input.password !== undefined && (input.password.length < 12 || input.password.length > 128))) {
+      (input.password !== undefined && (typeof input.password !== 'string' || input.password.length < 12 || input.password.length > 128))) {
     return reply.code(400).send({ error: 'INVALID_ADMIN_USER_INPUT' });
   }
   try {
-    const passwordHash = input.password === undefined ? undefined : await bcrypt.hash(input.password, 12);
+    const passwordHash = typeof input.password === 'string' ? await bcrypt.hash(input.password, 12) : undefined;
     const updated = await prisma.$transaction(async tx => {
       const existing = await tx.user.findUnique({ where: { id: userId }, select: { id: true, phone: true, fullName: true, activeRole: true, roles: { select: { role: true } } } });
       if (!existing) return null;
