@@ -116,6 +116,7 @@ jobs:
             test -n "${!name}" || { echo "$name is required"; exit 1; }
           done
           [[ "$APP_ORIGIN" == https://* ]] || { echo "vps APP_ORIGIN must be HTTPS"; exit 1; }
+          test "${#SHARED_JWT_SECRET}" -ge 32 || { echo "SHARED_JWT_SECRET must be at least 32 characters"; exit 1; }
 
           {
             printf 'export REPOSITORY=%q\n' "$GITHUB_REPOSITORY"
@@ -277,6 +278,7 @@ jobs:
             test -n "${!name}" || { echo "$name is required in Environment yandex / repository secrets"; exit 1; }
           done
           [[ "$APP_ORIGIN" == https://* ]] || { echo "yandex APP_ORIGIN must be HTTPS"; exit 1; }
+          [[ "$APP_ORIGIN" != "https://153-51-190-90.sslip.io" ]] || { echo "yandex APP_ORIGIN must use the Yandex site domain, not the VPS domain"; exit 1; }
           test "${#SHARED_JWT_SECRET}" -ge 32 || { echo "SHARED_JWT_SECRET must be at least 32 characters"; exit 1; }
 
           # yc's --environment flag is a comma-separated map; commas in values must be URL-encoded.
