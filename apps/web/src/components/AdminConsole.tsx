@@ -40,7 +40,7 @@ export default function AdminConsole({onOpen}:{onOpen:(key:string)=>void}){
  function editUser(user:AdminUser){setEditingUser(user);setUserPhone(user.phone);setUserName(user.fullName);setUserPassword('');setUserRoles(user.roles);setUserActiveRole(user.activeRole);}
  async function saveUser(){
   const roles=Array.from(new Set([...userRoles,userActiveRole]));
-  if(!/^\\+79\\d{9}$/.test(userPhone.trim())||userName.trim().length<2||userName.trim().length>200||(!editingUser&&(userPassword.length<12||userPassword.length>128))||(userPassword&&(userPassword.length<12||userPassword.length>128))||!roles.length){message.error('Проверь телефон, ФИО и пароль (12–128 символов).');return;}
+  if(!/^\+79\d{9}$/.test(userPhone.trim())||userName.trim().length<2||userName.trim().length>200||(!editingUser&&(userPassword.length<12||userPassword.length>128))||(userPassword&&(userPassword.length<12||userPassword.length>128))||!roles.length){message.error('Проверь телефон, ФИО и пароль (12–128 символов).');return;}
   setUserSaving(true);
   try{
    const input={phone:userPhone.trim(),fullName:userName.trim(),activeRole:userActiveRole,roles,...(userPassword?{password:userPassword}:{})};
