@@ -3103,3 +3103,57 @@ html[data-contrast="high"] #root .ant-card,html[data-contrast="high"] #root .ant
 html[data-contrast="high"] #root .ant-btn-primary{background:#0B2224!important;border:2px solid #0B2224!important;color:#fff!important}
 html[data-contrast="high"] #root .ant-tag{background:#fff!important;color:#0B2224!important;border:2px solid #0B2224!important}
 html[data-large-text="true"] #root{font-size:112.5%}
+
+/* Strict monochrome accessibility mode: remove decorative theme accents. */
+html[data-contrast="high"] {
+ color-scheme:light;
+ --color-paper:#fff;--color-surface:#fff;--color-sage:#fff;--color-meadow:#fff;--color-sun:#fff;
+ --color-pine:#000;--color-pine-soft:#000;--color-pine-bright:#000;--color-ink:#000;--color-muted:#000;
+ --color-clay:#000;--color-terracotta:#000;--color-amber:#000;--color-line:#000;
+ --spk-turquoise:#000;--spk-turquoise-dark:#000;--spk-ochre:#000;--spk-ochre-soft:#000;
+ background:#fff!important;color:#000!important;
+}
+html[data-contrast="high"] body,
+html[data-contrast="high"] #root,
+html[data-contrast="high"] #root :where(.public-landing,.portal-shell,.portal-content,.local-cabinet,.accounting-cabinet,.admin-console,.public-hero,.public-help,.public-hero-art,.public-budget-card,.budget-total-panel,.portal-login-wrap) {
+ background:#fff!important;background-image:none!important;color:#000!important;
+}
+html[data-contrast="high"] #root *,
+html[data-contrast="high"] #root *::before,
+html[data-contrast="high"] #root *::after {
+ box-shadow:none!important;text-shadow:none!important;background-image:none!important;
+}
+html[data-contrast="high"] #root :where(h1,h2,h3,h4,h5,h6,p,span,strong,em,small,label,li,td,th,dt,dd,.ant-typography,.ant-card-head-title,.ant-form-item-label>label,.ant-descriptions-item-label,.ant-tabs-tab,.public-brand,.public-brand-mark,.public-eyebrow,.public-kicker,.public-location,.public-footer,.public-channel-label,.public-meeting,.public-budget-line-heading,.territory-point,.territory-point small,.demo-preview-rows>div) {color:#000!important;}
+html[data-contrast="high"] #root :where(.ant-card,.ant-modal-content,.ant-drawer-content,.ant-popover-inner,.ant-dropdown-menu,.ant-table,.ant-table-container,.ant-table-thead>tr>th,.ant-table-tbody>tr>td,.ant-input,.ant-input-affix-wrapper,.ant-select-selector,.ant-picker,.ant-picker-panel,.ant-segmented,.ant-segmented-item,.ant-alert,.ant-tag,.territory-point,.territory-plan-image-button,.topo-plan-details,.public-info-card,.public-place-card,.public-budget-card,.public-helper,.public-announcement-payment,.public-payment-table-wrap,.public-mobile-nav,.community-reply,.demo-preview-panel,.demo-preview-grid>div,.demo-preview-rows>div,.document-dropzone,.document-file-preview,.document-text-preview) {
+ background:#fff!important;color:#000!important;border:2px solid #000!important;
+}
+html[data-contrast="high"] #root :where(.ant-btn,.ant-btn-primary,.ant-btn-default,.ant-btn-text,.ant-btn-link,button,[role="button"],.territory-point,.public-mobile-nav a) {
+ background:#fff!important;background-color:#fff!important;color:#000!important;border:2px solid #000!important;border-radius:4px!important;text-decoration:underline!important;
+}
+html[data-contrast="high"] #root :where(.ant-btn-primary,.ant-btn-primary:hover,.ant-btn-primary:focus,.ant-btn-primary:active) {background:#000!important;background-color:#000!important;color:#fff!important;border-color:#000!important;}
+html[data-contrast="high"] #root a,
+html[data-contrast="high"] #root a:visited,
+html[data-contrast="high"] #root a:hover,
+html[data-contrast="high"] #root a:active {color:#000!important;text-decoration:underline!important;text-decoration-thickness:2px!important;text-underline-offset:3px!important;}
+html[data-contrast="high"] #root :where(.ant-tabs-ink-bar,.ant-progress-bg,.ant-checkbox-inner,.ant-radio-inner,.ant-switch,.ant-switch-handle,.ant-badge-count) {background:#000!important;border-color:#000!important;}
+html[data-contrast="high"] #root :where(input,textarea,select,.ant-input,.ant-select-selector,.ant-picker) {background:#fff!important;color:#000!important;border:2px solid #000!important;caret-color:#000!important;}
+html[data-contrast="high"] #root :where(input,textarea,select)::placeholder,html[data-contrast="high"] #root .ant-input::placeholder {color:#333!important;opacity:1!important;}
+html[data-contrast="high"] #root :where(a,button,[role="button"],input,textarea,select,[tabindex]):focus-visible {outline:4px solid #000!important;outline-offset:3px!important;box-shadow:0 0 0 3px #fff!important;}
+html[data-contrast="high"] #root :where(.public-hero h1.ant-typography,.public-hero-copy>.ant-typography,.public-help h2.ant-typography,.public-help .ant-typography,.public-help .public-eyebrow,.public-art-caption,.budget-total-panel .ant-typography,.budget-total-panel .public-eyebrow) {color:#000!important;}
+html[data-contrast="high"] #root .public-hero,
+html[data-contrast="high"] #root .public-help,
+html[data-contrast="high"] #root .budget-total-panel,
+html[data-contrast="high"] #root .portal-shell .ant-layout-sider,
+html[data-contrast="high"] #root .portal-shell .ant-menu-dark,
+html[data-contrast="high"] #root .portal-shell .ant-menu-dark>.ant-menu,
+html[data-contrast="high"] #root .portal-shell .ant-menu-dark .ant-menu-item-selected {background:#fff!important;background-color:#fff!important;color:#000!important;border:2px solid #000!important;}
+html[data-contrast="high"] #root .portal-shell .ant-menu-item-selected,
+html[data-contrast="high"] #root .portal-shell .ant-menu-item-selected *,
+html[data-contrast="high"] #root .public-brand-mark,
+html[data-contrast="high"] #root .territory-point-number {background:#000!important;color:#fff!important;border:2px solid #000!important;}
+html[data-contrast="high"] #root .public-hero-art *,html[data-contrast="high"] #root .public-hero-art {background-color:#fff!important;border-color:#000!important;}
+html[data-contrast="high"] #root .moscow-clock-link,
+html[data-contrast="high"] #root .moscow-clock-link *,
+html[data-contrast="high"] #root .moscow-clock-link .moscow-clock-time,
+html[data-contrast="high"] #root .moscow-clock-link .moscow-clock-meta {color:#000!important;background:#fff!important;border-color:#000!important;}
+html[data-contrast="high"] #root .moscow-clock-link .moscow-clock-dot {background:#000!important;box-shadow:none!important;}
