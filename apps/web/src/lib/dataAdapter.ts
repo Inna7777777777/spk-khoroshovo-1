@@ -200,11 +200,11 @@ export class DataAdapter {
   }
   async createAdminUser(input:AdminUserInput):Promise<AdminUser> {
     if (this.isStatic) throw new Error('ADMIN_USER_MANAGEMENT_REQUIRES_API_MODE');
-    return this.request<AdminUser>('admin/users',{method:'POST',body:JSON.stringify(input)});
+    const user=await this.request<AdminUser>('admin/users',{method:'POST',body:JSON.stringify(input)}); notifyDataChanged('admin-users'); return user;
   }
   async updateAdminUser(userId:string,input:AdminUserInput):Promise<AdminUser> {
     if (this.isStatic) throw new Error('ADMIN_USER_MANAGEMENT_REQUIRES_API_MODE');
-    return this.request<AdminUser>('admin/users/'+encodeURIComponent(userId),{method:'PATCH',body:JSON.stringify(input)});
+    const user=await this.request<AdminUser>('admin/users/'+encodeURIComponent(userId),{method:'PATCH',body:JSON.stringify(input)}); notifyDataChanged('admin-users'); return user;
   }
   async saveLocalRegistration(input:RegistrationInput):Promise<{requestId:string;phoneCode:string;emailCode:string}>{
     if(!this.isStatic)throw new Error('LOCAL_REGISTRATION_ONLY_IN_STATIC_MODE');
