@@ -19,8 +19,12 @@ shared PostgreSQL database, then deploys VPS and Yandex Cloud in parallel.
 
 ## One-time cloud prerequisites
 
-1. Provision a PostgreSQL 16 database reachable from both the VPS and the Yandex
-   Serverless Containers VPC. Configure routing/NAT/firewall and TLS as required.
+1. Provision a PostgreSQL 16 database reachable from the VPS, the Yandex
+   Serverless Containers VPC, and the GitHub Actions runner that executes the
+   `migrate` job. Configure routing/NAT/firewall and TLS as required. GitHub-hosted
+   runner egress IPs are not fixed; if the database is private, use a self-hosted
+   runner in the database network or a secured tunnel instead of opening the DB
+   broadly to the internet.
    The repository previously ran a local PostgreSQL container on the VPS; its
    Docker volume is retained under the optional `legacy-db` Compose profile.
    Export/restore that data into the selected shared database before first
