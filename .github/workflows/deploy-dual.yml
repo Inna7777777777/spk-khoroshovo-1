@@ -44,6 +44,12 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
+          GIT_VERSION="$(git --version | awk '{print $3}')"
+          MIN_GIT_VERSION=2.29.0
+          if [ "$(printf '%s\\n' "$MIN_GIT_VERSION" "$GIT_VERSION" | sort -V | head -n1)" != "$MIN_GIT_VERSION" ]; then
+            echo "Migration runner Git $GIT_VERSION is too old; Git >= $MIN_GIT_VERSION with SHA-256 object-format support is required"
+            exit 1
+          fi
           git init --object-format=sha256 .
           git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
           git fetch --depth=1 origin "${GITHUB_SHA}"
@@ -90,6 +96,14 @@ jobs:
 
       - name: Apply production migrations exactly once
         run: pnpm --filter @spk/db exec prisma migrate deploy --schema prisma/schema.prisma
+
+      - name: Remove temporary checkout credentials
+        if: always()
+        shell: bash
+        run: |
+          if [ -d .git ]; then
+            git remote set-url origin "https://github.com/${GITHUB_REPOSITORY}.git" || true
+          fi
 
   deploy-vps:
     name: Deploy VPS (Docker Compose + Caddy)
