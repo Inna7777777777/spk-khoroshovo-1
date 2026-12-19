@@ -18,7 +18,7 @@ if (!password || password.length < 12 || password.length > 128) {
   fail('USER_PASSWORD must contain between 12 and 128 characters.');
 }
 if (!requestedRole || !ROLE_CODES.includes(requestedRole as RoleCode)) {
-  fail(\`USER_ROLE must be one of: \${ROLE_CODES.join(', ')}.\`);
+  fail(`USER_ROLE must be one of: ${ROLE_CODES.join(', ')}.`);
 }
 
 const role = requestedRole as RoleCode;
@@ -31,7 +31,7 @@ try {
       where: { phone },
       create: {
         phone,
-        fullName: \`Пользователь \${phone}\`,
+        fullName: `Пользователь ${phone}`,
         passwordHash,
         activeRole: role,
       },
@@ -49,10 +49,10 @@ try {
     });
   });
 
-  process.stdout.write('Учётная запись создана или обновлена.\\n');
+  process.stdout.write('Учётная запись создана или обновлена.\n');
 } catch {
   // Never print input values, hashes, or database error details.
-  process.stderr.write('Не удалось создать или обновить учётную запись.\\n');
+  process.stderr.write('Не удалось создать или обновить учётную запись.\n');
   process.exitCode = 1;
 } finally {
   await prisma.$disconnect();
