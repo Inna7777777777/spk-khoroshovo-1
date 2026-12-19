@@ -66,17 +66,6 @@ Provision one PostgreSQL 16 database for both API deployments.
   pool small enough for the Managed PostgreSQL connection budget.
 - Do not put port 6432 in `MIGRATION_DATABASE_URL`.
 
-**Current workflow compatibility caveat:** the unchanged
-`.github/workflows/deploy-dual.yml` currently validates that migration and
-runtime URLs have the same host, port and database. Therefore a 5432
-migration URL and a 6432 runtime URL will fail that validation even when
-they reach the same Managed PostgreSQL cluster. This PR deliberately does
-not modify the workflow. Until its validation is changed in a separately
-approved task to compare cluster/database identity while allowing the
-documented endpoint split, use a session-preserving/direct endpoint on the
-same port for both URLs or do not enable this Yandex pooler configuration.
-Do not bypass or weaken the workflow validation manually.
-
 ## 3. First initialization on a clean database
 
 Perform these steps in order:
@@ -145,17 +134,6 @@ Perform these steps in order:
    Compose `.env`, Serverless Container revision, GitHub repository secret,
    or runtime configuration. Keep the initial password in an approved
    password manager and rotate it after first access.
-
-   **Important current-workflow caveat:** the unchanged Yandex deploy job
-   conditionally adds `SEED_ADMIN_PHONE` and `SEED_ADMIN_PASSWORD` to the
-   Serverless Container revision when the corresponding Yandex Environment
-   variable/secret is populated. To meet the no-persistent-seed-secret rule,
-   do not configure those two Yandex values; if they were previously
-   configured, remove them from the Yandex Environment and remove the
-   variables from the existing revision. The workflow file is intentionally
-   outside the scope of this PR, so this behavior must be corrected in a
-   separately approved workflow change before anyone relies on automated
-   revision deployment with seed credentials configured.
 
 ## 4. Cutover of an existing database
 
