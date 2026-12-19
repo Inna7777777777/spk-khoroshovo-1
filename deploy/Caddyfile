@@ -18,8 +18,7 @@
     reverse_proxy api:4000
   }
 
-  @livekit path /livekit/*
-  handle_path @livekit {
+  handle_path /livekit/* {
     reverse_proxy livekit:7880
   }
 

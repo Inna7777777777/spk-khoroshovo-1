@@ -23,6 +23,7 @@ services:
       dockerfile: deploy/api.Dockerfile
     restart: unless-stopped
     env_file: ../.env
+    command: ["sh", "-c", "pnpm --filter @spk/db exec prisma migrate deploy --schema prisma/schema.prisma && node --import /app/node_modules/.pnpm/tsx@4.23.16/node_modules/tsx/dist/loader.mjs apps/api/src/index.ts"]
     environment:
       NODE_ENV: production
       API_HOST: 0.0.0.0
@@ -54,7 +55,7 @@ services:
     restart: unless-stopped
     command: ["--config", "/etc/livekit.yaml"]
     environment:
-      LIVEKIT_KEYS: "${LIVEKIT_API_KEY:?Set LIVEKIT_API_KEY in .env}:${LIVEKIT_API_SECRET:?Set LIVEKIT_API_SECRET in .env}"
+      LIVEKIT_KEYS: "${LIVEKIT_API_KEY:?Set LIVEKIT_API_KEY in .env}: ${LIVEKIT_API_SECRET:?Set LIVEKIT_API_SECRET in .env}"
     volumes:
       - ./livekit.yaml:/etc/livekit.yaml:ro
     expose: ["7880"]
