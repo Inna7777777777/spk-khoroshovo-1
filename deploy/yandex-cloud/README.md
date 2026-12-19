@@ -6,7 +6,8 @@ shared PostgreSQL database, then deploys VPS and Yandex Cloud in parallel.
 
 ## Required architecture
 
-- Both API instances use the same repository secret `SHARED_DATABASE_URL`.
+- Both API instances use the same repository secret `SHARED_DATABASE_URL`, with a restricted runtime database role.
+- The one-time `migrate` job uses the separate Environment secret `MIGRATION_DATABASE_URL`, with a dedicated schema-migration role.
 - Both API instances use the same repository secret `SHARED_JWT_SECRET`.
 - The VPS API runs through Docker Compose + Caddy at
   `https://153-51-190-90.sslip.io`.
@@ -20,11 +21,15 @@ shared PostgreSQL database, then deploys VPS and Yandex Cloud in parallel.
 ## One-time cloud prerequisites
 
 1. Provision a PostgreSQL 16 database reachable from the VPS, the Yandex
-   Serverless Containers VPC, and the GitHub Actions runner that executes the
-   `migrate` job. Configure routing/NAT/firewall and TLS as required. GitHub-hosted
-   runner egress IPs are not fixed; if the database is private, use a self-hosted
-   runner in the database network or a secured tunnel instead of opening the DB
-   broadly to the internet.
+   Serverless Containers VPC, and a dedicated self-hosted GitHub Actions runner
+   in the database network. Configure routing/NAT/firewall and TLS as required.
+   The `migrate` job is pinned to runner labels
+   `[self-hosted, linux, x64, spk-db-network]`; register a runner with all four
+   labels and outbound access to GitHub plus TCP access to PostgreSQL. Do not
+   expose PostgreSQL to GitHub-hosted runner address ranges or the public internet.
+   Restrict this runner to this trusted repository, do not attach it to
+   pull_request workflows or untrusted repositories, and prefer an ephemeral
+   runner that is destroyed/recreated after each job.
    The repository previously ran a local PostgreSQL container on the VPS; its
    Docker volume is retained under the optional `legacy-db` Compose profile.
    Export/restore that data into the selected shared database before first
@@ -48,10 +53,19 @@ or firewall rules.
 
 ## GitHub configuration
 
-Create GitHub Environments named `vps` and `yandex`. Configure the secrets and
-variables listed in the deployment instructions in the PR description. Common
-database/JWT/LiveKit secrets are repository-level secrets so all three jobs
-(migrate, VPS and Yandex) use exactly the same values.
+Create GitHub Environments named `database`, `vps` and `yandex`.
+Configure `MIGRATION_DATABASE_URL` as an Environment secret in `database`.
+Configure the VPS and Yandex secrets/variables listed in the deployment
+instructions in the PR description. Repository secrets `SHARED_DATABASE_URL`,
+`SHARED_JWT_SECRET`, `LIVEKIT_API_KEY` and `LIVEKIT_API_SECRET` are used by
+the API deployments; the migration job does not receive JWT or LiveKit secrets.
+
+The migration URL must target the same PostgreSQL host, port and database as
+`SHARED_DATABASE_URL`, but authenticate as a different dedicated role. Grant
+that role only the schema/table/sequence privileges required by the checked-in
+Prisma migrations. The runtime role should not own the schema or have DDL
+privileges. The workflow validates that the URLs target the same database and
+use different usernames before running Prisma.
 
 Never place credentials in `VITE_*` variables. The web build only receives
 `VITE_BASE_PATH=/`, `VITE_USE_API=true`, `VITE_DATA_SOURCE=api`, and
@@ -59,7 +73,8 @@ Never place credentials in `VITE_*` variables. The web build only receives
 
 ## Database migration policy
 
-Only the `migrate` job runs:
+Only the `migrate` job runs, on the private-network self-hosted runner and
+using `MIGRATION_DATABASE_URL`:
 
 ```sh
 pnpm --filter @spk/db exec prisma migrate deploy --schema prisma/schema.prisma
