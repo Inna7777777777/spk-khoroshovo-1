@@ -88,10 +88,18 @@ jobs:
               sslmode = parse_qs(parsed.query).get("sslmode", [""])[0]
               if sslmode not in ("require", "verify-ca", "verify-full"):
                   raise SystemExit(f"{label} must enforce TLS with sslmode=require, verify-ca or verify-full")
-          if (migration.hostname, migration.port or 5432, migration.path) != (runtime.hostname, runtime.port or 5432, runtime.path):
-              raise SystemExit("Migration and runtime URLs must target the same PostgreSQL host, port and database")
-          if unquote(migration.username or "") == unquote(runtime.username or ""):
-              raise SystemExit("MIGRATION_DATABASE_URL must use a dedicated database role different from SHARED_DATABASE_URL")
+          migration_port = migration.port or 5432
+          runtime_port = runtime.port or 5432
+          migration_database = unquote(migration.path.strip("/"))
+          runtime_database = unquote(runtime.path.strip("/"))
+          if (migration.hostname.lower(), migration_database) != (runtime.hostname.lower(), runtime_database):
+              raise SystemExit("Migration and runtime URLs must target the same PostgreSQL host and database")
+          if migration_port != runtime_port and (migration_port, runtime_port) != (5432, 6432):
+              raise SystemExit("Use the same port for both URLs, or 5432 for MIGRATION_DATABASE_URL and 6432 for SHARED_DATABASE_URL; migration port 6432 is not allowed")
+          if unquote(migration.username or "") != "spk_migrator":
+              raise SystemExit("MIGRATION_DATABASE_URL must authenticate as spk_migrator")
+          if unquote(runtime.username or "") != "spk_runtime":
+              raise SystemExit("SHARED_DATABASE_URL must authenticate as spk_runtime")
           PY
 
       - name: Apply production migrations exactly once
@@ -302,8 +310,6 @@ jobs:
           APP_ORIGIN: ${{ vars.APP_ORIGIN }}
           LIVEKIT_API_KEY: ${{ secrets.LIVEKIT_API_KEY }}
           LIVEKIT_API_SECRET: ${{ secrets.LIVEKIT_API_SECRET }}
-          SEED_ADMIN_PHONE: ${{ vars.SEED_ADMIN_PHONE }}
-          SEED_ADMIN_PASSWORD: ${{ secrets.SEED_ADMIN_PASSWORD }}
           ONEC_ODATA_URL: ${{ vars.ONEC_ODATA_URL }}
           ONEC_USERNAME: ${{ secrets.ONEC_USERNAME }}
           ONEC_PASSWORD: ${{ secrets.ONEC_PASSWORD }}
@@ -323,7 +329,7 @@ jobs:
           test "${#SHARED_JWT_SECRET}" -ge 32 || { echo "SHARED_JWT_SECRET must be at least 32 characters"; exit 1; }
 
           # yc's --environment flag is a comma-separated map; use comma-free secret values or Lockbox for values containing commas.
-          for name in SHARED_DATABASE_URL SHARED_JWT_SECRET APP_ORIGIN LIVEKIT_API_KEY LIVEKIT_API_SECRET SEED_ADMIN_PHONE SEED_ADMIN_PASSWORD ONEC_ODATA_URL ONEC_USERNAME ONEC_PASSWORD KONTUR_API_URL KONTUR_API_KEY KONTUR_ORG_ID SPK_LAT SPK_LON; do
+          for name in SHARED_DATABASE_URL SHARED_JWT_SECRET APP_ORIGIN LIVEKIT_API_KEY LIVEKIT_API_SECRET ONEC_ODATA_URL ONEC_USERNAME ONEC_PASSWORD KONTUR_API_URL KONTUR_API_KEY KONTUR_ORG_ID SPK_LAT SPK_LON; do
             value="${!name:-}"
             case "$value" in *,*) echo "$name contains a comma; use a comma-free value or inject it from Lockbox"; exit 1 ;; esac
           done
@@ -334,7 +340,7 @@ jobs:
           docker push "$IMAGE"
 
           ENV_MAP="DATABASE_URL=$SHARED_DATABASE_URL,JWT_SECRET=$SHARED_JWT_SECRET,APP_ORIGIN=$APP_ORIGIN,CORS_ALLOWED_ORIGINS=$APP_ORIGIN,PORT=8080,HOST=0.0.0.0,API_PORT=8080,API_HOST=0.0.0.0,LIVEKIT_URL=wss://153-51-190-90.sslip.io/livekit,LIVEKIT_API_KEY=$LIVEKIT_API_KEY,LIVEKIT_API_SECRET=$LIVEKIT_API_SECRET"
-          for name in SEED_ADMIN_PHONE SEED_ADMIN_PASSWORD ONEC_ODATA_URL ONEC_USERNAME ONEC_PASSWORD KONTUR_API_URL KONTUR_API_KEY KONTUR_ORG_ID SPK_LAT SPK_LON; do
+          for name in ONEC_ODATA_URL ONEC_USERNAME ONEC_PASSWORD KONTUR_API_URL KONTUR_API_KEY KONTUR_ORG_ID SPK_LAT SPK_LON; do
             value="${!name:-}"
             if [ -n "$value" ]; then
               ENV_MAP+=",${name}=${value}"
