@@ -1,4 +1,5 @@
 import Fastify, { type FastifyRequest } from 'fastify';
+import bcrypt from 'bcryptjs';
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import { createCaptcha, verifyCaptcha, resolveCaptchaConfig } from './services/captcha.js';
 import { createRegistration, verifyRegistrationContact, listRegistrationRequests, decideRegistration } from './services/registration.js';
@@ -141,6 +142,102 @@ app.post('/api/admin/registration-requests/:requestId/:decision', async (request
   try { return await decideRegistration(prisma, current, requestId, decision, request.ip); }
   catch (error) { return reply.code(400).send({ error: error instanceof Error ? error.message : 'REGISTRATION_DECISION_FAILED' }); }
 });
+
+function requireAdminRole(request: FastifyRequest, reply: import('fastify').FastifyReply): boolean {
+  if (actor(request).activeRole !== 'ADMIN') {
+    reply.code(403).send({ error: 'ADMIN_REQUIRED' });
+    return false;
+  }
+  return true;
+}
+
+const adminUserSelect = {
+  id: true, phone: true, fullName: true, activeRole: true, createdAt: true,
+  roles: { select: { role: true }, orderBy: { assignedAt: 'asc' as const } },
+} as const;
+
+app.get('/api/admin/users', async (request, reply) => {
+  if (!requireAdminRole(request, reply)) return;
+  const users = await prisma.user.findMany({ select: adminUserSelect, orderBy: { fullName: 'asc' }, take: 2000 });
+  return users.map(user => ({ ...user, roles: user.roles.map(item => item.role) }));
+});
+
+app.post('/api/admin/users', async (request, reply) => {
+  if (!requireAdminRole(request, reply)) return;
+  const input = body<{ phone?: string; fullName?: string; password?: string; roles?: RoleCode[]; activeRole?: RoleCode }>(request);
+  const phone = input.phone?.trim() ?? '';
+  const fullName = input.fullName?.trim() ?? '';
+  const password = input.password ?? '';
+  const roles = Array.isArray(input.roles) ? [...new Set(input.roles)] : [];
+  const activeRole = input.activeRole;
+  if (!/^\\+79\\d{9}$/.test(phone) || fullName.length < 2 || fullName.length > 200 ||
+      password.length < 12 || password.length > 128 || !roles.length ||
+      roles.some(role => !ROLE_CODES.includes(role)) || !activeRole ||
+      !ROLE_CODES.includes(activeRole) || !roles.includes(activeRole)) {
+    return reply.code(400).send({ error: 'INVALID_ADMIN_USER_INPUT' });
+  }
+  try {
+    const passwordHash = await bcrypt.hash(password, 12);
+    const created = await prisma.$transaction(async tx => {
+      const user = await tx.user.create({
+        data: { phone, fullName, passwordHash, activeRole,
+          roles: { create: roles.map(role => ({ role })) } },
+        select: adminUserSelect,
+      });
+      await appendAuditLog(tx, { actorId: actor(request).userId, action: 'ADMIN_USER_CREATED', entity: 'User', entityId: user.id,
+        meta: { phone, fullName, roles, activeRole }, ip: request.ip });
+      return user;
+    });
+    return reply.code(201).send({ ...created, roles: created.roles.map(item => item.role) });
+  } catch (error) {
+    if (error && typeof error === 'object' && 'code' in error && error.code === 'P2002') {
+      return reply.code(409).send({ error: 'USER_PHONE_ALREADY_EXISTS' });
+    }
+    throw error;
+  }
+});
+
+app.patch('/api/admin/users/:userId', async (request, reply) => {
+  if (!requireAdminRole(request, reply)) return;
+  const { userId } = request.params as { userId: string };
+  const input = body<{ phone?: string; fullName?: string; password?: string; roles?: RoleCode[]; activeRole?: RoleCode }>(request);
+  const phone = input.phone?.trim() ?? '';
+  const fullName = input.fullName?.trim() ?? '';
+  const roles = Array.isArray(input.roles) ? [...new Set(input.roles)] : [];
+  const activeRole = input.activeRole;
+  if (!/^\\+79\\d{9}$/.test(phone) || fullName.length < 2 || fullName.length > 200 ||
+      !roles.length || roles.some(role => !ROLE_CODES.includes(role)) ||
+      !activeRole || !ROLE_CODES.includes(activeRole) || !roles.includes(activeRole) ||
+      (input.password !== undefined && (input.password.length < 12 || input.password.length > 128))) {
+    return reply.code(400).send({ error: 'INVALID_ADMIN_USER_INPUT' });
+  }
+  try {
+    const passwordHash = input.password === undefined ? undefined : await bcrypt.hash(input.password, 12);
+    const updated = await prisma.$transaction(async tx => {
+      const existing = await tx.user.findUnique({ where: { id: userId }, select: { id: true, phone: true, fullName: true, activeRole: true, roles: { select: { role: true } } } });
+      if (!existing) return null;
+      await tx.userRole.deleteMany({ where: { userId } });
+      const user = await tx.user.update({
+        where: { id: userId },
+        data: { phone, fullName, activeRole, ...(passwordHash ? { passwordHash } : {}),
+          roles: { create: roles.map(role => ({ role })) } },
+        select: adminUserSelect,
+      });
+      await appendAuditLog(tx, { actorId: actor(request).userId, action: 'ADMIN_USER_UPDATED', entity: 'User', entityId: user.id,
+        meta: { before: { phone: existing.phone, fullName: existing.fullName, activeRole: existing.activeRole, roles: existing.roles.map(item => item.role) },
+          after: { phone, fullName, activeRole, roles }, passwordChanged: passwordHash !== undefined }, ip: request.ip });
+      return user;
+    });
+    if (!updated) return reply.code(404).send({ error: 'USER_NOT_FOUND' });
+    return { ...updated, roles: updated.roles.map(item => item.role) };
+  } catch (error) {
+    if (error && typeof error === 'object' && 'code' in error && error.code === 'P2002') {
+      return reply.code(409).send({ error: 'USER_PHONE_ALREADY_EXISTS' });
+    }
+    throw error;
+  }
+});
+
 
 app.post('/api/auth/login', async (request, reply) => {
   const input = body<{ login?: string; password?: string; captcha?: { token?: string; answer?: string; response?: string } }>(request);
