@@ -72,13 +72,16 @@ jobs:
           test -n "$SHARED_DATABASE_URL" || { echo "Repository secret SHARED_DATABASE_URL is required"; exit 1; }
           DATABASE_URL="$DATABASE_URL" SHARED_DATABASE_URL="$SHARED_DATABASE_URL" python3 - <<'PY'
           import os
-          from urllib.parse import unquote, urlsplit
+          from urllib.parse import parse_qs, unquote, urlsplit
 
           migration = urlsplit(os.environ["DATABASE_URL"])
           runtime = urlsplit(os.environ["SHARED_DATABASE_URL"])
           for label, parsed in (("MIGRATION_DATABASE_URL", migration), ("SHARED_DATABASE_URL", runtime)):
               if parsed.scheme not in ("postgres", "postgresql") or not parsed.hostname or not parsed.path.strip("/"):
                   raise SystemExit(f"{label} must be a complete PostgreSQL URL")
+              sslmode = parse_qs(parsed.query).get("sslmode", [""])[0]
+              if sslmode not in ("require", "verify-ca", "verify-full"):
+                  raise SystemExit(f"{label} must enforce TLS with sslmode=require, verify-ca or verify-full")
           if (migration.hostname, migration.port or 5432, migration.path) != (runtime.hostname, runtime.port or 5432, runtime.path):
               raise SystemExit("Migration and runtime URLs must target the same PostgreSQL host, port and database")
           if unquote(migration.username or "") == unquote(runtime.username or ""):
