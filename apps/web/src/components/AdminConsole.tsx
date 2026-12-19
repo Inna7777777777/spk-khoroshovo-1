@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Alert, Button, Card, Col, Modal, Row, Space, Table, Tag, Typography, message } from 'antd';
+import { Alert, Button, Card, Col, Input, Modal, Row, Select, Space, Table, Tag, Typography, message } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import CabinetWeatherCalendar from './CabinetWeatherCalendar';
 import SiteContacts from './SiteContacts';
-import { dataAdapter, type RegistrationAdminItem } from '../lib/dataAdapter';
+import { dataAdapter, type AdminRoleCode, type AdminUser, type RegistrationAdminItem } from '../lib/dataAdapter';
 const { Title, Text } = Typography;
 type Target={key:string;label:string;description:string};
 const targets:Target[]=[
@@ -22,13 +22,41 @@ const targets:Target[]=[
  {key:'landing',label:'Публичные разделы',description:'Редактирование содержимого сайта'},
  {key:'contacts',label:'Контакты',description:'Контакты и каналы связи'},
 ];
-const roleLabels:Record<string,string>={GARDENER_MEMBER:'Садовод',USER_NON_MEMBER:'Нечлен СПК',BOARD:'Член правления',CHAIRMAN:'Председатель',AUDITOR:'Ревизионная комиссия',ACCOUNTANT:'Бухгалтер'};
+const roleLabels:Record<string,string>={ADMIN:'Администратор',GARDENER_MEMBER:'Садовод',USER_NON_MEMBER:'Нечлен СПК',BOARD:'Член правления',CHAIRMAN:'Председатель',AUDITOR:'Ревизионная комиссия',ACCOUNTANT:'Бухгалтер'};
 const elevated=new Set(['BOARD','CHAIRMAN','AUDITOR','ACCOUNTANT']);
 function verification(value:string|null){return value?<Tag color="cyan">Подтверждён</Tag>:<Tag color="default">Не подтверждён</Tag>;}
 export default function AdminConsole({onOpen}:{onOpen:(key:string)=>void}){
  const [items,setItems]=useState<RegistrationAdminItem[]>([]);const [loading,setLoading]=useState(false);const [error,setError]=useState('');
+ const [users,setUsers]=useState<AdminUser[]>([]);const [usersLoading,setUsersLoading]=useState(false);const [userSaving,setUserSaving]=useState(false);
+ const [editingUser,setEditingUser]=useState<AdminUser|null>(null);const [userPhone,setUserPhone]=useState('');const [userName,setUserName]=useState('');const [userPassword,setUserPassword]=useState('');
+ const [userRoles,setUserRoles]=useState<AdminRoleCode[]>(['GARDENER_MEMBER']);const [userActiveRole,setUserActiveRole]=useState<AdminRoleCode>('GARDENER_MEMBER');
+ const allRoles:AdminRoleCode[]=['ADMIN','CHAIRMAN','BOARD','ACCOUNTANT','AUDITOR','GARDENER_MEMBER','USER_NON_MEMBER'];
+
  const refresh=useCallback(async()=>{setLoading(true);setError('');try{setItems(await dataAdapter.listRegistrationRequests());}catch(e){setError(e instanceof Error?e.message:'Не удалось загрузить заявки');}finally{setLoading(false);}},[]);
  useEffect(()=>{void refresh();return dataAdapter.subscribe('registration-requests',()=>void refresh(),30_000);},[refresh]);
+ const refreshUsers=useCallback(async()=>{setUsersLoading(true);try{setUsers(await dataAdapter.listAdminUsers());}catch(e){message.error(e instanceof Error?e.message:'Не удалось загрузить пользователей');}finally{setUsersLoading(false);}},[]);
+ useEffect(()=>{void refreshUsers();return dataAdapter.subscribe('admin-users',()=>void refreshUsers(),30_000);},[refreshUsers]);
+ function resetUserForm(){setEditingUser(null);setUserPhone('');setUserName('');setUserPassword('');setUserRoles(['GARDENER_MEMBER']);setUserActiveRole('GARDENER_MEMBER');}
+ function editUser(user:AdminUser){setEditingUser(user);setUserPhone(user.phone);setUserName(user.fullName);setUserPassword('');setUserRoles(user.roles);setUserActiveRole(user.activeRole);}
+ async function saveUser(){
+  const roles=Array.from(new Set([...userRoles,userActiveRole]));
+  if(!/^\\+79\\d{9}$/.test(userPhone.trim())||userName.trim().length<2||userName.trim().length>200||(!editingUser&&(userPassword.length<12||userPassword.length>128))||(userPassword&&(userPassword.length<12||userPassword.length>128))||!roles.length){message.error('Проверь телефон, ФИО и пароль (12–128 символов).');return;}
+  setUserSaving(true);
+  try{
+   const input={phone:userPhone.trim(),fullName:userName.trim(),activeRole:userActiveRole,roles,...(userPassword?{password:userPassword}:{})};
+   if(editingUser)await dataAdapter.updateAdminUser(editingUser.id,input);else await dataAdapter.createAdminUser({...input,password:userPassword});
+   message.success(editingUser?'Учётная запись обновлена':'Учётная запись создана');resetUserForm();await refreshUsers();
+  }catch(e){message.error(e instanceof Error?e.message:'Не удалось сохранить пользователя');}
+  finally{setUserSaving(false);}
+ }
+ const userColumns:ColumnsType<AdminUser>=[
+  {title:'ФИО',dataIndex:'fullName',key:'fullName'},
+  {title:'Телефон / логин',dataIndex:'phone',key:'phone'},
+  {title:'Роли',dataIndex:'roles',key:'roles',render:(roles:AdminRoleCode[])=><Space wrap>{roles.map(role=><Tag key={role}>{roleLabels[role]??role}</Tag>)}</Space>},
+  {title:'Активная роль',dataIndex:'activeRole',key:'activeRole',render:(role:AdminRoleCode)=><Tag color="blue">{roleLabels[role]??role}</Tag>},
+  {title:'Действия',key:'actions',render:(_,user)=><Button onClick={()=>editUser(user)}>Изменить</Button>}
+ ];
+
  async function decide(item:RegistrationAdminItem,decision:'approve'|'reject'){
   const high=elevated.has(item.requestedRole);
   Modal.confirm({title:decision==='approve'?'Одобрить заявку?':'Отклонить заявку?',content:decision==='approve'?(high?'Заявка запрашивает повышенную роль «'+(roleLabels[item.requestedRole]??item.requestedRole)+'». Подтверди, что выдача этой роли проверена и разрешена. При одобрении сервер выдаст роль только после подтверждения телефона и e-mail.':'После одобрения будет создана учётная запись с ролью «'+(roleLabels[item.requestedRole]??item.requestedRole)+'».'):'Заявка будет отклонена. Это действие нельзя отменить автоматически.',okText:decision==='approve'?(high?'Подтвердить выдачу роли':'Одобрить'):'Отклонить',cancelText:'Отмена',okButtonProps:{danger:decision==='reject'},onOk:async()=>{try{await dataAdapter.decideRegistration(item.id,decision);message.success(decision==='approve'?'Заявка одобрена':'Заявка отклонена');await refresh();}catch(e){message.error(e instanceof Error?e.message:'Не удалось обработать заявку');}}});
@@ -46,6 +74,21 @@ export default function AdminConsole({onOpen}:{onOpen:(key:string)=>void}){
  ];
  return <Space className="portal-content admin-console" direction="vertical" size="large" style={{width:'100%'}}>
   <div><Title level={2}>Кабинет администратора</Title><Text type="secondary">Доступ предоставлен сервером по действующей сессии с ролью ADMIN.</Text></div>
+  <Card title="Управление учётными записями" extra={<Button onClick={()=>void refreshUsers()} loading={usersLoading}>Обновить</Button>}>
+   <Space direction="vertical" style={{width:'100%'}} size="middle">
+    <Title level={4}>{editingUser?'Изменить пользователя':'Создать пользователя'}</Title>
+    <Row gutter={[12,12]}>
+     <Col xs={24} md={12}><Input aria-label="Телефон" value={userPhone} onChange={e=>setUserPhone(e.target.value)} placeholder="+79XXXXXXXXX"/></Col>
+     <Col xs={24} md={12}><Input aria-label="ФИО" value={userName} onChange={e=>setUserName(e.target.value)} placeholder="Фамилия Имя Отчество"/></Col>
+     <Col xs={24} md={12}><Input.Password aria-label="Пароль" value={userPassword} onChange={e=>setUserPassword(e.target.value)} placeholder={editingUser?'Новый пароль (оставь пустым без изменений)':'Пароль — минимум 12 символов'} autoComplete="new-password"/></Col>
+     <Col xs={24} md={12}><Select aria-label="Набор ролей" mode="multiple" value={userRoles} onChange={setUserRoles} options={allRoles.map(role=>({value:role,label:roleLabels[role]??role}))} style={{width:'100%'}} placeholder="Роли пользователя"/></Col>
+     <Col xs={24} md={12}><Select aria-label="Активная роль" value={userActiveRole} onChange={setUserActiveRole} options={allRoles.map(role=>({value:role,label:roleLabels[role]??role}))} style={{width:'100%'}}/></Col>
+    </Row>
+    <Space wrap><Button type="primary" loading={userSaving} onClick={()=>void saveUser()}>{editingUser?'Сохранить изменения':'Создать учётную запись'}</Button>{editingUser&&<Button onClick={resetUserForm}>Отмена</Button>}</Space>
+    <Text type="secondary">Телефон используется как логин. Пароль не возвращается API и не включается в журнал аудита. При редактировании пустое поле пароля оставляет текущий пароль без изменений.</Text>
+    <Table rowKey="id" loading={usersLoading} columns={userColumns} dataSource={users} scroll={{x:850}} pagination={{pageSize:10}}/>
+   </Space>
+  </Card>
   <Card title="Заявки на регистрацию" extra={<Button onClick={()=>void refresh()} loading={loading}>Обновить</Button>}>
    <Alert type="info" showIcon message="Проверка заявок" description="Для одобрения обязательны подтверждения телефона и e-mail. Повышенные роли требуют отдельного явного подтверждения администратором. Персональные контакты заявителей в таблице не отображаются." style={{marginBottom:12}}/>
    {dataAdapter.isStatic&&<Alert type="warning" showIcon message="Автономный режим" description="Здесь отображаются только локальные демо-заявки этого браузера. Они не создают учётные записи на сервере." style={{marginBottom:12}}/>}
