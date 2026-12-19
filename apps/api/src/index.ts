@@ -170,7 +170,7 @@ app.post('/api/admin/users', async (request, reply) => {
   const password = input.password ?? '';
   const roles = Array.isArray(input.roles) ? [...new Set(input.roles)] : [];
   const activeRole = input.activeRole;
-  if (!/^\\+79\\d{9}$/.test(phone) || fullName.length < 2 || fullName.length > 200 ||
+  if (!/^\+79\d{9}$/.test(phone) || fullName.length < 2 || fullName.length > 200 ||
       password.length < 12 || password.length > 128 || !roles.length ||
       roles.some(role => !ROLE_CODES.includes(role)) || !activeRole ||
       !ROLE_CODES.includes(activeRole) || !roles.includes(activeRole)) {
@@ -205,7 +205,7 @@ app.patch('/api/admin/users/:userId', async (request, reply) => {
   const fullName = input.fullName?.trim() ?? '';
   const roles = Array.isArray(input.roles) ? [...new Set(input.roles)] : [];
   const activeRole = input.activeRole;
-  if (!/^\\+79\\d{9}$/.test(phone) || fullName.length < 2 || fullName.length > 200 ||
+  if (!/^\+79\d{9}$/.test(phone) || fullName.length < 2 || fullName.length > 200 ||
       !roles.length || roles.some(role => !ROLE_CODES.includes(role)) ||
       !activeRole || !ROLE_CODES.includes(activeRole) || !roles.includes(activeRole) ||
       (input.password !== undefined && (input.password.length < 12 || input.password.length > 128))) {
@@ -457,7 +457,7 @@ app.post('/api/documents/upload', async (request, reply) => {
   const current = actor(request);
   requirePermission(current, 'docs:write');
   const input = body<{ title: string; category: string; fileName: string; mimeType: string; contentBase64: string; documentId?: string; visibleRoles?: string[] }>(request);
-  const fileName = input.fileName?.split(/[\\/]/).pop()?.trim() ?? '';
+  const fileName = input.fileName?.split(/[\/]/).pop()?.trim() ?? '';
   const ext = fileName.split('.').pop()?.toLowerCase() ?? '';
   const mimeByExt: Record<string, string> = {
     pdf: 'application/pdf', doc: 'application/msword',
@@ -532,7 +532,7 @@ app.get('/api/integrations/status', async (request) => {
 app.post('/api/integrations/1c/import', async (request, reply) => {
   const current = actor(request); requirePermission(current, 'integrations:manage');
   const input = body<{ fileName: string; mimeType: string; contentBase64: string; section: 'membershipBudget'|'targetBudget'; periodId: '2024-2025'|'2025-2026'|'2026-2027'; ownerPlots?: number }>(request);
-  const fileName = input.fileName?.split(/[\\/]/).pop()?.trim() ?? '';
+  const fileName = input.fileName?.split(/[\/]/).pop()?.trim() ?? '';
   const ext = fileName.split('.').pop()?.toLowerCase() ?? '';
   if (!IMPORT_MIME[ext]) return reply.code(400).send({ error: 'IMPORT_EXTENSION_NOT_ALLOWED' });
   if (input.mimeType !== IMPORT_MIME[ext]) return reply.code(400).send({ error: 'IMPORT_MIME_MISMATCH' });
@@ -587,7 +587,7 @@ app.post('/api/integrations/kontur/sync', async (request) => {
 app.post('/api/integrations/documents/import', async (request, reply) => {
   const current = actor(request); requirePermission(current, 'integrations:manage');
   const input = body<{ fileName: string; mimeType: string; contentBase64: string; title?: string; periodId?: string; category?: 'PROTOCOL'|'TAX_REPORT'|'BUDGET_ESTIMATE' }>(request);
-  const fileName = input.fileName?.split(/[\\/]/).pop()?.trim() ?? '';
+  const fileName = input.fileName?.split(/[\/]/).pop()?.trim() ?? '';
   const ext = fileName.split('.').pop()?.toLowerCase() ?? '';
   const allowed: Record<string,string> = { ...IMPORT_MIME, pdf:'application/pdf' };
   if (!allowed[ext]) return reply.code(400).send({ error: 'DOCUMENT_EXTENSION_NOT_ALLOWED' });
@@ -609,7 +609,7 @@ app.post('/api/integrations/documents/import', async (request, reply) => {
 app.post('/api/integrations/kontur/receipts', async (request, reply) => {
   const current = actor(request); requirePermission(current, 'integrations:manage');
   const input = body<{ fileName: string; mimeType: string; contentBase64: string; title?: string; periodId?: string }>(request);
-  const fileName = input.fileName?.split(/[\\/]/).pop()?.trim() ?? '';
+  const fileName = input.fileName?.split(/[\/]/).pop()?.trim() ?? '';
   if (!fileName.toLowerCase().endsWith('.pdf') || input.mimeType !== 'application/pdf') return reply.code(400).send({ error: 'KONTUR_RECEIPT_PDF_REQUIRED' });
   if (typeof input.contentBase64 !== 'string' || !/^[A-Za-z0-9+/]*={0,2}$/.test(input.contentBase64) || input.contentBase64.length % 4 !== 0) return reply.code(400).send({ error: 'DOCUMENT_BASE64_INVALID' });
   const bytes = Buffer.from(input.contentBase64, 'base64');
