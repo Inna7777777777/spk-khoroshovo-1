@@ -30,12 +30,14 @@ jobs:
     name: Apply shared PostgreSQL migrations once
     needs: [ci-build, ci-db]
     if: github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
+    # Dedicated runner must be registered in the private network that can reach PostgreSQL.
+    # Do not use this runner for pull_request jobs or untrusted repositories.
+    runs-on: [self-hosted, linux, x64, spk-db-network]
+    environment: database
+    timeout-minutes: 20
     env:
-      DATABASE_URL: ${{ secrets.SHARED_DATABASE_URL }}
-      SHARED_JWT_SECRET: ${{ secrets.SHARED_JWT_SECRET }}
-      LIVEKIT_API_KEY: ${{ secrets.LIVEKIT_API_KEY }}
-      LIVEKIT_API_SECRET: ${{ secrets.LIVEKIT_API_SECRET }}
+      DATABASE_URL: ${{ secrets.MIGRATION_DATABASE_URL }}
+      SHARED_DATABASE_URL: ${{ secrets.SHARED_DATABASE_URL }}
     steps:
       - name: Check out exact SHA-256 commit
         env:
@@ -62,17 +64,26 @@ jobs:
       - name: Install workspace dependencies
         run: pnpm install --no-frozen-lockfile
 
-      - name: Validate shared database credentials
+      - name: Validate migration and runtime database credentials
         shell: bash
         run: |
           set -euo pipefail
-          test -n "$DATABASE_URL" || { echo "Repository secret SHARED_DATABASE_URL is required"; exit 1; }
-          test "${#SHARED_JWT_SECRET}" -ge 32 || { echo "Repository secret SHARED_JWT_SECRET must be at least 32 characters"; exit 1; }
-          test -n "$LIVEKIT_API_KEY" -a -n "$LIVEKIT_API_SECRET" || { echo "Repository secrets LIVEKIT_API_KEY and LIVEKIT_API_SECRET are required"; exit 1; }
-          case "$DATABASE_URL" in
-            postgresql://*|postgres://*) ;;
-            *) echo "SHARED_DATABASE_URL must be a PostgreSQL connection URL"; exit 1 ;;
-          esac
+          test -n "$DATABASE_URL" || { echo "Environment secret MIGRATION_DATABASE_URL is required"; exit 1; }
+          test -n "$SHARED_DATABASE_URL" || { echo "Repository secret SHARED_DATABASE_URL is required"; exit 1; }
+          DATABASE_URL="$DATABASE_URL" SHARED_DATABASE_URL="$SHARED_DATABASE_URL" python3 - <<'PY'
+          import os
+          from urllib.parse import unquote, urlsplit
+
+          migration = urlsplit(os.environ["DATABASE_URL"])
+          runtime = urlsplit(os.environ["SHARED_DATABASE_URL"])
+          for label, parsed in (("MIGRATION_DATABASE_URL", migration), ("SHARED_DATABASE_URL", runtime)):
+              if parsed.scheme not in ("postgres", "postgresql") or not parsed.hostname or not parsed.path.strip("/"):
+                  raise SystemExit(f"{label} must be a complete PostgreSQL URL")
+          if (migration.hostname, migration.port or 5432, migration.path) != (runtime.hostname, runtime.port or 5432, runtime.path):
+              raise SystemExit("Migration and runtime URLs must target the same PostgreSQL host, port and database")
+          if unquote(migration.username or "") == unquote(runtime.username or ""):
+              raise SystemExit("MIGRATION_DATABASE_URL must use a dedicated database role different from SHARED_DATABASE_URL")
+          PY
 
       - name: Apply production migrations exactly once
         run: pnpm --filter @spk/db exec prisma migrate deploy --schema prisma/schema.prisma
