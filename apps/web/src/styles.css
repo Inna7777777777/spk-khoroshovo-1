@@ -3157,3 +3157,87 @@ html[data-contrast="high"] #root .moscow-clock-link *,
 html[data-contrast="high"] #root .moscow-clock-link .moscow-clock-time,
 html[data-contrast="high"] #root .moscow-clock-link .moscow-clock-meta {color:#000!important;background:#fff!important;border-color:#000!important;}
 html[data-contrast="high"] #root .moscow-clock-link .moscow-clock-dot {background:#000!important;box-shadow:none!important;}
+
+/* Strict link and action contrast for both accessibility modes. */
+html:is([data-contrast="high"], [data-large-text="true"]) #root :where(a, a:visited, .public-desktop-nav a, .public-mobile-nav a, .public-channel-card a, .public-helper a) {
+  color: #000 !important;
+  background: #fff !important;
+  background-color: #fff !important;
+  background-image: none !important;
+  border-color: #000 !important;
+  text-decoration: underline !important;
+}
+html:is([data-contrast="high"], [data-large-text="true"]) #root :where(a, a:visited, .public-desktop-nav a, .public-mobile-nav a, .public-channel-card a, .public-helper a) * {
+  color: #000 !important;
+  background: transparent !important;
+  background-color: transparent !important;
+  background-image: none !important;
+  border-color: #000 !important;
+}
+html:is([data-contrast="high"], [data-large-text="true"]) #root :where(.ant-btn, button, [role="button"], .public-mobile-nav a, .public-desktop-nav a, .public-channel-card a, .public-helper a) {
+  color: #000 !important;
+  background: #fff !important;
+  background-color: #fff !important;
+  background-image: none !important;
+  border: 2px solid #000 !important;
+  box-shadow: none !important;
+}
+html:is([data-contrast="high"], [data-large-text="true"]) #root :where(.ant-btn, button, [role="button"], .public-mobile-nav a, .public-desktop-nav a, .public-channel-card a, .public-helper a) * {
+  color: #000 !important;
+  background: transparent !important;
+  background-color: transparent !important;
+  background-image: none !important;
+  border-color: #000 !important;
+}
+html:is([data-contrast="high"], [data-large-text="true"]) #root :where(.ant-btn-primary, .public-cta-primary, .public-help-shortcuts .ant-btn:first-child, .ant-btn-primary:hover, .ant-btn-primary:focus, .ant-btn-primary:active, .ant-btn-primary:focus-visible) {
+  color: #fff !important;
+  background: #000 !important;
+  background-color: #000 !important;
+  background-image: none !important;
+  border: 2px solid #000 !important;
+}
+html:is([data-contrast="high"], [data-large-text="true"]) #root :where(.ant-btn-primary, .public-cta-primary, .public-help-shortcuts .ant-btn:first-child, .ant-btn-primary:hover, .ant-btn-primary:focus, .ant-btn-primary:active, .ant-btn-primary:focus-visible) * {
+  color: #fff !important;
+  background: transparent !important;
+  background-color: transparent !important;
+  background-image: none !important;
+  border-color: #000 !important;
+}
+html:is([data-contrast="high"], [data-large-text="true"]) #root :where(a, button, [role="button"], .ant-btn, .ant-menu-item, .ant-menu-submenu-title):hover,
+html:is([data-contrast="high"], [data-large-text="true"]) #root :where(a, button, [role="button"], .ant-btn, .ant-menu-item, .ant-menu-submenu-title):focus-visible,
+html:is([data-contrast="high"], [data-large-text="true"]) #root :where(a, button, [role="button"], .ant-btn, .ant-menu-item, .ant-menu-submenu-title):active,
+html:is([data-contrast="high"], [data-large-text="true"]) #root :where(.ant-menu-item-selected, .ant-menu-item-active, .is-active, [aria-current="page"]) {
+  color: #000 !important;
+  background: #fff !important;
+  background-color: #fff !important;
+  background-image: none !important;
+  border-color: #000 !important;
+}
+html:is([data-contrast="high"], [data-large-text="true"]) #root :where(a, button, [role="button"], .ant-btn, .ant-menu-item, .ant-menu-submenu-title):hover *,
+html:is([data-contrast="high"], [data-large-text="true"]) #root :where(a, button, [role="button"], .ant-btn, .ant-menu-item, .ant-menu-submenu-title):focus-visible *,
+html:is([data-contrast="high"], [data-large-text="true"]) #root :where(a, button, [role="button"], .ant-btn, .ant-menu-item, .ant-menu-submenu-title):active *,
+html:is([data-contrast="high"], [data-large-text="true"]) #root :where(.ant-menu-item-selected, .ant-menu-item-active, .is-active, [aria-current="page"]) * {
+  color: #000 !important;
+  background: transparent !important;
+  background-color: transparent !important;
+  background-image: none !important;
+  border-color: #000 !important;
+}
+html:is([data-contrast="high"], [data-large-text="true"]) #root :where(.ant-btn-primary, .public-cta-primary, .public-help-shortcuts .ant-btn:first-child):hover,
+html:is([data-contrast="high"], [data-large-text="true"]) #root :where(.ant-btn-primary, .public-cta-primary, .public-help-shortcuts .ant-btn:first-child):focus-visible,
+html:is([data-contrast="high"], [data-large-text="true"]) #root :where(.ant-btn-primary, .public-cta-primary, .public-help-shortcuts .ant-btn:first-child):active {
+  color: #fff !important;
+  background: #000 !important;
+  background-color: #000 !important;
+  background-image: none !important;
+  border-color: #000 !important;
+}
+html:is([data-contrast="high"], [data-large-text="true"]) #root :where(.ant-btn-primary, .public-cta-primary, .public-help-shortcuts .ant-btn:first-child):hover *,
+html:is([data-contrast="high"], [data-large-text="true"]) #root :where(.ant-btn-primary, .public-cta-primary, .public-help-shortcuts .ant-btn:first-child):focus-visible *,
+html:is([data-contrast="high"], [data-large-text="true"]) #root :where(.ant-btn-primary, .public-cta-primary, .public-help-shortcuts .ant-btn:first-child):active * {
+  color: #fff !important;
+  background: transparent !important;
+  background-color: transparent !important;
+  background-image: none !important;
+}
+
