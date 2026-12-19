@@ -60,12 +60,16 @@ instructions in the PR description. Repository secrets `SHARED_DATABASE_URL`,
 `SHARED_JWT_SECRET`, `LIVEKIT_API_KEY` and `LIVEKIT_API_SECRET` are used by
 the API deployments; the migration job does not receive JWT or LiveKit secrets.
 
+Both URLs must enforce TLS (`sslmode=require`, `verify-ca` or `verify-full`).
 The migration URL must target the same PostgreSQL host, port and database as
-`SHARED_DATABASE_URL`, but authenticate as a different dedicated role. Grant
-that role only the schema/table/sequence privileges required by the checked-in
-Prisma migrations. The runtime role should not own the schema or have DDL
-privileges. The workflow validates that the URLs target the same database and
-use different usernames before running Prisma.
+`SHARED_DATABASE_URL`, but authenticate as a different dedicated role. The
+migration role must own the Prisma schema and the objects that checked-in
+migrations may alter, and have the required database/schema CREATE privileges.
+The runtime role must not own the schema or have DDL privileges; grant it only
+the application DML privileges and sequence usage it needs. After restoring
+the legacy dump, reconcile object ownership and grants before enabling either
+API. The workflow validates TLS, target host/port/database and distinct
+usernames before running Prisma.
 
 Never place credentials in `VITE_*` variables. The web build only receives
 `VITE_BASE_PATH=/`, `VITE_USE_API=true`, `VITE_DATA_SOURCE=api`, and
