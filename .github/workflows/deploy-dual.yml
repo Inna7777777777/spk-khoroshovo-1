@@ -4,6 +4,12 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      deploy_vps:
+        description: 'Deploy to VPS in addition to the normal Yandex-only flow'
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -116,7 +122,8 @@ jobs:
   deploy-vps:
     name: Deploy VPS (Docker Compose + Caddy)
     needs: migrate
-    if: github.ref == 'refs/heads/main'
+    # VPS is opt-in: set repository variable DEPLOY_VPS=true, or enable deploy_vps on manual dispatch.
+    if: github.ref == 'refs/heads/main' && (vars.DEPLOY_VPS == 'true' || (github.event_name == 'workflow_dispatch' && inputs.deploy_vps))
     runs-on: ubuntu-latest
     environment: vps
     steps:
@@ -227,7 +234,8 @@ jobs:
   deploy-yandex:
     name: Deploy Yandex Cloud (Object Storage + Serverless Containers + API Gateway)
     needs: migrate
-    if: github.ref == 'refs/heads/main'
+    # Yandex is the automatic production target on pushes to main; manual dispatch is reserved for opt-in VPS rollout.
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
     runs-on: ubuntu-latest
     environment: yandex
     steps:
