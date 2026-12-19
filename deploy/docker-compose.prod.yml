@@ -23,7 +23,7 @@ services:
       dockerfile: deploy/api.Dockerfile
     restart: unless-stopped
     env_file: ../.env
-    command: ["sh", "-c", "pnpm --filter @spk/db exec prisma migrate deploy --schema prisma/schema.prisma && node --import /app/node_modules/.pnpm/tsx@4.23.16/node_modules/tsx/dist/loader.mjs apps/api/src/index.ts"]
+    command: ["node", "--import", "/app/node_modules/.pnpm/tsx@4.23.16/node_modules/tsx/dist/loader.mjs", "apps/api/src/index.ts"]
     environment:
       NODE_ENV: production
       API_HOST: 0.0.0.0
