@@ -139,6 +139,12 @@ jobs:
           COMPOSE_FILE="$APP_DIR/deploy/docker-compose.prod.yml"
 
           if [ ! -d "$APP_DIR/.git" ]; then
+            GIT_VERSION="$(git --version | awk '{print $3}')"
+            MIN_GIT_VERSION=2.29.0
+            if [ "$(printf '%s\\n' "$MIN_GIT_VERSION" "$GIT_VERSION" | sort -V | head -n1)" != "$MIN_GIT_VERSION" ]; then
+              echo "VPS Git $GIT_VERSION is too old; Git >= $MIN_GIT_VERSION with SHA-256 object-format support is required"
+              exit 1
+            fi
             mkdir -p "$(dirname "$APP_DIR")"
             git init --object-format=sha256 "$APP_DIR"
             git -C "$APP_DIR" remote add origin "https://github.com/$REPOSITORY.git"
@@ -161,6 +167,8 @@ jobs:
           grep -Fq 'email {$ACME_EMAIL}' deploy/Caddyfile
 
           docker compose -p spk-khoroshovo1 --env-file "$ENV_FILE" -f "$COMPOSE_FILE" config -q
+          # DATABASE_URL, JWT_SECRET, APP_ORIGIN, CORS_ALLOWED_ORIGINS and LIVEKIT_* are injected from GitHub Environment/Secrets into the deployment process.
+          # Manual VPS stack restarts must use the same variables; .env alone does not contain this complete runtime environment.
           # Keep the former local PostgreSQL volume intact for export/rollback, but stop its container.
           docker compose --profile legacy-db -p spk-khoroshovo1 --env-file "$ENV_FILE" -f "$COMPOSE_FILE" stop postgres || true
           docker compose -p spk-khoroshovo1 --env-file "$ENV_FILE" -f "$COMPOSE_FILE" up -d --build --remove-orphans
@@ -297,7 +305,13 @@ jobs:
           yc container registry configure-docker
           docker push "$IMAGE"
 
-          ENV_MAP="DATABASE_URL=$SHARED_DATABASE_URL,JWT_SECRET=$SHARED_JWT_SECRET,APP_ORIGIN=$APP_ORIGIN,CORS_ALLOWED_ORIGINS=$APP_ORIGIN,PORT=8080,HOST=0.0.0.0,API_PORT=8080,API_HOST=0.0.0.0,LIVEKIT_URL=wss://153-51-190-90.sslip.io/livekit,LIVEKIT_API_KEY=$LIVEKIT_API_KEY,LIVEKIT_API_SECRET=$LIVEKIT_API_SECRET,SEED_ADMIN_PHONE=$SEED_ADMIN_PHONE,SEED_ADMIN_PASSWORD=$SEED_ADMIN_PASSWORD,ONEC_ODATA_URL=$ONEC_ODATA_URL,ONEC_USERNAME=$ONEC_USERNAME,ONEC_PASSWORD=$ONEC_PASSWORD,KONTUR_API_URL=$KONTUR_API_URL,KONTUR_API_KEY=$KONTUR_API_KEY,KONTUR_ORG_ID=$KONTUR_ORG_ID,SPK_LAT=$SPK_LAT,SPK_LON=$SPK_LON"
+          ENV_MAP="DATABASE_URL=$SHARED_DATABASE_URL,JWT_SECRET=$SHARED_JWT_SECRET,APP_ORIGIN=$APP_ORIGIN,CORS_ALLOWED_ORIGINS=$APP_ORIGIN,PORT=8080,HOST=0.0.0.0,API_PORT=8080,API_HOST=0.0.0.0,LIVEKIT_URL=wss://153-51-190-90.sslip.io/livekit,LIVEKIT_API_KEY=$LIVEKIT_API_KEY,LIVEKIT_API_SECRET=$LIVEKIT_API_SECRET"
+          for name in SEED_ADMIN_PHONE SEED_ADMIN_PASSWORD ONEC_ODATA_URL ONEC_USERNAME ONEC_PASSWORD KONTUR_API_URL KONTUR_API_KEY KONTUR_ORG_ID SPK_LAT SPK_LON; do
+            value="${!name:-}"
+            if [ -n "$value" ]; then
+              ENV_MAP+=",${name}=${value}"
+            fi
+          done
           yc serverless container revision deploy \
             --container-id "$YC_CONTAINER_ID" \
             --image "$IMAGE" \
