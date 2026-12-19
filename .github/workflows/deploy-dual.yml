@@ -46,7 +46,7 @@ jobs:
           set -euo pipefail
           GIT_VERSION="$(git --version | awk '{print $3}')"
           MIN_GIT_VERSION=2.29.0
-          if [ "$(printf '%s\\n' "$MIN_GIT_VERSION" "$GIT_VERSION" | sort -V | head -n1)" != "$MIN_GIT_VERSION" ]; then
+          if [ "$(printf '%s\n' "$MIN_GIT_VERSION" "$GIT_VERSION" | sort -V | head -n1)" != "$MIN_GIT_VERSION" ]; then
             echo "Migration runner Git $GIT_VERSION is too old; Git >= $MIN_GIT_VERSION with SHA-256 object-format support is required"
             exit 1
           fi
