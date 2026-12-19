@@ -282,7 +282,7 @@ jobs:
           for name in YC_REGISTRY_ID YC_CONTAINER_ID YC_FOLDER_ID YC_NETWORK_ID YC_RUNTIME_SERVICE_ACCOUNT_ID SHARED_DATABASE_URL SHARED_JWT_SECRET APP_ORIGIN LIVEKIT_API_KEY LIVEKIT_API_SECRET; do
             test -n "${!name}" || { echo "$name is required in Environment yandex / repository secrets"; exit 1; }
           done
-          [[ "$APP_ORIGIN" == https://* ]] || { echo "yandex APP_ORIGIN must be HTTPS"; exit 1; }
+          [[ "$APP_ORIGIN" =~ ^https://[^/]+$ ]] || { echo "yandex APP_ORIGIN must be an HTTPS origin without a path"; exit 1; }
           [[ "$APP_ORIGIN" != "https://153-51-190-90.sslip.io" ]] || { echo "yandex APP_ORIGIN must use the Yandex site domain, not the VPS domain"; exit 1; }
           test "${#SHARED_JWT_SECRET}" -ge 32 || { echo "SHARED_JWT_SECRET must be at least 32 characters"; exit 1; }
 
