@@ -9,9 +9,6 @@ jobs:
   postgres-migrations-and-audit-guard:
     permissions:
       contents: read
-    concurrency:
-      group: ${{ github.workflow }}-${{ github.ref }}
-      cancel-in-progress: true
     runs-on: ubuntu-latest
     services:
       postgres:

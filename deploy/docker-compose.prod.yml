@@ -37,6 +37,8 @@ services:
       APP_ORIGIN: ${APP_ORIGIN:?Set APP_ORIGIN in the vps GitHub Environment}
       CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:?Set CORS_ALLOWED_ORIGINS in the deployment environment}
       AUTH_COOKIE_SECURE: "true"
+      LIVEKIT_API_KEY: ${LIVEKIT_API_KEY:?Set LIVEKIT_API_KEY in the deployment environment}
+      LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET:?Set LIVEKIT_API_SECRET in the deployment environment}
       LIVEKIT_URL: wss://${APP_DOMAIN}/livekit
     depends_on:
       livekit:

@@ -9,9 +9,6 @@ jobs:
   workspace-typecheck:
     permissions:
       contents: read
-    concurrency:
-      group: ${{ github.workflow }}-${{ github.ref }}
-      cancel-in-progress: true
     runs-on: ubuntu-latest
     steps:
       # SHA-256 object format is not handled by the standard checkout action.
