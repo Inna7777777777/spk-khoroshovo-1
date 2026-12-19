@@ -25,8 +25,9 @@ shared PostgreSQL database, then deploys VPS and Yandex Cloud in parallel.
    in the database network. Configure routing/NAT/firewall and TLS as required.
    The `migrate` job is pinned to runner labels
    `[self-hosted, linux, x64, spk-db-network]`; register a runner with all four
-   labels and outbound access to GitHub plus TCP access to PostgreSQL. Do not
-   expose PostgreSQL to GitHub-hosted runner address ranges or the public internet.
+   labels and outbound access to GitHub plus TCP access to PostgreSQL. Install Git
+   2.29.0 or newer (SHA-256 object-format support). Do not expose PostgreSQL to
+   GitHub-hosted runner address ranges or the public internet.
    Restrict this runner to this trusted repository, do not attach it to
    pull_request workflows or untrusted repositories, and prefer an ephemeral
    runner that is destroyed/recreated after each job.
