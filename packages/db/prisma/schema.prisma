@@ -167,6 +167,9 @@ model RegistrationRequest {
   esiaVerifiedAt  DateTime?
   esiaSubjectHash String?
   approvalStatus  RegistrationApprovalStatus @default(pending_approval)
+  consentAcceptedAt DateTime?
+  consentPolicyVersion String?
+  consentSource String?
   createdAt       DateTime @default(now())
   verificationCodes VerificationCode[]
   @@index([approvalStatus, createdAt])
@@ -196,6 +199,9 @@ model User {
   totpEnabled        Boolean                       @default(false)
   activeRole         RoleCode                      @default(GARDENER_MEMBER)
   createdAt          DateTime                      @default(now())
+  consentAcceptedAt  DateTime?
+  consentPolicyVersion String?
+  consentSource      String?
   roles              UserRole[]
   tenures            PlotTenure[]
   ownedPlots         Plot[]                      @relation("PlotOwner")
