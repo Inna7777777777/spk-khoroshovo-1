@@ -32,7 +32,7 @@ This runbook is provider-neutral except for destination sizing. Do not run the m
 ## 5. Enable monitoring on Timeweb only
 
 1. Install gettext-base; export APP_DOMAIN and ALERT_WEBHOOK_URL from the private environment when running the renderer.
-2. Render generated configs: set -a; source .env; set +a; bash deploy/monitoring/render-config.sh. Use a shell-compatible .env and never echo it.
+2. Render generated configs from a shell-compatible private .env, then run sudo --preserve-env=APP_DOMAIN,ALERT_WEBHOOK_URL bash deploy/monitoring/render-config.sh. The renderer stores the two private configs readable only by the monitoring container UID; never echo the environment.
 3. Validate and start the combined stack using both Compose files and --profile monitoring. First run config --quiet, then up -d.
 4. Confirm loopback-only listeners with ss -lntp and addresses 127.0.0.1:3000, 127.0.0.1:9090 and 127.0.0.1:9093. Use an SSH tunnel or authenticated reverse proxy for access; do not publish these ports.
 5. Set a private Grafana admin password, test Alertmanager delivery and confirm blackbox checks and node metrics.
