@@ -9,7 +9,7 @@ groups:
           summary: "Public endpoint unavailable: {{ $labels.instance }}"
           description: "HTTP probe failed for at least two minutes."
       - alert: ContainerMissingOrUnhealthy
-        expr: absent(container_last_seen{name=~".+"}) or (time() - container_last_seen{name=~".+"} > 90)
+        expr: absent(spk_container_unhealthy) or spk_container_unhealthy > 0
         for: 2m
         labels: {severity: critical}
         annotations:
