@@ -108,6 +108,8 @@ export async function decideRegistration(db: PrismaClient, actor: AuthenticatedA
       const created = await tx.user.create({ data: { email: request.email, phone: request.phone, fullName: plot?.ownerPhone===request.phone&&plot.ownerFullName?.trim()?plot.ownerFullName:`Участник участка ${request.plotNumber}`, passwordHash: request.passwordHash, activeRole: elevated.has(role) ? 'GARDENER_MEMBER' : role, consentAcceptedAt: request.consentAcceptedAt, consentPolicyVersion: request.consentPolicyVersion, consentSource: request.consentSource } });
       if(plot&&plot.ownerPhone===request.phone&&!plot.ownerUserId){
         await tx.plot.update({where:{id:plot.id},data:{ownerUserId:created.id}});
+        const activeTenure=await tx.plotTenure.findFirst({where:{plotId:plot.id,validTo:null},select:{id:true}});
+        if(!activeTenure)await tx.plotTenure.create({data:{plotId:plot.id,userId:created.id,rightKind:'OWNERSHIP',validFrom:request.consentAcceptedAt??new Date()}});
       }
       await tx.userRole.create({ data: { userId: created.id, role: elevated.has(role) ? 'GARDENER_MEMBER' : role } });
       if (elevated.has(role)) await tx.userRole.create({ data: { userId: created.id, role } });
