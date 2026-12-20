@@ -9,20 +9,43 @@ const TTL = 5 * 60_000;
 const ephemeralSecret = randomBytes(32).toString('hex');
 const safeEqual = (a: string, b: string) => { const x=Buffer.from(a); const y=Buffer.from(b); return x.length===y.length && timingSafeEqual(x,y); };
 
+const hasValue = (value: string | undefined): boolean => !!value?.trim();
+
 export function resolveCaptchaConfig(env: CaptchaEnv = process.env): { provider: CaptchaProvider; configured: boolean; siteKey?: string } {
-  const smart = !!env.SMARTCAPTCHA_SERVER_KEY?.trim();
-  const turnstile = !!env.TURNSTILE_SECRET_KEY?.trim();
   const requested = env.CAPTCHA_PROVIDER?.trim().toLowerCase();
-  if (requested && !['hmac','smartcaptcha','turnstile'].includes(requested)) throw new Error('CAPTCHA_CONFIGURATION_INVALID');
-  if (smart && turnstile) throw new Error('CAPTCHA_CONFIGURATION_INVALID');
-  if (requested === 'smartcaptcha' && turnstile || requested === 'turnstile' && smart) throw new Error('CAPTCHA_CONFIGURATION_INVALID');
-  const smartReady = smart && !!env.SMARTCAPTCHA_SITE_KEY?.trim();
-  const turnstileReady = turnstile && !!env.TURNSTILE_SITE_KEY?.trim();
-  if (requested === 'smartcaptcha' && smartReady || !requested && smartReady) return { provider: 'smartcaptcha', configured: true, siteKey: env.SMARTCAPTCHA_SITE_KEY!.trim() };
-  if (requested === 'turnstile' && turnstileReady || !requested && turnstileReady) return { provider: 'turnstile', configured: true, siteKey: env.TURNSTILE_SITE_KEY!.trim() };
-  // Missing external keys deliberately falls back to the self-hosted HMAC challenge.
+  const smartSecret = hasValue(env.SMARTCAPTCHA_SERVER_KEY);
+  const smartSite = hasValue(env.SMARTCAPTCHA_SITE_KEY);
+  const turnstileSecret = hasValue(env.TURNSTILE_SECRET_KEY);
+  const turnstileSite = hasValue(env.TURNSTILE_SITE_KEY);
+  const smartReady = smartSecret && smartSite;
+  const turnstileReady = turnstileSecret && turnstileSite;
+
+  if (requested === 'smartcaptcha') {
+    if (!smartReady) throw new Error('CAPTCHA_CONFIGURATION_INVALID');
+    return { provider: 'smartcaptcha', configured: true, siteKey: env.SMARTCAPTCHA_SITE_KEY!.trim() };
+  }
+
+  if (requested === 'turnstile') {
+    if (!turnstileReady) throw new Error('CAPTCHA_CONFIGURATION_INVALID');
+    return { provider: 'turnstile', configured: true, siteKey: env.TURNSTILE_SITE_KEY!.trim() };
+  }
+
+  if (requested === 'hmac') return { provider: 'hmac', configured: true };
+
+  if (requested) throw new Error('CAPTCHA_CONFIGURATION_INVALID');
+
+  // Automatic selection rejects ambiguous external credentials, even if one pair is incomplete.
+  if (smartSecret && turnstileSecret) throw new Error('CAPTCHA_CONFIGURATION_INVALID');
+  if (smartReady) return { provider: 'smartcaptcha', configured: true, siteKey: env.SMARTCAPTCHA_SITE_KEY!.trim() };
+  if (turnstileReady) return { provider: 'turnstile', configured: true, siteKey: env.TURNSTILE_SITE_KEY!.trim() };
   return { provider: 'hmac', configured: true };
 }
+
+export function getCaptchaPublicConfig(env: CaptchaEnv = process.env): { captchaProvider: CaptchaProvider; siteKey?: string } {
+  const config = resolveCaptchaConfig(env);
+  return { captchaProvider: config.provider, siteKey: config.siteKey };
+}
+
 const secret = () => process.env.CAPTCHA_HMAC_SECRET || process.env.JWT_SECRET || ephemeralSecret;
 const digest = (value: string) => createHmac('sha256', secret()).update(value).digest('hex');
 
