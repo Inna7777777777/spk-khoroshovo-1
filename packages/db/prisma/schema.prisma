@@ -42,6 +42,10 @@ enum PlotStatus {
   RESERVED
   DISPUTED
   INACTIVE
+  OCCUPIED_MEMBER
+  OCCUPIED_NON_MEMBER
+  UNASSIGNED
+  COMMON_LAND
 }
 
 enum MemberRecordStatus {
@@ -194,6 +198,7 @@ model User {
   createdAt          DateTime                      @default(now())
   roles              UserRole[]
   tenures            PlotTenure[]
+  ownedPlots         Plot[]                      @relation("PlotOwner")
   memberships        CooperativeMembership[]
   boardTerms         BoardTerm[]
   exemptions         ExemptionRule[]
@@ -225,16 +230,30 @@ model Plot {
   id                String               @id @default(cuid())
   plotNumber        String               @unique
   street            String?
+  lineName          String?
   cadastralNumber   String?              @unique
   parentMassifCad   String               @default("50:34:0010510:677")
   areaSotka         Decimal              @default(12.00) @db.Decimal(8, 2)
+  areaSqm           Decimal?             @db.Decimal(12, 2)
   boundaryGeoJson   Json?
   developmentDueAt  DateTime?
   status            PlotStatus           @default(UNVERIFIED)
+  ownerUserId       String?
+  membershipDate    DateTime?
+  exclusionDate     DateTime?
+  contributionFactor Decimal             @default(1.0000) @db.Decimal(8, 4)
+  powerAccount      String?
+  directPowerContract Boolean            @default(false)
+  boardNote         String?
+  owner             User?                @relation("PlotOwner", fields: [ownerUserId], references: [id], onDelete: Restrict)
   tenures           PlotTenure[]
   meters            Meter[]
   charges           Charge[]
   statusHistory     PlotStatusHistory[]
+
+  @@index([lineName, plotNumber])
+  @@index([status, lineName])
+  @@index([ownerUserId])
 }
 
 model PlotStatusHistory {
