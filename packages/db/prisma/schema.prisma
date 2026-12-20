@@ -239,6 +239,8 @@ model Plot {
   developmentDueAt  DateTime?
   status            PlotStatus           @default(UNVERIFIED)
   ownerUserId       String?
+  ownerPhone        String?
+  ownerFullName     String?
   membershipDate    DateTime?
   exclusionDate     DateTime?
   contributionFactor Decimal             @default(1.0000) @db.Decimal(8, 4)
