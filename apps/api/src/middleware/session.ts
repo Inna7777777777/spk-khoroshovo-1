@@ -120,5 +120,9 @@ export async function tryAuthenticateSession(db: PrismaClient, request: FastifyR
 export function validateLoginPassword(password: string, passwordHash: string): Promise<boolean> {
   // Password hashes are bcrypt; unsupported or malformed hashes fail closed.
   if (!/^\$2[aby]\$\d{2}\$/.test(passwordHash)) return Promise.resolve(false);
-  return import('bcryptjs').then(({ compare }) => compare(password, passwordHash));
+  return import('bcryptjs').then((mod) => {
+    const compare = mod.compare ?? mod.default?.compare;
+    if (typeof compare !== 'function') return false;
+    return compare(password, passwordHash);
+  });
 }
