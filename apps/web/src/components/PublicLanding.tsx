@@ -15,6 +15,7 @@ const { Title, Text, Paragraph } = Typography;
 type NetworkStatus = 'ok' | 'seasonal' | 'warning' | 'pending';
 type WeatherData = {
   status?: 'available' | 'unavailable';
+  fetchedAt?: string;
   current: { temperatureC: number; windSpeedKmh: number; precipitationMm: number } | null;
   daily?: Array<{date:string;minC:number;maxC:number;precipitationMm:number;snowfallCm:number;maxWindKmh:number;weatherCode?:number}>;
   sourceAvailable?: boolean;
