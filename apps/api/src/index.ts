@@ -1,5 +1,6 @@
 import Fastify, { type FastifyRequest } from 'fastify';
-import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
+import { createHash, createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
+import { buildDocumentStoragePath, readStoredDocument, removeStoredDocument, storageDriver, writeStoredDocument } from './services/document-storage.js';
 import { createCaptcha, verifyCaptcha, resolveCaptchaConfig } from './services/captcha.js';
 import { createRegistration, verifyRegistrationContact, listRegistrationRequests, decideRegistration } from './services/registration.js';
 import { appendAuditLog } from '@spk/audit';
@@ -516,7 +517,7 @@ app.get('/api/documents', async (request) => {
 
 app.post('/api/documents/upload', async (request, reply) => {
   const current = actor(request);
-  const input = body<{ title: string; category: string; fileName: string; mimeType: string; contentBase64: string; documentId?: string; visibleRoles?: string[]; documentYear?: number; plotNumber?: string; ownerUserId?: string; workflowStatus?: string }>(request);
+  const input = body<{ title: string; category: string; fileName: string; mimeType: string; contentBase64: string; documentId?: string; visibleRoles?: string[]; documentYear?: number; plotNumber?: string; ownerUserId?: string }>(request);
   const auditorUpload = current.roles.includes('AUDITOR') && !canManageDocuments(current);
   if (auditorUpload) requirePermission(current, 'revision:upload_act');
   else requirePermission(current, 'docs:write');
@@ -524,11 +525,7 @@ app.post('/api/documents/upload', async (request, reply) => {
   if (!canManageDocuments(current) && !auditorUpload) return reply.code(403).send({ error: 'FORBIDDEN:documents_write' });
   const fileName = input.fileName?.split(/[\\/]/).pop()?.trim() ?? '';
   const ext = fileName.split('.').pop()?.toLowerCase() ?? '';
-  const mimeByExt: Record<string, string> = {
-    pdf: 'application/pdf', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-    xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-    doc: 'application/msword', xls: 'application/vnd.ms-excel',
-  };
+  const mimeByExt: Record<string, string> = { pdf: 'application/pdf', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', doc: 'application/msword', xls: 'application/vnd.ms-excel' };
   if (!input.title?.trim() || !fileName || !mimeByExt[ext]) return reply.code(400).send({ error: 'DOCUMENT_EXTENSION_NOT_ALLOWED' });
   if (input.mimeType !== mimeByExt[ext]) return reply.code(400).send({ error: 'DOCUMENT_MIME_MISMATCH' });
   if (typeof input.contentBase64 !== 'string' || !/^[A-Za-z0-9+/]*={0,2}$/.test(input.contentBase64) || input.contentBase64.length % 4 !== 0) return reply.code(400).send({ error: 'DOCUMENT_BASE64_INVALID' });
@@ -542,32 +539,49 @@ app.post('/api/documents/upload', async (request, reply) => {
   if (ownerUserId && !await prisma.user.findUnique({ where: { id: ownerUserId }, select: { id: true } })) return reply.code(400).send({ error: 'DOCUMENT_OWNER_NOT_FOUND' });
   if (plotNumber && !await prisma.plot.findUnique({ where: { plotNumber }, select: { id: true } })) return reply.code(400).send({ error: 'DOCUMENT_PLOT_NOT_FOUND' });
   if (ownerUserId && plotNumber && !await prisma.plotTenure.findFirst({ where: { userId: ownerUserId, plot: { plotNumber }, OR: [{ validTo: null }, { validTo: { gt: new Date() } }] }, select: { id: true } })) return reply.code(400).send({ error: 'DOCUMENT_OWNER_PLOT_MISMATCH' });
-  const signature = bytes.subarray(0, 16);
   const textPrefix = bytes.subarray(0, Math.min(bytes.length, 8192)).toString('utf8').replace(/^\uFEFF/, '').trimStart();
-  if ((signature.length >= 2 && signature[0] === 0x4d && signature[1] === 0x5a) || textPrefix.startsWith('#!') || /^<(?:!doctype\s+html|html\b|script\b|svg\b)/i.test(textPrefix)) return reply.code(400).send({ error: 'DOCUMENT_CONTENT_NOT_ALLOWED' });
+  if ((bytes[0] === 0x4d && bytes[1] === 0x5a) || textPrefix.startsWith('#!') || /^<(?:!doctype\s+html|html\b|script\b|svg\b)/i.test(textPrefix)) return reply.code(400).send({ error: 'DOCUMENT_CONTENT_NOT_ALLOWED' });
   const sha256 = createHash('sha256').update(bytes).digest('hex');
   const requestedVisibleRoles = input.visibleRoles ?? ROLE_CODES.filter(role => role !== 'ADMIN' && role !== 'USER_NON_MEMBER');
   const visibleRoles = requestedVisibleRoles.filter((role): role is typeof ROLE_CODES[number] => ROLE_CODES.includes(role as typeof ROLE_CODES[number]) && (role !== 'ADMIN' || current.roles.includes('ADMIN')));
-  return prisma.$transaction(async (tx) => {
-    const document = input.documentId
-      ? await tx.document.findFirst({ where: { id: input.documentId, ...(canManageDocuments(current) ? {} : { category: 'AUDIT_ACT' }) } })
-      : await tx.document.create({ data: {
-          title: input.title.trim(), category: input.category as never,
-          workflowStatus: 'DRAFT', documentYear: input.documentYear ?? null,
-          plotNumber, ownerUserId,
-          visibleRoles: visibleRoles.length ? visibleRoles : [...current.roles],
-          searchText: input.title.trim() + ' ' + fileName + ' ' + (plotNumber ?? ''),
-        } });
-    if (!document) throw new Error('DOCUMENT_NOT_FOUND');
-    const latest = await tx.documentVersion.findFirst({ where: { documentId: document.id }, orderBy: { versionNo: 'desc' }, select: { versionNo: true } });
-    const version = await tx.documentVersion.create({ data: {
-      documentId: document.id, versionNo: (latest?.versionNo ?? 0) + 1,
-      s3Key: 'postgres:' + sha256, uploadedById: current.userId,
-      fileName, mimeType: input.mimeType, sizeBytes: bytes.length, sha256, content: bytes,
-    }, select: { id: true, versionNo: true, fileName: true, mimeType: true, sizeBytes: true, sha256: true, createdAt: true } });
-    await appendAuditLog(tx, { actorId: current.userId, action: 'DOCUMENT_VERSION_UPLOADED', entity: 'DocumentVersion', entityId: version.id, meta: { documentId: document.id, sha256, sizeBytes: bytes.length, category: document.category }, ip: request.ip });
-    return { documentId: document.id, title: document.title, category: document.category, workflowStatus: document.workflowStatus, version };
-  });
+  const driver = storageDriver();
+  let createdStoragePath: string | null = null;
+  try {
+    const result = await prisma.$transaction(async (tx) => {
+      const document = input.documentId
+        ? await tx.document.findFirst({ where: { id: input.documentId, ...(canManageDocuments(current) ? {} : { category: 'AUDIT_ACT' }) } })
+        : await tx.document.create({ data: {
+            title: input.title.trim(), category: input.category as never, workflowStatus: 'DRAFT',
+            documentYear: input.documentYear ?? new Date().getFullYear(), plotNumber, ownerUserId,
+            visibleRoles: visibleRoles.length ? visibleRoles : [...current.roles],
+            searchText: input.title.trim() + ' ' + fileName + ' ' + (plotNumber ?? ''),
+          } });
+      if (!document) throw new Error('DOCUMENT_NOT_FOUND');
+      const latest = await tx.documentVersion.findFirst({ where: { documentId: document.id }, orderBy: { versionNo: 'desc' }, select: { versionNo: true } });
+      const versionNo = (latest?.versionNo ?? 0) + 1;
+      const versionId = randomUUID();
+      const storagePath = driver === 'fs' ? buildDocumentStoragePath({
+        documentYear: document.documentYear, category: document.category, plotNumber: document.plotNumber,
+        versionId, versionNo, fileName,
+      }) : null;
+      if (storagePath) {
+        await writeStoredDocument(storagePath, bytes);
+        createdStoragePath = storagePath;
+      }
+      const version = await tx.documentVersion.create({ data: {
+        id: versionId, documentId: document.id, versionNo,
+        s3Key: storagePath ? 'fs:' + storagePath : 'db:' + sha256,
+        storagePath, uploadedById: current.userId, fileName, mimeType: input.mimeType,
+        sizeBytes: bytes.length, sha256, content: driver === 'db' ? bytes : null,
+      }, select: { id: true, versionNo: true, fileName: true, mimeType: true, sizeBytes: true, sha256: true, storagePath: true, createdAt: true } });
+      await appendAuditLog(tx, { actorId: current.userId, action: 'DOCUMENT_VERSION_UPLOADED', entity: 'DocumentVersion', entityId: version.id, meta: { documentId: document.id, sha256, sizeBytes: bytes.length, category: document.category, storageDriver: driver, storagePath }, ip: request.ip });
+      return { documentId: document.id, title: document.title, category: document.category, workflowStatus: document.workflowStatus, version };
+    });
+    return result;
+  } catch (error) {
+    if (createdStoragePath) await removeStoredDocument(createdStoragePath).catch(() => undefined);
+    throw error;
+  }
 });
 
 app.patch('/api/documents/:documentId', async (request, reply) => {
@@ -599,11 +613,18 @@ app.get('/api/documents/:documentId/download', async (request, reply) => {
   const document = await prisma.document.findFirst({ where: { AND: [{ id: documentId }, access] } });
   if (!document) return reply.code(404).send({ error: 'DOCUMENT_NOT_FOUND' });
   const version = await prisma.documentVersion.findFirst({ where: { documentId }, orderBy: { versionNo: 'desc' } });
-  if (!version?.content || !version.fileName || !version.mimeType) return reply.code(404).send({ error: 'DOCUMENT_CONTENT_NOT_FOUND' });
-  const bytes = Buffer.from(version.content);
+  if (!version?.fileName || !version.mimeType) return reply.code(404).send({ error: 'DOCUMENT_CONTENT_NOT_FOUND' });
+  let bytes: Buffer;
+  try {
+    if (version.storagePath) bytes = await readStoredDocument(version.storagePath);
+    else if (version.content) bytes = Buffer.from(version.content);
+    else return reply.code(404).send({ error: 'DOCUMENT_CONTENT_NOT_FOUND' });
+  } catch {
+    return reply.code(404).send({ error: 'DOCUMENT_STORAGE_FILE_NOT_FOUND' });
+  }
   const actualHash = createHash('sha256').update(bytes).digest('hex');
-  if (actualHash !== version.sha256) return reply.code(409).send({ error: 'DOCUMENT_INTEGRITY_CHECK_FAILED' });
-  return { fileName: version.fileName, mimeType: version.mimeType, sizeBytes: version.sizeBytes, sha256: actualHash, contentBase64: bytes.toString('base64') };
+  if (actualHash !== version.sha256 || (version.sizeBytes !== null && bytes.length !== version.sizeBytes)) return reply.code(409).send({ error: 'DOCUMENT_INTEGRITY_CHECK_FAILED' });
+  return { fileName: version.fileName, mimeType: version.mimeType, sizeBytes: bytes.length, sha256: actualHash, contentBase64: bytes.toString('base64') };
 });
 
 app.get('/api/plots', async (request) => listPlots(prisma, actor(request)));
