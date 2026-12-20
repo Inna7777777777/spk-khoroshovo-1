@@ -40,5 +40,5 @@ while IFS=' ' read -r id name status health; do
 done < <(docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" ps -a --format '{{.ID}} {{.Name}} {{.State}} {{.Health}}')
 printf 'spk_container_unhealthy %s\n' "$BAD" > deploy/monitoring/node-exporter-textfile/containers.prom.tmp
 mv deploy/monitoring/node-exporter-textfile/containers.prom.tmp deploy/monitoring/node-exporter-textfile/containers.prom
-printf 'spk_watchdog_last_success_timestamp_seconds %s\\n' "$(date +%s)" > deploy/monitoring/node-exporter-textfile/watchdog.prom.tmp
+printf 'spk_watchdog_last_success_timestamp_seconds %s\n' "$(date +%s)" > deploy/monitoring/node-exporter-textfile/watchdog.prom.tmp
 mv deploy/monitoring/node-exporter-textfile/watchdog.prom.tmp deploy/monitoring/node-exporter-textfile/watchdog.prom
