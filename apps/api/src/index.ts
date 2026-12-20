@@ -1,5 +1,4 @@
 import Fastify, { type FastifyRequest } from 'fastify';
-import bcrypt from 'bcryptjs';
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import { createCaptcha, verifyCaptcha, resolveCaptchaConfig } from './services/captcha.js';
 import { createRegistration, verifyRegistrationContact, listRegistrationRequests, decideRegistration } from './services/registration.js';
@@ -31,6 +30,13 @@ import { oneCStatus, parseOneCFile, syncOneC } from './services/oneC.js';
 import { konturStatus, readKonturReports, syncKontur } from './services/kontur.js';
 import { IMPORT_MIME, MAX_IMPORT_BYTES } from './services/document-import.js';
 import {LANDING_SECTIONS,canEditLandingSection,validateLandingSectionPayload,assertLandingRoleConstraints} from './services/public-landing.js';
+
+async function bcryptHash(value: string, rounds = 12): Promise<string> {
+  const mod = await import('bcryptjs');
+  const hash = mod.hash ?? mod.default?.hash;
+  if (typeof hash !== 'function') throw new Error('bcryptjs.hash is unavailable');
+  return hash(value, rounds);
+}
 
 const prisma = new PrismaClient();
 configureMaxConversationLinkStore(new PrismaMaxConversationLinkStore(prisma));
@@ -177,7 +183,7 @@ app.post('/api/admin/users', async (request, reply) => {
     return reply.code(400).send({ error: 'INVALID_ADMIN_USER_INPUT' });
   }
   try {
-    const passwordHash = await bcrypt.hash(password, 12);
+    const passwordHash = await bcryptHash(password, 12);
     const created = await prisma.$transaction(async tx => {
       const user = await tx.user.create({
         data: { phone, fullName, passwordHash, activeRole,
@@ -212,7 +218,7 @@ app.patch('/api/admin/users/:userId', async (request, reply) => {
     return reply.code(400).send({ error: 'INVALID_ADMIN_USER_INPUT' });
   }
   try {
-    const passwordHash = typeof input.password === 'string' ? await bcrypt.hash(input.password, 12) : undefined;
+    const passwordHash = typeof input.password === 'string' ? await bcryptHash(input.password, 12) : undefined;
     const updated = await prisma.$transaction(async tx => {
       const existing = await tx.user.findUnique({ where: { id: userId }, select: { id: true, phone: true, fullName: true, activeRole: true, roles: { select: { role: true } } } });
       if (!existing) return null;
