@@ -127,8 +127,11 @@ export default function LandingEditor({ role }: { role: RoleCode }) {
       form.setFieldsValue(section === 'membershipBudget' || section === 'targetBudget' ? { ...savedContent, lines: savedContent.periods?.[budgetPeriodId]?.lines ?? savedContent.lines ?? [] } : savedContent);
       message.success('Сохранено. Изменение записано в журнал аудита.');
     } catch (cause) {
-      if (cause instanceof Error && cause.message !== 'Validation failed') {
-        setError(cause.message || 'Не удалось сохранить изменения');
+      const validation = cause && typeof cause === 'object' && 'errorFields' in cause;
+      if (validation) {
+        setError('Проверь обязательные поля и формат значений в выбранном разделе.');
+      } else {
+        setError(cause instanceof Error ? cause.message : 'Не удалось сохранить изменения');
       }
     } finally {
       setSaving(false);
@@ -185,6 +188,7 @@ export default function LandingEditor({ role }: { role: RoleCode }) {
       <Text type="secondary">Редактируйте доступные активной роли разделы. Каждое сохранение фиксируется в неизменяемом журнале аудита.</Text>
       <div style={{ marginTop: 8 }}><Tag color="blue">{role}</Tag><Tag>{editable.length} доступных разделов</Tag></div>
     </div>
+    {error && <Alert type="error" showIcon message="Не удалось сохранить раздел" description={error} />}
     <Card title="Редактирование раздела">
       <Select style={{ width: '100%', marginBottom: 20 }} value={section} options={editable.map((key) => ({ value: key, label: labels[key] }))} onChange={choose} />
       <Form form={form} layout="vertical" requiredMark="optional">
