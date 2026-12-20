@@ -470,7 +470,7 @@ async function documentAccessWhere(current: ReturnType<typeof actor>): Promise<R
     category: { in: PERSONAL_DOCUMENT_CATEGORIES },
     OR: [
       { ownerUserId: current.userId },
-      ...(ownPlots.length ? [{ plotNumber: { in: ownPlots } }] : []),
+      ...(ownPlots.length ? [{ ownerUserId: null, plotNumber: { in: ownPlots } }] : []),
     ],
     workflowStatus: { in: PUBLIC_DOCUMENT_STATUSES },
   };
