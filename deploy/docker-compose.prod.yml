@@ -39,7 +39,7 @@ services:
       AUTH_COOKIE_SECURE: "true"
       LIVEKIT_API_KEY: ${LIVEKIT_API_KEY:?Set LIVEKIT_API_KEY in the deployment environment}
       LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET:?Set LIVEKIT_API_SECRET in the deployment environment}
-      LIVEKIT_URL: wss://${APP_DOMAIN}/livekit
+      LIVEKIT_URL: ${LIVEKIT_URL:?Set public LIVEKIT_URL in .env}
     depends_on:
       livekit:
         condition: service_started
@@ -61,6 +61,9 @@ services:
     restart: unless-stopped
     command: ["--config", "/etc/livekit.yaml"]
     environment:
+      LIVEKIT_API_KEY: ${LIVEKIT_API_KEY:?Set LIVEKIT_API_KEY in .env}
+      LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET:?Set LIVEKIT_API_SECRET in .env}
+      LIVEKIT_URL: ${LIVEKIT_URL:?Set public LIVEKIT_URL in .env}
       LIVEKIT_KEYS: "${LIVEKIT_API_KEY:?Set LIVEKIT_API_KEY in .env}: ${LIVEKIT_API_SECRET:?Set LIVEKIT_API_SECRET in .env}"
     volumes:
       - ./livekit.yaml:/etc/livekit.yaml:ro
@@ -68,6 +71,19 @@ services:
     ports:
       - "7881:7881/tcp"
       - "50000-50100:50000-50100/udp"
+    networks: [internal]
+
+  mediamtx:
+    image: bluenviron/mediamtx:1.11.3
+    restart: unless-stopped
+    environment:
+      MTX_PATHS_CENTRAL_SOURCE: ${CAM_CENTRAL_RTSP_URL:-publisher}
+      MTX_PATHS_FIRE_SOURCE: ${CAM_FIRE_RTSP_URL:-publisher}
+      MTX_WEBRTCADDITIONALHOSTS: ${APP_DOMAIN}
+    ports:
+      - "8189:8189/udp"
+      - "8189:8189/tcp"
+    expose: ["8888", "8889"]
     networks: [internal]
 
   caddy:
@@ -84,7 +100,7 @@ services:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data
       - caddy_config:/config
-    depends_on: [web, api, livekit]
+    depends_on: [web, api, livekit, mediamtx]
     networks: [internal]
 
 volumes:
