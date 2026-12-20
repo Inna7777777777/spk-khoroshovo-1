@@ -908,6 +908,23 @@ app.post('/api/plots/generate-grid', async (request) => {
   });
 });
 
+app.post('/api/plots/:plotNumber/allocation-application',async(request,reply)=>{
+ const current=actor(request);
+ const input=body<{body?:string;consentAccepted?:boolean}>(request);
+ if(input.consentAccepted!==true)return reply.code(422).send({error:'PDN_CONSENT_REQUIRED',message:'Для подачи заявления необходимо согласие на обработку персональных данных.'});
+ const textValue=input.body?.trim()??'';
+ if(!textValue)return reply.code(400).send({error:'PLOT_APPLICATION_TEXT_REQUIRED'});
+ const {plotNumber}=request.params as {plotNumber:string};
+ return prisma.$transaction(async tx=>{
+  const plot=await tx.plot.findUnique({where:{plotNumber},select:{id:true,status:true,distributionStage:true}});
+  if(!plot||plot.status!=='UNASSIGNED')return reply.code(409).send({error:'PLOT_NOT_AVAILABLE'});
+  const ticket=await tx.ticket.create({data:{authorId:current.userId,subject:'Заявка на свободный участок №'+plotNumber,body:textValue}});
+  await tx.plot.update({where:{id:plot.id},data:{distributionStage:'APPLICATION_SUBMITTED'}});
+  await appendAuditLog(tx,{actorId:current.userId,action:'PLOT_ALLOCATION_APPLICATION_SUBMITTED',entity:'Plot',entityId:plot.id,meta:{plotNumber,ticketId:ticket.id},ip:request.ip});
+  return {submitted:true,ticketId:ticket.id};
+ });
+});
+
 app.post('/api/plots/:plotNumber/transfer',async(request,reply)=>{
  const current=actor(request);requirePermission(current,'plots:write');
  const {plotNumber}=request.params as {plotNumber:string};
@@ -926,7 +943,7 @@ app.post('/api/plots/:plotNumber/transfer',async(request,reply)=>{
   if(user.fullName!==fullName)return reply.code(409).send({error:'PLOT_TRANSFER_NAME_MISMATCH',message:'ФИО не совпадает с подтверждённой учётной записью.'});
   if(!user.consentAcceptedAt)return reply.code(422).send({error:'PDN_CONSENT_REQUIRED'});
   const now=new Date();
-  const saved=await tx.plot.update({where:{id:plot.id},data:{ownerUserId:user.id,ownerPhone:phone,ownerFullName:fullName,status:input.status!,membershipDate:input.status==='OCCUPIED_MEMBER'?decisionDate:null}});
+  const saved=await tx.plot.update({where:{id:plot.id},data:{ownerUserId:user.id,ownerPhone:phone,ownerFullName:fullName,status:input.status!,distributionStage:'TRANSFERRED',membershipDate:input.status==='OCCUPIED_MEMBER'?decisionDate:null}});
   await tx.plotTenure.create({data:{plotId:plot.id,userId:user.id,rightKind:'OWNERSHIP',docRef:protocolRef,validFrom:decisionDate}});
   await tx.plotStatusHistory.create({data:{plotId:plot.id,fromStatus:'UNASSIGNED',toStatus:input.status!,reason:'Передача участка по решению '+protocolRef+' от '+decisionDate.toISOString().slice(0,10),changedById:current.userId,changedAt:now}});
   await appendAuditLog(tx,{actorId:current.userId,action:'PLOT_TRANSFERRED_FROM_UNASSIGNED',entity:'Plot',entityId:plot.id,meta:{plotNumber,ownerUserId:user.id,status:input.status,decisionDate:decisionDate.toISOString(),protocolRef},ip:request.ip});
@@ -957,6 +974,7 @@ app.patch('/api/plots/:plotNumber', async (request, reply) => {
     ...(input.areaSqm!==undefined?{areaSqm:input.areaSqm}:{}),
     ...(input.cadastralNumber!==undefined?{cadastralNumber:input.cadastralNumber?.trim()||null}:{}),
     ...(input.status!==undefined?{status:input.status as never}:{}),
+    ...(input.distributionStage!==undefined?{distributionStage:input.distributionStage as never}:{}),
     ...(input.ownerUserId!==undefined?{ownerUserId:input.ownerUserId||null}:{}),
     ...(input.ownerPhone!==undefined?{ownerPhone:input.ownerPhone?.trim()||null}:{}),
     ...(input.ownerFullName!==undefined?{ownerFullName:input.ownerFullName?.trim()||null}:{}),
