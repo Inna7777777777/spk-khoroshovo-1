@@ -1,4 +1,6 @@
 import {hasPermission,type RoleCode} from '@spk/permissions';
+import { appendAuditLog } from '@spk/audit';
+import type { PrismaClient } from '@spk/db';
 export const LANDING_SECTIONS=['infrastructure','accessPoints','announcements','messengerLinks','membershipBudget','targetBudget','agendaProjects','budgetApproval','accountingSummary','financialNotes','revisionNotes','meetings','documents','contacts','gateCameras','radioSettings'] as const;
 export type LandingSection=(typeof LANDING_SECTIONS)[number];
 const PERM:Record<LandingSection,string>={infrastructure:'landing:edit_infrastructure',accessPoints:'landing:edit_access_points',announcements:'landing:edit_announcements',messengerLinks:'landing:edit_messengers',membershipBudget:'landing:edit_projects',targetBudget:'landing:edit_projects',agendaProjects:'landing:edit_projects',budgetApproval:'landing:edit_budget',accountingSummary:'landing:edit_finance',financialNotes:'landing:edit_finance',revisionNotes:'landing:edit_revision',meetings:'meetings:manage',documents:'docs:write',contacts:'landing:edit_messengers',gateCameras:'landing:edit_messengers',radioSettings:'landing:edit_messengers'};
@@ -54,4 +56,21 @@ export function assertLandingRoleConstraints(role:RoleCode,section:string,next:R
   for(const line of after){if(!obj(line))continue;const old=prior.get(String(line.id))??null;if((line.spentRub??null)!==old)throw Error('FORBIDDEN:accountant_spent_rub_only');}
   for(const line of before){if(obj(line)&&(line.spentRub??null)!==null&&!afterIds.has(String(line.id)))throw Error('FORBIDDEN:cannot_remove_line_with_accountant_actuals');}
  }
+}
+
+export async function savePublicLandingSection(
+ prisma: PrismaClient,
+ input: { actorId: string; section: string; content: Record<string, unknown>; ip?: string },
+){
+ return prisma.$transaction(async tx=>{
+  const previous=await tx.publicLandingSection.findUnique({where:{section:input.section},select:{content:true}});
+  assertLandingRoleConstraints('ADMIN',input.section,input.content,previous?.content??null);
+  const saved=await tx.publicLandingSection.upsert({
+   where:{section:input.section},
+   create:{section:input.section,content:input.content as never,updatedById:input.actorId},
+   update:{content:input.content as never,updatedById:input.actorId},
+  });
+  await appendAuditLog(tx,{actorId:input.actorId,action:'PUBLIC_LANDING_SECTION_UPDATED',entity:'PublicLandingSection',entityId:input.section,meta:{section:input.section,before:previous?.content??null,after:input.content},ip:input.ip});
+  return {section:saved.section,content:saved.content,updatedAt:saved.updatedAt};
+ });
 }
