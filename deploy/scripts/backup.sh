@@ -30,7 +30,7 @@ rm -f "$DUMP_FILE"
 # Prefer Compose exec. The fallback uses the running container directly and never
 # evaluates or sources .env; PostgreSQL credentials are read from container env.
 if ! docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" exec -T postgres \
-  sh -ec 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc' > "$DUMP_FILE"; then
+  sh -ec 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc' > "$DUMP_FILE" || [[ ! -s "$DUMP_FILE" ]]; then
   echo "WARN: docker compose exec failed; trying docker exec against postgres container." >&2
   rm -f "$DUMP_FILE"
   POSTGRES_CID="$(docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" ps -q postgres 2>/dev/null || true)"
