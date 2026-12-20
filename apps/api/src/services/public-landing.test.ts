@@ -19,3 +19,20 @@ test('meeting and document sections are role-gated and validated',()=>{
  assert.doesNotThrow(()=>validateLandingSectionPayload('meetings',{items:[{id:'m1',title:'Собрание',body:'Повестка'}]}));
  assert.doesNotThrow(()=>validateLandingSectionPayload('documents',{items:[{id:'d1',title:'Положение',fileName:'polozhenie.txt',category:'other',isPublic:true,showTextPreview:true,extractedText:'Текст',uploadedAt:'2026-12-16T12:00:00+03:00'}]}));
 });
+
+test('empty messenger and camera links are accepted after normalization',()=>{
+ const messenger=validateLandingSectionPayload('messengerLinks',{items:[{id:'telegram',label:'Telegram',url:'',note:''}]});
+ assert.equal((messenger.items as Array<{url:string|null}>)[0]?.url,null);
+ const cameras=validateLandingSectionPayload('gateCameras',{items:[{id:'central',label:'Центральные ворота',mode:'hls',url:''},{id:'fire',label:'Пожарные ворота',mode:'hls',url:''}]});
+ assert.equal((cameras.items as Array<{url:string}>)[0]?.url,'');
+});
+test('an unapproved budget accepts a cleared protocol date',()=>{
+ const value=validateLandingSectionPayload('budgetApproval',{approved:false,protocolDate:'',protocolNumber:''});
+ assert.equal(value.protocolDate,null);
+});
+test('editor role visibility agrees with server permission checks',()=>{
+ assert.equal(canEditLandingSection('BOARD','accountingSummary'),false);
+ assert.equal(canEditLandingSection('ACCOUNTANT','accountingSummary'),true);
+ assert.equal(canEditLandingSection('AUDITOR','revisionNotes'),true);
+ assert.equal(canEditLandingSection('GARDENER_MEMBER','announcements'),false);
+});
