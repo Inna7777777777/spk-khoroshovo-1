@@ -60,11 +60,11 @@ export function assertLandingRoleConstraints(role:RoleCode,section:string,next:R
 
 export async function savePublicLandingSection(
  prisma: PrismaClient,
- input: { actorId: string; section: string; content: Record<string, unknown>; ip?: string },
+ input: { actorId: string; role: RoleCode; section: string; content: Record<string, unknown>; ip?: string },
 ){
  return prisma.$transaction(async tx=>{
   const previous=await tx.publicLandingSection.findUnique({where:{section:input.section},select:{content:true}});
-  assertLandingRoleConstraints('ADMIN',input.section,input.content,previous?.content??null);
+  assertLandingRoleConstraints(input.role,input.section,input.content,previous?.content??null);
   const saved=await tx.publicLandingSection.upsert({
    where:{section:input.section},
    create:{section:input.section,content:input.content as never,updatedById:input.actorId},
