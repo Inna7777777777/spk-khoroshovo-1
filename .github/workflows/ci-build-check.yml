@@ -37,6 +37,9 @@ jobs:
           ACME_EMAIL: ci@example.invalid
         run: docker compose --env-file /dev/null -f deploy/docker-compose.prod.yml config --quiet
 
+      - name: Build production web image and verify healthcheck utility
+        run: docker build --file deploy/web.Dockerfile --tag spk-web-healthcheck-ci .
+
       - name: Set up Node.js
         uses: actions/setup-node@v7
         with:
