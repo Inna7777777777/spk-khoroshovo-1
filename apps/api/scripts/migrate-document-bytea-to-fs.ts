@@ -17,7 +17,7 @@ async function main() {
     if (version.storagePath) {
       const existing = await readStoredDocument(version.storagePath);
       const hash = createHash('sha256').update(existing).digest('hex');
-      if (hash !== version.sha256 || existing.length !== version.sizeBytes) {
+      if (hash !== version.sha256 || (version.sizeBytes !== null && existing.length !== version.sizeBytes)) {
         throw new Error(`Existing file failed integrity check: ${version.id}`);
       }
       verified++;
@@ -26,7 +26,7 @@ async function main() {
     if (!version.content || !version.fileName || !version.sha256) { skipped++; continue; }
     const bytes = Buffer.from(version.content);
     const hash = createHash('sha256').update(bytes).digest('hex');
-    if (hash !== version.sha256 || bytes.length !== version.sizeBytes) {
+    if (hash !== version.sha256 || (version.sizeBytes !== null && bytes.length !== version.sizeBytes)) {
       throw new Error(`BYTEA integrity check failed: ${version.id}`);
     }
     const relativePath = buildDocumentStoragePath({
