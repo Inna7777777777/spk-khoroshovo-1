@@ -1,0 +1,8 @@
+[Unit]
+Description=Weekly isolated SPK restore test
+[Timer]
+OnCalendar=Sun *-*-* 04:10:00
+RandomizedDelaySec=10m
+Persistent=true
+[Install]
+WantedBy=timers.target

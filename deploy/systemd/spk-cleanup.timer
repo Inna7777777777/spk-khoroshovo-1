@@ -1,0 +1,8 @@
+[Unit]
+Description=Weekly safe SPK Docker cleanup
+[Timer]
+OnCalendar=Sun *-*-* 04:40:00
+RandomizedDelaySec=15m
+Persistent=true
+[Install]
+WantedBy=timers.target

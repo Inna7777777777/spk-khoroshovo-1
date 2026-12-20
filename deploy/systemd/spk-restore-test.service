@@ -1,0 +1,10 @@
+[Unit]
+Description=Weekly isolated SPK PostgreSQL restore test
+After=docker.service
+Requires=docker.service
+[Service]
+Type=oneshot
+User=deploy
+Group=docker
+WorkingDirectory=/opt/spk-khoroshovo-1
+ExecStart=/bin/bash deploy/scripts/test-restore.sh

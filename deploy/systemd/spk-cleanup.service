@@ -1,0 +1,10 @@
+[Unit]
+Description=Safe SPK Docker image and build-cache cleanup
+After=docker.service
+Requires=docker.service
+[Service]
+Type=oneshot
+User=deploy
+Group=docker
+WorkingDirectory=/opt/spk-khoroshovo-1
+ExecStart=/bin/bash deploy/cleanup-docker.sh
