@@ -51,7 +51,7 @@ groups:
           summary: "TLS certificate expires in less than 14 days"
           description: "Renew the certificate before expiry."
       - alert: PostgreSQLBackupStale
-        expr: time() - spk_backup_last_success_timestamp_seconds > 26 * 3600
+        expr: absent(spk_backup_last_success_timestamp_seconds) or time() - spk_backup_last_success_timestamp_seconds > 26 * 3600
         for: 5m
         labels: {severity: critical}
         annotations:

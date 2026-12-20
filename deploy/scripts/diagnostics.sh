@@ -10,7 +10,14 @@ mkdir -p "$(dirname "$OUT")"
   echo "SPK INFRASTRUCTURE REPORT"
   echo "timestamp_utc=$(date -u +%FT%TZ)"
   echo "deployed_sha=$(git rev-parse HEAD 2>/dev/null || printf unknown)"
-  echo "DEPLOYED_SHA=$(docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" exec -T api printenv DEPLOYED_SHA 2>/dev/null || printf unknown)"
+  api_id="$(docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" ps -q api 2>/dev/null || true)"
+  deployed_sha=unknown
+  if [[ -n "$api_id" ]]; then
+    deployed_sha="$(docker inspect -f '{{index .Config.Env}}' "$api_id" 2>/dev/null | sed -n 's/.*DEPLOYED_SHA=\\([^ ]*\\).*/\\1/p' | head -n1)"
+    [[ -n "$deployed_sha" ]] || deployed_sha="$(docker inspect -f '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$api_id" 2>/dev/null || true)"
+    [[ -n "$deployed_sha" ]] || deployed_sha="$(docker inspect -f '{{.Image}}' "$api_id" 2>/dev/null || printf unknown)"
+  fi
+  echo "DEPLOYED_SHA=$deployed_sha"
   echo "[containers]"
   docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" ps --format 'table {{.Name}}\t{{.State}}\t{{.Health}}' 2>/dev/null || true
   echo "[disk]"; df -hP / | tail -n 1

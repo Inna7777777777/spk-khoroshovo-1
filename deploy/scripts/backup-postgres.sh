@@ -55,6 +55,10 @@ printf 'spk_backup_last_success_timestamp_seconds %s\n' "$(date +%s)" > "$METRIC
 mv "$METRICS/backup.prom.tmp" "$METRICS/backup.prom"
 mapfile -t OLD < <(find "$BACKUP_DIR" -maxdepth 1 -type f -name 'postgres-*.dump' -printf '%T@ %p\n' | sort -rn | awk -v n="$KEEP" 'NR>n {sub(/^[^ ]+ /,""); print}')
 for file in "${OLD[@]}"; do
-  [[ -s "$file.sha256" ]] && rm -f -- "$file" "$file.sha256"
+  if [[ -s "$file.sha256" ]] && (cd "$BACKUP_DIR" && sha256sum --check "$(basename "$file").sha256" >/dev/null 2>&1); then
+    stamp="${file##*postgres-}"
+    stamp="${stamp%.dump}"
+    rm -f -- "$file" "$file.sha256" "$BACKUP_DIR/files-$stamp.tar.gz"
+  fi
 done
 echo "BACKUP_OK timestamp=$STAMP"
