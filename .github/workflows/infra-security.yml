@@ -53,7 +53,7 @@ jobs:
         run: |
           docker compose --env-file /dev/null -f deploy/docker-compose.prod.yml config --quiet
           mkdir -p deploy/monitoring/generated
-          ALERT_WEBHOOK_URL=https://hooks.example.invalid/test bash deploy/monitoring/render-config.sh
+          sudo env APP_DOMAIN="$APP_DOMAIN" ALERT_WEBHOOK_URL=https://hooks.example.invalid/test bash deploy/monitoring/render-config.sh
           docker compose --env-file /dev/null -f deploy/docker-compose.prod.yml -f deploy/monitoring/docker-compose.monitoring.yml --profile monitoring config --quiet
 
       - name: Validate Prometheus rules and Alertmanager config
