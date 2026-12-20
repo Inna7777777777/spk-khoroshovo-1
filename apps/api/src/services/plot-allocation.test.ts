@@ -5,7 +5,7 @@ import { transferUnassignedPlot } from './plot-allocation.js';
 function mockDb() {
   const state: any = {
     plot: { id: 'plot-16', plotNumber: '283', status: 'UNASSIGNED', ownerUserId: null },
-    user: { id: 'user-1', fullName: 'Иванов Иван Иванович', consentAcceptedAt: new Date('2026-12-19T10:00:00Z'), consentPolicyVersion: '2026-12-v1' },
+    user: null,
     tenures: [] as any[], histories: [] as any[], audits: [] as any[], transactionCalls: 0,
   };
   const tx: any = {
@@ -15,6 +15,7 @@ function mockDb() {
     },
     user: {
       findUnique: async () => state.user,
+      create: async ({ data }: any) => { state.user = { id: 'user-created', fullName: data.fullName, phone: data.phone, ...data }; return state.user; },
       update: async ({ data }: any) => { Object.assign(state.user, data); return state.user; },
     },
     plotTenure: {
@@ -31,12 +32,14 @@ const actor = { userId: 'admin-1', roles: ['ADMIN'] as const };
 const validInput = { fullName: 'Иванов Иван Иванович', phone: '+79990000000', decisionDate: '2026-12-19', protocolRef: 'Протокол № 12', status: 'OCCUPIED_MEMBER' as const, consentAccepted: true };
 
 describe('unassigned plot transfer', () => {
-  it('updates Plot, creates PlotTenure and PlotStatusHistory, and inserts audit records transactionally', async () => {
+  it('creates the right-holder and updates Plot, PlotTenure, PlotStatusHistory and audit in one transaction', async () => {
     const { db, state } = mockDb();
     const result = await transferUnassignedPlot(db, actor, '283', validInput);
     assert.equal(result.status, 'OCCUPIED_MEMBER');
-    assert.equal(state.plot.ownerUserId, 'user-1');
+    assert.equal(state.plot.ownerUserId, 'user-created');
     assert.equal(state.plot.distributionStage, 'TRANSFERRED');
+    assert.equal(state.user.consentPolicyVersion, '2026-12-v1');
+    assert.equal(state.user.consentSource, 'plot_transfer');
     assert.equal(state.tenures.length, 1);
     assert.equal(state.tenures[0].docRef, 'Протокол № 12');
     assert.equal(state.histories.length, 1);
@@ -58,5 +61,12 @@ describe('unassigned plot transfer', () => {
     await assert.rejects(() => transferUnassignedPlot(db, actor, '283', validInput), /PLOT_NOT_UNASSIGNED/);
     assert.equal(state.tenures.length, 0);
     assert.equal(state.histories.length, 0);
+  });
+
+  it('rejects a phone already associated with a different full name', async () => {
+    const { db, state } = mockDb();
+    state.user = { id: 'existing-user', fullName: 'Другой Человек' };
+    await assert.rejects(() => transferUnassignedPlot(db, actor, '283', validInput), /PLOT_TRANSFER_NAME_MISMATCH/);
+    assert.equal(state.tenures.length, 0);
   });
 });
