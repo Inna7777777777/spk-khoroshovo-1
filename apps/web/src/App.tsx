@@ -297,15 +297,16 @@ function ContactsPage({session,onEdit}:{session:Session;onEdit:()=>void}){
  const channels=useResource<Array<{id:string;label:string;url:string|null;note:string}>>('messengers');
  const canEdit=hasPermission(session.assignedRoles,'landing:edit_messengers');
  const safeExternal=(value:string|null)=>{if(!value)return false;try{const url=new URL(value);return url.protocol==='https:'&&!url.username&&!url.password}catch{return false}};
+ const publishedChannels=(channels.data??[]).filter(channel=>safeExternal(channel.url));
  return <><Title level={2}>Контакты СПК «ХОРОШОВО-1»</Title>
  <Row gutter={[16,16]}>
- <Col xs={24} md={12}><Card title="Телефон для связи"><Tag color="gold">Номер ожидает подтверждения и публикации</Tag><Text type="secondary">Используй опубликованные каналы связи или направь обращение через портал.</Text></Card></Col>
+ <Col xs={24} md={12}><Card title="Телефон для связи"><Title level={4}><a href={'tel:'+SPK_REQUISITES.phone.replace(/[^\d+]/g,'')}>{SPK_REQUISITES.phone}</a></Title><Text type="secondary">Контактный телефон, указанный в реквизитах СПК.</Text></Card></Col>
  <Col xs={24} md={12}><Card title="Электронная почта"><Title level={4}><a href="mailto:spk.horoshovo-1@yandex.ru">spk.horoshovo-1@yandex.ru</a></Title><Text type="secondary">Официальный адрес СПК «ХОРОШОВО-1».</Text></Card></Col>
- <Col xs={24} md={12}><Card title="График работы"><Tag color="gold">Ожидает публикации</Tag></Card></Col>
+ 
  <Col xs={24} md={12}><Card title="Местоположение"><a href="https://yandex.ru/maps/?ll=38.8144%2C55.1417&z=14" target="_blank" rel="noopener noreferrer">Открыть карту территории <ArrowRightOutlined/></a></Card></Col>
  </Row>
- <Card title="Официальные каналы и чаты" style={{marginTop:16}}>{channels.error?<Alert type="info" message="Ссылки на каналы пока недоступны"/>:<List loading={channels.loading} dataSource={channels.data??[]} renderItem={c=><List.Item>{safeExternal(c.url)?<a href={c.url!} target="_blank" rel="noopener noreferrer">{c.label} — {c.note}</a>:<span>{c.label} · Ожидает публикации</span>}</List.Item>}/>}</Card>
- <Row gutter={[16,16]} style={{marginTop:16}}><Col xs={24} md={12}><Card title="Вывоз ТКО"><Text strong>ООО «Каширский региональный оператор»</Text><Paragraph>График вывоза: лето (01.05–31.10) — 3 контейнера 1,1 м³ три раза в неделю; зима (01.11–30.04) — 2 контейнера по понедельникам. Телефон диспетчерской ООО «Каширский региональный оператор» (договор № КРО2019-9003083) ожидает публикации.</Paragraph></Card></Col><Col xs={24} md={12}><Card title="Расчистка снега"><Paragraph>Связь по вопросам расчистки — через правление. Прямой номер подрядчика ожидает публикации.</Paragraph></Card></Col></Row>
+ <Card title="Официальные каналы и чаты" style={{marginTop:16}}>{channels.error?<Alert type="warning" message="Не удалось загрузить официальные каналы" description={channels.error}/>:publishedChannels.length>0?<List loading={channels.loading} dataSource={publishedChannels} renderItem={c=><List.Item><a href={c.url!} target="_blank" rel="noopener noreferrer">{c.label} — {c.note}</a></List.Item>}/>:<div className="public-channel-empty"><strong>Опубликованных ссылок пока нет</strong><span>Показываются только проверенные HTTPS-ссылки официальных каналов.</span></div>}</Card>
+ <Row gutter={[16,16]} style={{marginTop:16}}><Col xs={24} md={12}><Card title="Вывоз ТКО"><Text strong>ООО «Каширский региональный оператор»</Text><Paragraph>График вывоза: лето (01.05–31.10) — 3 контейнера 1,1 м³ три раза в неделю; зима (01.11–30.04) — 2 контейнера по понедельникам. Договор с региональным оператором: № КРО2019-9003083.</Paragraph></Card></Col><Col xs={24} md={12}><Card title="Расчистка снега"><Paragraph>По вопросам расчистки снега обратись через правление кооператива.</Paragraph></Card></Col></Row>
  <Space style={{marginTop:16}}><Button type="primary" onClick={()=>window.dispatchEvent(new CustomEvent('spk:navigate',{detail:'appeals'}))}>Направить обращение</Button>{canEdit&&<Button onClick={onEdit}>Редактировать ссылки и каналы</Button>}</Space>
  </>;
 }
