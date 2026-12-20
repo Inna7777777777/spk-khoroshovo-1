@@ -59,7 +59,7 @@ GitHub Pages и зеркала публикуются отдельным workflo
 - **Автоматически:** каждый push в main запускает `.github/workflows/deploy-vps.yml`. Concurrency-группа `deploy-vps-main` не допускает наложения двух деплоев; ожидающий запуск не отменяет выполняющийся.
 - **Вручную:** открой **Actions → Deploy full stack to Russian VPS → Run workflow** и запусти workflow для ветки `main`. Шаги и порядок развёртывания те же.
 
-В `.env` замени все вхождения `<APP_DOMAIN>` на реальный домен, направленный на VPS в Selectel (без `https://` в значении `APP_DOMAIN`). После этого проверь `APP_ORIGIN`, `CORS_ALLOWED_ORIGINS`, `API_DOMAIN`, `ACME_EMAIL` и HTTPS callback. Для CORS указываются origins без пути: GitHub Pages — `https://inna7777777777.github.io`, VPS — `https://<твой-домен>`. Не оставляй угловые скобки в рабочем `.env`.
+В `.env` замени все вхождения `<APP_DOMAIN>` на реальный домен, направленный на VPS в Timeweb Cloud (без `https://` в значении `APP_DOMAIN`). После этого проверь `APP_ORIGIN`, `CORS_ALLOWED_ORIGINS`, `API_DOMAIN`, `ACME_EMAIL` и HTTPS callback. Для CORS указываются только origins без пути; для VPS это `https://<твой-домен>`. Не оставляй угловые скобки в рабочем `.env`.
 
 ### Режимы онлайн-эквайринга
 
@@ -74,7 +74,7 @@ GitHub Pages и зеркала публикуются отдельным workflo
 | `tkassa` | Т-Банк / Т-Касса | `TKASSA_TERMINAL_KEY`, `TKASSA_PASSWORD`, `TKASSA_SUCCESS_URL`, `TKASSA_FAIL_URL` |
 | `cloudpayments` | CloudPayments | `CLOUDPAYMENTS_PUBLIC_ID`, `CLOUDPAYMENTS_API_SECRET` |
 
-Для YooKassa и Т-Кассы return/success/fail URL в примере направлены на GitHub Pages. У RSHB callback должен быть публичным HTTPS endpoint сервера: `https://<APP_DOMAIN>/api/payments/provider/webhook`. Сначала сохрани изменения `.env`, затем выполни новый деплой. Не помещай секреты эквайринга в `VITE_*`, runtime-config или Git.
+Для YooKassa и Т-Кассы return/success/fail URL в примере направлены на основной домен VPS через APP_DOMAIN. У RSHB callback должен быть публичным HTTPS endpoint сервера: `https://<APP_DOMAIN>/api/payments/provider/webhook`. Сначала сохрани изменения `.env`, затем выполни новый деплой. Не помещай секреты эквайринга в `VITE_*`, runtime-config или Git.
 
 ## Существующий Layero
 
