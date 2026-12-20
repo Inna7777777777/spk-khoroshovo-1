@@ -3347,3 +3347,15 @@ html[data-large-text="true"] #root .admin-console {
   .plot-registry-table .ant-table-cell { padding:5px 7px !important; }
   @page { size:A4 landscape; margin:12mm; }
 }
+
+/* Mobile budget labels must wrap instead of overlapping or widening the page. */
+.public-landing .budget-switch-row,.public-landing .budget-switch-row .ant-segmented,.public-landing .budget-switch-row .ant-segmented-item,.public-landing .budget-switch-row .ant-segmented-item-label{min-width:0;max-width:100%;white-space:normal;overflow-wrap:anywhere;}
+.public-landing .budget-switch-row .ant-segmented-item-label{line-height:1.35;text-align:center;}
+.public-landing .budget-total-panel,.public-landing .budget-total-panel>div,.public-landing .public-budget-line,.public-landing .public-budget-line>strong{min-width:0;overflow-wrap:anywhere;}
+@media(min-width:320px) and (max-width:430px){
+ .public-landing .budget-switch-row{width:100%;}
+ .public-landing .budget-switch-row .ant-segmented{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));height:auto;}
+ .public-landing .budget-switch-row .ant-segmented-item{display:flex;align-items:center;justify-content:center;padding:8px 5px;}
+ .public-landing .budget-total-panel{flex-direction:column;align-items:stretch;}
+ .public-landing .public-budget-values>span{overflow-wrap:anywhere;}
+}
