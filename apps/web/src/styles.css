@@ -54,7 +54,7 @@ body { background: var(--color-paper); }
 .public-hill { position:absolute; width:130%; height:62%; bottom:-22%; border-radius:50% 50% 0 0; transform:rotate(-9deg); }
 .public-hill-back { background:#F4EFE3; left:-20%; bottom:-30%; }
 .public-hill-front { background:#1E4D2B; left:-5%; bottom:-43%; transform:rotate(9deg); }
-.public-house { position:absolute; width:138px; height:92px; left:43%; bottom:27%; background:#f6f3ec; border:4px solid #1E4D2B; border-top:0; box-shadow:10px 9px 0 #B64B24; }
+.public-house { position:absolute; width:138px; height:92px; left:43%; bottom:27%; background:#F4EFE3; border:4px solid #1E4D2B; border-top:0; box-shadow:10px 9px 0 #B64B24; }
 .public-house:before { content:''; position:absolute; width:104px; height:104px; background:#B64B24; border-left:4px solid #1E4D2B; border-top:4px solid #1E4D2B; transform:rotate(45deg); top:-52px; left:13px; }
 .public-house span { position:absolute; z-index:1; width:30px; height:45px; bottom:0; left:52px; background:#F4EFE3; border:3px solid #1E4D2B; }
 .public-house i { position:absolute; z-index:1; width:24px; height:25px; top:15px; left:12px; background:#F4EFE3; border:3px solid #1E4D2B; }
