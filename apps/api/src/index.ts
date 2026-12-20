@@ -533,8 +533,8 @@ app.get('/api/integrations/status', async (request) => {
   const cameraItems = cameraSettings?.content && typeof cameraSettings.content === 'object' && !Array.isArray(cameraSettings.content)
     ? (cameraSettings.content as { items?: Array<{ url?: unknown }> }).items ?? [] : [];
   const cameraConfigured = (id: 'central' | 'fire', envName: string) =>
-    Boolean(cameraItems.find(item => (item as { id?: string }).id === id && typeof item.url === 'string' && item.url.startsWith('https://')) ||
-      process.env[envName]?.trim());
+    Boolean(cameraItems.find(item => (item as { id?: string }).id === id && typeof item.url === 'string' && Boolean(safePublicHttpsUrl(item.url))) ||
+      safePublicHttpsUrl(process.env[envName]));
   const moduleStatus = (enabled: boolean, required: string[], flagName?: string) => ({
     status: enabled && configured(required) ? 'configured' : 'not_configured',
     enabled,
