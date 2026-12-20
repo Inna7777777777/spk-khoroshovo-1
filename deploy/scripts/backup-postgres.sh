@@ -37,14 +37,15 @@ if [[ -n "$FILES_PATH" ]]; then
   tar -czf "$WORK/files-$STAMP.tar.gz" -C "$FILES_PATH" .
   (cd "$WORK" && sha256sum "files-$STAMP.tar.gz" >> "postgres-$STAMP.dump.sha256")
 fi
+FINAL="$BACKUP_DIR/postgres-$STAMP.dump"
+install -m 0600 "$TMP" "$FINAL"
+cp "$WORK/postgres-$STAMP.dump.sha256" "$FINAL.sha256"
+if [[ -f "$WORK/files-$STAMP.tar.gz" ]]; then install -m 0600 "$WORK/files-$STAMP.tar.gz" "$BACKUP_DIR/files-$STAMP.tar.gz"; fi
 docker run --rm --network host -e AWS_ACCESS_KEY_ID -e AWS_SECRET_ACCESS_KEY -e AWS_DEFAULT_REGION="$S3_REGION" -v "$WORK:/backup:ro" amazon/aws-cli:2 s3 cp "/backup/postgres-$STAMP.dump" "s3://$S3_BUCKET/${S3_PREFIX:-production}/$STAMP/postgres.dump" --endpoint-url "$S3_ENDPOINT"
 docker run --rm --network host -e AWS_ACCESS_KEY_ID -e AWS_SECRET_ACCESS_KEY -e AWS_DEFAULT_REGION="$S3_REGION" -v "$WORK:/backup:ro" amazon/aws-cli:2 s3 cp "/backup/postgres-$STAMP.dump.sha256" "s3://$S3_BUCKET/${S3_PREFIX:-production}/$STAMP/postgres.dump.sha256" --endpoint-url "$S3_ENDPOINT"
 if [[ -f "$WORK/files-$STAMP.tar.gz" ]]; then
   docker run --rm --network host -e AWS_ACCESS_KEY_ID -e AWS_SECRET_ACCESS_KEY -e AWS_DEFAULT_REGION="$S3_REGION" -v "$WORK:/backup:ro" amazon/aws-cli:2 s3 cp "/backup/files-$STAMP.tar.gz" "s3://$S3_BUCKET/${S3_PREFIX:-production}/$STAMP/files.tar.gz" --endpoint-url "$S3_ENDPOINT"
 fi
-FINAL="$BACKUP_DIR/postgres-$STAMP.dump"
-install -m 0600 "$TMP" "$FINAL"
-cp "$WORK/postgres-$STAMP.dump.sha256" "$FINAL.sha256"
 MARKER="${BACKUP_SUCCESS_MARKER:-$BACKUP_DIR/last_success_epoch}"
 printf '%s\n' "$(date +%s)" > "$MARKER.tmp"
 mv "$MARKER.tmp" "$MARKER"
