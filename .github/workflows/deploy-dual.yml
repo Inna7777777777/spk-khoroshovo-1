@@ -116,9 +116,11 @@ jobs:
 
   deploy-vps:
     name: "Deploy VPS (Docker Compose: api + web)"
-    needs: migrate
-    # VPS deploys on main pushes when explicitly enabled, or on every manual workflow_dispatch.
-    if: github.ref == 'refs/heads/main' && (vars.DEPLOY_VPS == 'true' || github.event_name == 'workflow_dispatch') && !cancelled() && (needs.migrate.result == 'success' || needs.migrate.result == 'skipped')
+    # Include CI jobs directly so their results can be checked even when migrate is skipped.
+    needs: [ci-build, ci-db, migrate]
+    # always() is required to evaluate the intentional migrate=skipped path.
+    # Repository/org vars are evaluated at job level; environment-level vars are not available here.
+    if: always() && github.ref == 'refs/heads/main' && (vars.DEPLOY_VPS == 'true' || github.event_name == 'workflow_dispatch') && needs.ci-build.result == 'success' && needs.ci-db.result == 'success' && (needs.migrate.result == 'success' || needs.migrate.result == 'skipped')
     runs-on: ubuntu-latest
     environment: vps
     steps:
@@ -199,7 +201,7 @@ jobs:
           for attempt in $(seq 1 30); do
             if probe_output="$(docker exec spk-khoroshovo1-api-1 node -e '
           (async () => {
-            for (const path of ["/api/health", "/ready"]) {
+            for (const path of ["/api/health", "/ready", "/api/ready"]) {
               const response = await fetch("http://127.0.0.1:4000" + path, {
                 signal: AbortSignal.timeout(8000)
               });
@@ -227,9 +229,10 @@ jobs:
 
   deploy-yandex:
     name: Deploy Yandex Cloud (Object Storage + Serverless Containers + API Gateway)
-    needs: migrate
-    # Yandex is the automatic production target on pushes to main; manual dispatch is reserved for opt-in VPS rollout.
-    if: github.ref == 'refs/heads/main' && github.event_name == 'push' && vars.DEPLOY_YANDEX == 'true' && !cancelled() && (needs.migrate.result == 'success' || needs.migrate.result == 'skipped')
+    needs: [ci-build, ci-db, migrate]
+    # always() permits deployment when migrations are intentionally skipped, but never after failed CI/migrations.
+    # Repository/org vars are evaluated at job level; environment-level vars are not available here.
+    if: always() && github.ref == 'refs/heads/main' && github.event_name == 'push' && vars.DEPLOY_YANDEX == 'true' && needs.ci-build.result == 'success' && needs.ci-db.result == 'success' && (needs.migrate.result == 'success' || needs.migrate.result == 'skipped')
     runs-on: ubuntu-latest
     environment: yandex
     steps:
