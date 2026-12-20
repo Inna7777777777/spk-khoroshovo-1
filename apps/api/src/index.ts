@@ -555,7 +555,7 @@ app.get('/api/integrations/status', async (request) => {
         fire: cameraConfigured('fire', 'CAM_FIRE_GATE_URL'),
         provider: 'MediaMTX / go2rtc',
       },
-      max: moduleStatus(flag('MAX_BOT_ENABLED'), ['MAX_BOT_TOKEN', 'MAX_WEBHOOK_SECRET'], 'MAX_BOT_ENABLED'),
+      max: moduleStatus(flag('MAX_BOT_ENABLED'), ['MAX_BOT_TOKEN', 'MAX_API_BASE_URL', 'MAX_WEBHOOK_SECRET'], 'MAX_BOT_ENABLED'),
       whatsapp: moduleStatus(flag('WHATSAPP_ENABLED'), ['WHATSAPP_ACCESS_TOKEN', 'WHATSAPP_PHONE_NUMBER_ID', 'WHATSAPP_WEBHOOK_VERIFY_TOKEN', 'WHATSAPP_APP_SECRET', 'WHATSAPP_API_BASE_URL'], 'WHATSAPP_ENABLED'),
       vk: moduleStatus(flag('VK_BOT_ENABLED'), ['VK_GROUP_TOKEN', 'VK_API_VERSION', 'VK_CALLBACK_SECRET'], 'VK_BOT_ENABLED'),
       telegram: moduleStatus(flag('TELEGRAM_BOT_ENABLED'), ['TELEGRAM_BOT_TOKEN', 'TELEGRAM_WEBHOOK_SECRET', 'TELEGRAM_API_BASE_URL'], 'TELEGRAM_BOT_ENABLED'),
