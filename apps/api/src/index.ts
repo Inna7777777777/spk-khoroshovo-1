@@ -444,57 +444,115 @@ app.get('/api/audit', async (request) => {
   });
 });
 
+const PERSONAL_DOCUMENT_CATEGORIES = ['RECEIPT', 'RECONCILIATION', 'CLAIM', 'APPLICATION'];
+const AUDIT_DOCUMENT_CATEGORIES = ['RECEIPT', 'RECONCILIATION', 'CLAIM', 'CONTRACT', 'WORK_ACT', 'AUDIT_ACT', 'BUDGET'];
+const PUBLIC_DOCUMENT_STATUSES = ['APPROVED', 'SIGNED', 'ARCHIVED'];
+const DOCUMENT_CATEGORIES = ['RECEIPT','RECONCILIATION','CLAIM','MEETING_NOTICE','AGENDA','BALLOT','PROTOCOL','AUDIT_ACT','CONTRACT','WORK_ACT','CHARTER','BUDGET','LAND','APPLICATION'];
+const DOCUMENT_STATUSES = ['DRAFT','IN_REVIEW','APPROVED','SIGNED','ARCHIVED'];
+
+async function documentAccessWhere(current: ReturnType<typeof actor>): Promise<Record<string, unknown>> {
+  const roles = current.roles;
+  if (roles.includes('ADMIN') || roles.includes('CHAIRMAN') || roles.includes('BOARD')) return {};
+  if (roles.includes('AUDITOR')) return { category: { in: AUDIT_DOCUMENT_CATEGORIES } };
+  if (roles.includes('ACCOUNTANT')) return { category: { in: ['RECEIPT','RECONCILIATION','CLAIM','CONTRACT','WORK_ACT','BUDGET'] } };
+  const tenures = await prisma.plotTenure.findMany({
+    where: { userId: current.userId, OR: [{ validTo: null }, { validTo: { gt: new Date() } }] },
+    select: { plot: { select: { plotNumber: true } } },
+  });
+  const ownPlots = [...new Set(tenures.map(item => item.plot.plotNumber))];
+  const ownPrivate = {
+    category: { in: PERSONAL_DOCUMENT_CATEGORIES },
+    OR: [
+      { ownerUserId: current.userId },
+      ...(ownPlots.length ? [{ plotNumber: { in: ownPlots } }] : []),
+    ],
+    workflowStatus: { in: PUBLIC_DOCUMENT_STATUSES },
+  };
+  return {
+    AND: [
+      { workflowStatus: { in: PUBLIC_DOCUMENT_STATUSES } },
+      { visibleRoles: { has: 'GARDENER_MEMBER' } },
+      {
+        OR: [
+          { category: { notIn: PERSONAL_DOCUMENT_CATEGORIES } },
+          ownPrivate,
+        ],
+      },
+    ],
+  };
+}
+
+function canManageDocuments(current: ReturnType<typeof actor>): boolean {
+  return current.roles.some(role => ['ADMIN','CHAIRMAN','BOARD'].includes(role));
+}
+
 app.get('/api/documents', async (request) => {
   const current = actor(request);
   requirePermission(current, 'docs:read');
+  const query = request.query as { category?: string; year?: string; status?: string; plotNumber?: string; q?: string };
+  const where: Record<string, any> = await documentAccessWhere(current);
+  const and = Array.isArray(where.AND) ? [...where.AND] : [];
+  if (query.category && DOCUMENT_CATEGORIES.includes(query.category)) and.push({ category: query.category });
+  if (query.year && /^\d{4}$/.test(query.year)) and.push({ documentYear: Number(query.year) });
+  if (query.status && DOCUMENT_STATUSES.includes(query.status)) and.push({ workflowStatus: query.status });
+  if (query.plotNumber?.trim()) and.push({ plotNumber: query.plotNumber.trim() });
+  if (query.q?.trim()) and.push({ OR: [
+    { title: { contains: query.q.trim(), mode: 'insensitive' } },
+    { searchText: { contains: query.q.trim(), mode: 'insensitive' } },
+    { versions: { some: { fileName: { contains: query.q.trim(), mode: 'insensitive' } } } },
+  ] });
+  if (and.length) where.AND = and;
   return prisma.document.findMany({
-    where: { visibleRoles: { hasSome: [...current.roles] } },
-    orderBy: { title: 'asc' },
-    select: { id: true, title: true, category: true, versions: { orderBy: { versionNo: 'desc' }, take: 1, select: { id: true, versionNo: true, fileName: true, mimeType: true, sizeBytes: true, sha256: true, createdAt: true } } },
+    where,
+    orderBy: [{ documentYear: 'desc' }, { title: 'asc' }],
+    select: { id: true, title: true, category: true, workflowStatus: true, documentYear: true, plotNumber: true, ownerUserId: true, versions: { orderBy: { versionNo: 'desc' }, take: 1, select: { id: true, versionNo: true, fileName: true, mimeType: true, sizeBytes: true, sha256: true, createdAt: true } } },
   });
 });
+
 app.post('/api/documents/upload', async (request, reply) => {
   const current = actor(request);
-  requirePermission(current, 'docs:write');
-  const input = body<{ title: string; category: string; fileName: string; mimeType: string; contentBase64: string; documentId?: string; visibleRoles?: string[] }>(request);
-  const fileName = input.fileName?.split(/[\/]/).pop()?.trim() ?? '';
+  const input = body<{ title: string; category: string; fileName: string; mimeType: string; contentBase64: string; documentId?: string; visibleRoles?: string[]; documentYear?: number; plotNumber?: string; ownerUserId?: string; workflowStatus?: string }>(request);
+  const auditorUpload = current.roles.includes('AUDITOR') && !canManageDocuments(current);
+  if (auditorUpload) requirePermission(current, 'revision:upload_act');
+  else requirePermission(current, 'docs:write');
+  if (auditorUpload && input.category !== 'AUDIT_ACT') return reply.code(403).send({ error: 'AUDITOR_CAN_UPLOAD_AUDIT_ACT_ONLY' });
+  if (!canManageDocuments(current) && !auditorUpload) return reply.code(403).send({ error: 'FORBIDDEN:documents_write' });
+  const fileName = input.fileName?.split(/[\\/]/).pop()?.trim() ?? '';
   const ext = fileName.split('.').pop()?.toLowerCase() ?? '';
   const mimeByExt: Record<string, string> = {
-    pdf: 'application/pdf', doc: 'application/msword',
-    docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-    odt: 'application/vnd.oasis.opendocument.text', rtf: 'application/rtf',
-    txt: 'text/plain', md: 'text/markdown',
-    xls: 'application/vnd.ms-excel',
+    pdf: 'application/pdf', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
     xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-    ods: 'application/vnd.oasis.opendocument.spreadsheet',
-    csv: 'text/csv', tsv: 'text/tab-separated-values', json: 'application/json',
-    jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp',
-    heic: 'image/heic', heif: 'image/heif', gif: 'image/gif',
-    bmp: 'image/bmp', tif: 'image/tiff', tiff: 'image/tiff',
+    doc: 'application/msword', xls: 'application/vnd.ms-excel',
   };
   if (!input.title?.trim() || !fileName || !mimeByExt[ext]) return reply.code(400).send({ error: 'DOCUMENT_EXTENSION_NOT_ALLOWED' });
   if (input.mimeType !== mimeByExt[ext]) return reply.code(400).send({ error: 'DOCUMENT_MIME_MISMATCH' });
   if (typeof input.contentBase64 !== 'string' || !/^[A-Za-z0-9+/]*={0,2}$/.test(input.contentBase64) || input.contentBase64.length % 4 !== 0) return reply.code(400).send({ error: 'DOCUMENT_BASE64_INVALID' });
   const bytes = Buffer.from(input.contentBase64, 'base64');
   if (!bytes.length || bytes.length > 15 * 1024 * 1024 || bytes.toString('base64') !== input.contentBase64) return reply.code(400).send({ error: 'DOCUMENT_SIZE_OR_ENCODING_INVALID' });
+  if (!DOCUMENT_CATEGORIES.includes(input.category)) return reply.code(400).send({ error: 'DOCUMENT_CATEGORY_INVALID' });
+  if (input.documentYear !== undefined && (!Number.isInteger(input.documentYear) || input.documentYear < 1900 || input.documentYear > 2200)) return reply.code(400).send({ error: 'DOCUMENT_YEAR_INVALID' });
+  const plotNumber = input.plotNumber?.trim() || null;
+  const ownerUserId = input.ownerUserId?.trim() || null;
+  if ((plotNumber || ownerUserId) && !PERSONAL_DOCUMENT_CATEGORIES.includes(input.category)) return reply.code(400).send({ error: 'OWNERSHIP_FIELDS_NOT_ALLOWED_FOR_CATEGORY' });
+  if (ownerUserId && !await prisma.user.findUnique({ where: { id: ownerUserId }, select: { id: true } })) return reply.code(400).send({ error: 'DOCUMENT_OWNER_NOT_FOUND' });
+  if (plotNumber && !await prisma.plot.findUnique({ where: { plotNumber }, select: { id: true } })) return reply.code(400).send({ error: 'DOCUMENT_PLOT_NOT_FOUND' });
+  if (ownerUserId && plotNumber && !await prisma.plotTenure.findFirst({ where: { userId: ownerUserId, plot: { plotNumber }, OR: [{ validTo: null }, { validTo: { gt: new Date() } }] }, select: { id: true } })) return reply.code(400).send({ error: 'DOCUMENT_OWNER_PLOT_MISMATCH' });
   const signature = bytes.subarray(0, 16);
   const textPrefix = bytes.subarray(0, Math.min(bytes.length, 8192)).toString('utf8').replace(/^\uFEFF/, '').trimStart();
-  const executableSignature = (signature.length >= 2 && signature[0] === 0x4d && signature[1] === 0x5a)
-    || (signature.length >= 4 && signature[0] === 0x7f && signature.toString('ascii', 1, 4) === 'ELF')
-    || textPrefix.startsWith('#!');
-  const activeMarkup = /^<(?:!doctype\s+html|html\b|script\b|svg\b)/i.test(textPrefix)
-    || /<svg\b[\s\S]{0,8192}(?:<script\b|\bon[a-z]+\s*=|<foreignObject\b)/i.test(textPrefix);
-  if (executableSignature || activeMarkup) return reply.code(400).send({ error: 'DOCUMENT_CONTENT_NOT_ALLOWED' });
-  const allowedCategories = ['CHARTER','PROTOCOL','BUDGET_ESTIMATE','CONTRACT','ACT','REVISION_ACT','LAW_RF','TAX_REPORT'];
-  if (!allowedCategories.includes(input.category)) return reply.code(400).send({ error: 'DOCUMENT_CATEGORY_INVALID' });
+  if ((signature.length >= 2 && signature[0] === 0x4d && signature[1] === 0x5a) || textPrefix.startsWith('#!') || /^<(?:!doctype\s+html|html\b|script\b|svg\b)/i.test(textPrefix)) return reply.code(400).send({ error: 'DOCUMENT_CONTENT_NOT_ALLOWED' });
   const sha256 = createHash('sha256').update(bytes).digest('hex');
-  const requestedVisibleRoles = input.visibleRoles ?? ROLE_CODES.filter(role => role !== 'ADMIN');
-  const visibleRoles = requestedVisibleRoles.filter((role): role is typeof ROLE_CODES[number] =>
-    ROLE_CODES.includes(role as typeof ROLE_CODES[number]) && (role !== 'ADMIN' || current.roles.includes('ADMIN')));
+  const requestedVisibleRoles = input.visibleRoles ?? ROLE_CODES.filter(role => role !== 'ADMIN' && role !== 'USER_NON_MEMBER');
+  const visibleRoles = requestedVisibleRoles.filter((role): role is typeof ROLE_CODES[number] => ROLE_CODES.includes(role as typeof ROLE_CODES[number]) && (role !== 'ADMIN' || current.roles.includes('ADMIN')));
   return prisma.$transaction(async (tx) => {
     const document = input.documentId
-      ? await tx.document.findFirst({ where: { id: input.documentId, visibleRoles: { hasSome: [...current.roles] } } })
-      : await tx.document.create({ data: { title: input.title.trim(), category: input.category as never, visibleRoles: visibleRoles.length ? visibleRoles : [...current.roles], searchText: input.title.trim() } });
+      ? await tx.document.findFirst({ where: { id: input.documentId, ...(canManageDocuments(current) ? {} : { category: 'AUDIT_ACT' }) } })
+      : await tx.document.create({ data: {
+          title: input.title.trim(), category: input.category as never,
+          workflowStatus: 'DRAFT', documentYear: input.documentYear ?? null,
+          plotNumber, ownerUserId,
+          visibleRoles: visibleRoles.length ? visibleRoles : [...current.roles],
+          searchText: input.title.trim() + ' ' + fileName + ' ' + (plotNumber ?? ''),
+        } });
     if (!document) throw new Error('DOCUMENT_NOT_FOUND');
     const latest = await tx.documentVersion.findFirst({ where: { documentId: document.id }, orderBy: { versionNo: 'desc' }, select: { versionNo: true } });
     const version = await tx.documentVersion.create({ data: {
@@ -502,15 +560,38 @@ app.post('/api/documents/upload', async (request, reply) => {
       s3Key: 'postgres:' + sha256, uploadedById: current.userId,
       fileName, mimeType: input.mimeType, sizeBytes: bytes.length, sha256, content: bytes,
     }, select: { id: true, versionNo: true, fileName: true, mimeType: true, sizeBytes: true, sha256: true, createdAt: true } });
-    await appendAuditLog(tx, { actorId: current.userId, action: 'DOCUMENT_VERSION_UPLOADED', entity: 'DocumentVersion', entityId: version.id, meta: { documentId: document.id, sha256, sizeBytes: bytes.length }, ip: request.ip });
-    return { documentId: document.id, title: document.title, category: document.category, version };
+    await appendAuditLog(tx, { actorId: current.userId, action: 'DOCUMENT_VERSION_UPLOADED', entity: 'DocumentVersion', entityId: version.id, meta: { documentId: document.id, sha256, sizeBytes: bytes.length, category: document.category }, ip: request.ip });
+    return { documentId: document.id, title: document.title, category: document.category, workflowStatus: document.workflowStatus, version };
   });
 });
+
+app.patch('/api/documents/:documentId', async (request, reply) => {
+  const current = actor(request);
+  const { documentId } = request.params as { documentId: string };
+  const input = body<{ workflowStatus?: string; title?: string; documentYear?: number | null; plotNumber?: string | null; ownerUserId?: string | null }>(request);
+  const existing = await prisma.document.findUnique({ where: { id: documentId } });
+  if (!existing) return reply.code(404).send({ error: 'DOCUMENT_NOT_FOUND' });
+  const auditorCanSee = current.roles.includes('AUDITOR') && AUDIT_DOCUMENT_CATEGORIES.includes(existing.category);
+  if (!canManageDocuments(current)) return reply.code(403).send({ error: auditorCanSee ? 'AUDITOR_READ_ONLY' : 'FORBIDDEN:documents_manage' });
+  if (input.workflowStatus && !DOCUMENT_STATUSES.includes(input.workflowStatus)) return reply.code(400).send({ error: 'DOCUMENT_STATUS_INVALID' });
+  if (input.documentYear !== undefined && input.documentYear !== null && (!Number.isInteger(input.documentYear) || input.documentYear < 1900 || input.documentYear > 2200)) return reply.code(400).send({ error: 'DOCUMENT_YEAR_INVALID' });
+  const updated = await prisma.document.update({ where: { id: documentId }, data: {
+    ...(input.workflowStatus ? { workflowStatus: input.workflowStatus as never } : {}),
+    ...(input.title?.trim() ? { title: input.title.trim() } : {}),
+    ...(input.documentYear !== undefined ? { documentYear: input.documentYear } : {}),
+    ...(input.plotNumber !== undefined ? { plotNumber: input.plotNumber?.trim() || null } : {}),
+    ...(input.ownerUserId !== undefined ? { ownerUserId: input.ownerUserId || null } : {}),
+  } });
+  await appendAuditLog(prisma, { actorId: current.userId, action: 'DOCUMENT_METADATA_UPDATED', entity: 'Document', entityId: updated.id, meta: { before: { workflowStatus: existing.workflowStatus, title: existing.title }, after: { workflowStatus: updated.workflowStatus, title: updated.title } }, ip: request.ip });
+  return updated;
+});
+
 app.get('/api/documents/:documentId/download', async (request, reply) => {
   const current = actor(request);
   requirePermission(current, 'docs:read');
   const { documentId } = request.params as { documentId: string };
-  const document = await prisma.document.findFirst({ where: { id: documentId, visibleRoles: { hasSome: [...current.roles] } } });
+  const access = await documentAccessWhere(current);
+  const document = await prisma.document.findFirst({ where: { AND: [{ id: documentId }, access] } });
   if (!document) return reply.code(404).send({ error: 'DOCUMENT_NOT_FOUND' });
   const version = await prisma.documentVersion.findFirst({ where: { documentId }, orderBy: { versionNo: 'desc' } });
   if (!version?.content || !version.fileName || !version.mimeType) return reply.code(404).send({ error: 'DOCUMENT_CONTENT_NOT_FOUND' });
