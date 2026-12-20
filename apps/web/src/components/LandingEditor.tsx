@@ -183,7 +183,7 @@ export default function LandingEditor({ role }: { role: RoleCode }) {
       </Card>)}
       {!fixed && <Button type="dashed" block icon={<PlusOutlined />} onClick={() => add(
         kind === 'infrastructure' ? { id: newId(kind), title: '', status: 'pending', stateLabel: 'Ожидает выполнения', detail: '' } :
-        kind === 'contacts' ? { id: (['chair','board','board-member'] as const)[(form.getFieldValue('items') ?? []).length] ?? 'board-member', role: '' } :
+        kind === 'contacts' ? { id: (['chair','board','board-member'] as const)[(form.getFieldValue('items') ?? []).length] ?? 'board-member', role: (form.getFieldValue('items') ?? []).length === 0 ? 'Председатель' : '' } :
         kind === 'messengerLinks' ? (() => { const used = new Set((form.getFieldValue('items') ?? []).map((item: Record<string, unknown>) => item?.id)); const next = (['max', 'whatsapp', 'vk', 'telegram'] as const).find((id) => !used.has(id)) ?? 'max'; const labels: Record<string, string> = { max: 'MAX', whatsapp: 'WhatsApp', vk: 'VK', telegram: 'Telegram' }; return { id: next, label: labels[next], url: null, note: '' }; })() :
         { id: newId(kind), title: '', body: '' },
       )}>Добавить запись</Button>}
