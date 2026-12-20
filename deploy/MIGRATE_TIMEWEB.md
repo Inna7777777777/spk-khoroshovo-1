@@ -1,5 +1,7 @@
 # Перенос СПК «ХОРОШОВО-1» на Timeweb Cloud
 
+> Актуальная универсальная инструкция для Timeweb Cloud, Yandex Cloud и любого VPS: [MIGRATE_ANY_VPS.md](./MIGRATE_ANY_VPS.md). В ней описаны именованный том `app_storage`, backup/restore-скрипты и перенос старых BYTEA-документов. Эта страница сохранена как краткая инструкция для Timeweb.
+
 Инструкция рассчитана на перенос production-стека Docker Compose: PostgreSQL 16, API, web, Caddy, LiveKit и MediaMTX. Команды выполняются на старом сервере и новом VPS от пользователя с доступом к Docker.
 
 ## 0. Подготовка
