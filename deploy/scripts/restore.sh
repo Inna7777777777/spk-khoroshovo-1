@@ -17,7 +17,9 @@ if [[ ! -f .env ]]; then echo "ERROR: configure .env before restore." >&2; exit 
 docker compose -f "$COMPOSE_FILE" up -d postgres
 docker compose -f "$COMPOSE_FILE" exec -T postgres sh -ec 'pg_isready -U "$POSTGRES_USER" -d "$POSTGRES_DB"'
 
-VOLUME_NAME="$(docker volume ls -q --filter label=com.docker.compose.volume=app_storage --filter label=com.docker.compose.project=spk-khoroshovo1 | head -n1)"
+PROJECT_NAME="${COMPOSE_PROJECT_NAME:-spk-khoroshovo1}"
+VOLUME_NAME="${PROJECT_NAME}_app_storage"
+docker volume inspect "$VOLUME_NAME" >/dev/null 2>&1 || docker volume create "$VOLUME_NAME" >/dev/null
 if [[ -z "$VOLUME_NAME" ]]; then
   echo "ERROR: app_storage volume not found. Ensure deploy/docker-compose.prod.yml declares it." >&2
   exit 1
