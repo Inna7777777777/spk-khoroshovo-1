@@ -97,7 +97,11 @@ export async function decideRegistration(db: PrismaClient, actor: AuthenticatedA
     if (!request.emailVerifiedAt || !request.phoneVerifiedAt) throw new Error('REGISTRATION_CONTACTS_NOT_VERIFIED');
     const role = request.requestedRole as RoleCode;
     const user = await db.$transaction(async tx => {
-      const created = await tx.user.create({ data: { email: request.email, phone: request.phone, fullName: `Участник участка ${request.plotNumber}`, passwordHash: request.passwordHash, activeRole: elevated.has(role) ? 'GARDENER_MEMBER' : role } });
+      const plot = await tx.plot.findUnique({where:{plotNumber:request.plotNumber},select:{id:true,ownerPhone:true,ownerFullName:true,ownerUserId:true}});
+      const created = await tx.user.create({ data: { email: request.email, phone: request.phone, fullName: plot?.ownerPhone===request.phone&&plot.ownerFullName?.trim()?plot.ownerFullName:`Участник участка ${request.plotNumber}`, passwordHash: request.passwordHash, activeRole: elevated.has(role) ? 'GARDENER_MEMBER' : role } });
+      if(plot&&plot.ownerPhone===request.phone&&!plot.ownerUserId){
+        await tx.plot.update({where:{id:plot.id},data:{ownerUserId:created.id}});
+      }
       await tx.userRole.create({ data: { userId: created.id, role: elevated.has(role) ? 'GARDENER_MEMBER' : role } });
       if (elevated.has(role)) await tx.userRole.create({ data: { userId: created.id, role } });
       await tx.registrationRequest.update({ where: { id: request.id }, data: { approvalStatus: 'approved' } });
