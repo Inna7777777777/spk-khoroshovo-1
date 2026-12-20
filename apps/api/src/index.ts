@@ -883,7 +883,7 @@ app.get('/api/plots', async (request) => {
     ] },
     select: {
       id: true, plotNumber: true, street: true, lineName: true, areaSotka: true, areaSqm: true,
-      status: true, cadastralNumber: true, ownerUserId: true, membershipDate: true, exclusionDate: true,
+      status: true, distributionStage:true, cadastralNumber: true, ownerUserId: true, membershipDate: true, exclusionDate: true,
       contributionFactor: true, powerAccount: true, directPowerContract: true,
       ...(canReadAll ? { boardNote: true, ownerPhone: true, ownerFullName: true, owner: { select: { id: true, fullName: true, phone: true } } } : {}),
     },
@@ -959,6 +959,7 @@ app.patch('/api/plots/:plotNumber', async (request, reply) => {
   const input=body<{
     lineName?:string|null; street?:string|null; areaSqm?:number|null; cadastralNumber?:string|null;
     status?:'UNVERIFIED'|'AVAILABLE'|'ASSIGNED'|'RESERVED'|'DISPUTED'|'INACTIVE'|'OCCUPIED_MEMBER'|'OCCUPIED_NON_MEMBER'|'UNASSIGNED'|'COMMON_LAND';
+    distributionStage?:'AVAILABLE_FOR_ALLOCATION'|'APPLICATION_SUBMITTED'|'BOARD_REVIEW'|'TRANSFERRED';
     ownerUserId?:string|null; ownerPhone?:string|null; ownerFullName?:string|null; membershipDate?:string|null; exclusionDate?:string|null;
     contributionFactor?:number; powerAccount?:string|null; directPowerContract?:boolean; boardNote?:string|null;
   }>(request);
