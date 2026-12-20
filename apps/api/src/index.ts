@@ -30,7 +30,7 @@ import { PrismaMaxConversationLinkStore } from './services/max-link-store.js';
 import { oneCStatus, parseOneCFile, syncOneC } from './services/oneC.js';
 import { konturStatus, readKonturReports, syncKontur } from './services/kontur.js';
 import { IMPORT_MIME, MAX_IMPORT_BYTES } from './services/document-import.js';
-import {LANDING_SECTIONS,canEditLandingSection,validateLandingSectionPayload,assertLandingRoleConstraints} from './services/public-landing.js';
+import {LANDING_SECTIONS,canEditLandingSection,validateLandingSectionPayload,assertLandingRoleConstraints,savePublicLandingSection} from './services/public-landing.js';
 
 async function bcryptHash(value: string, rounds = 12): Promise<string> {
   const mod = await import('bcryptjs');
@@ -801,11 +801,7 @@ app.patch('/api/admin/landing/:section',async(request,reply)=>{const current=act
  if(!LANDING_SECTIONS.includes(section as (typeof LANDING_SECTIONS)[number]))return reply.code(404).send({error:'LANDING_SECTION_NOT_FOUND'});
  if(!canEditLandingSection(current.activeRole,section))return reply.code(403).send({error:'FORBIDDEN:landing_section'});
  const content=validateLandingSectionPayload(section,body<{content?:unknown}>(request).content);
- return prisma.$transaction(async tx=>{const previous=await tx.publicLandingSection.findUnique({where:{section},select:{content:true}});
- assertLandingRoleConstraints(current.activeRole,section,content,previous?.content??null);
-  const saved=await tx.publicLandingSection.upsert({where:{section},create:{section,content:content as never,updatedById:current.userId},update:{content:content as never,updatedById:current.userId}});
- await appendAuditLog(tx,{actorId:current.userId,action:'PUBLIC_LANDING_SECTION_UPDATED',entity:'PublicLandingSection',entityId:section,meta:{section,before:previous?.content??null,after:content},ip:request.ip});
- return {section:saved.section,content:saved.content,updatedAt:saved.updatedAt};});});
+ return savePublicLandingSection(prisma,{actorId:current.userId,role:current.activeRole,section,content,ip:request.ip});});
 registerWeatherRoutes(app);
 app.post('/api/calls/access', async (request) => {
   try {
