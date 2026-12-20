@@ -38,12 +38,12 @@ async function deliverPhone(to: string, code: string): Promise<DeliveryStatus> {
 
 export async function createRegistration(
   db: PrismaClient,
-  input: { plotNumber?: string; phone?: string; email?: string; password?: string; requestedRole?: string },
+  input: { plotNumber?: string; phone?: string; email?: string; password?: string; requestedRole?: string; consentAccepted?: boolean },
   ip?: string,
   runtime: RegistrationRuntime = {},
 ) {
   const plotNumber = input.plotNumber?.trim() ?? '', phone = input.phone?.trim() ?? '', email = input.email?.trim().toLowerCase() ?? '', requestedRole = input.requestedRole as RoleCode;
-  if (!plotNumber || plotNumber.length > 32 || !phonePattern.test(phone) || !emailPattern.test(email) || email.length > 254 || !input.password || input.password.length < 12 || input.password.length > 128 || !ROLE_CODES.includes(requestedRole) || !selfAssignable.has(requestedRole)) throw new Error('REGISTRATION_INPUT_INVALID');
+  if (input.consentAccepted !== true) throw new Error('PDN_CONSENT_REQUIRED');\n  if (!plotNumber || plotNumber.length > 32 || !phonePattern.test(phone) || !emailPattern.test(email) || email.length > 254 || !input.password || input.password.length < 12 || input.password.length > 128 || !ROLE_CODES.includes(requestedRole) || !selfAssignable.has(requestedRole)) throw new Error('REGISTRATION_INPUT_INVALID');
   if (requestedRole === 'ADMIN') throw new Error('REGISTRATION_ROLE_INVALID');
   const plot = await db.plot.findUnique({ where: { plotNumber }, select: { id: true } });
   if (!plot) throw new Error('REGISTRATION_PLOT_NOT_FOUND');
@@ -51,7 +51,7 @@ export async function createRegistration(
   const existingUser = await db.user.findFirst({ where: { OR: [{ phone }, { email }] }, select: { id: true } });
   if (duplicate || existingUser) throw new Error('REGISTRATION_ALREADY_EXISTS');
   const passwordHash = await bcrypt.hash(input.password, 12);
-  const request = await db.registrationRequest.create({ data: { plotNumber, phone, email, passwordHash, requestedRole } });
+  const acceptedAt = (runtime.now ?? (() => new Date()))();\n  const request = await db.$transaction(async tx => {\n    const created = await tx.registrationRequest.create({ data: { plotNumber, phone, email, passwordHash, requestedRole, consentAcceptedAt: acceptedAt, consentPolicyVersion: PDN_POLICY_VERSION, consentSource: 'registration' } });\n    await appendAuditLog(tx, { action: 'PDN_CONSENT_GRANTED', entity: 'RegistrationRequest', entityId: created.id, meta: { policyVersion: PDN_POLICY_VERSION, source: 'registration' }, ip });\n    return created;\n  });
   const generateCode = runtime.generateCode ?? (() => String(randomInt(100000, 1000000)));
   const emailCode = generateCode(), phoneCode = generateCode();
   const expiresAt = new Date((runtime.now ?? (() => new Date()))().getTime() + 10 * 60_000);
@@ -98,7 +98,7 @@ export async function decideRegistration(db: PrismaClient, actor: AuthenticatedA
     const role = request.requestedRole as RoleCode;
     const user = await db.$transaction(async tx => {
       const plot = await tx.plot.findUnique({where:{plotNumber:request.plotNumber},select:{id:true,ownerPhone:true,ownerFullName:true,ownerUserId:true}});
-      const created = await tx.user.create({ data: { email: request.email, phone: request.phone, fullName: plot?.ownerPhone===request.phone&&plot.ownerFullName?.trim()?plot.ownerFullName:`Участник участка ${request.plotNumber}`, passwordHash: request.passwordHash, activeRole: elevated.has(role) ? 'GARDENER_MEMBER' : role } });
+      const created = await tx.user.create({ data: { email: request.email, phone: request.phone, fullName: plot?.ownerPhone===request.phone&&plot.ownerFullName?.trim()?plot.ownerFullName:`Участник участка ${request.plotNumber}`, passwordHash: request.passwordHash, activeRole: elevated.has(role) ? 'GARDENER_MEMBER' : role, consentAcceptedAt: request.consentAcceptedAt, consentPolicyVersion: request.consentPolicyVersion, consentSource: request.consentSource } });
       if(plot&&plot.ownerPhone===request.phone&&!plot.ownerUserId){
         await tx.plot.update({where:{id:plot.id},data:{ownerUserId:created.id}});
       }
