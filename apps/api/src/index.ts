@@ -147,6 +147,7 @@ app.get('/api/auth/captcha', async (request, reply) => {
 app.post('/api/auth/register', async (request, reply) => {
   const input = body<{ plotNumber?: string; phone?: string; email?: string; password?: string; requestedRole?: string; consentAccepted?: boolean; captcha?: { token?: string; answer?: string; response?: string } }>(request);
   try {
+    if (input.consentAccepted !== true) return reply.code(422).send({ error: 'PDN_CONSENT_REQUIRED', message: 'Для регистрации необходимо согласие на обработку персональных данных.' });
     try { if (!await verifyCaptcha(input.captcha ?? {}, request.ip)) return reply.code(400).send({ error: 'CAPTCHA_INVALID' }); }
     catch { return reply.code(503).send({ error: 'CAPTCHA_CONFIGURATION_INVALID' }); }
     return await createRegistration(prisma, input, request.ip);
