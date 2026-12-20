@@ -15,6 +15,8 @@
 На старом сервере из корня репозитория/установки:
 
 ```bash
+ENV_FILE=/path/to/production.env bash deploy/scripts/backup.sh
+# In the standard layout the script auto-detects .env:
 bash deploy/scripts/backup.sh
 ```
 
@@ -36,6 +38,7 @@ sudo mkdir -p /opt/spk-khoroshovo-1
 sudo chown "$USER":"$USER" /opt/spk-khoroshovo-1
 git clone --branch main --single-branch https://github.com/Inna7777777777/spk-khoroshovo-1.git /opt/spk-khoroshovo-1
 cd /opt/spk-khoroshovo-1
+export ENV_FILE="${ENV_FILE:-/opt/spk-khoroshovo-1/.env}"
 cp .env.example .env
 chmod 600 .env
 ```
@@ -110,23 +113,24 @@ scp -r user@OLD_VPS:/path/to/backups/20261220T120000Z ~/spk-backup
 
 ```bash
 cd /opt/spk-khoroshovo-1
+export ENV_FILE="${ENV_FILE:-/opt/spk-khoroshovo-1/.env}"
 bash deploy/scripts/restore.sh ~/spk-backup
 ```
 
-Скрипт сначала сверяет `SHA256SUMS`, затем просит явно подтвердить восстановление PostgreSQL. Восстанавливайте dump в новую пустую базу или заранее подготовленную базу; не накладывайте его на действующую базу с нужными данными. Архив распаковывается в именованный volume `app_storage`. Исходные архивы не удаляются.
+Скрипт сначала сверяет `SHA256SUMS`, затем просит явно подтвердить восстановление PostgreSQL. Оба скрипта используют `docker compose --env-file "$ENV_FILE"`; `.env` не исполняется через `source`. Backup включает PostgreSQL и весь именованный volume `app_storage`. Восстанавливайте dump в новую пустую базу или заранее подготовленную базу; не накладывайте его на действующую базу с нужными данными. Архив распаковывается в именованный volume `app_storage`. Исходные архивы не удаляются.
 
 ## 5. Запустить проект
 
 ```bash
-docker compose -f deploy/docker-compose.prod.yml up -d --build
-docker compose -f deploy/docker-compose.prod.yml ps
-docker compose -f deploy/docker-compose.prod.yml logs --tail=100 postgres api web caddy livekit mediamtx
+docker compose --env-file "$ENV_FILE" -f deploy/docker-compose.prod.yml up -d --build
+docker compose --env-file "$ENV_FILE" -f deploy/docker-compose.prod.yml ps
+docker compose --env-file "$ENV_FILE" -f deploy/docker-compose.prod.yml logs --tail=100 postgres api web caddy livekit mediamtx
 ```
 
 Если база восстановлена из дампа, примените миграции Prisma:
 
 ```bash
-docker compose -f deploy/docker-compose.prod.yml run --rm api pnpm --filter @spk/db exec prisma migrate deploy --schema prisma/schema.prisma
+docker compose --env-file "$ENV_FILE" -f deploy/docker-compose.prod.yml run --rm api pnpm --filter @spk/db exec prisma migrate deploy --schema prisma/schema.prisma
 ```
 
 Проверьте публичные endpoints:
@@ -163,7 +167,7 @@ curl --fail --cookie 'spk_session=ADMIN_SESSION_COOKIE' "https://ВАШ_ДОМЕ
 После восстановления БД, запуска PostgreSQL и создания тома `app_storage`:
 
 ```bash
-STORAGE_DRIVER=fs docker compose -f deploy/docker-compose.prod.yml run --rm api pnpm --filter @spk/api migrate:documents:fs
+STORAGE_DRIVER=fs docker compose --env-file "$ENV_FILE" -f deploy/docker-compose.prod.yml run --rm api pnpm --filter @spk/api migrate:documents:fs
 ```
 
 Скрипт проверяет исходный BYTEA по размеру и SHA-256, пишет файл в структуру каталогов, повторно читает его с диска и проверяет SHA-256. Только после проверки записывает относительный `storagePath` и `s3Key` в БД. Исходный BYTEA остаётся на месте. Повторный запуск безопасен: уже перенесённые файлы сверяются и пропускаются.

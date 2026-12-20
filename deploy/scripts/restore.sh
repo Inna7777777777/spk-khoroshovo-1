@@ -7,29 +7,61 @@ COMPOSE_FILE="${COMPOSE_FILE:-deploy/docker-compose.prod.yml}"
 BACKUP_DIR="${1:?Usage: restore.sh /path/to/backup-directory}"
 BACKUP_DIR="$(cd "$BACKUP_DIR" && pwd)"
 
-if [[ ! -f "$BACKUP_DIR/SHA256SUMS" ]]; then echo "ERROR: SHA256SUMS not found." >&2; exit 1; fi
+if [[ -n "${ENV_FILE:-}" ]]; then
+  :
+elif [[ -f "$ROOT_DIR/.env" ]]; then
+  ENV_FILE="$ROOT_DIR/.env"
+elif [[ -f /opt/spk-khoroshovo-1/.env ]]; then
+  ENV_FILE="/opt/spk-khoroshovo-1/.env"
+else
+  echo "ERROR: .env not found. Set ENV_FILE to the deployment environment file." >&2
+  exit 1
+fi
+if [[ ! -f "$ENV_FILE" || ! -r "$ENV_FILE" ]]; then
+  echo "ERROR: ENV_FILE is not a readable file: $ENV_FILE" >&2
+  exit 1
+fi
+ENV_FILE="$(cd "$(dirname "$ENV_FILE")" && pwd)/$(basename "$ENV_FILE")"
+export ENV_FILE
+
+for required in postgres.dump app_storage.tar.gz SHA256SUMS; do
+  if [[ ! -s "$BACKUP_DIR/$required" ]]; then
+    echo "ERROR: required backup file is missing or empty: $required" >&2
+    exit 1
+  fi
+done
 (
   cd "$BACKUP_DIR"
   sha256sum --check SHA256SUMS
 )
-if [[ ! -f .env ]]; then echo "ERROR: configure .env before restore." >&2; exit 1; fi
 
-docker compose -f "$COMPOSE_FILE" up -d postgres
-docker compose -f "$COMPOSE_FILE" exec -T postgres sh -ec 'pg_isready -U "$POSTGRES_USER" -d "$POSTGRES_DB"'
+docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" up -d postgres
+docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" exec -T postgres \
+  sh -ec 'pg_isready -U "$POSTGRES_USER" -d "$POSTGRES_DB"'
 
-PROJECT_NAME="${COMPOSE_PROJECT_NAME:-spk-khoroshovo1}"
-VOLUME_NAME="${PROJECT_NAME}_app_storage"
+VOLUME_NAME="spk-khoroshovo1_app_storage"
 docker volume inspect "$VOLUME_NAME" >/dev/null 2>&1 || docker volume create "$VOLUME_NAME" >/dev/null
-if [[ -z "$VOLUME_NAME" ]]; then
-  echo "ERROR: app_storage volume not found. Ensure deploy/docker-compose.prod.yml declares it." >&2
-  exit 1
-fi
 
 echo "WARNING: PostgreSQL restore targets the configured database; use a fresh/empty target database."
 read -r -p "Type RESTORE to continue: " CONFIRM
 [[ "$CONFIRM" == "RESTORE" ]] || { echo "Cancelled."; exit 1; }
 
-docker compose -f "$COMPOSE_FILE" exec -T postgres sh -ec 'pg_restore --exit-on-error --no-owner --no-privileges -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < "$BACKUP_DIR/postgres.dump"
+if ! docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" exec -T postgres \
+  sh -ec 'pg_restore --exit-on-error --no-owner --no-privileges -U "$POSTGRES_USER" -d "$POSTGRES_DB"' \
+  < "$BACKUP_DIR/postgres.dump"; then
+  echo "WARN: docker compose exec restore failed; trying docker exec against postgres container." >&2
+  POSTGRES_CID="$(docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" ps -q postgres 2>/dev/null || true)"
+  if [[ -z "$POSTGRES_CID" ]]; then
+    POSTGRES_CID="$(docker ps -q --filter 'label=com.docker.compose.service=postgres' | head -n 1)"
+  fi
+  if [[ -z "$POSTGRES_CID" ]]; then
+    echo "ERROR: could not locate a running postgres container." >&2
+    exit 1
+  fi
+  docker exec -i "$POSTGRES_CID" sh -ec \
+    'pg_restore --exit-on-error --no-owner --no-privileges -U "$POSTGRES_USER" -d "$POSTGRES_DB"' \
+    < "$BACKUP_DIR/postgres.dump"
+fi
 
 docker run --rm -v "$VOLUME_NAME:/data" -v "$BACKUP_DIR:/backup:ro" alpine:3.20 \
   sh -ec 'tar -xzf /backup/app_storage.tar.gz -C /data'

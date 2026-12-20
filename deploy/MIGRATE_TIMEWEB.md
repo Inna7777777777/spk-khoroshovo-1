@@ -13,32 +13,21 @@
 
 ## 1. Резервная копия старого сервера
 
-Сначала определите имя контейнера PostgreSQL и параметры подключения. Ниже `postgres` — имя сервиса/контейнера, а `spk` — имя базы и пользователя; замените их на фактические значения старого сервера.
+На старом сервере из корня checkout выполните единый backup-скрипт. Он создаёт PostgreSQL dump, архив именованного volume `app_storage` и `SHA256SUMS`:
 
 ```bash
-mkdir -p ~/spk-migration
-docker exec postgres pg_dump -U spk -d spk -Fc > ~/spk-migration/spk.dump
+# Для нестандартного расположения файла окружения:
+ENV_FILE=/path/to/production.env bash deploy/scripts/backup.sh ~/spk-migration
+# В стандартной установке .env определяется автоматически:
+bash deploy/scripts/backup.sh ~/spk-migration
 ```
 
-Проверьте, что дамп не пустой:
+Проверьте файлы и контрольные суммы, затем передайте весь каталог на новый VPS:
 
 ```bash
-test -s ~/spk-migration/spk.dump
-pg_restore --list ~/spk-migration/spk.dump | head
-```
-
-Файлы документов текущей серверной модели сохраняются в PostgreSQL (`DocumentVersion.content`, BYTEA), поэтому входят в `pg_dump`. Если на старой установке дополнительно использовался файловый каталог вложений, архивируйте его отдельно, например:
-
-```bash
-sudo tar -czf ~/spk-migration/uploads-extra.tar.gz -C /путь/к/старому/storage .
-```
-
-Не создавайте пустой архив вместо отсутствующего каталога. Передайте резервные копии на новый VPS защищённым каналом:
-
-```bash
-scp ~/spk-migration/spk.dump user@NEW_VPS_IP:~/spk-migration/
-# Если существует дополнительный каталог:
-scp ~/spk-migration/uploads-extra.tar.gz user@NEW_VPS_IP:~/spk-migration/
+cd ~/spk-migration
+sha256sum --check SHA256SUMS
+scp -r ~/spk-migration user@NEW_VPS_IP:~/
 ```
 
 ## 2. Клонирование main и настройка окружения
@@ -48,6 +37,7 @@ sudo mkdir -p /opt/spk-khoroshovo-1
 sudo chown "$USER":"$USER" /opt/spk-khoroshovo-1
 git clone --branch main --single-branch https://github.com/Inna7777777777/spk-khoroshovo-1.git /opt/spk-khoroshovo-1
 cd /opt/spk-khoroshovo-1
+export ENV_FILE="${ENV_FILE:-/opt/spk-khoroshovo-1/.env}"
 cp .env.example .env
 chmod 600 .env
 ```
@@ -88,40 +78,31 @@ openssl rand -hex 32
 
 PostgreSQL (5432), API (4000), LiveKit HTTP (7880) и MediaMTX HLS/WebRTC HTTP (8888/8889) наружу не публикуются: они доступны внутри Docker-сети. Не открывайте 5432 всему интернету.
 
-## 4. Запуск PostgreSQL и восстановление БД
+## 4. Восстановление базы и файлового тома
 
-Поднимите только PostgreSQL:
-
-```bash
-docker compose -f deploy/docker-compose.prod.yml up -d postgres
-docker compose -f deploy/docker-compose.prod.yml ps postgres
-```
-
-Создайте базу, если она ещё не создана, затем восстановите дамп. Образ PostgreSQL создаёт базу `spk` автоматически через `POSTGRES_DB=spk` при первом старте пустого тома.
-
-Для новой пустой базы:
+После клонирования репозитория и настройки `.env` выполните:
 
 ```bash
-docker compose -f deploy/docker-compose.prod.yml exec -T postgres pg_restore --exit-on-error --no-owner --no-privileges -U spk -d spk < ~/spk-migration/spk.dump
+cd /opt/spk-khoroshovo-1
+export ENV_FILE="${ENV_FILE:-/opt/spk-khoroshovo-1/.env}"
+bash deploy/scripts/restore.sh ~/spk-migration
 ```
 
-Если дамп содержит уже созданную базу или служебные объекты, сначала изучите `pg_restore --list` и согласуйте восстановление; не запускайте повторный импорт поверх рабочей базы без резервной копии.
-
-Если был создан `uploads-extra.tar.gz`, распакуйте его только в соответствующий каталог приложения после проверки содержимого. В актуальной схеме бинарное содержимое `DocumentVersion` находится в PostgreSQL, а каталог данных PostgreSQL хранится в именованном томе Compose `postgres_data` (фактическое имя обычно `spk-khoroshovo1_postgres_data`). Для переноса файлов БД используйте логический дамп, а не копирование работающего каталога PGDATA.
+Скрипт проверяет контрольные суммы до любых операций, запускает PostgreSQL, просит ввести `RESTORE`, восстанавливает базу и распаковывает `app_storage.tar.gz` в именованный volume `app_storage`. Используйте новую пустую базу/том либо осознанно подготовленную цель: восстановление не предназначено для слияния с рабочими данными.
 
 ## 5. Миграции Prisma и запуск стека
 
 ```bash
-docker compose -f deploy/docker-compose.prod.yml run --rm api pnpm --filter @spk/db exec prisma migrate deploy --schema prisma/schema.prisma
-docker compose -f deploy/docker-compose.prod.yml up -d --build
-docker compose -f deploy/docker-compose.prod.yml ps
-docker compose -f deploy/docker-compose.prod.yml logs --tail=100 postgres api web caddy livekit mediamtx
+docker compose --env-file "$ENV_FILE" -f deploy/docker-compose.prod.yml run --rm api pnpm --filter @spk/db exec prisma migrate deploy --schema prisma/schema.prisma
+docker compose --env-file "$ENV_FILE" -f deploy/docker-compose.prod.yml up -d --build
+docker compose --env-file "$ENV_FILE" -f deploy/docker-compose.prod.yml ps
+docker compose --env-file "$ENV_FILE" -f deploy/docker-compose.prod.yml logs --tail=100 postgres api web caddy livekit mediamtx
 ```
 
 Caddy получает домен из `APP_DOMAIN`. LiveKit доступен через `/livekit`; камеры MediaMTX — через `/cameras/hls/` и `/cameras/webrtc/`. Пустые `CAM_CENTRAL_RTSP_URL` и `CAM_FIRE_RTSP_URL` означают, что соответствующие MediaMTX paths ожидают publisher; сам сервис при этом должен оставаться запущенным. После подключения камер задайте RTSP URL в серверном `.env` и перезапустите MediaMTX:
 
 ```bash
-docker compose -f deploy/docker-compose.prod.yml up -d --force-recreate mediamtx
+docker compose --env-file "$ENV_FILE" -f deploy/docker-compose.prod.yml up -d --force-recreate mediamtx
 ```
 
 ## 6. Проверка
@@ -141,8 +122,9 @@ curl --fail --cookie 'spk_session=ВАША_АДМИНСКАЯ_COOKIE' https://В
 
 ## 7. Что переносится и где хранится
 
-- PostgreSQL: именованный Docker volume `postgres_data`; документы, загруженные через `/api/documents/upload`, сейчас хранятся в таблице `DocumentVersion.content` (BYTEA) и переносятся вместе с дампом БД.
-- Caddy TLS-сертификаты и состояние: именованные volumes `caddy_data` и `caddy_config`.
+- PostgreSQL: логический dump базы; данные PostgreSQL размещаются в именованном Docker volume `postgres_data`.
+- Файлы приложения: весь именованный volume `app_storage` (включая `/data/storage/<год>/<категория>/<участок-или-common>/...`).
+- Caddy TLS-сертификаты и состояние: именованные volumes `caddy_data` и `caddy_config` (резервируются отдельно при необходимости).
 - Конфигурация приложения: Git `main` плюс защищённый `.env`; реальные секреты в Git не добавляются.
 - Если в старой инсталляции есть отдельные каталоги вложений, переносите их отдельным архивом, как описано в шаге 1.
 
