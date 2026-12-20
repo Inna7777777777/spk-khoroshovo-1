@@ -14,7 +14,6 @@ import { listCalendarEvents, createCalendarEvent } from './services/calendar.js'
 import { listChannelMessages, createChannelMessage, moderateChannelMessage } from './services/chat.js';
 import { listForumTopics, createForumReply, toggleForumTopicLike } from './services/forum.js';
 import { getMemberCabinet, getNonMemberCabinet, getManagementCabinet } from './services/cabinets.js';
-import { listPlots } from './services/plots.js';
 import { registerWeatherRoutes, getSpkWeatherSafe } from './services/weather.js';
 import { issueCallAccess, startCallRecording, stopCallRecording } from './services/calls.js';
 import { previewClaimDocument, sendClaimDocument, listClaimHistory } from './services/claims.js';
@@ -657,7 +656,6 @@ app.get('/api/documents/:documentId/download', async (request, reply) => {
   return { fileName: version.fileName, mimeType: version.mimeType, sizeBytes: bytes.length, sha256: actualHash, contentBase64: bytes.toString('base64') };
 });
 
-app.get('/api/plots', async (request) => listPlots(prisma, actor(request)));
 
 
 
