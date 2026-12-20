@@ -39,8 +39,6 @@ services:
       LIVEKIT_API_KEY: ${LIVEKIT_API_KEY:?Set LIVEKIT_API_KEY in the deployment environment}
       LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET:?Set LIVEKIT_API_SECRET in the deployment environment}
       LIVEKIT_URL: ${LIVEKIT_URL:?Set public LIVEKIT_URL in .env}
-    volumes:
-      - spk_uploads:/app/storage/uploads
     depends_on:
       postgres:
         condition: service_healthy
@@ -110,7 +108,6 @@ services:
 
 volumes:
   postgres_data:
-  spk_uploads:
   caddy_data:
   caddy_config:
 
