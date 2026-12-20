@@ -13,12 +13,9 @@ if [[ ! -f "$BACKUP_DIR/SHA256SUMS" ]]; then echo "ERROR: SHA256SUMS not found."
   sha256sum --check SHA256SUMS
 )
 if [[ ! -f .env ]]; then echo "ERROR: configure .env before restore." >&2; exit 1; fi
-set -a; source .env; set +a
-: "${POSTGRES_USER:=spk}"
-: "${POSTGRES_DB:=spk}"
 
 docker compose -f "$COMPOSE_FILE" up -d postgres
-docker compose -f "$COMPOSE_FILE" exec -T postgres pg_isready -U "$POSTGRES_USER" -d "$POSTGRES_DB"
+docker compose -f "$COMPOSE_FILE" exec -T postgres sh -ec 'pg_isready -U "$POSTGRES_USER" -d "$POSTGRES_DB"'
 
 VOLUME_NAME="$(docker volume ls -q --filter label=com.docker.compose.volume=app_storage --filter label=com.docker.compose.project=spk-khoroshovo1 | head -n1)"
 if [[ -z "$VOLUME_NAME" ]]; then
