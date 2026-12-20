@@ -1,0 +1,10 @@
+logLevel: info
+readTimeout: 10s
+writeTimeout: 10s
+# RTSP cameras are pulled by MediaMTX when CAM_*_RTSP_URL is configured.
+# Without a source, each path remains available for an external publisher.
+paths:
+  central:
+    source: publisher
+  fire:
+    source: publisher
