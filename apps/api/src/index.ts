@@ -331,7 +331,7 @@ app.get('/api/auth/esia/callback', async (request, reply) => {
     return reply.code(message === 'ESIA_NOT_CONFIGURED' ? 503 : 401).send({ error: message });
   }
 });
-app.post('/api/appeals', async (request) => createAppeal(prisma, actor(request), body<{ recipient: 'CHAIRMAN' | 'BOARD'; subject: string; body: string }>(request), request.ip));
+app.post('/api/appeals', async (request) => createAppeal(prisma, actor(request), body<{ recipient: 'CHAIRMAN' | 'BOARD'; subject: string; body: string; consentAccepted?: boolean }>(request), request.ip));
 app.get('/api/appeals/mine', async (request) => listMyAppeals(prisma, actor(request)));
 app.get('/api/appeals/inbox', async (request) => listAppealsInbox(prisma, actor(request)));
 app.get('/api/appeals/:ticketId', async (request) => {
