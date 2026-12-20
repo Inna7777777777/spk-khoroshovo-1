@@ -433,27 +433,6 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
   }, [refreshData, initialData]);
 
   useEffect(() => {
-    const controller = new AbortController();
-    const params = new URLSearchParams({
-      latitude: '55.1417', longitude: '38.8144',
-      current: 'temperature_2m,wind_speed_10m,precipitation,snowfall',
-      daily: 'temperature_2m_min,temperature_2m_max,precipitation_sum,snowfall_sum,wind_speed_10m_max,weather_code',
-      forecast_days: '7', timezone: 'Europe/Moscow', wind_speed_unit: 'kmh',
-    });
-    fetch('https://api.open-meteo.com/v1/forecast?' + params.toString(), {signal:controller.signal,headers:{Accept:'application/json'}})
-      .then(response => { if (!response.ok) throw new Error('WEATHER_UNAVAILABLE'); return response.json(); })
-      .then(raw => {
-        const current = raw.current ?? {};
-        const daily = raw.daily ?? {};
-        const dates: string[] = daily.time ?? [];
-        const values = (key:string) => Array.isArray(daily[key]) ? daily[key] as number[] : [];
-        const forecast = dates.map((date,index)=>({date,minC:values('temperature_2m_min')[index]??0,maxC:values('temperature_2m_max')[index]??0,precipitationMm:values('precipitation_sum')[index]??0,snowfallCm:values('snowfall_sum')[index]??0,maxWindKmh:values('wind_speed_10m_max')[index]??0,weatherCode:values('weather_code')[index]??0}));
-        setWeather({current:{temperatureC:Number(current.temperature_2m??0),windSpeedKmh:Number(current.wind_speed_10m??0),precipitationMm:Number(current.precipitation??0)},daily:forecast,sourceAvailable:true,flags:{frost:Number(current.temperature_2m??0)<=0||forecast.some(x=>x.minC<=0),strongWind:Number(current.wind_speed_10m??0)>=40||forecast.some(x=>x.maxWindKmh>=40),snowfall:Number(current.snowfall??0)>0||forecast.some(x=>x.snowfallCm>0),rain:Number(current.precipitation??0)>0||forecast.some(x=>x.precipitationMm>0)}});
-      }).catch(()=>{setWeather(current=>current?{...current,sourceAvailable:false}:null);setWeatherFallbackText('Не удалось получить данные Open-Meteo. Проверьте подключение к интернету.');});
-    return () => controller.abort();
-  }, []);
-
-  useEffect(() => {
     const refreshBudget = () => { void refreshData(true); };
     window.addEventListener('spk-budget-period-changed', refreshBudget);
     return () => window.removeEventListener('spk-budget-period-changed', refreshBudget);
