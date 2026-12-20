@@ -1,8 +1,13 @@
 logLevel: info
 readTimeout: 10s
 writeTimeout: 10s
-# RTSP cameras are pulled by MediaMTX when CAM_*_RTSP_URL is configured.
-# Without a source, each path remains available for an external publisher.
+hls: yes
+hlsAddress: :8888
+webrtc: yes
+webrtcAddress: :8889
+webrtcLocalUDPAddress: :8189
+webrtcLocalTCPAddress: :8189
+# The public hostname is supplied through MTX_WEBRTCADDITIONALHOSTS in Compose.
 paths:
   central:
     source: publisher
