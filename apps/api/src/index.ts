@@ -863,11 +863,13 @@ app.patch('/api/plots/:plotNumber', async (request, reply) => {
   });
 });
 
-app.get('/api/public/landing',async()=>{const [stored,weather,meetings]=await Promise.all([
+app.get('/api/public/landing',async()=>{const [stored,weather,meetings,totalPlots,plotsWithRights]=await Promise.all([
  prisma.publicLandingSection.findMany({where:{section:{in:[...LANDING_SECTIONS]}},select:{section:true,content:true,updatedAt:true}}),
  getSpkWeatherSafe(),
- prisma.meeting.findMany({where:{startsAt:{gte:new Date()}},orderBy:{startsAt:'asc'},take:10,select:{id:true,title:true,startsAt:true,endsAt:true,form:true}})
-]);const content=Object.fromEntries(stored.map(x=>[x.section,x.content])) as Record<string,any>;if(!content.gateCameras){content.gateCameras={items:[{id:'central',label:'Центральные ворота',mode:'hls',url:safePublicHttpsUrl(process.env.CAM_CENTRAL_GATE_URL)},{id:'fire',label:'Пожарные ворота',mode:'hls',url:safePublicHttpsUrl(process.env.CAM_FIRE_GATE_URL)}]};}if(!content.contacts){content.contacts={items:[{id:'chair',role:'Председатель',phone:'+7 925 880-32-09',email:'spk_horoshovo-1@mail.ru'},{id:'board',role:'Правление',email:'spk.horoshovo-1@yandex.ru'},{id:'board-member',role:'Член правления',phone:'+7 915 414 61 61'}]};}return {content,weather,meetings,messengerBots:getPublicMessengerBotConfig()};});
+ prisma.meeting.findMany({where:{startsAt:{gte:new Date()}},orderBy:{startsAt:'asc'},take:10,select:{id:true,title:true,startsAt:true,endsAt:true,form:true}}),
+ prisma.plot.count(),
+ prisma.plot.count({where:{OR:[{ownerUserId:{not:null}},{tenures:{some:{OR:[{validTo:null},{validTo:{gt:new Date()}}]}}}]}}),
+]);const content=Object.fromEntries(stored.map(x=>[x.section,x.content])) as Record<string,any>;if(!content.gateCameras){content.gateCameras={items:[{id:'central',label:'Центральные ворота',mode:'hls',url:safePublicHttpsUrl(process.env.CAM_CENTRAL_GATE_URL)},{id:'fire',label:'Пожарные ворота',mode:'hls',url:safePublicHttpsUrl(process.env.CAM_FIRE_GATE_URL)}]};}if(!content.contacts){content.contacts={items:[{id:'chair',role:'Председатель',phone:'+7 925 880-32-09',email:'spk_horoshovo-1@mail.ru'},{id:'board',role:'Правление',email:'spk.horoshovo-1@yandex.ru'},{id:'board-member',role:'Член правления',phone:'+7 915 414 61 61'}]};}return {content,weather,meetings,plotStats:{total:totalPlots,withRights:plotsWithRights,withoutRights:Math.max(0,totalPlots-plotsWithRights)},messengerBots:getPublicMessengerBotConfig()};});
 app.patch('/api/admin/landing/:section',async(request,reply)=>{const current=actor(request);const {section}=request.params as {section:string};
  if(!LANDING_SECTIONS.includes(section as (typeof LANDING_SECTIONS)[number]))return reply.code(404).send({error:'LANDING_SECTION_NOT_FOUND'});
  if(!canEditLandingSection(current.activeRole,section))return reply.code(403).send({error:'FORBIDDEN:landing_section'});
