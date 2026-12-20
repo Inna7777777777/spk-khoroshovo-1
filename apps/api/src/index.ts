@@ -884,7 +884,7 @@ app.get('/api/plots', async (request) => {
       id: true, plotNumber: true, street: true, lineName: true, areaSotka: true, areaSqm: true,
       status: true, cadastralNumber: true, ownerUserId: true, membershipDate: true, exclusionDate: true,
       contributionFactor: true, powerAccount: true, directPowerContract: true,
-      ...(canReadAll ? { boardNote: true, owner: { select: { id: true, fullName: true, phone: true } } } : {}),
+      ...(canReadAll ? { boardNote: true, ownerPhone: true, ownerFullName: true, owner: { select: { id: true, fullName: true, phone: true } } } : {}),
     },
   });
   return rows.sort((a,b)=>a.plotNumber.localeCompare(b.plotNumber,'ru',{numeric:true,sensitivity:'base'}));
