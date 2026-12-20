@@ -527,7 +527,40 @@ app.get('/api/plots', async (request) => listPlots(prisma, actor(request)));
 // Integration endpoints are session-protected by the global preHandler and require an explicit permission.
 app.get('/api/integrations/status', async (request) => {
   requirePermission(actor(request), 'integrations:manage');
-  return { oneC: oneCStatus(), kontur: konturStatus() };
+  const configured = (names: string[]) => names.every(name => Boolean(process.env[name]?.trim()));
+  const flag = (name: string) => process.env[name] === 'true';
+  const cameraSettings = await prisma.publicLandingSection.findUnique({ where: { section: 'gateCameras' }, select: { content: true } });
+  const cameraItems = cameraSettings?.content && typeof cameraSettings.content === 'object' && !Array.isArray(cameraSettings.content)
+    ? (cameraSettings.content as { items?: Array<{ url?: unknown }> }).items ?? [] : [];
+  const cameraConfigured = (id: 'central' | 'fire', envName: string) =>
+    Boolean(cameraItems.find(item => (item as { id?: string }).id === id && typeof item.url === 'string' && item.url.startsWith('https://')) ||
+      process.env[envName]?.trim());
+  const moduleStatus = (enabled: boolean, required: string[]) => ({
+    status: enabled && configured(required) ? 'configured' : 'not_configured',
+    enabled,
+    missing: required.filter(name => !process.env[name]?.trim()),
+  });
+  return {
+    oneC: oneCStatus(),
+    kontur: konturStatus(),
+    modules: {
+      weather: { status: 'configured', enabled: true, provider: 'Open-Meteo', keyRequired: false },
+      chat: { status: 'configured', enabled: true, provider: 'internal', keyRequired: false },
+      forum: { status: 'configured', enabled: true, provider: 'internal', keyRequired: false },
+      livekit: moduleStatus(true, ['LIVEKIT_API_KEY', 'LIVEKIT_API_SECRET', 'LIVEKIT_URL']),
+      cameras: {
+        status: cameraConfigured('central', 'CAM_CENTRAL_GATE_URL') && cameraConfigured('fire', 'CAM_FIRE_GATE_URL') ? 'configured' : 'not_configured',
+        enabled: true,
+        central: cameraConfigured('central', 'CAM_CENTRAL_GATE_URL'),
+        fire: cameraConfigured('fire', 'CAM_FIRE_GATE_URL'),
+        provider: 'MediaMTX / go2rtc',
+      },
+      max: moduleStatus(flag('MAX_BOT_ENABLED'), ['MAX_BOT_TOKEN', 'MAX_WEBHOOK_SECRET']),
+      whatsapp: moduleStatus(flag('WHATSAPP_ENABLED'), ['WHATSAPP_ACCESS_TOKEN', 'WHATSAPP_PHONE_NUMBER_ID', 'WHATSAPP_WEBHOOK_VERIFY_TOKEN', 'WHATSAPP_APP_SECRET', 'WHATSAPP_API_BASE_URL']),
+      vk: moduleStatus(flag('VK_BOT_ENABLED'), ['VK_GROUP_TOKEN', 'VK_API_VERSION', 'VK_CALLBACK_SECRET']),
+      telegram: moduleStatus(flag('TELEGRAM_BOT_ENABLED'), ['TELEGRAM_BOT_TOKEN', 'TELEGRAM_WEBHOOK_SECRET', 'TELEGRAM_API_BASE_URL']),
+    },
+  };
 });
 app.post('/api/integrations/1c/import', async (request, reply) => {
   const current = actor(request); requirePermission(current, 'integrations:manage');
