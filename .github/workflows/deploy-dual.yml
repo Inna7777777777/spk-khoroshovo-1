@@ -197,7 +197,7 @@ jobs:
           # Probe both endpoints from inside the API container; no host curl/wget
           # and no dependency on APP_DOMAIN or the public reverse proxy.
           for attempt in $(seq 1 30); do
-            if docker exec spk-khoroshovo1-api-1 node -e '
+            if probe_output="$(docker exec spk-khoroshovo1-api-1 node -e '
           (async () => {
             for (const path of ["/api/health", "/ready"]) {
               const response = await fetch("http://127.0.0.1:4000" + path, {
@@ -212,18 +212,8 @@ jobs:
             console.error(error.message);
             process.exit(1);
           });
-          ' >/dev/null 2>&1; then
-              docker exec spk-khoroshovo1-api-1 node -e '
-          (async () => {
-            for (const path of ["/api/health", "/ready"]) {
-              const response = await fetch("http://127.0.0.1:4000" + path, {
-                signal: AbortSignal.timeout(8000)
-              });
-              if (response.status !== 200) process.exit(1);
-              console.log(path + ": HTTP 200");
-            }
-          })().catch(() => process.exit(1));
-          '
+          ' 2>&1)"; then
+              printf '%s\\n' "$probe_output"
               echo "VPS_DEPLOY_OK"
               echo "DEPLOYED_SHA=$(git -C "$APP_DIR" rev-parse HEAD)"
               exit 0
