@@ -936,9 +936,12 @@ app.patch('/api/plots/:plotNumber', async (request, reply) => {
     ...(input.boardNote!==undefined?{boardNote:input.boardNote?.trim()||null}:{}),
   };
   return prisma.$transaction(async tx=>{
-    const existing=await tx.plot.findUnique({where:{plotNumber},select:{id:true}});
+    const existing=await tx.plot.findUnique({where:{plotNumber},select:{id:true,status:true}});
     if(!existing)return reply.code(404).send({error:'PLOT_NOT_FOUND'});
     const saved=await tx.plot.update({where:{plotNumber},data});
+    if(input.status!==undefined&&existing.status!==input.status){
+      await tx.plotStatusHistory.create({data:{plotId:existing.id,fromStatus:existing.status,toStatus:input.status as never,reason:'Изменение статуса в реестре участков',changedById:current.userId}});
+    }
     await appendAuditLog(tx,{actorId:current.userId,action:'PLOT_UPDATED',entity:'Plot',entityId:saved.id,meta:{plotNumber,fields:Object.keys(data)},ip:request.ip});
     return saved;
   });
