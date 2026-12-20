@@ -31,7 +31,7 @@ export function isValidAccessPointCoordinates(lat: unknown, lon: unknown): lat i
 export type BudgetLine = { id: string; label: string; planRub: number | null; spentRub: number | null; note?: string };
 export type BudgetPeriod = { periodId: BudgetPeriodId; label: string; ownerPlots: number; months: number; lines: BudgetLine[]; yearTotalRub: number; periodTotalRub: number; monthTotalRub: number; perPlotYearRub: number; perPlotPeriodRub: number };
 export const BUDGET_PERIODS: Record<BudgetPeriodId, Omit<BudgetPeriod, 'lines' | 'yearTotalRub' | 'periodTotalRub' | 'monthTotalRub' | 'perPlotYearRub' | 'perPlotPeriodRub'>> = {
-  '2025-2026': { periodId: '2025-2026', label: '2025–2026 гг.', ownerPlots: 267, months: 12 },
+  '2025-2026': { periodId: '2025-2026', label: '2025–2026 гг.', ownerPlots: 273, months: 12 },
   '2026-2027': { periodId: '2026-2027', label: '2026–2027 гг.', ownerPlots: 267, months: 17 },
 };
 export function calculateBudgetPeriod(periodId: BudgetPeriodId, lines: BudgetLine[], annualFallbackRub = 0, periodFallbackRub = 0, ownerPlots = BUDGET_PERIODS[periodId].ownerPlots): BudgetPeriod {
@@ -44,7 +44,7 @@ export function calculateBudgetPeriod(periodId: BudgetPeriodId, lines: BudgetLin
 }
 export type CaptchaProvider = 'hmac'|'smartcaptcha'|'turnstile';
 export type CaptchaChallenge = { provider:CaptchaProvider; question?:string; token?:string; expiresAt?:string; localAnswer?:string; siteKey?:string };
-export type RegistrationInput = { plotNumber:string; phone:string; email:string; password:string; requestedRole:'GARDENER_MEMBER'|'USER_NON_MEMBER'|'BOARD'|'CHAIRMAN'|'AUDITOR'|'ACCOUNTANT'; captcha?:{token?:string;answer?:string;response?:string} };
+export type RegistrationInput = { plotNumber:string; phone:string; email:string; password:string; requestedRole:'GARDENER_MEMBER'|'USER_NON_MEMBER'|'BOARD'|'CHAIRMAN'|'AUDITOR'|'ACCOUNTANT'; consentAccepted:boolean; captcha?:{token?:string;answer?:string;response?:string} };
 export type RegistrationResult = { requestId:string; approvalStatus:string; delivery:{email:string;phone:string} };
 export type AdminRoleCode = 'ADMIN'|'CHAIRMAN'|'BOARD'|'ACCOUNTANT'|'AUDITOR'|'GARDENER_MEMBER'|'USER_NON_MEMBER';
 export type AdminUser = {id:string;phone:string;fullName:string;activeRole:AdminRoleCode;roles:AdminRoleCode[];createdAt:string};

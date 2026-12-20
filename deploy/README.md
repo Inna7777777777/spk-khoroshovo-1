@@ -59,7 +59,7 @@ GitHub Pages и зеркала публикуются отдельным workflo
 - **Автоматически:** каждый push в main запускает `.github/workflows/deploy-vps.yml`. Concurrency-группа `deploy-vps-main` не допускает наложения двух деплоев; ожидающий запуск не отменяет выполняющийся.
 - **Вручную:** открой **Actions → Deploy full stack to Russian VPS → Run workflow** и запусти workflow для ветки `main`. Шаги и порядок развёртывания те же.
 
-В `.env` замени все вхождения `<APP_DOMAIN>` на реальный домен, направленный на VPS в Selectel (без `https://` в значении `APP_DOMAIN`). После этого проверь `APP_ORIGIN`, `CORS_ALLOWED_ORIGINS`, `API_DOMAIN`, `ACME_EMAIL` и HTTPS callback. Для CORS указываются origins без пути: GitHub Pages — `https://inna7777777777.github.io`, VPS — `https://<твой-домен>`. Не оставляй угловые скобки в рабочем `.env`.
+В `.env` замени все вхождения `<APP_DOMAIN>` на реальный домен, направленный на VPS в Timeweb Cloud (без `https://` в значении `APP_DOMAIN`). После этого проверь `APP_ORIGIN`, `CORS_ALLOWED_ORIGINS`, `API_DOMAIN`, `ACME_EMAIL` и HTTPS callback. Для CORS указываются только origins без пути; для VPS это `https://<твой-домен>`. Не оставляй угловые скобки в рабочем `.env`.
 
 ### Режимы онлайн-эквайринга
 
@@ -74,7 +74,7 @@ GitHub Pages и зеркала публикуются отдельным workflo
 | `tkassa` | Т-Банк / Т-Касса | `TKASSA_TERMINAL_KEY`, `TKASSA_PASSWORD`, `TKASSA_SUCCESS_URL`, `TKASSA_FAIL_URL` |
 | `cloudpayments` | CloudPayments | `CLOUDPAYMENTS_PUBLIC_ID`, `CLOUDPAYMENTS_API_SECRET` |
 
-Для YooKassa и Т-Кассы return/success/fail URL в примере направлены на GitHub Pages. У RSHB callback должен быть публичным HTTPS endpoint сервера: `https://<APP_DOMAIN>/api/payments/provider/webhook`. Сначала сохрани изменения `.env`, затем выполни новый деплой. Не помещай секреты эквайринга в `VITE_*`, runtime-config или Git.
+Для YooKassa и Т-Кассы return/success/fail URL в примере направлены на основной домен VPS через APP_DOMAIN. У RSHB callback должен быть публичным HTTPS endpoint сервера: `https://<APP_DOMAIN>/api/payments/provider/webhook`. Сначала сохрани изменения `.env`, затем выполни новый деплой. Не помещай секреты эквайринга в `VITE_*`, runtime-config или Git.
 
 ## Существующий Layero
 
@@ -197,3 +197,16 @@ sudo APP_DOMAIN=api.example.ru bash deploy/bootstrap-yandex-vm.sh
 ### Переключение mock → РСХБ
 
 До получения от банка production/test URL шлюза, логина/пароля или токена, а также требований к callback и фискализации оставь `ACQUIRING_PROVIDER=mock`. После получения доступов внеси их только в серверный `/opt/spk-khoroshovo-1/.env`: заполни соответствующие `RSHB_ACQUIRING_*` поля, проверь публичный HTTPS callback `https://<APP_DOMAIN>/api/payments/provider/webhook`, return/fail URL и требования банка, затем измени `ACQUIRING_PROVIDER=rshb`. Не помещай банковские секреты в GitHub Variables, `VITE_*`, runtime-config или репозиторий. Перезапусти VPS deploy workflow, чтобы применить настройки.
+
+
+## LiveKit, камеры ворот и статус модулей
+
+Для звонков задай в серверном `.env` непустые `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET` (не короче 32 байт) и публичный WebSocket URL вида `wss://<APP_DOMAIN>/livekit`. Compose передаёт эти три значения в API и LiveKit; секреты не попадают в VITE-переменные. Caddy автоматически проксирует WebSocket-запросы `/livekit/*` к `livekit:7880`. Для медиатрафика LiveKit открой TCP 7881 и UDP 50000–50100.
+
+Для RTSP-камер укажи в том же серверном `.env`:
+- `CAM_CENTRAL_RTSP_URL=rtsp://...` — источник Центральных ворот;
+- `CAM_FIRE_RTSP_URL=rtsp://...` — источник Пожарных ворот.
+
+Логины и пароли RTSP остаются только в серверном `.env`. Сервис MediaMTX публикует HLS по адресам `https://<APP_DOMAIN>/cameras/hls/central/index.m3u8` и `https://<APP_DOMAIN>/cameras/hls/fire/index.m3u8`; WebRTC-плееры доступны через `https://<APP_DOMAIN>/cameras/webrtc/central/` и `.../fire/`. Для WebRTC открой UDP/TCP 8189. Если камера пока не подключена, соответствующий путь MediaMTX ожидает публикацию. В админском кабинете в блоке «Камеры Центральных и Пожарных ворот» можно сохранить публичный HTTPS URL HLS или WebRTC для каждой камеры; эти URL хранятся в `PublicLandingSection.gateCameras`.
+
+В разделе «Интеграции» показываются только безопасные статусы модулей и перечень отсутствующих имён переменных `.env`; значения секретов никогда не возвращаются. Публичные ссылки MAX, WhatsApp, VK и Telegram редактируются отдельно от токенов ботов. Сметы загружаются там же после выбора типа сметы и периода: 2025–2026 (12 месяцев) или 2026–2027 (17 месяцев). Файл проходит предпросмотр и проверку SHA-256 до сохранения; фактические расходы не подставляются автоматически.

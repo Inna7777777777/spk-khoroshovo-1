@@ -3241,3 +3241,109 @@ html:is([data-contrast="high"], [data-large-text="true"]) #root :where(.ant-btn-
   background-image: none !important;
 }
 
+
+
+/* Shared cabinet design tokens: align role dashboards with the public landing. */
+#root {
+  max-width: 100%;
+  min-width: 0;
+  color: var(--color-ink);
+  font-family: 'Manrope', Inter, system-ui, sans-serif;
+}
+#root .portal-shell,
+#root .portal-content,
+#root .local-cabinet,
+#root .accounting-cabinet,
+#root .admin-console {
+  color: var(--color-ink);
+  background: var(--color-paper);
+  font-family: 'Manrope', Inter, system-ui, sans-serif;
+}
+#root .portal-shell .ant-layout-sider,
+#root .portal-shell .ant-menu-dark,
+#root .portal-shell .ant-menu-dark > .ant-menu {
+  background: var(--color-pine);
+}
+#root .portal-shell .ant-menu-dark .ant-menu-item-selected {
+  background: var(--color-clay);
+  color: #fff;
+}
+#root .portal-header {
+  background: var(--color-surface);
+  border-bottom-color: var(--color-line);
+}
+#root .portal-page-title,
+#root .portal-stat-card .ant-statistic-content,
+#root .ant-card-head-title {
+  color: var(--color-pine);
+}
+#root .ant-card,
+#root .portal-login-card {
+  border: 1px solid var(--color-line);
+  border-radius: 18px;
+  box-shadow: none;
+  background: var(--color-surface);
+}
+#root .portal-stat-card { border-top: 3px solid var(--color-clay); }
+#root .ant-btn-primary {
+  background: var(--color-pine);
+  border-color: var(--color-pine);
+  box-shadow: none;
+}
+#root .ant-btn-primary:hover,
+#root .ant-btn-primary:focus-visible {
+  background: var(--color-clay);
+  border-color: var(--color-clay);
+}
+#root .portal-content,
+#root .local-cabinet,
+#root .accounting-cabinet,
+#root .admin-console,
+#root .portal-shell,
+#root .ant-layout-content,
+#root .ant-card,
+#root .ant-card-body,
+#root .ant-row,
+#root .ant-col {
+  min-width: 0;
+}
+#root :where(img, video, canvas, iframe) { max-width: 100%; }
+#root :where(p, a, span, td, th, .ant-typography) { overflow-wrap: anywhere; }
+#root .ant-table-wrapper,
+#root .ant-table-container,
+#root .ant-list,
+#root .ant-tabs-content-holder { max-width: 100%; }
+html, body { max-width: 100%; overflow-x: hidden; }
+@media (max-width: 768px) {
+  #root .portal-content { padding: 16px; }
+  #root .portal-header { padding: 0 16px; flex-wrap: wrap; }
+  #root .portal-shell .ant-layout-sider { max-width: 100%; }
+  #root .ant-table-wrapper { overflow-x: auto; }
+  #root .ant-card-body { padding: 16px; }
+}
+html[data-contrast="high"] #root .portal-shell .ant-menu-dark,
+html[data-contrast="high"] #root .portal-shell .ant-menu-dark > .ant-menu,
+html[data-contrast="high"] #root .portal-shell .ant-layout-sider,
+html[data-contrast="high"] #root .portal-shell .ant-menu-dark .ant-menu-item-selected {
+  background: #fff !important;
+  color: #000 !important;
+  border-color: #000 !important;
+}
+html[data-large-text="true"] #root .portal-shell,
+html[data-large-text="true"] #root .portal-content,
+html[data-large-text="true"] #root .local-cabinet,
+html[data-large-text="true"] #root .accounting-cabinet,
+html[data-large-text="true"] #root .admin-console {
+  font-size: 112.5%;
+}
+
+@media print {
+  body { background:#fff !important; color:#000 !important; }
+  .portal-header,.ant-layout-sider,.public-footer,.ant-btn,.ant-pagination,.ant-table-filter-column,.ant-table-column-sorters .ant-table-column-title:not(:first-child) { display:none !important; }
+  .plot-registry-table .ant-table-cell:nth-child(6), .plot-registry-table .ant-table-cell:last-child { display:none !important; }
+  .plot-registry-table .ant-table { font-size:10pt !important; }
+  .plot-registry-table .ant-table-thead > tr > th { background:#eee !important; color:#000 !important; }
+  .plot-registry-table .ant-table-container { border:1px solid #888 !important; }
+  .plot-registry-table .ant-table-cell { padding:5px 7px !important; }
+  @page { size:A4 landscape; margin:12mm; }
+}

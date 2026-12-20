@@ -1,4 +1,4 @@
-import test from 'node:test';import assert from 'node:assert/strict';import {canEditLandingSection,validateLandingSectionPayload} from './public-landing.js';
+import test from 'node:test';import assert from 'node:assert/strict';import {canEditLandingSection,validateLandingSectionPayload,savePublicLandingSection} from './public-landing.js';
 test('role matrix',()=>{assert.equal(canEditLandingSection('ADMIN','revisionNotes'),true);assert.equal(canEditLandingSection('CHAIRMAN','infrastructure'),true);assert.equal(canEditLandingSection('CHAIRMAN','financialNotes'),false);assert.equal(canEditLandingSection('BOARD','agendaProjects'),true);assert.equal(canEditLandingSection('BOARD','budgetApproval'),true);assert.equal(canEditLandingSection('ACCOUNTANT','membershipBudget'),true);assert.equal(canEditLandingSection('ACCOUNTANT','financialNotes'),true);assert.equal(canEditLandingSection('AUDITOR','revisionNotes'),true);assert.equal(canEditLandingSection('GARDENER_MEMBER','announcements'),false);});
 test('budget values validation',()=>{assert.doesNotThrow(()=>validateLandingSectionPayload('membershipBudget',{lines:[{id:'x',label:'Дороги',planRub:2,spentRub:null}]}));assert.throws(()=>validateLandingSectionPayload('targetBudget',{lines:[{id:'x',label:'Дороги',planRub:-1,spentRub:null}]}),/INVALID_BUDGET_LINES/);});
 test('approved budget requires protocol',()=>{assert.throws(()=>validateLandingSectionPayload('budgetApproval',{approved:true}),/ASSEMBLY_PROTOCOL_REQUIRED/);assert.equal(validateLandingSectionPayload('budgetApproval',{approved:true,protocolDate:'2026-12-15',protocolNumber:'12'}).approved,true);});
@@ -18,4 +18,43 @@ test('meeting and document sections are role-gated and validated',()=>{
  assert.equal(canEditLandingSection('ACCOUNTANT','documents'),false);
  assert.doesNotThrow(()=>validateLandingSectionPayload('meetings',{items:[{id:'m1',title:'Собрание',body:'Повестка'}]}));
  assert.doesNotThrow(()=>validateLandingSectionPayload('documents',{items:[{id:'d1',title:'Положение',fileName:'polozhenie.txt',category:'other',isPublic:true,showTextPreview:true,extractedText:'Текст',uploadedAt:'2026-12-16T12:00:00+03:00'}]}));
+});
+
+test('empty messenger and camera links are accepted after normalization',()=>{
+ const messenger=validateLandingSectionPayload('messengerLinks',{items:[{id:'telegram',label:'Telegram',url:'',note:''}]});
+ assert.equal((messenger.items as Array<{url:string|null}>)[0]?.url,null);
+ const cameras=validateLandingSectionPayload('gateCameras',{items:[{id:'central',label:'Центральные ворота',mode:'hls',url:''},{id:'fire',label:'Пожарные ворота',mode:'hls',url:''}]});
+ assert.equal((cameras.items as Array<{url:string}>)[0]?.url,'');
+});
+test('an unapproved budget accepts a cleared protocol date',()=>{
+ const value=validateLandingSectionPayload('budgetApproval',{approved:false,protocolDate:'',protocolNumber:''});
+ assert.equal(value.protocolDate,null);
+});
+test('editor role visibility agrees with server permission checks',()=>{
+ assert.equal(canEditLandingSection('BOARD','accountingSummary'),false);
+ assert.equal(canEditLandingSection('ACCOUNTANT','accountingSummary'),true);
+ assert.equal(canEditLandingSection('AUDITOR','revisionNotes'),true);
+ assert.equal(canEditLandingSection('GARDENER_MEMBER','announcements'),false);
+});
+
+test('saving a landing section writes the section and audit row in one transaction',async()=>{
+ const calls:string[]=[];
+ const fake={
+  $transaction:async (callback:(tx:unknown)=>Promise<unknown>)=>{
+   calls.push('transaction:start');
+   const tx={
+    publicLandingSection:{
+     findUnique:async()=>{calls.push('section:read');return {content:{note:'before'}};},
+     upsert:async()=>{calls.push('section:upsert');return {section:'financialNotes',content:{note:'after'},updatedAt:new Date('2026-12-19T00:00:00Z')};},
+    },
+    auditLog:{create:async({data}:{data:Record<string,unknown>})=>{calls.push('audit:insert');assert.equal(data.action,'PUBLIC_LANDING_SECTION_UPDATED');return {id:'audit-1'};}},
+   };
+   const result=await callback(tx);
+   calls.push('transaction:commit');
+   return result;
+  },
+ } as unknown as import('@spk/db').PrismaClient;
+ const result=await savePublicLandingSection(fake,{actorId:'admin-1',role:'ADMIN',section:'financialNotes',content:{note:'after'},ip:'127.0.0.1'});
+ assert.equal(result.section,'financialNotes');
+ assert.deepEqual(calls,['transaction:start','section:read','section:upsert','audit:insert','transaction:commit']);
 });

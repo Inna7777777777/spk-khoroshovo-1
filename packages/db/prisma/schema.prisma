@@ -35,6 +35,13 @@ enum LandRightKind {
   UNKNOWN
 }
 
+enum PlotDistributionStage {
+  AVAILABLE_FOR_ALLOCATION
+  APPLICATION_SUBMITTED
+  BOARD_REVIEW
+  TRANSFERRED
+}
+
 enum PlotStatus {
   UNVERIFIED
   AVAILABLE
@@ -42,6 +49,10 @@ enum PlotStatus {
   RESERVED
   DISPUTED
   INACTIVE
+  OCCUPIED_MEMBER
+  OCCUPIED_NON_MEMBER
+  UNASSIGNED
+  COMMON_LAND
 }
 
 enum MemberRecordStatus {
@@ -126,15 +137,29 @@ enum VoteChoice {
   ABSTAIN
 }
 
-enum DocCategory {
-  CHARTER
+enum DocumentWorkflowStatus {
+  DRAFT
+  IN_REVIEW
+  APPROVED
+  SIGNED
+  ARCHIVED
+}
+
+enum DocumentCategory {
+  RECEIPT
+  RECONCILIATION
+  CLAIM
+  MEETING_NOTICE
+  AGENDA
+  BALLOT
   PROTOCOL
-  BUDGET_ESTIMATE
+  AUDIT_ACT
   CONTRACT
-  ACT
-  REVISION_ACT
-  LAW_RF
-  TAX_REPORT
+  WORK_ACT
+  CHARTER
+  BUDGET
+  LAND
+  APPLICATION
 }
 
 model RegistrationRequest {
@@ -149,6 +174,9 @@ model RegistrationRequest {
   esiaVerifiedAt  DateTime?
   esiaSubjectHash String?
   approvalStatus  RegistrationApprovalStatus @default(pending_approval)
+  consentAcceptedAt DateTime?
+  consentPolicyVersion String?
+  consentSource String?
   createdAt       DateTime @default(now())
   verificationCodes VerificationCode[]
   @@index([approvalStatus, createdAt])
@@ -178,8 +206,12 @@ model User {
   totpEnabled        Boolean                       @default(false)
   activeRole         RoleCode                      @default(GARDENER_MEMBER)
   createdAt          DateTime                      @default(now())
+  consentAcceptedAt  DateTime?
+  consentPolicyVersion String?
+  consentSource      String?
   roles              UserRole[]
   tenures            PlotTenure[]
+  ownedPlots         Plot[]                      @relation("PlotOwner")
   memberships        CooperativeMembership[]
   boardTerms         BoardTerm[]
   exemptions         ExemptionRule[]
@@ -190,6 +222,7 @@ model User {
   forumLikes         ForumTopicLike[]   @relation("ForumTopicLiker")
   tickets            Ticket[]
   docVersions        DocumentVersion[]
+  ownedDocuments     Document[]          @relation("DocumentOwner")
   auditLogs          AuditLog[]
   plotStatusChanges  PlotStatusHistory[]           @relation("PlotStatusChangedBy")
   maxBindingChallenges MaxBindingChallenge[]
@@ -210,16 +243,33 @@ model Plot {
   id                String               @id @default(cuid())
   plotNumber        String               @unique
   street            String?
+  lineName          String?
   cadastralNumber   String?              @unique
   parentMassifCad   String               @default("50:34:0010510:677")
   areaSotka         Decimal              @default(12.00) @db.Decimal(8, 2)
+  areaSqm           Decimal?             @db.Decimal(12, 2)
   boundaryGeoJson   Json?
   developmentDueAt  DateTime?
   status            PlotStatus           @default(UNVERIFIED)
+  distributionStage PlotDistributionStage @default(AVAILABLE_FOR_ALLOCATION)
+  ownerUserId       String?
+  ownerPhone        String?
+  ownerFullName     String?
+  membershipDate    DateTime?
+  exclusionDate     DateTime?
+  contributionFactor Decimal             @default(1.0000) @db.Decimal(8, 4)
+  powerAccount      String?
+  directPowerContract Boolean            @default(false)
+  boardNote         String?
+  owner             User?                @relation("PlotOwner", fields: [ownerUserId], references: [id], onDelete: Restrict)
   tenures           PlotTenure[]
   meters            Meter[]
   charges           Charge[]
   statusHistory     PlotStatusHistory[]
+
+  @@index([lineName, plotNumber])
+  @@index([status, lineName])
+  @@index([ownerUserId])
 }
 
 model PlotStatusHistory {
@@ -473,12 +523,20 @@ model Ballot {
 }
 
 model Document {
-  id            String             @id @default(cuid())
-  title         String
-  category      DocCategory
-  visibleRoles  RoleCode[]
-  searchText    String
-  versions      DocumentVersion[]
+  id              String                 @id @default(cuid())
+  title           String
+  category        DocumentCategory
+  workflowStatus  DocumentWorkflowStatus @default(DRAFT)
+  documentYear    Int?
+  plotNumber      String?
+  ownerUserId     String?
+  visibleRoles    RoleCode[]
+  searchText      String
+  owner           User?                  @relation("DocumentOwner", fields: [ownerUserId], references: [id], onDelete: Restrict)
+  versions        DocumentVersion[]
+
+  @@index([category, documentYear, workflowStatus])
+  @@index([plotNumber, ownerUserId])
 }
 
 model DocumentVersion {
@@ -486,6 +544,7 @@ model DocumentVersion {
   documentId    String
   versionNo     Int
   s3Key         String
+  storagePath   String?
   uploadedById  String
   fileName      String?
   mimeType      String?

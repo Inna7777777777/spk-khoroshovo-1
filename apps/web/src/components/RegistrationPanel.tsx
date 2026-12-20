@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Alert, App as AntApp, Button, Card, Form, Input, Select, Space, Tabs, Typography } from 'antd';
+import { Alert, App as AntApp, Button, Card, Checkbox, Form, Input, Select, Space, Tabs, Typography } from 'antd';
 import { api } from '../lib/api';
 import { dataAdapter, isEsiaOptional, type CaptchaChallenge, type RegistrationInput } from '../lib/dataAdapter';
 const { Title, Text, Paragraph } = Typography;
@@ -75,7 +75,7 @@ export default function RegistrationPanel({onLogin,onStaticContinue,onExit}:{onL
     const result=await dataAdapter.submitRegistration(payload);setRequestId(result.requestId);setDelivery(result.delivery);setNotice('Заявка отправлена. Подтверди телефон и e-mail кодами, которые поступят по настроенным каналам связи.'); 
    }
    registerForm.resetFields(['phoneCode','emailCode']);
-  }catch(e){const code=e instanceof Error?e.message:'';setError(code==='REGISTRATION_PLOT_NOT_FOUND'?'Участок не найден в реестре СПК. Проверь номер.':code==='REGISTRATION_INPUT_INVALID'?'Проверь телефон, e-mail и пароль (не менее 12 символов).':code==='REGISTRATION_ALREADY_EXISTS'?'Заявка или учётная запись с такими контактами уже существует.':code==='CAPTCHA_INVALID'?'Проверка капчи не пройдена.':code==='CAPTCHA_REQUIRED'?'Реши капчу перед отправкой.':code||'Не удалось отправить заявку.');}finally{setBusy(false);await registerCaptcha.refresh();}
+  }catch(e){const code=e instanceof Error?e.message:'';setError(code==='PDN_CONSENT_REQUIRED'?'Для отправки заявки отметь согласие на обработку персональных данных.':code==='REGISTRATION_PLOT_NOT_FOUND'?'Участок не найден в реестре СПК. Проверь номер.':code==='REGISTRATION_INPUT_INVALID'?'Проверь телефон, e-mail и пароль (не менее 12 символов).':code==='REGISTRATION_ALREADY_EXISTS'?'Заявка или учётная запись с такими контактами уже существует.':code==='CAPTCHA_INVALID'?'Проверка капчи не пройдена.':code==='CAPTCHA_REQUIRED'?'Реши капчу перед отправкой.':code||'Не удалось отправить заявку.');}finally{setBusy(false);await registerCaptcha.refresh();}
  }
  async function verify(channel:'phone'|'email',code:string){
   if(!requestId||!/^\d{6}$/.test(code))return message.warning('Введи шестизначный код.');
@@ -99,6 +99,7 @@ export default function RegistrationPanel({onLogin,onStaticContinue,onExit}:{onL
     <Form.Item name="phone" label="Телефон" rules={[{required:true,pattern:/^\+?[0-9\s()\-]{10,18}$/,message:'Укажи телефон в международном формате'}]}><Input placeholder="+7…" inputMode="tel"/></Form.Item>
     <Form.Item name="email" label="E-mail" rules={[{required:true,type:'email',message:'Проверь e-mail'}]}><Input autoComplete="email"/></Form.Item>
     <Form.Item name="password" label="Пароль" rules={[{required:true,min:12,message:'Не менее 12 символов'}]}><Input.Password autoComplete="new-password"/></Form.Item>
+    <Form.Item name="consentAccepted" valuePropName="checked" rules={[{validator:(_,value)=>value===true?Promise.resolve():Promise.reject(new Error('Необходимо согласие на обработку персональных данных'))}]}><Checkbox>Согласен(на) на обработку персональных данных в соответствии с <a href="./personal-data-policy.html" target="_blank" rel="noreferrer">Политикой обработки персональных данных</a> (версия 2026-12-v1).</Checkbox></Form.Item>
     <CaptchaField value={registerCaptcha.captcha} onChange={registerCaptcha.setCaptcha} onRefresh={()=>void registerCaptcha.refresh()} loading={registerCaptcha.loading}/>
     <Button type="primary" htmlType="submit" block loading={busy}>Отправить заявку</Button>
     {isEsiaOptional()&&<><Button block style={{marginTop:8}} onClick={()=>void startEsia()}>Подтвердить через Госуслуги (по желанию)</Button><Text type="secondary" style={{display:'block',fontSize:12,marginTop:6}}>{esiaHint}</Text></>}

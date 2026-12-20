@@ -34,7 +34,7 @@ function mockDb() {
   return { db, state };
 }
 const admin = { userId: 'admin-1', roles: ['ADMIN'] as const };
-const registrationInput = { plotNumber: '120', phone: '+79990000000', email: 'member@example.org', password: 'long-password-123', requestedRole: 'BOARD' };
+const registrationInput = { plotNumber: '120', phone: '+79990000000', email: 'member@example.org', password: 'long-password-123', requestedRole: 'BOARD', consentAccepted: true };
 
 describe('registration lifecycle', () => {
   it('keeps elevated roles pending, reports unconfigured delivery without leaking codes, verifies both contacts, and audits ADMIN approval', async () => {
@@ -49,7 +49,10 @@ describe('registration lifecycle', () => {
     assert.equal(JSON.stringify(result).includes('654321'), false);
     assert.equal(state.users.length, 0);
     assert.equal(state.roles.length, 0);
-    assert.equal(state.audit[0].action, 'AUTH_REGISTRATION_REQUESTED');
+    assert.equal(state.audit.some((item: any) => item.action === 'PDN_CONSENT_GRANTED'), true);
+    assert.equal(state.request.consentPolicyVersion, '2026-12-v1');
+    assert.equal(state.request.consentSource, 'registration');
+    assert.equal(state.audit.some((item: any) => item.action === 'AUTH_REGISTRATION_REQUESTED'), true);
     assert.equal(state.codes.length, 2);
 
     await assert.rejects(() => verifyRegistrationContact(db, { requestId: 'request-1', channel: 'email', code: '000000' }, '192.0.2.20', fixedNow), /VERIFICATION_CODE_INVALID/);
@@ -68,6 +71,14 @@ describe('registration lifecycle', () => {
     assert.equal(decision.elevatedRoleGrantedByAdminApproval, true);
     assert.deepEqual(state.roles.map((item: any) => item.role), ['GARDENER_MEMBER', 'BOARD']);
     assert.equal(state.audit.some((item: any) => item.action === 'AUTH_REGISTRATION_APPROVED'), true);
+  });
+
+
+  it('rejects registration without explicit personal-data consent', async () => {
+    const { db, state } = mockDb();
+    await assert.rejects(() => createRegistration(db, { ...registrationInput, consentAccepted: false }), /PDN_CONSENT_REQUIRED/);
+    assert.equal(state.request, null);
+    assert.equal(state.audit.length, 0);
   });
 
   it('enforces the five-attempt limit and rejects expired codes', async () => {

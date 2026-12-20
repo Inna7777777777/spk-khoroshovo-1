@@ -1,11 +1,12 @@
 import Fastify, { type FastifyRequest } from 'fastify';
-import bcrypt from 'bcryptjs';
-import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
+import { createHash, createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
+import { buildDocumentStoragePath, readStoredDocument, removeStoredDocument, storageDriver, writeStoredDocument } from './services/document-storage.js';
 import { createCaptcha, verifyCaptcha, resolveCaptchaConfig } from './services/captcha.js';
 import { createRegistration, verifyRegistrationContact, listRegistrationRequests, decideRegistration } from './services/registration.js';
+import { transferUnassignedPlot } from './services/plot-allocation.js';
 import { appendAuditLog } from '@spk/audit';
-import { PrismaClient } from '@spk/db';
-import { ROLE_CODES, ROLE_PERMISSIONS, type RoleCode } from '@spk/permissions';
+import { PrismaClient, type Prisma } from '@spk/db';
+import { ROLE_CODES, ROLE_PERMISSIONS, hasPermission, type RoleCode } from '@spk/permissions';
 import type { ChargeCategoryContract } from '@spk/contracts';
 import { authenticateSession, clearSessionCookie, issueSessionToken, setSessionCookie, tryAuthenticateSession, validateLoginPassword } from './middleware/session.js';
 import { requirePermission } from './services/authorization.js';
@@ -14,7 +15,6 @@ import { listCalendarEvents, createCalendarEvent } from './services/calendar.js'
 import { listChannelMessages, createChannelMessage, moderateChannelMessage } from './services/chat.js';
 import { listForumTopics, createForumReply, toggleForumTopicLike } from './services/forum.js';
 import { getMemberCabinet, getNonMemberCabinet, getManagementCabinet } from './services/cabinets.js';
-import { listPlots } from './services/plots.js';
 import { registerWeatherRoutes, getSpkWeatherSafe } from './services/weather.js';
 import { issueCallAccess, startCallRecording, stopCallRecording } from './services/calls.js';
 import { previewClaimDocument, sendClaimDocument, listClaimHistory } from './services/claims.js';
@@ -30,7 +30,41 @@ import { PrismaMaxConversationLinkStore } from './services/max-link-store.js';
 import { oneCStatus, parseOneCFile, syncOneC } from './services/oneC.js';
 import { konturStatus, readKonturReports, syncKontur } from './services/kontur.js';
 import { IMPORT_MIME, MAX_IMPORT_BYTES } from './services/document-import.js';
-import {LANDING_SECTIONS,canEditLandingSection,validateLandingSectionPayload,assertLandingRoleConstraints} from './services/public-landing.js';
+import {LANDING_SECTIONS,canEditLandingSection,validateLandingSectionPayload,savePublicLandingSection} from './services/public-landing.js';
+
+async function bcryptHash(value: string, rounds = 12): Promise<string> {
+  const mod = await import('bcryptjs');
+  const hash = mod.hash ?? mod.default?.hash;
+  if (typeof hash !== 'function') throw new Error('bcryptjs.hash is unavailable');
+  return hash(value, rounds);
+}
+
+type StoredDocumentMeta = { id: string; category: string; documentYear: number | null; plotNumber: string | null };
+async function createStoredDocumentVersion(
+  tx: Prisma.TransactionClient,
+  document: StoredDocumentMeta,
+  input: { fileName: string; mimeType: string; bytes: Buffer; sha256: string; uploadedById: string; versionNo: number },
+) {
+  const driver = storageDriver();
+  const versionId = randomUUID();
+  const storagePath = driver === 'fs' ? buildDocumentStoragePath({
+    documentYear: document.documentYear, category: document.category, plotNumber: document.plotNumber,
+    versionId, versionNo: input.versionNo, fileName: input.fileName,
+  }) : null;
+  if (storagePath) await writeStoredDocument(storagePath, input.bytes);
+  try {
+    return await tx.documentVersion.create({ data: {
+      id: versionId, documentId: document.id, versionNo: input.versionNo,
+      s3Key: storagePath ? 'fs:' + storagePath : 'db:' + input.sha256,
+      storagePath, uploadedById: input.uploadedById, fileName: input.fileName,
+      mimeType: input.mimeType, sizeBytes: input.bytes.length, sha256: input.sha256,
+      content: driver === 'db' ? new Uint8Array(input.bytes) : null,
+    } });
+  } catch (error) {
+    if (storagePath) await removeStoredDocument(storagePath).catch(() => undefined);
+    throw error;
+  }
+}
 
 const prisma = new PrismaClient();
 configureMaxConversationLinkStore(new PrismaMaxConversationLinkStore(prisma));
@@ -112,8 +146,9 @@ app.get('/api/auth/captcha', async (request, reply) => {
 });
 
 app.post('/api/auth/register', async (request, reply) => {
-  const input = body<{ plotNumber?: string; phone?: string; email?: string; password?: string; requestedRole?: string; captcha?: { token?: string; answer?: string; response?: string } }>(request);
+  const input = body<{ plotNumber?: string; phone?: string; email?: string; password?: string; requestedRole?: string; consentAccepted?: boolean; captcha?: { token?: string; answer?: string; response?: string } }>(request);
   try {
+    if (input.consentAccepted !== true) return reply.code(422).send({ error: 'PDN_CONSENT_REQUIRED', message: 'Для регистрации необходимо согласие на обработку персональных данных.' });
     try { if (!await verifyCaptcha(input.captcha ?? {}, request.ip)) return reply.code(400).send({ error: 'CAPTCHA_INVALID' }); }
     catch { return reply.code(503).send({ error: 'CAPTCHA_CONFIGURATION_INVALID' }); }
     return await createRegistration(prisma, input, request.ip);
@@ -177,7 +212,7 @@ app.post('/api/admin/users', async (request, reply) => {
     return reply.code(400).send({ error: 'INVALID_ADMIN_USER_INPUT' });
   }
   try {
-    const passwordHash = await bcrypt.hash(password, 12);
+    const passwordHash = await bcryptHash(password, 12);
     const created = await prisma.$transaction(async tx => {
       const user = await tx.user.create({
         data: { phone, fullName, passwordHash, activeRole,
@@ -212,7 +247,7 @@ app.patch('/api/admin/users/:userId', async (request, reply) => {
     return reply.code(400).send({ error: 'INVALID_ADMIN_USER_INPUT' });
   }
   try {
-    const passwordHash = typeof input.password === 'string' ? await bcrypt.hash(input.password, 12) : undefined;
+    const passwordHash = typeof input.password === 'string' ? await bcryptHash(input.password, 12) : undefined;
     const updated = await prisma.$transaction(async tx => {
       const existing = await tx.user.findUnique({ where: { id: userId }, select: { id: true, phone: true, fullName: true, activeRole: true, roles: { select: { role: true } } } });
       if (!existing) return null;
@@ -297,7 +332,7 @@ app.get('/api/auth/esia/callback', async (request, reply) => {
     return reply.code(message === 'ESIA_NOT_CONFIGURED' ? 503 : 401).send({ error: message });
   }
 });
-app.post('/api/appeals', async (request) => createAppeal(prisma, actor(request), body<{ recipient: 'CHAIRMAN' | 'BOARD'; subject: string; body: string }>(request), request.ip));
+app.post('/api/appeals', async (request,reply) => { try { return await createAppeal(prisma, actor(request), body<{ recipient: 'CHAIRMAN' | 'BOARD'; subject: string; body: string; consentAccepted?: boolean }>(request), request.ip); } catch(error) { if(error instanceof Error&&error.message==='PDN_CONSENT_REQUIRED')return reply.code(422).send({error:'PDN_CONSENT_REQUIRED',message:'Для отправки обращения необходимо согласие на обработку персональных данных.'}); throw error; } });
 app.get('/api/appeals/mine', async (request) => listMyAppeals(prisma, actor(request)));
 app.get('/api/appeals/inbox', async (request) => listAppealsInbox(prisma, actor(request)));
 app.get('/api/appeals/:ticketId', async (request) => {
@@ -444,90 +479,225 @@ app.get('/api/audit', async (request) => {
   });
 });
 
+const PERSONAL_DOCUMENT_CATEGORIES = ['RECEIPT', 'RECONCILIATION', 'CLAIM', 'APPLICATION'];
+const AUDIT_DOCUMENT_CATEGORIES = ['RECEIPT', 'RECONCILIATION', 'CLAIM', 'CONTRACT', 'WORK_ACT', 'AUDIT_ACT', 'BUDGET'];
+const PUBLIC_DOCUMENT_STATUSES = ['APPROVED', 'SIGNED', 'ARCHIVED'];
+const DOCUMENT_CATEGORIES = ['RECEIPT','RECONCILIATION','CLAIM','MEETING_NOTICE','AGENDA','BALLOT','PROTOCOL','AUDIT_ACT','CONTRACT','WORK_ACT','CHARTER','BUDGET','LAND','APPLICATION'];
+const DOCUMENT_STATUSES = ['DRAFT','IN_REVIEW','APPROVED','SIGNED','ARCHIVED'];
+
+async function documentAccessWhere(current: ReturnType<typeof actor>): Promise<Record<string, unknown>> {
+  const roles = current.roles;
+  if (roles.includes('ADMIN') || roles.includes('CHAIRMAN') || roles.includes('BOARD')) return {};
+  if (roles.includes('AUDITOR')) return { category: { in: AUDIT_DOCUMENT_CATEGORIES } };
+  if (roles.includes('ACCOUNTANT')) return { category: { in: ['RECEIPT','RECONCILIATION','CLAIM','CONTRACT','WORK_ACT','BUDGET'] } };
+  const [tenures, ownedPlots] = await Promise.all([
+    prisma.plotTenure.findMany({
+      where: { userId: current.userId, OR: [{ validTo: null }, { validTo: { gt: new Date() } }] },
+      select: { plot: { select: { plotNumber: true } } },
+    }),
+    prisma.plot.findMany({where:{ownerUserId:current.userId},select:{plotNumber:true}}),
+  ]);
+  const ownPlots = [...new Set([...tenures.map(item => item.plot.plotNumber),...ownedPlots.map(item=>item.plotNumber)])];
+  const ownPrivate = {
+    category: { in: PERSONAL_DOCUMENT_CATEGORIES },
+    OR: [
+      { ownerUserId: current.userId },
+      ...(ownPlots.length ? [{ ownerUserId: null, plotNumber: { in: ownPlots } }] : []),
+    ],
+    workflowStatus: { in: PUBLIC_DOCUMENT_STATUSES },
+  };
+  return {
+    AND: [
+      { workflowStatus: { in: PUBLIC_DOCUMENT_STATUSES } },
+      {
+        OR: [
+          { AND: [{ category: { notIn: PERSONAL_DOCUMENT_CATEGORIES } }, { visibleRoles: { has: 'GARDENER_MEMBER' } }] },
+          ownPrivate,
+        ],
+      },
+    ],
+  };
+}
+
+function canManageDocuments(current: ReturnType<typeof actor>): boolean {
+  return current.roles.some(role => ['ADMIN','CHAIRMAN','BOARD'].includes(role));
+}
+
 app.get('/api/documents', async (request) => {
   const current = actor(request);
   requirePermission(current, 'docs:read');
+  const query = request.query as { category?: string; year?: string; status?: string; plotNumber?: string; q?: string };
+  const where: Record<string, any> = await documentAccessWhere(current);
+  const and = Array.isArray(where.AND) ? [...where.AND] : [];
+  if (query.category && DOCUMENT_CATEGORIES.includes(query.category)) and.push({ category: query.category });
+  if (query.year && /^\d{4}$/.test(query.year)) and.push({ documentYear: Number(query.year) });
+  if (query.status && DOCUMENT_STATUSES.includes(query.status)) and.push({ workflowStatus: query.status });
+  if (query.plotNumber?.trim()) and.push({ plotNumber: query.plotNumber.trim() });
+  if (query.q?.trim()) and.push({ OR: [
+    { title: { contains: query.q.trim(), mode: 'insensitive' } },
+    { searchText: { contains: query.q.trim(), mode: 'insensitive' } },
+    { versions: { some: { fileName: { contains: query.q.trim(), mode: 'insensitive' } } } },
+  ] });
+  if (and.length) where.AND = and;
   return prisma.document.findMany({
-    where: { visibleRoles: { hasSome: [...current.roles] } },
-    orderBy: { title: 'asc' },
-    select: { id: true, title: true, category: true, versions: { orderBy: { versionNo: 'desc' }, take: 1, select: { id: true, versionNo: true, fileName: true, mimeType: true, sizeBytes: true, sha256: true, createdAt: true } } },
+    where,
+    orderBy: [{ documentYear: 'desc' }, { title: 'asc' }],
+    select: { id: true, title: true, category: true, workflowStatus: true, documentYear: true, plotNumber: true, ownerUserId: true, versions: { orderBy: { versionNo: 'desc' }, take: 1, select: { id: true, versionNo: true, fileName: true, mimeType: true, sizeBytes: true, sha256: true, createdAt: true } } },
   });
 });
+
 app.post('/api/documents/upload', async (request, reply) => {
   const current = actor(request);
-  requirePermission(current, 'docs:write');
-  const input = body<{ title: string; category: string; fileName: string; mimeType: string; contentBase64: string; documentId?: string; visibleRoles?: string[] }>(request);
-  const fileName = input.fileName?.split(/[\/]/).pop()?.trim() ?? '';
+  const input = body<{ title: string; category: string; fileName: string; mimeType: string; contentBase64: string; documentId?: string; visibleRoles?: string[]; documentYear?: number; plotNumber?: string; ownerUserId?: string }>(request);
+  const auditorUpload = current.roles.includes('AUDITOR') && !canManageDocuments(current);
+  if (auditorUpload) requirePermission(current, 'revision:upload_act');
+  else requirePermission(current, 'docs:write');
+  if (auditorUpload && input.category !== 'AUDIT_ACT') return reply.code(403).send({ error: 'AUDITOR_CAN_UPLOAD_AUDIT_ACT_ONLY' });
+  if (!canManageDocuments(current) && !auditorUpload) return reply.code(403).send({ error: 'FORBIDDEN:documents_write' });
+  const fileName = input.fileName?.split(/[\\/]/).pop()?.trim() ?? '';
   const ext = fileName.split('.').pop()?.toLowerCase() ?? '';
-  const mimeByExt: Record<string, string> = {
-    pdf: 'application/pdf', doc: 'application/msword',
-    docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-    odt: 'application/vnd.oasis.opendocument.text', rtf: 'application/rtf',
-    txt: 'text/plain', md: 'text/markdown',
-    xls: 'application/vnd.ms-excel',
-    xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-    ods: 'application/vnd.oasis.opendocument.spreadsheet',
-    csv: 'text/csv', tsv: 'text/tab-separated-values', json: 'application/json',
-    jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp',
-    heic: 'image/heic', heif: 'image/heif', gif: 'image/gif',
-    bmp: 'image/bmp', tif: 'image/tiff', tiff: 'image/tiff',
-  };
+  const mimeByExt: Record<string, string> = { pdf: 'application/pdf', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', doc: 'application/msword', xls: 'application/vnd.ms-excel' };
   if (!input.title?.trim() || !fileName || !mimeByExt[ext]) return reply.code(400).send({ error: 'DOCUMENT_EXTENSION_NOT_ALLOWED' });
   if (input.mimeType !== mimeByExt[ext]) return reply.code(400).send({ error: 'DOCUMENT_MIME_MISMATCH' });
   if (typeof input.contentBase64 !== 'string' || !/^[A-Za-z0-9+/]*={0,2}$/.test(input.contentBase64) || input.contentBase64.length % 4 !== 0) return reply.code(400).send({ error: 'DOCUMENT_BASE64_INVALID' });
   const bytes = Buffer.from(input.contentBase64, 'base64');
   if (!bytes.length || bytes.length > 15 * 1024 * 1024 || bytes.toString('base64') !== input.contentBase64) return reply.code(400).send({ error: 'DOCUMENT_SIZE_OR_ENCODING_INVALID' });
-  const signature = bytes.subarray(0, 16);
+  if (!DOCUMENT_CATEGORIES.includes(input.category)) return reply.code(400).send({ error: 'DOCUMENT_CATEGORY_INVALID' });
+  if (input.documentYear !== undefined && (!Number.isInteger(input.documentYear) || input.documentYear < 1900 || input.documentYear > 2200)) return reply.code(400).send({ error: 'DOCUMENT_YEAR_INVALID' });
+  const plotNumber = input.plotNumber?.trim() || null;
+  const ownerUserId = input.ownerUserId?.trim() || null;
+  if ((plotNumber || ownerUserId) && !PERSONAL_DOCUMENT_CATEGORIES.includes(input.category)) return reply.code(400).send({ error: 'OWNERSHIP_FIELDS_NOT_ALLOWED_FOR_CATEGORY' });
+  if (ownerUserId && !await prisma.user.findUnique({ where: { id: ownerUserId }, select: { id: true } })) return reply.code(400).send({ error: 'DOCUMENT_OWNER_NOT_FOUND' });
+  if (plotNumber && !await prisma.plot.findUnique({ where: { plotNumber }, select: { id: true } })) return reply.code(400).send({ error: 'DOCUMENT_PLOT_NOT_FOUND' });
+  if (ownerUserId && plotNumber && !await prisma.plotTenure.findFirst({ where: { userId: ownerUserId, plot: { plotNumber }, OR: [{ validTo: null }, { validTo: { gt: new Date() } }] }, select: { id: true } })) return reply.code(400).send({ error: 'DOCUMENT_OWNER_PLOT_MISMATCH' });
   const textPrefix = bytes.subarray(0, Math.min(bytes.length, 8192)).toString('utf8').replace(/^\uFEFF/, '').trimStart();
-  const executableSignature = (signature.length >= 2 && signature[0] === 0x4d && signature[1] === 0x5a)
-    || (signature.length >= 4 && signature[0] === 0x7f && signature.toString('ascii', 1, 4) === 'ELF')
-    || textPrefix.startsWith('#!');
-  const activeMarkup = /^<(?:!doctype\s+html|html\b|script\b|svg\b)/i.test(textPrefix)
-    || /<svg\b[\s\S]{0,8192}(?:<script\b|\bon[a-z]+\s*=|<foreignObject\b)/i.test(textPrefix);
-  if (executableSignature || activeMarkup) return reply.code(400).send({ error: 'DOCUMENT_CONTENT_NOT_ALLOWED' });
-  const allowedCategories = ['CHARTER','PROTOCOL','BUDGET_ESTIMATE','CONTRACT','ACT','REVISION_ACT','LAW_RF','TAX_REPORT'];
-  if (!allowedCategories.includes(input.category)) return reply.code(400).send({ error: 'DOCUMENT_CATEGORY_INVALID' });
+  if ((bytes[0] === 0x4d && bytes[1] === 0x5a) || textPrefix.startsWith('#!') || /^<(?:!doctype\s+html|html\b|script\b|svg\b)/i.test(textPrefix)) return reply.code(400).send({ error: 'DOCUMENT_CONTENT_NOT_ALLOWED' });
   const sha256 = createHash('sha256').update(bytes).digest('hex');
-  const requestedVisibleRoles = input.visibleRoles ?? ROLE_CODES.filter(role => role !== 'ADMIN');
-  const visibleRoles = requestedVisibleRoles.filter((role): role is typeof ROLE_CODES[number] =>
-    ROLE_CODES.includes(role as typeof ROLE_CODES[number]) && (role !== 'ADMIN' || current.roles.includes('ADMIN')));
-  return prisma.$transaction(async (tx) => {
-    const document = input.documentId
-      ? await tx.document.findFirst({ where: { id: input.documentId, visibleRoles: { hasSome: [...current.roles] } } })
-      : await tx.document.create({ data: { title: input.title.trim(), category: input.category as never, visibleRoles: visibleRoles.length ? visibleRoles : [...current.roles], searchText: input.title.trim() } });
-    if (!document) throw new Error('DOCUMENT_NOT_FOUND');
-    const latest = await tx.documentVersion.findFirst({ where: { documentId: document.id }, orderBy: { versionNo: 'desc' }, select: { versionNo: true } });
-    const version = await tx.documentVersion.create({ data: {
-      documentId: document.id, versionNo: (latest?.versionNo ?? 0) + 1,
-      s3Key: 'postgres:' + sha256, uploadedById: current.userId,
-      fileName, mimeType: input.mimeType, sizeBytes: bytes.length, sha256, content: bytes,
-    }, select: { id: true, versionNo: true, fileName: true, mimeType: true, sizeBytes: true, sha256: true, createdAt: true } });
-    await appendAuditLog(tx, { actorId: current.userId, action: 'DOCUMENT_VERSION_UPLOADED', entity: 'DocumentVersion', entityId: version.id, meta: { documentId: document.id, sha256, sizeBytes: bytes.length }, ip: request.ip });
-    return { documentId: document.id, title: document.title, category: document.category, version };
-  });
+  const requestedVisibleRoles = input.visibleRoles ?? ROLE_CODES.filter(role => role !== 'ADMIN' && role !== 'USER_NON_MEMBER');
+  const visibleRoles = requestedVisibleRoles.filter((role): role is typeof ROLE_CODES[number] => ROLE_CODES.includes(role as typeof ROLE_CODES[number]) && (role !== 'ADMIN' || current.roles.includes('ADMIN')));
+  const driver = storageDriver();
+  let createdStoragePath: string | null = null;
+  try {
+    const result = await prisma.$transaction(async (tx) => {
+      const document = input.documentId
+        ? await tx.document.findFirst({ where: { id: input.documentId, ...(canManageDocuments(current) ? {} : { category: 'AUDIT_ACT' }) } })
+        : await tx.document.create({ data: {
+            title: input.title.trim(), category: input.category as never, workflowStatus: 'DRAFT',
+            documentYear: input.documentYear ?? new Date().getFullYear(), plotNumber, ownerUserId,
+            visibleRoles: visibleRoles.length ? visibleRoles : [...current.roles],
+            searchText: input.title.trim() + ' ' + fileName + ' ' + (plotNumber ?? ''),
+          } });
+      if (!document) throw new Error('DOCUMENT_NOT_FOUND');
+      const latest = await tx.documentVersion.findFirst({ where: { documentId: document.id }, orderBy: { versionNo: 'desc' }, select: { versionNo: true } });
+      const versionNo = (latest?.versionNo ?? 0) + 1;
+      const versionId = randomUUID();
+      const storagePath = driver === 'fs' ? buildDocumentStoragePath({
+        documentYear: document.documentYear, category: document.category, plotNumber: document.plotNumber,
+        versionId, versionNo, fileName,
+      }) : null;
+      if (storagePath) {
+        await writeStoredDocument(storagePath, bytes);
+        createdStoragePath = storagePath;
+      }
+      const version = await tx.documentVersion.create({ data: {
+        id: versionId, documentId: document.id, versionNo,
+        s3Key: storagePath ? 'fs:' + storagePath : 'db:' + sha256,
+        storagePath, uploadedById: current.userId, fileName, mimeType: input.mimeType,
+        sizeBytes: bytes.length, sha256, content: driver === 'db' ? new Uint8Array(bytes) : null,
+      }, select: { id: true, versionNo: true, fileName: true, mimeType: true, sizeBytes: true, sha256: true, storagePath: true, createdAt: true } });
+      await appendAuditLog(tx, { actorId: current.userId, action: 'DOCUMENT_VERSION_UPLOADED', entity: 'DocumentVersion', entityId: version.id, meta: { documentId: document.id, sha256, sizeBytes: bytes.length, category: document.category, storageDriver: driver, storagePath }, ip: request.ip });
+      return { documentId: document.id, title: document.title, category: document.category, workflowStatus: document.workflowStatus, version };
+    });
+    return result;
+  } catch (error) {
+    if (createdStoragePath) await removeStoredDocument(createdStoragePath).catch(() => undefined);
+    throw error;
+  }
 });
+
+app.patch('/api/documents/:documentId', async (request, reply) => {
+  const current = actor(request);
+  const { documentId } = request.params as { documentId: string };
+  const input = body<{ workflowStatus?: string; title?: string; documentYear?: number | null; plotNumber?: string | null; ownerUserId?: string | null }>(request);
+  const existing = await prisma.document.findUnique({ where: { id: documentId } });
+  if (!existing) return reply.code(404).send({ error: 'DOCUMENT_NOT_FOUND' });
+  const auditorCanSee = current.roles.includes('AUDITOR') && AUDIT_DOCUMENT_CATEGORIES.includes(existing.category);
+  if (!canManageDocuments(current)) return reply.code(403).send({ error: auditorCanSee ? 'AUDITOR_READ_ONLY' : 'FORBIDDEN:documents_manage' });
+  if (input.workflowStatus && !DOCUMENT_STATUSES.includes(input.workflowStatus)) return reply.code(400).send({ error: 'DOCUMENT_STATUS_INVALID' });
+  if (input.documentYear !== undefined && input.documentYear !== null && (!Number.isInteger(input.documentYear) || input.documentYear < 1900 || input.documentYear > 2200)) return reply.code(400).send({ error: 'DOCUMENT_YEAR_INVALID' });
+  const updated = await prisma.document.update({ where: { id: documentId }, data: {
+    ...(input.workflowStatus ? { workflowStatus: input.workflowStatus as never } : {}),
+    ...(input.title?.trim() ? { title: input.title.trim() } : {}),
+    ...(input.documentYear !== undefined ? { documentYear: input.documentYear } : {}),
+    ...(input.plotNumber !== undefined ? { plotNumber: input.plotNumber?.trim() || null } : {}),
+    ...(input.ownerUserId !== undefined ? { ownerUserId: input.ownerUserId || null } : {}),
+  } });
+  await appendAuditLog(prisma, { actorId: current.userId, action: 'DOCUMENT_METADATA_UPDATED', entity: 'Document', entityId: updated.id, meta: { before: { workflowStatus: existing.workflowStatus, title: existing.title }, after: { workflowStatus: updated.workflowStatus, title: updated.title } }, ip: request.ip });
+  return updated;
+});
+
 app.get('/api/documents/:documentId/download', async (request, reply) => {
   const current = actor(request);
   requirePermission(current, 'docs:read');
   const { documentId } = request.params as { documentId: string };
-  const document = await prisma.document.findFirst({ where: { id: documentId, visibleRoles: { hasSome: [...current.roles] } } });
+  const access = await documentAccessWhere(current) as any;
+  const document = await prisma.document.findFirst({ where: { AND: [{ id: documentId }, access] } });
   if (!document) return reply.code(404).send({ error: 'DOCUMENT_NOT_FOUND' });
   const version = await prisma.documentVersion.findFirst({ where: { documentId }, orderBy: { versionNo: 'desc' } });
-  if (!version?.content || !version.fileName || !version.mimeType) return reply.code(404).send({ error: 'DOCUMENT_CONTENT_NOT_FOUND' });
-  const bytes = Buffer.from(version.content);
+  if (!version?.fileName || !version.mimeType) return reply.code(404).send({ error: 'DOCUMENT_CONTENT_NOT_FOUND' });
+  let bytes: Buffer;
+  try {
+    if (version.storagePath) bytes = await readStoredDocument(version.storagePath);
+    else if (version.content) bytes = Buffer.from(version.content);
+    else return reply.code(404).send({ error: 'DOCUMENT_CONTENT_NOT_FOUND' });
+  } catch {
+    return reply.code(404).send({ error: 'DOCUMENT_STORAGE_FILE_NOT_FOUND' });
+  }
   const actualHash = createHash('sha256').update(bytes).digest('hex');
-  if (actualHash !== version.sha256) return reply.code(409).send({ error: 'DOCUMENT_INTEGRITY_CHECK_FAILED' });
-  return { fileName: version.fileName, mimeType: version.mimeType, sizeBytes: version.sizeBytes, sha256: actualHash, contentBase64: bytes.toString('base64') };
+  if (actualHash !== version.sha256 || (version.sizeBytes !== null && bytes.length !== version.sizeBytes)) return reply.code(409).send({ error: 'DOCUMENT_INTEGRITY_CHECK_FAILED' });
+  return { fileName: version.fileName, mimeType: version.mimeType, sizeBytes: bytes.length, sha256: actualHash, contentBase64: bytes.toString('base64') };
 });
 
-app.get('/api/plots', async (request) => listPlots(prisma, actor(request)));
 
 
 
 // Integration endpoints are session-protected by the global preHandler and require an explicit permission.
 app.get('/api/integrations/status', async (request) => {
   requirePermission(actor(request), 'integrations:manage');
-  return { oneC: oneCStatus(), kontur: konturStatus() };
+  const configured = (names: string[]) => names.every(name => Boolean(process.env[name]?.trim()));
+  const flag = (name: string) => process.env[name] === 'true';
+  const cameraSettings = await prisma.publicLandingSection.findUnique({ where: { section: 'gateCameras' }, select: { content: true } });
+  const cameraItems = cameraSettings?.content && typeof cameraSettings.content === 'object' && !Array.isArray(cameraSettings.content)
+    ? (cameraSettings.content as { items?: Array<{ url?: unknown }> }).items ?? [] : [];
+  const cameraConfigured = (id: 'central' | 'fire', envName: string) =>
+    Boolean(cameraItems.find(item => (item as { id?: string }).id === id && typeof item.url === 'string' && Boolean(safePublicHttpsUrl(item.url))) ||
+      safePublicHttpsUrl(process.env[envName]));
+  const moduleStatus = (enabled: boolean, required: string[], flagName?: string) => ({
+    status: enabled && configured(required) ? 'configured' : 'not_configured',
+    enabled,
+    missing: [...(!enabled && flagName ? [flagName] : []), ...required.filter(name => !process.env[name]?.trim())],
+  });
+  return {
+    oneC: oneCStatus(),
+    kontur: konturStatus(),
+    modules: {
+      weather: { status: 'configured', enabled: true, provider: 'Open-Meteo', keyRequired: false },
+      chat: { status: 'configured', enabled: true, provider: 'internal', keyRequired: false },
+      forum: { status: 'configured', enabled: true, provider: 'internal', keyRequired: false },
+      livekit: moduleStatus(true, ['LIVEKIT_API_KEY', 'LIVEKIT_API_SECRET', 'LIVEKIT_URL']),
+      cameras: {
+        status: cameraConfigured('central', 'CAM_CENTRAL_GATE_URL') && cameraConfigured('fire', 'CAM_FIRE_GATE_URL') ? 'configured' : 'not_configured',
+        enabled: true,
+        central: cameraConfigured('central', 'CAM_CENTRAL_GATE_URL'),
+        fire: cameraConfigured('fire', 'CAM_FIRE_GATE_URL'),
+        provider: 'MediaMTX / go2rtc',
+      },
+      max: moduleStatus(flag('MAX_BOT_ENABLED'), ['MAX_BOT_TOKEN', 'MAX_API_BASE_URL', 'MAX_WEBHOOK_SECRET'], 'MAX_BOT_ENABLED'),
+      whatsapp: moduleStatus(flag('WHATSAPP_ENABLED'), ['WHATSAPP_ACCESS_TOKEN', 'WHATSAPP_PHONE_NUMBER_ID', 'WHATSAPP_WEBHOOK_VERIFY_TOKEN', 'WHATSAPP_APP_SECRET', 'WHATSAPP_API_BASE_URL'], 'WHATSAPP_ENABLED'),
+      vk: moduleStatus(flag('VK_BOT_ENABLED'), ['VK_GROUP_TOKEN', 'VK_API_VERSION', 'VK_CALLBACK_SECRET'], 'VK_BOT_ENABLED'),
+      telegram: moduleStatus(flag('TELEGRAM_BOT_ENABLED'), ['TELEGRAM_BOT_TOKEN', 'TELEGRAM_WEBHOOK_SECRET', 'TELEGRAM_API_BASE_URL'], 'TELEGRAM_BOT_ENABLED'),
+    },
+  };
 });
 app.post('/api/integrations/1c/import', async (request, reply) => {
   const current = actor(request); requirePermission(current, 'integrations:manage');
@@ -561,8 +731,8 @@ app.post('/api/integrations/1c/import', async (request, reply) => {
     const periods = old.periods && typeof old.periods === 'object' && !Array.isArray(old.periods) ? old.periods as Record<string, unknown> : {};
     const content = { ...old, periods: { ...periods, [input.periodId]: period } };
     const result = await tx.publicLandingSection.upsert({ where: { section: input.section }, create: { section: input.section, content: content as never, updatedById: current.userId }, update: { content: content as never, updatedById: current.userId } });
-    const document = await tx.document.create({ data: { title: fileName + ' — ' + period.label, category: 'BUDGET_ESTIMATE', visibleRoles: [...current.roles], searchText: fileName + ' ' + input.periodId } });
-    const version = await tx.documentVersion.create({ data: { documentId: document.id, versionNo: 1, s3Key: 'postgres:' + parsed.sha256, uploadedById: current.userId, fileName, mimeType: input.mimeType, sizeBytes: bytes.length, sha256: parsed.sha256, content: bytes } });
+    const document = await tx.document.create({ data: { title: fileName + ' — ' + period.label, category: 'BUDGET', documentYear: Number(input.periodId.slice(0, 4)), visibleRoles: [...current.roles], searchText: fileName + ' ' + input.periodId } });
+    const version = await createStoredDocumentVersion(tx, document, { fileName, mimeType: input.mimeType, bytes, sha256: parsed.sha256, uploadedById: current.userId, versionNo: 1 });
     await appendAuditLog(tx, { actorId: current.userId, action: 'ONEC_FILE_IMPORTED', entity: 'PublicLandingSection', entityId: input.section, meta: { periodId: input.periodId, sha256: parsed.sha256, fileName, rows: lines.length, documentId: document.id, versionId: version.id }, ip: request.ip });
     return { ...result, documentId: document.id, versionId: version.id };
   });
@@ -586,7 +756,7 @@ app.post('/api/integrations/kontur/sync', async (request) => {
 });
 app.post('/api/integrations/documents/import', async (request, reply) => {
   const current = actor(request); requirePermission(current, 'integrations:manage');
-  const input = body<{ fileName: string; mimeType: string; contentBase64: string; title?: string; periodId?: string; category?: 'PROTOCOL'|'TAX_REPORT'|'BUDGET_ESTIMATE' }>(request);
+  const input = body<{ fileName: string; mimeType: string; contentBase64: string; title?: string; periodId?: string; category?: 'PROTOCOL'|'TAX_REPORT'|'BUDGET' }>(request);
   const fileName = input.fileName?.split(/[\/]/).pop()?.trim() ?? '';
   const ext = fileName.split('.').pop()?.toLowerCase() ?? '';
   const allowed: Record<string,string> = { ...IMPORT_MIME, pdf:'application/pdf' };
@@ -597,10 +767,10 @@ app.post('/api/integrations/documents/import', async (request, reply) => {
   if (!bytes.length || bytes.length > MAX_IMPORT_BYTES || bytes.toString('base64') !== input.contentBase64) return reply.code(400).send({ error: 'DOCUMENT_SIZE_OR_ENCODING_INVALID' });
   if (ext === 'pdf' && bytes.subarray(0, 5).toString('ascii') !== '%PDF-') return reply.code(400).send({ error: 'DOCUMENT_INVALID_PDF' });
   const sha256 = createHash('sha256').update(bytes).digest('hex');
-  const category = input.category ?? (ext === 'pdf' ? 'PROTOCOL' : 'BUDGET_ESTIMATE');
+  const category = input.category === 'TAX_REPORT' ? 'BUDGET' : input.category ?? (ext === 'pdf' ? 'PROTOCOL' : 'BUDGET');
   const result = await prisma.$transaction(async tx => {
-    const document = await tx.document.create({ data: { title: (input.title ?? fileName).trim() + (input.periodId ? ' — ' + input.periodId : ''), category, visibleRoles: [...current.roles], searchText: fileName + ' ' + (input.periodId ?? '') } });
-    const version = await tx.documentVersion.create({ data: { documentId: document.id, versionNo: 1, s3Key: 'postgres:' + sha256, uploadedById: current.userId, fileName, mimeType: input.mimeType, sizeBytes: bytes.length, sha256, content: bytes } });
+    const document = await tx.document.create({ data: { title: (input.title ?? fileName).trim() + (input.periodId ? ' — ' + input.periodId : ''), category, documentYear: input.periodId && /^\\d{4}/.test(input.periodId) ? Number(input.periodId.slice(0, 4)) : new Date().getFullYear(), visibleRoles: [...current.roles], searchText: fileName + ' ' + (input.periodId ?? '') } });
+    const version = await createStoredDocumentVersion(tx, document, { fileName, mimeType: input.mimeType, bytes, sha256, uploadedById: current.userId, versionNo: 1 });
     await appendAuditLog(tx, { actorId: current.userId, action: 'INTEGRATION_DOCUMENT_IMPORTED', entity: 'DocumentVersion', entityId: version.id, meta: { documentId: document.id, sha256, sizeBytes: bytes.length, fileName, periodId: input.periodId ?? null }, ip: request.ip });
     return { documentId: document.id, title: document.title, category: document.category, sha256, sizeBytes: bytes.length, uploadedAt: version.createdAt };
   });
@@ -617,28 +787,233 @@ app.post('/api/integrations/kontur/receipts', async (request, reply) => {
   if (bytes.subarray(0, 5).toString('ascii') !== '%PDF-') return reply.code(400).send({ error: 'KONTUR_RECEIPT_INVALID_PDF' });
   const sha256 = createHash('sha256').update(bytes).digest('hex');
   const result = await prisma.$transaction(async tx => {
-    const document = await tx.document.create({ data: { title: (input.title ?? fileName).trim() + (input.periodId ? ' — ' + input.periodId : ''), category: 'TAX_REPORT', visibleRoles: [...current.roles], searchText: fileName } });
-    const version = await tx.documentVersion.create({ data: { documentId: document.id, versionNo: 1, s3Key: 'postgres:' + sha256, uploadedById: current.userId, fileName, mimeType: input.mimeType, sizeBytes: bytes.length, sha256, content: bytes } });
+    const document = await tx.document.create({ data: { title: (input.title ?? fileName).trim() + (input.periodId ? ' — ' + input.periodId : ''), category: 'BUDGET', documentYear: input.periodId && /^\\d{4}/.test(input.periodId) ? Number(input.periodId.slice(0, 4)) : new Date().getFullYear(), visibleRoles: [...current.roles], searchText: fileName } });
+    const version = await createStoredDocumentVersion(tx, document, { fileName, mimeType: input.mimeType, bytes, sha256, uploadedById: current.userId, versionNo: 1 });
     await appendAuditLog(tx, { actorId: current.userId, action: 'KONTUR_RECEIPT_UPLOADED', entity: 'DocumentVersion', entityId: version.id, meta: { sha256, sizeBytes: bytes.length }, ip: request.ip });
     return { documentId: document.id, title: document.title, sha256, sizeBytes: bytes.length, uploadedAt: version.createdAt };
   });
   return result;
 });
 
-app.get('/api/public/landing',async()=>{const [stored,weather,meetings]=await Promise.all([
+function parsePlotCsv(text:string):string[][]{
+ const rows:string[][]=[];let row:string[]=[],cell='',quoted=false;
+ for(let i=0;i<text.length;i++){const ch=text[i]!;
+  if(quoted&&ch==='"'&&text[i+1]==='"'){cell+='"';i++;continue;}
+  if(ch==='"'){quoted=!quoted;continue;}
+  if(ch===','&&!quoted){row.push(cell);cell='';continue;}
+  if((ch==='\\n'||ch==='\\r')&&!quoted){if(ch==='\\r'&&text[i+1]==='\\n')i++;row.push(cell);if(row.some(value=>value.trim()))rows.push(row);row=[];cell='';continue;}
+  cell+=ch;
+ }
+ if(quoted)throw new Error('CSV_UNCLOSED_QUOTE');
+ row.push(cell);if(row.some(value=>value.trim()))rows.push(row);
+ return rows;
+}
+function normalizePlotImport(input:unknown){
+ if(!input||typeof input!=='object'||Array.isArray(input))throw new Error('PLOT_IMPORT_ROW_INVALID');
+ const row=input as Record<string,unknown>;
+ const plotNumber=String(row.plot_number??row.plotNumber??'').trim();
+ const lineName=String(row.line_name??row.lineName??'').trim()||null;
+ const areaRaw=row.area_sqm??row.areaSqm;const areaSqm=areaRaw===''||areaRaw===null||areaRaw===undefined?null:Number(String(areaRaw).replace(',','.'));
+ const cadastralNumber=String(row.cadastral_number??row.cadastralNumber??'').trim()||null;
+ const status=String(row.status??'UNASSIGNED').trim()||'UNASSIGNED';
+ const ownerPhone=String(row.owner_phone??row.ownerPhone??'').trim()||null;
+ const ownerFullName=String(row.owner_full_name??row.ownerFullName??'').trim()||null;
+ const directRaw=row.direct_power_contract??row.directPowerContract;
+ const directPowerContract=directRaw===true||String(directRaw).toLowerCase()==='true'||String(directRaw)==='1'||String(directRaw).toLowerCase()==='да';
+ const powerAccount=String(row.power_account??row.powerAccount??'').trim()||null;
+ const membershipRaw=row.membership_date??row.membershipDate;
+ const membershipDate=membershipRaw?new Date(String(membershipRaw)):null;
+ const note=String(row.note??row.boardNote??'').trim()||null;
+ const statuses=['OCCUPIED_MEMBER','OCCUPIED_NON_MEMBER','UNASSIGNED','COMMON_LAND','DISPUTED','UNVERIFIED','AVAILABLE','ASSIGNED','RESERVED','INACTIVE'];
+ const errors:string[]=[];
+ if(!/^\\d{1,4}$/.test(plotNumber)||Number(plotNumber)<1||Number(plotNumber)>283)errors.push('plot_number: ожидается номер 1–283');
+ if(areaSqm!==null&&(!Number.isFinite(areaSqm)||areaSqm<=0))errors.push('area_sqm: требуется положительное число');
+ if(cadastralNumber&&!/^50:\\d{2}:\\d{7}:\\d{3}$/.test(cadastralNumber))errors.push('cadastral_number: неверный формат');
+ if(!statuses.includes(status))errors.push('status: неизвестный статус');
+ if(ownerPhone&&!/^\\+[1-9]\\d{7,14}$/.test(ownerPhone))errors.push('owner_phone: неверный формат телефона');
+ if(membershipDate&&Number.isNaN(membershipDate.getTime()))errors.push('membership_date: неверная дата');
+ return {plotNumber,lineName,areaSqm,cadastralNumber,status,ownerPhone,ownerFullName,directPowerContract,powerAccount,membershipDate,note,errors};
+}
+async function readPlotImportRows(input:{csvText?:string;rows?:unknown[]}){
+ if(Array.isArray(input.rows))return input.rows.map(normalizePlotImport);
+ if(typeof input.csvText!=='string'||!input.csvText.trim())throw new Error('PLOT_IMPORT_FILE_REQUIRED');
+ const parsed=parsePlotCsv(input.csvText.replace(/^\\uFEFF/,''));
+ if(!parsed.length)throw new Error('PLOT_IMPORT_FILE_REQUIRED');
+ const headers=parsed[0]!.map(value=>value.trim().toLowerCase());
+ const required=['plot_number','line_name','area_sqm','cadastral_number','status','owner_phone','owner_full_name','direct_power_contract','power_account','membership_date','note'];
+ if(!required.every(key=>headers.includes(key)))throw new Error('PLOT_IMPORT_HEADERS_INVALID');
+ return parsed.slice(1).map(values=>normalizePlotImport(Object.fromEntries(headers.map((key,index)=>[key,values[index]??'']))));
+}
+app.post('/api/plots/import/preview',async(request)=>{
+ const current=actor(request);requirePermission(current,'plots:write');
+ const rows=await readPlotImportRows(body<{csvText?:string;rows?:unknown[]}>(request));
+ const existing=await prisma.plot.findMany({where:{plotNumber:{in:rows.map(row=>row.plotNumber)}},select:{plotNumber:true,lineName:true,areaSqm:true,cadastralNumber:true,status:true,ownerPhone:true,ownerFullName:true,directPowerContract:true,powerAccount:true,membershipDate:true,boardNote:true}});
+ const byNumber=new Map(existing.map(row=>[row.plotNumber,row]));
+ return {new:rows.filter(row=>!row.errors.length&&!byNumber.has(row.plotNumber)),updated:rows.filter(row=>!row.errors.length&&byNumber.has(row.plotNumber)),errors:rows.flatMap((row,index)=>row.errors.map(error=>({row:index+2,plotNumber:row.plotNumber,error})))};
+});
+app.post('/api/plots/import',async(request,reply)=>{
+ const current=actor(request);requirePermission(current,'plots:write');
+ const rows=await readPlotImportRows(body<{csvText?:string;rows?:unknown[]}>(request));
+ const errors=rows.flatMap((row,index)=>row.errors.map(error=>({row:index+2,plotNumber:row.plotNumber,error})));
+ if(errors.length)return reply.code(400).send({error:'PLOT_IMPORT_VALIDATION_FAILED',errors});
+ const result=await prisma.$transaction(async tx=>{
+  let created=0,updated=0,linked=0;
+  for(const row of rows){
+   const existing=await tx.plot.findUnique({where:{plotNumber:row.plotNumber},select:{id:true,ownerUserId:true}});
+   const matchedUser=row.ownerPhone?await tx.user.findUnique({where:{phone:row.ownerPhone},select:{id:true}}):null;
+   const ownerUserId=existing?.ownerUserId??matchedUser?.id??null;
+   const data={lineName:row.lineName,areaSqm:row.areaSqm,cadastralNumber:row.cadastralNumber,status:row.status as never,ownerPhone:row.ownerPhone,ownerFullName:row.ownerFullName,directPowerContract:row.directPowerContract,powerAccount:row.powerAccount,membershipDate:row.membershipDate,boardNote:row.note,ownerUserId};
+   await tx.plot.upsert({where:{plotNumber:row.plotNumber},create:{plotNumber:row.plotNumber,...data},update:data});
+   if(!existing)created++;else updated++;
+   if(matchedUser&&!existing?.ownerUserId)linked++;
+  }
+  await appendAuditLog(tx,{actorId:current.userId,action:'PLOT_REGISTRY_IMPORTED',entity:'PlotRegistry',meta:{rows:rows.length,created,updated,linked},ip:request.ip});
+  return {rows:rows.length,created,updated,linked};
+ });
+ return result;
+});
+
+app.get('/api/plots/available',async(request)=>{actor(request);return prisma.plot.findMany({where:{status:'UNASSIGNED'},orderBy:{plotNumber:'asc'},select:{plotNumber:true,lineName:true,areaSqm:true,distributionStage:true}});});
+
+app.get('/api/plots', async (request) => {
+  const current = actor(request);
+  const canReadAll = hasPermission([current.activeRole], 'plots:read_all');
+  if (!canReadAll) requirePermission(current, 'plots:read_own');
+  const rows = await prisma.plot.findMany({
+    where: canReadAll ? undefined : { OR: [
+      { ownerUserId: current.userId },
+      { tenures: { some: { userId: current.userId, OR: [{ validTo: null }, { validTo: { gt: new Date() } }] } } },
+    ] },
+    select: {
+      id: true, plotNumber: true, street: true, lineName: true, areaSotka: true, areaSqm: true,
+      status: true, distributionStage:true, cadastralNumber: true, ownerUserId: true, membershipDate: true, exclusionDate: true,
+      contributionFactor: true, powerAccount: true, directPowerContract: true,
+      ...(canReadAll ? { boardNote: true, ownerPhone: true, ownerFullName: true, owner: { select: { id: true, fullName: true, phone: true } } } : {}),
+    },
+  });
+  return rows.sort((a,b)=>a.plotNumber.localeCompare(b.plotNumber,'ru',{numeric:true,sensitivity:'base'}));
+});
+
+app.post('/api/plots/generate-grid', async (request) => {
+  const current = actor(request);
+  requirePermission(current, 'plots:write');
+  return prisma.$transaction(async tx => {
+    const result = await tx.plot.createMany({
+      data: Array.from({length:283},(_,index)=>({plotNumber:String(index+1),status:'UNASSIGNED' as never})),
+      skipDuplicates: true,
+    });
+    const normalized = await tx.plot.updateMany({
+      where:{status:'UNVERIFIED',ownerUserId:null,ownerPhone:null,ownerFullName:null,cadastralNumber:null,lineName:null,areaSqm:null,street:null,powerAccount:null,boardNote:null},
+      data:{status:'UNASSIGNED'},
+    });
+    await appendAuditLog(tx,{actorId:current.userId,action:'PLOT_GRID_GENERATED',entity:'PlotRegistry',entityId:'1-283',meta:{requested:283,created:result.count,emptyCardsNormalized:normalized.count},ip:request.ip});
+    return {requested:283,created:result.count,emptyCardsNormalized:normalized.count};
+  });
+});
+
+app.post('/api/plots/:plotNumber/allocation-application',async(request,reply)=>{
+ const current=actor(request);requirePermission(current,'plots:read_own');
+ const input=body<{body?:string;consentAccepted?:boolean}>(request);
+ if(input.consentAccepted!==true)return reply.code(422).send({error:'PDN_CONSENT_REQUIRED',message:'Для подачи заявления необходимо согласие на обработку персональных данных.'});
+ const textValue=input.body?.trim()??'';
+ if(!textValue)return reply.code(400).send({error:'PLOT_APPLICATION_TEXT_REQUIRED'});
+ const {plotNumber}=request.params as {plotNumber:string};
+ return prisma.$transaction(async tx=>{
+  const plot=await tx.plot.findUnique({where:{plotNumber},select:{id:true,status:true,distributionStage:true}});
+  if(!plot||plot.status!=='UNASSIGNED')return reply.code(409).send({error:'PLOT_NOT_AVAILABLE'});
+  const ticket=await tx.ticket.create({data:{authorId:current.userId,subject:'Заявка на свободный участок №'+plotNumber,body:textValue}});
+  const consentAt=new Date();
+  await tx.user.update({where:{id:current.userId},data:{consentAcceptedAt:consentAt,consentPolicyVersion:'2026-12-v1',consentSource:'plot_allocation_application'}});
+  await appendAuditLog(tx,{actorId:current.userId,action:'PDN_CONSENT_GRANTED',entity:'User',entityId:current.userId,meta:{policyVersion:'2026-12-v1',source:'plot_allocation_application'},ip:request.ip});
+  await tx.plot.update({where:{id:plot.id},data:{distributionStage:'APPLICATION_SUBMITTED'}});
+  await appendAuditLog(tx,{actorId:current.userId,action:'PLOT_ALLOCATION_APPLICATION_SUBMITTED',entity:'Plot',entityId:plot.id,meta:{plotNumber,ticketId:ticket.id},ip:request.ip});
+  return {submitted:true,ticketId:ticket.id};
+ });
+});
+
+app.post('/api/plots/:plotNumber/transfer',async(request,reply)=>{
+ const {plotNumber}=request.params as {plotNumber:string};
+ try{return await transferUnassignedPlot(prisma,actor(request),plotNumber,body<import('./services/plot-allocation.js').PlotTransferInput>(request),request.ip);}
+ catch(error){
+  const code=error instanceof Error?error.message:'PLOT_TRANSFER_FAILED';
+  const status=code.startsWith('FORBIDDEN:')?403:code==='PDN_CONSENT_REQUIRED'?422:code==='PLOT_NOT_FOUND'?404:code==='PLOT_NOT_UNASSIGNED'||code==='PLOT_TRANSFER_NAME_MISMATCH'?409:400;
+  return reply.code(status).send({error:code,message:code==='PDN_CONSENT_REQUIRED'?'Для оформления передачи необходимо согласие правообладателя на обработку персональных данных.':code==='PLOT_TRANSFER_NAME_MISMATCH'?'Этот телефон уже связан с другой записью ФИО. Проверь данные перед передачей участка.':undefined});
+ }
+});
+
+app.patch('/api/plots/:plotNumber', async (request, reply) => {
+  const current = actor(request);
+  requirePermission(current, 'plots:write');
+  const {plotNumber}=request.params as {plotNumber:string};
+  const input=body<{
+    lineName?:string|null; street?:string|null; areaSqm?:number|null; cadastralNumber?:string|null;
+    status?:'UNVERIFIED'|'AVAILABLE'|'ASSIGNED'|'RESERVED'|'DISPUTED'|'INACTIVE'|'OCCUPIED_MEMBER'|'OCCUPIED_NON_MEMBER'|'UNASSIGNED'|'COMMON_LAND';
+    distributionStage?:'AVAILABLE_FOR_ALLOCATION'|'APPLICATION_SUBMITTED'|'BOARD_REVIEW'|'TRANSFERRED';
+    ownerUserId?:string|null; ownerPhone?:string|null; ownerFullName?:string|null; membershipDate?:string|null; exclusionDate?:string|null;
+    contributionFactor?:number; powerAccount?:string|null; directPowerContract?:boolean; boardNote?:string|null; consentAccepted?:boolean;
+  }>(request);
+  if(input.areaSqm!==undefined&&input.areaSqm!==null&&(!Number.isFinite(input.areaSqm)||input.areaSqm<=0))return reply.code(400).send({error:'INVALID_PLOT_AREA'});
+  if(input.cadastralNumber&&!/^50:\\d{2}:\\d{7}:\\d{3}$/.test(input.cadastralNumber))return reply.code(400).send({error:'INVALID_CADASTRAL_NUMBER'});
+  if(input.contributionFactor!==undefined&&(!Number.isFinite(input.contributionFactor)||input.contributionFactor<=0||input.contributionFactor>100))return reply.code(400).send({error:'INVALID_CONTRIBUTION_FACTOR'});
+  const contactFieldsChanged=input.ownerPhone!==undefined||input.ownerFullName!==undefined;
+  if(contactFieldsChanged&&input.consentAccepted!==true)return reply.code(422).send({error:'PDN_CONSENT_REQUIRED',message:'Для изменения ФИО или телефона правообладателя необходимо согласие на обработку персональных данных.'});
+  const date=(value:string|null|undefined)=>value?new Date(value):null;
+  const membershipDate=date(input.membershipDate),exclusionDate=date(input.exclusionDate);
+  if((input.membershipDate&&!membershipDate?.getTime())||(input.exclusionDate&&!exclusionDate?.getTime()))return reply.code(400).send({error:'INVALID_MEMBERSHIP_DATE'});
+  const data={
+    ...(input.lineName!==undefined?{lineName:input.lineName?.trim()||null}:{}),
+    ...(input.street!==undefined?{street:input.street?.trim()||null}:{}),
+    ...(input.areaSqm!==undefined?{areaSqm:input.areaSqm}:{}),
+    ...(input.cadastralNumber!==undefined?{cadastralNumber:input.cadastralNumber?.trim()||null}:{}),
+    ...(input.status!==undefined?{status:input.status as never}:{}),
+    ...(input.distributionStage!==undefined?{distributionStage:input.distributionStage as never}:{}),
+    ...(input.ownerUserId!==undefined?{ownerUserId:input.ownerUserId||null}:{}),
+    ...(input.ownerPhone!==undefined?{ownerPhone:input.ownerPhone?.trim()||null}:{}),
+    ...(input.ownerFullName!==undefined?{ownerFullName:input.ownerFullName?.trim()||null}:{}),
+    ...(input.membershipDate!==undefined?{membershipDate}:{}),
+    ...(input.exclusionDate!==undefined?{exclusionDate}:{}),
+    ...(input.contributionFactor!==undefined?{contributionFactor:input.contributionFactor}:{}),
+    ...(input.powerAccount!==undefined?{powerAccount:input.powerAccount?.trim()||null}:{}),
+    ...(input.directPowerContract!==undefined?{directPowerContract:input.directPowerContract}:{}),
+    ...(input.boardNote!==undefined?{boardNote:input.boardNote?.trim()||null}:{}),
+  };
+  return prisma.$transaction(async tx=>{
+    const existing=await tx.plot.findUnique({where:{plotNumber},select:{id:true,status:true,ownerUserId:true}});
+    if(!existing)return reply.code(404).send({error:'PLOT_NOT_FOUND'});
+    const saved=await tx.plot.update({where:{plotNumber},data});
+    if(contactFieldsChanged){
+      const consentAt=new Date();
+      if(existing.ownerUserId)await tx.user.update({where:{id:existing.ownerUserId},data:{consentAcceptedAt:consentAt,consentPolicyVersion:'2026-12-v1',consentSource:'plot_edit'}});
+      await appendAuditLog(tx,{actorId:current.userId,action:'PDN_CONSENT_GRANTED',entity:existing.ownerUserId?'User':'Plot',entityId:existing.ownerUserId??saved.id,meta:{policyVersion:'2026-12-v1',source:'plot_edit'},ip:request.ip});
+    }
+    if(input.status!==undefined&&existing.status!==input.status){
+      await tx.plotStatusHistory.create({data:{plotId:existing.id,fromStatus:existing.status,toStatus:input.status as never,reason:'Изменение статуса в реестре участков',changedById:current.userId}});
+    }
+    await appendAuditLog(tx,{actorId:current.userId,action:'PLOT_UPDATED',entity:'Plot',entityId:saved.id,meta:{plotNumber,fields:Object.keys(data)},ip:request.ip});
+    return saved;
+  });
+});
+
+app.post('/api/privacy/consent/revoke',async(request)=>{
+ const current=actor(request);
+ return prisma.$transaction(async tx=>{
+  await tx.user.update({where:{id:current.userId},data:{consentAcceptedAt:null,consentPolicyVersion:null,consentSource:'revoked'}});
+  await appendAuditLog(tx,{actorId:current.userId,action:'PDN_CONSENT_REVOKED',entity:'User',entityId:current.userId,meta:{source:'account_privacy_settings'},ip:request.ip});
+  return {revoked:true,message:'Отзыв согласия зафиксирован. Обработка, для которой сохраняется иное законное основание, может продолжаться в пределах закона.'};
+ });
+});
+
+app.get('/api/public/landing',async()=>{const [stored,weather,meetings,plotsWithRights]=await Promise.all([
  prisma.publicLandingSection.findMany({where:{section:{in:[...LANDING_SECTIONS]}},select:{section:true,content:true,updatedAt:true}}),
  getSpkWeatherSafe(),
- prisma.meeting.findMany({where:{startsAt:{gte:new Date()}},orderBy:{startsAt:'asc'},take:10,select:{id:true,title:true,startsAt:true,endsAt:true,form:true}})
-]);const content=Object.fromEntries(stored.map(x=>[x.section,x.content])) as Record<string,any>;if(!content.gateCameras){content.gateCameras={items:[{id:'central',label:'Центральные ворота',mode:'hls',url:safePublicHttpsUrl(process.env.CAM_CENTRAL_GATE_URL)},{id:'fire',label:'Пожарные ворота',mode:'hls',url:safePublicHttpsUrl(process.env.CAM_FIRE_GATE_URL)}]};}if(!content.contacts){content.contacts={items:[{id:'chair',role:'Председатель',phone:'+7 925 880-32-09',email:'spk_horoshovo-1@mail.ru'},{id:'board',role:'Правление',email:'spk.horoshovo-1@yandex.ru'},{id:'board-member',role:'Член правления',phone:'+7 915 414 61 61'}]};}return {content,weather,meetings,messengerBots:getPublicMessengerBotConfig()};});
+ prisma.meeting.findMany({where:{startsAt:{gte:new Date()}},orderBy:{startsAt:'asc'},take:10,select:{id:true,title:true,startsAt:true,endsAt:true,form:true}}),
+ prisma.plot.count({where:{OR:[{ownerUserId:{not:null}},{ownerPhone:{not:null}},{ownerFullName:{not:null}},{tenures:{some:{OR:[{validTo:null},{validTo:{gt:new Date()}}]}}}]}}),
+]);const content=Object.fromEntries(stored.map(x=>[x.section,x.content])) as Record<string,any>;if(!content.gateCameras){content.gateCameras={items:[{id:'central',label:'Центральные ворота',mode:'hls',url:safePublicHttpsUrl(process.env.CAM_CENTRAL_GATE_URL)},{id:'fire',label:'Пожарные ворота',mode:'hls',url:safePublicHttpsUrl(process.env.CAM_FIRE_GATE_URL)}]};}if(!content.contacts){content.contacts={items:[{id:'chair',role:'Председатель',phone:'+7 925 880-32-09',email:'spk_horoshovo-1@mail.ru'},{id:'board',role:'Правление',email:'spk.horoshovo-1@yandex.ru'},{id:'board-member',role:'Член правления',phone:'+7 915 414 61 61'}]};}return {content,weather,meetings,plotStats:{total:283,withRights:Math.min(283,plotsWithRights),withoutRights:Math.max(0,283-Math.min(283,plotsWithRights))},messengerBots:getPublicMessengerBotConfig()};});
 app.patch('/api/admin/landing/:section',async(request,reply)=>{const current=actor(request);const {section}=request.params as {section:string};
  if(!LANDING_SECTIONS.includes(section as (typeof LANDING_SECTIONS)[number]))return reply.code(404).send({error:'LANDING_SECTION_NOT_FOUND'});
  if(!canEditLandingSection(current.activeRole,section))return reply.code(403).send({error:'FORBIDDEN:landing_section'});
  const content=validateLandingSectionPayload(section,body<{content?:unknown}>(request).content);
- return prisma.$transaction(async tx=>{const previous=await tx.publicLandingSection.findUnique({where:{section},select:{content:true}});
- assertLandingRoleConstraints(current.activeRole,section,content,previous?.content??null);
-  const saved=await tx.publicLandingSection.upsert({where:{section},create:{section,content:content as never,updatedById:current.userId},update:{content:content as never,updatedById:current.userId}});
- await appendAuditLog(tx,{actorId:current.userId,action:'PUBLIC_LANDING_SECTION_UPDATED',entity:'PublicLandingSection',entityId:section,meta:{section,before:previous?.content??null,after:content},ip:request.ip});
- return {section:saved.section,content:saved.content,updatedAt:saved.updatedAt};});});
+ return savePublicLandingSection(prisma,{actorId:current.userId,role:current.activeRole,section,content,ip:request.ip});});
 registerWeatherRoutes(app);
 app.post('/api/calls/access', async (request) => {
   try {

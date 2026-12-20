@@ -21,7 +21,9 @@
     "@spk/permissions": "workspace:*",
     "livekit-client": "^2.20.2",
     "@fontsource/manrope": "^5.2.6",
-    "qrcode.react": "^4.2.0"
+    "qrcode.react": "^4.2.0",
+    "hls.js": "^1.5.18",
+    "exceljs": "^4.4.0"
   },
   "devDependencies": {
     "@types/react": "^18.3.12",

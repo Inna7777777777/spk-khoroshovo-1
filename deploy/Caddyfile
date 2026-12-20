@@ -18,6 +18,14 @@
     reverse_proxy api:4000
   }
 
+  handle_path /cameras/hls/* {
+    reverse_proxy mediamtx:8888
+  }
+
+  handle_path /cameras/webrtc/* {
+    reverse_proxy mediamtx:8889
+  }
+
   handle_path /livekit/* {
     reverse_proxy livekit:7880
   }

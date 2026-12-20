@@ -1,0 +1,15 @@
+logLevel: info
+readTimeout: 10s
+writeTimeout: 10s
+hls: yes
+hlsAddress: :8888
+webrtc: yes
+webrtcAddress: :8889
+webrtcLocalUDPAddress: :8189
+webrtcLocalTCPAddress: :8189
+# The public hostname is supplied through MTX_WEBRTCADDITIONALHOSTS in Compose.
+paths:
+  central:
+    source: publisher
+  fire:
+    source: publisher
