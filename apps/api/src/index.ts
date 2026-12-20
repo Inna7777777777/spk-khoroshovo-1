@@ -919,6 +919,9 @@ app.post('/api/plots/:plotNumber/allocation-application',async(request,reply)=>{
   const plot=await tx.plot.findUnique({where:{plotNumber},select:{id:true,status:true,distributionStage:true}});
   if(!plot||plot.status!=='UNASSIGNED')return reply.code(409).send({error:'PLOT_NOT_AVAILABLE'});
   const ticket=await tx.ticket.create({data:{authorId:current.userId,subject:'Заявка на свободный участок №'+plotNumber,body:textValue}});
+  const consentAt=new Date();
+  await tx.user.update({where:{id:current.userId},data:{consentAcceptedAt:consentAt,consentPolicyVersion:'2026-12-v1',consentSource:'plot_allocation_application'}});
+  await appendAuditLog(tx,{actorId:current.userId,action:'PDN_CONSENT_GRANTED',entity:'User',entityId:current.userId,meta:{policyVersion:'2026-12-v1',source:'plot_allocation_application'},ip:request.ip});
   await tx.plot.update({where:{id:plot.id},data:{distributionStage:'APPLICATION_SUBMITTED'}});
   await appendAuditLog(tx,{actorId:current.userId,action:'PLOT_ALLOCATION_APPLICATION_SUBMITTED',entity:'Plot',entityId:plot.id,meta:{plotNumber,ticketId:ticket.id},ip:request.ip});
   return {submitted:true,ticketId:ticket.id};
@@ -943,6 +946,9 @@ app.post('/api/plots/:plotNumber/transfer',async(request,reply)=>{
   if(user.fullName!==fullName)return reply.code(409).send({error:'PLOT_TRANSFER_NAME_MISMATCH',message:'ФИО не совпадает с подтверждённой учётной записью.'});
   if(!user.consentAcceptedAt)return reply.code(422).send({error:'PDN_CONSENT_REQUIRED'});
   const now=new Date();
+  const consentAt=new Date();
+  await tx.user.update({where:{id:user.id},data:{consentAcceptedAt:consentAt,consentPolicyVersion:'2026-12-v1',consentSource:'plot_transfer'}});
+  await appendAuditLog(tx,{actorId:current.userId,action:'PDN_CONSENT_GRANTED',entity:'User',entityId:user.id,meta:{policyVersion:'2026-12-v1',source:'plot_transfer'},ip:request.ip});
   const saved=await tx.plot.update({where:{id:plot.id},data:{ownerUserId:user.id,ownerPhone:phone,ownerFullName:fullName,status:input.status!,distributionStage:'TRANSFERRED',membershipDate:input.status==='OCCUPIED_MEMBER'?decisionDate:null}});
   await tx.plotTenure.create({data:{plotId:plot.id,userId:user.id,rightKind:'OWNERSHIP',docRef:protocolRef,validFrom:decisionDate}});
   await tx.plotStatusHistory.create({data:{plotId:plot.id,fromStatus:'UNASSIGNED',toStatus:input.status!,reason:'Передача участка по решению '+protocolRef+' от '+decisionDate.toISOString().slice(0,10),changedById:current.userId,changedAt:now}});
