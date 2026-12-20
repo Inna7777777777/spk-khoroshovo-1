@@ -24,7 +24,7 @@ import DocumentCenter from './components/DocumentCenter';
 import { SPK_REQUISITES, UNVERIFIED_EMPTY_PLOTS_COUNT } from '@spk/config';
 import { hasPermission } from '@spk/permissions';
 import type { Permission } from '@spk/permissions';
-import type { PlotLegalStatus, SessionContextResponse } from '@spk/contracts';
+import type { SessionContextResponse } from '@spk/contracts';
 
 const { Header, Sider, Content } = Layout;
 const USE_API = dataAdapter.mode === 'api';
