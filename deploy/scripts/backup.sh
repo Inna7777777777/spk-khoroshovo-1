@@ -9,9 +9,6 @@ mkdir -p "$BACKUP_DIR"
 chmod 700 "$BACKUP_DIR"
 
 if [[ ! -f .env ]]; then echo "ERROR: .env not found in $ROOT_DIR" >&2; exit 1; fi
-set -a; source .env; set +a
-: "${POSTGRES_USER:=spk}"
-: "${POSTGRES_DB:=spk}"
 
 docker compose -f "$COMPOSE_FILE" exec -T postgres sh -ec 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc' > "$BACKUP_DIR/postgres.dump"
 test -s "$BACKUP_DIR/postgres.dump"
