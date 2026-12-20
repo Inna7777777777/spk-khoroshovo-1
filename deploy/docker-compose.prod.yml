@@ -29,6 +29,8 @@ services:
       PORT: 4000
       API_HOST: 0.0.0.0
       API_PORT: 4000
+      SPK_LAT: ${SPK_LAT:-55.141700}
+      SPK_LON: ${SPK_LON:-38.814400}
       DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL to the PostgreSQL service URL in .env}
       JWT_SECRET: ${JWT_SECRET:?Set shared JWT_SECRET in the deployment environment}
       APP_ORIGIN: ${APP_ORIGIN:?Set APP_ORIGIN in the vps GitHub Environment}
