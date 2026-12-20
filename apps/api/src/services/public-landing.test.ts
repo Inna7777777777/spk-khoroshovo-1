@@ -36,3 +36,25 @@ test('editor role visibility agrees with server permission checks',()=>{
  assert.equal(canEditLandingSection('AUDITOR','revisionNotes'),true);
  assert.equal(canEditLandingSection('GARDENER_MEMBER','announcements'),false);
 });
+
+test('saving a landing section writes the section and audit row in one transaction',async()=>{
+ const calls:string[]=[];
+ const fake={
+  $transaction:async (callback:(tx:unknown)=>Promise<unknown>)=>{
+   calls.push('transaction:start');
+   const tx={
+    publicLandingSection:{
+     findUnique:async()=>{calls.push('section:read');return {content:{note:'before'}};},
+     upsert:async()=>{calls.push('section:upsert');return {section:'financialNotes',content:{note:'after'},updatedAt:new Date('2026-12-19T00:00:00Z')};},
+    },
+    auditLog:{create:async({data}:{data:Record<string,unknown>})=>{calls.push('audit:insert');assert.equal(data.action,'PUBLIC_LANDING_SECTION_UPDATED');return {id:'audit-1'};}},
+   };
+   const result=await callback(tx);
+   calls.push('transaction:commit');
+   return result;
+  },
+ } as unknown as import('@spk/db').PrismaClient;
+ const result=await savePublicLandingSection(fake,{actorId:'admin-1',role:'ADMIN',section:'financialNotes',content:{note:'after'},ip:'127.0.0.1'});
+ assert.equal(result.section,'financialNotes');
+ assert.deepEqual(calls,['transaction:start','section:read','section:upsert','audit:insert','transaction:commit']);
+});
