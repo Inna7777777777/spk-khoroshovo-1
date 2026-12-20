@@ -489,11 +489,14 @@ async function documentAccessWhere(current: ReturnType<typeof actor>): Promise<R
   if (roles.includes('ADMIN') || roles.includes('CHAIRMAN') || roles.includes('BOARD')) return {};
   if (roles.includes('AUDITOR')) return { category: { in: AUDIT_DOCUMENT_CATEGORIES } };
   if (roles.includes('ACCOUNTANT')) return { category: { in: ['RECEIPT','RECONCILIATION','CLAIM','CONTRACT','WORK_ACT','BUDGET'] } };
-  const tenures = await prisma.plotTenure.findMany({
-    where: { userId: current.userId, OR: [{ validTo: null }, { validTo: { gt: new Date() } }] },
-    select: { plot: { select: { plotNumber: true } } },
-  });
-  const ownPlots = [...new Set(tenures.map(item => item.plot.plotNumber))];
+  const [tenures, ownedPlots] = await Promise.all([
+    prisma.plotTenure.findMany({
+      where: { userId: current.userId, OR: [{ validTo: null }, { validTo: { gt: new Date() } }] },
+      select: { plot: { select: { plotNumber: true } } },
+    }),
+    prisma.plot.findMany({where:{ownerUserId:current.userId},select:{plotNumber:true}}),
+  ]);
+  const ownPlots = [...new Set([...tenures.map(item => item.plot.plotNumber),...ownedPlots.map(item=>item.plotNumber)])];
   const ownPrivate = {
     category: { in: PERSONAL_DOCUMENT_CATEGORIES },
     OR: [
@@ -909,7 +912,7 @@ app.patch('/api/plots/:plotNumber', async (request, reply) => {
   const input=body<{
     lineName?:string|null; street?:string|null; areaSqm?:number|null; cadastralNumber?:string|null;
     status?:'UNVERIFIED'|'AVAILABLE'|'ASSIGNED'|'RESERVED'|'DISPUTED'|'INACTIVE'|'OCCUPIED_MEMBER'|'OCCUPIED_NON_MEMBER'|'UNASSIGNED'|'COMMON_LAND';
-    ownerUserId?:string|null; membershipDate?:string|null; exclusionDate?:string|null;
+    ownerUserId?:string|null; ownerPhone?:string|null; ownerFullName?:string|null; membershipDate?:string|null; exclusionDate?:string|null;
     contributionFactor?:number; powerAccount?:string|null; directPowerContract?:boolean; boardNote?:string|null;
   }>(request);
   if(input.areaSqm!==undefined&&input.areaSqm!==null&&(!Number.isFinite(input.areaSqm)||input.areaSqm<=0))return reply.code(400).send({error:'INVALID_PLOT_AREA'});
@@ -925,6 +928,8 @@ app.patch('/api/plots/:plotNumber', async (request, reply) => {
     ...(input.cadastralNumber!==undefined?{cadastralNumber:input.cadastralNumber?.trim()||null}:{}),
     ...(input.status!==undefined?{status:input.status as never}:{}),
     ...(input.ownerUserId!==undefined?{ownerUserId:input.ownerUserId||null}:{}),
+    ...(input.ownerPhone!==undefined?{ownerPhone:input.ownerPhone?.trim()||null}:{}),
+    ...(input.ownerFullName!==undefined?{ownerFullName:input.ownerFullName?.trim()||null}:{}),
     ...(input.membershipDate!==undefined?{membershipDate}:{}),
     ...(input.exclusionDate!==undefined?{exclusionDate}:{}),
     ...(input.contributionFactor!==undefined?{contributionFactor:input.contributionFactor}:{}),
