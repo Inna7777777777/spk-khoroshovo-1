@@ -58,7 +58,7 @@ async function createStoredDocumentVersion(
       s3Key: storagePath ? 'fs:' + storagePath : 'db:' + input.sha256,
       storagePath, uploadedById: input.uploadedById, fileName: input.fileName,
       mimeType: input.mimeType, sizeBytes: input.bytes.length, sha256: input.sha256,
-      content: driver === 'db' ? input.bytes : null,
+      content: driver === 'db' ? new Uint8Array(input.bytes) : null,
     } });
   } catch (error) {
     if (storagePath) await removeStoredDocument(storagePath).catch(() => undefined);
@@ -599,7 +599,7 @@ app.post('/api/documents/upload', async (request, reply) => {
         id: versionId, documentId: document.id, versionNo,
         s3Key: storagePath ? 'fs:' + storagePath : 'db:' + sha256,
         storagePath, uploadedById: current.userId, fileName, mimeType: input.mimeType,
-        sizeBytes: bytes.length, sha256, content: driver === 'db' ? bytes : null,
+        sizeBytes: bytes.length, sha256, content: driver === 'db' ? new Uint8Array(bytes) : null,
       }, select: { id: true, versionNo: true, fileName: true, mimeType: true, sizeBytes: true, sha256: true, storagePath: true, createdAt: true } });
       await appendAuditLog(tx, { actorId: current.userId, action: 'DOCUMENT_VERSION_UPLOADED', entity: 'DocumentVersion', entityId: version.id, meta: { documentId: document.id, sha256, sizeBytes: bytes.length, category: document.category, storageDriver: driver, storagePath }, ip: request.ip });
       return { documentId: document.id, title: document.title, category: document.category, workflowStatus: document.workflowStatus, version };
