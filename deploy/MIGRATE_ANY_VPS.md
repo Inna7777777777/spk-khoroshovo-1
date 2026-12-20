@@ -132,14 +132,14 @@ docker compose -f deploy/docker-compose.prod.yml run --rm api pnpm --filter @spk
 Проверьте публичные endpoints:
 
 ```bash
-curl --fail https://"$APP_DOMAIN"/health
-curl --fail https://"$APP_DOMAIN"/ready
+curl --fail https://ВАШ_ДОМЕН/health
+curl --fail https://ВАШ_ДОМЕН/ready
 ```
 
 Статус интеграций требует авторизованной административной сессии и permission `integrations:manage`:
 
 ```bash
-curl --fail --cookie 'spk_session=ADMIN_SESSION_COOKIE' "https://$APP_DOMAIN/api/integrations/status"
+curl --fail --cookie 'spk_session=ADMIN_SESSION_COOKIE' "https://ВАШ_ДОМЕН/api/integrations/status"
 ```
 
 Проверьте вход в кабинет, список и скачивание документов, LiveKit-звонок и HLS/WebRTC после настройки источников камер.
