@@ -15,8 +15,7 @@ test -s "$BACKUP_DIR/postgres.dump"
 
 PROJECT_NAME="${COMPOSE_PROJECT_NAME:-spk-khoroshovo1}"
 VOLUME_NAME="${PROJECT_NAME}_app_storage"
-docker volume inspect "$VOLUME_NAME" >/dev/null 2>&1 || docker volume create "$VOLUME_NAME" >/dev/null
-if [[ -z "$VOLUME_NAME" ]]; then
+if ! docker volume inspect "$VOLUME_NAME" >/dev/null 2>&1; then
   echo "ERROR: named app_storage volume not found; start the production Compose stack first." >&2
   exit 1
 fi
