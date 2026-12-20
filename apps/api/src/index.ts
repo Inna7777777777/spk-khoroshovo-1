@@ -792,6 +792,84 @@ app.post('/api/integrations/kontur/receipts', async (request, reply) => {
   return result;
 });
 
+function parsePlotCsv(text:string):string[][]{
+ const rows:string[][]=[];let row:string[]=[],cell='',quoted=false;
+ for(let i=0;i<text.length;i++){const ch=text[i]!;
+  if(quoted&&ch==='"'&&text[i+1]==='"'){cell+='"';i++;continue;}
+  if(ch==='"'){quoted=!quoted;continue;}
+  if(ch===','&&!quoted){row.push(cell);cell='';continue;}
+  if((ch==='\\n'||ch==='\\r')&&!quoted){if(ch==='\\r'&&text[i+1]==='\\n')i++;row.push(cell);if(row.some(value=>value.trim()))rows.push(row);row=[];cell='';continue;}
+  cell+=ch;
+ }
+ if(quoted)throw new Error('CSV_UNCLOSED_QUOTE');
+ row.push(cell);if(row.some(value=>value.trim()))rows.push(row);
+ return rows;
+}
+function normalizePlotImport(input:unknown){
+ if(!input||typeof input!=='object'||Array.isArray(input))throw new Error('PLOT_IMPORT_ROW_INVALID');
+ const row=input as Record<string,unknown>;
+ const plotNumber=String(row.plot_number??row.plotNumber??'').trim();
+ const lineName=String(row.line_name??row.lineName??'').trim()||null;
+ const areaRaw=row.area_sqm??row.areaSqm;const areaSqm=areaRaw===''||areaRaw===null||areaRaw===undefined?null:Number(String(areaRaw).replace(',','.'));
+ const cadastralNumber=String(row.cadastral_number??row.cadastralNumber??'').trim()||null;
+ const status=String(row.status??'UNASSIGNED').trim()||'UNASSIGNED';
+ const ownerPhone=String(row.owner_phone??row.ownerPhone??'').trim()||null;
+ const ownerFullName=String(row.owner_full_name??row.ownerFullName??'').trim()||null;
+ const directRaw=row.direct_power_contract??row.directPowerContract;
+ const directPowerContract=directRaw===true||String(directRaw).toLowerCase()==='true'||String(directRaw)==='1'||String(directRaw).toLowerCase()==='да';
+ const powerAccount=String(row.power_account??row.powerAccount??'').trim()||null;
+ const membershipRaw=row.membership_date??row.membershipDate;
+ const membershipDate=membershipRaw?new Date(String(membershipRaw)):null;
+ const note=String(row.note??row.boardNote??'').trim()||null;
+ const statuses=['OCCUPIED_MEMBER','OCCUPIED_NON_MEMBER','UNASSIGNED','COMMON_LAND','DISPUTED','UNVERIFIED','AVAILABLE','ASSIGNED','RESERVED','INACTIVE'];
+ const errors:string[]=[];
+ if(!/^\\d{1,4}$/.test(plotNumber)||Number(plotNumber)<1||Number(plotNumber)>283)errors.push('plot_number: ожидается номер 1–283');
+ if(areaSqm!==null&&(!Number.isFinite(areaSqm)||areaSqm<=0))errors.push('area_sqm: требуется положительное число');
+ if(cadastralNumber&&!/^50:\\d{2}:\\d{7}:\\d{3}$/.test(cadastralNumber))errors.push('cadastral_number: неверный формат');
+ if(!statuses.includes(status))errors.push('status: неизвестный статус');
+ if(ownerPhone&&!/^\\+[1-9]\\d{7,14}$/.test(ownerPhone))errors.push('owner_phone: неверный формат телефона');
+ if(membershipDate&&Number.isNaN(membershipDate.getTime()))errors.push('membership_date: неверная дата');
+ return {plotNumber,lineName,areaSqm,cadastralNumber,status,ownerPhone,ownerFullName,directPowerContract,powerAccount,membershipDate,note,errors};
+}
+async function readPlotImportRows(input:{csvText?:string;rows?:unknown[]}){
+ if(Array.isArray(input.rows))return input.rows.map(normalizePlotImport);
+ if(typeof input.csvText!=='string'||!input.csvText.trim())throw new Error('PLOT_IMPORT_FILE_REQUIRED');
+ const parsed=parsePlotCsv(input.csvText.replace(/^\\uFEFF/,''));
+ if(!parsed.length)throw new Error('PLOT_IMPORT_FILE_REQUIRED');
+ const headers=parsed[0]!.map(value=>value.trim().toLowerCase());
+ const required=['plot_number','line_name','area_sqm','cadastral_number','status','owner_phone','owner_full_name','direct_power_contract','power_account','membership_date','note'];
+ if(!required.every(key=>headers.includes(key)))throw new Error('PLOT_IMPORT_HEADERS_INVALID');
+ return parsed.slice(1).map(values=>normalizePlotImport(Object.fromEntries(headers.map((key,index)=>[key,values[index]??'']))));
+}
+app.post('/api/plots/import/preview',async(request)=>{
+ const current=actor(request);requirePermission(current,'plots:write');
+ const rows=await readPlotImportRows(body<{csvText?:string;rows?:unknown[]}>(request));
+ const existing=await prisma.plot.findMany({where:{plotNumber:{in:rows.map(row=>row.plotNumber)}},select:{plotNumber:true,lineName:true,areaSqm:true,cadastralNumber:true,status:true,ownerPhone:true,ownerFullName:true,directPowerContract:true,powerAccount:true,membershipDate:true,boardNote:true}});
+ const byNumber=new Map(existing.map(row=>[row.plotNumber,row]));
+ return {new:rows.filter(row=>!row.errors.length&&!byNumber.has(row.plotNumber)),updated:rows.filter(row=>!row.errors.length&&byNumber.has(row.plotNumber)),errors:rows.flatMap((row,index)=>row.errors.map(error=>({row:index+2,plotNumber:row.plotNumber,error})))};
+});
+app.post('/api/plots/import',async(request,reply)=>{
+ const current=actor(request);requirePermission(current,'plots:write');
+ const rows=await readPlotImportRows(body<{csvText?:string;rows?:unknown[]}>(request));
+ const errors=rows.flatMap((row,index)=>row.errors.map(error=>({row:index+2,plotNumber:row.plotNumber,error})));
+ if(errors.length)return reply.code(400).send({error:'PLOT_IMPORT_VALIDATION_FAILED',errors});
+ const result=await prisma.$transaction(async tx=>{
+  let created=0,updated=0,linked=0;
+  for(const row of rows){
+   const existing=await tx.plot.findUnique({where:{plotNumber:row.plotNumber},select:{id:true,ownerUserId:true}});
+   const matchedUser=row.ownerPhone?await tx.user.findUnique({where:{phone:row.ownerPhone},select:{id:true}}):null;
+   const ownerUserId=matchedUser?.id??existing?.ownerUserId??null;
+   const data={lineName:row.lineName,areaSqm:row.areaSqm,cadastralNumber:row.cadastralNumber,status:row.status as never,ownerPhone:row.ownerPhone,ownerFullName:row.ownerFullName,directPowerContract:row.directPowerContract,powerAccount:row.powerAccount,membershipDate:row.membershipDate,boardNote:row.note,ownerUserId};
+   await tx.plot.upsert({where:{plotNumber:row.plotNumber},create:{plotNumber:row.plotNumber,...data},update:data});
+   if(!existing)created++;else updated++;
+   if(matchedUser&&!existing?.ownerUserId)linked++;
+  }
+  await appendAuditLog(tx,{actorId:current.userId,action:'PLOT_REGISTRY_IMPORTED',entity:'PlotRegistry',meta:{rows:rows.length,created,updated,linked},ip:request.ip});
+  return {rows:rows.length,created,updated,linked};
+ });
+ return result;
+});
+
 app.get('/api/plots', async (request) => {
   const current = actor(request);
   const canReadAll = hasPermission([current.activeRole], 'plots:read_all');
