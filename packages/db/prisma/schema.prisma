@@ -126,15 +126,29 @@ enum VoteChoice {
   ABSTAIN
 }
 
-enum DocCategory {
-  CHARTER
+enum DocumentWorkflowStatus {
+  DRAFT
+  IN_REVIEW
+  APPROVED
+  SIGNED
+  ARCHIVED
+}
+
+enum DocumentCategory {
+  RECEIPT
+  RECONCILIATION
+  CLAIM
+  MEETING_NOTICE
+  AGENDA
+  BALLOT
   PROTOCOL
-  BUDGET_ESTIMATE
+  AUDIT_ACT
   CONTRACT
-  ACT
-  REVISION_ACT
-  LAW_RF
-  TAX_REPORT
+  WORK_ACT
+  CHARTER
+  BUDGET
+  LAND
+  APPLICATION
 }
 
 model RegistrationRequest {
@@ -190,6 +204,7 @@ model User {
   forumLikes         ForumTopicLike[]   @relation("ForumTopicLiker")
   tickets            Ticket[]
   docVersions        DocumentVersion[]
+  ownedDocuments     Document[]          @relation("DocumentOwner")
   auditLogs          AuditLog[]
   plotStatusChanges  PlotStatusHistory[]           @relation("PlotStatusChangedBy")
   maxBindingChallenges MaxBindingChallenge[]
@@ -473,12 +488,20 @@ model Ballot {
 }
 
 model Document {
-  id            String             @id @default(cuid())
-  title         String
-  category      DocCategory
-  visibleRoles  RoleCode[]
-  searchText    String
-  versions      DocumentVersion[]
+  id              String                 @id @default(cuid())
+  title           String
+  category        DocumentCategory
+  workflowStatus  DocumentWorkflowStatus @default(DRAFT)
+  documentYear    Int?
+  plotNumber      String?
+  ownerUserId     String?
+  visibleRoles    RoleCode[]
+  searchText      String
+  owner           User?                  @relation("DocumentOwner", fields: [ownerUserId], references: [id], onDelete: Restrict)
+  versions        DocumentVersion[]
+
+  @@index([category, documentYear, workflowStatus])
+  @@index([plotNumber, ownerUserId])
 }
 
 model DocumentVersion {
