@@ -936,8 +936,8 @@ app.post('/api/plots/:plotNumber/transfer',async(request,reply)=>{
  try{return await transferUnassignedPlot(prisma,actor(request),plotNumber,body<import('./services/plot-allocation.js').PlotTransferInput>(request),request.ip);}
  catch(error){
   const code=error instanceof Error?error.message:'PLOT_TRANSFER_FAILED';
-  const status=code.startsWith('FORBIDDEN:')?403:code==='PDN_CONSENT_REQUIRED'?422:code==='PLOT_NOT_FOUND'?404:code==='PLOT_NOT_UNASSIGNED'||code==='PLOT_TRANSFER_USER_ACCOUNT_REQUIRED'||code==='PLOT_TRANSFER_NAME_MISMATCH'?409:400;
-  return reply.code(status).send({error:code,message:code==='PDN_CONSENT_REQUIRED'?'Для оформления передачи необходимо согласие правообладателя на обработку персональных данных.':code==='PLOT_TRANSFER_USER_ACCOUNT_REQUIRED'?'Сначала зарегистрируй и подтверди учётную запись правообладателя с этим телефоном.':code==='PLOT_TRANSFER_NAME_MISMATCH'?'ФИО не совпадает с подтверждённой учётной записью.':undefined});
+  const status=code.startsWith('FORBIDDEN:')?403:code==='PDN_CONSENT_REQUIRED'?422:code==='PLOT_NOT_FOUND'?404:code==='PLOT_NOT_UNASSIGNED'||code==='PLOT_TRANSFER_NAME_MISMATCH'?409:400;
+  return reply.code(status).send({error:code,message:code==='PDN_CONSENT_REQUIRED'?'Для оформления передачи необходимо согласие правообладателя на обработку персональных данных.':code==='PLOT_TRANSFER_NAME_MISMATCH'?'Этот телефон уже связан с другой записью ФИО. Проверь данные перед передачей участка.':undefined});
  }
 });
 
