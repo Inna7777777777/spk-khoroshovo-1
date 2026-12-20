@@ -4,7 +4,7 @@ import { buildDocumentStoragePath, readStoredDocument, removeStoredDocument, sto
 import { createCaptcha, verifyCaptcha, resolveCaptchaConfig } from './services/captcha.js';
 import { createRegistration, verifyRegistrationContact, listRegistrationRequests, decideRegistration } from './services/registration.js';
 import { appendAuditLog } from '@spk/audit';
-import { PrismaClient } from '@spk/db';
+import { PrismaClient, Prisma } from '@spk/db';
 import { ROLE_CODES, ROLE_PERMISSIONS, type RoleCode } from '@spk/permissions';
 import type { ChargeCategoryContract } from '@spk/contracts';
 import { authenticateSession, clearSessionCookie, issueSessionToken, setSessionCookie, tryAuthenticateSession, validateLoginPassword } from './middleware/session.js';
@@ -37,6 +37,33 @@ async function bcryptHash(value: string, rounds = 12): Promise<string> {
   const hash = mod.hash ?? mod.default?.hash;
   if (typeof hash !== 'function') throw new Error('bcryptjs.hash is unavailable');
   return hash(value, rounds);
+}
+
+type StoredDocumentMeta = { id: string; category: string; documentYear: number | null; plotNumber: string | null };
+async function createStoredDocumentVersion(
+  tx: Prisma.TransactionClient,
+  document: StoredDocumentMeta,
+  input: { fileName: string; mimeType: string; bytes: Buffer; sha256: string; uploadedById: string; versionNo: number },
+) {
+  const driver = storageDriver();
+  const versionId = randomUUID();
+  const storagePath = driver === 'fs' ? buildDocumentStoragePath({
+    documentYear: document.documentYear, category: document.category, plotNumber: document.plotNumber,
+    versionId, versionNo: input.versionNo, fileName: input.fileName,
+  }) : null;
+  if (storagePath) await writeStoredDocument(storagePath, input.bytes);
+  try {
+    return await tx.documentVersion.create({ data: {
+      id: versionId, documentId: document.id, versionNo: input.versionNo,
+      s3Key: storagePath ? 'fs:' + storagePath : 'db:' + input.sha256,
+      storagePath, uploadedById: input.uploadedById, fileName: input.fileName,
+      mimeType: input.mimeType, sizeBytes: input.bytes.length, sha256: input.sha256,
+      content: driver === 'db' ? input.bytes : null,
+    } });
+  } catch (error) {
+    if (storagePath) await removeStoredDocument(storagePath).catch(() => undefined);
+    throw error;
+  }
 }
 
 const prisma = new PrismaClient();
@@ -701,8 +728,8 @@ app.post('/api/integrations/1c/import', async (request, reply) => {
     const periods = old.periods && typeof old.periods === 'object' && !Array.isArray(old.periods) ? old.periods as Record<string, unknown> : {};
     const content = { ...old, periods: { ...periods, [input.periodId]: period } };
     const result = await tx.publicLandingSection.upsert({ where: { section: input.section }, create: { section: input.section, content: content as never, updatedById: current.userId }, update: { content: content as never, updatedById: current.userId } });
-    const document = await tx.document.create({ data: { title: fileName + ' — ' + period.label, category: 'BUDGET', visibleRoles: [...current.roles], searchText: fileName + ' ' + input.periodId } });
-    const version = await tx.documentVersion.create({ data: { documentId: document.id, versionNo: 1, s3Key: 'postgres:' + parsed.sha256, uploadedById: current.userId, fileName, mimeType: input.mimeType, sizeBytes: bytes.length, sha256: parsed.sha256, content: bytes } });
+    const document = await tx.document.create({ data: { title: fileName + ' — ' + period.label, category: 'BUDGET', documentYear: Number(input.periodId.slice(0, 4)), visibleRoles: [...current.roles], searchText: fileName + ' ' + input.periodId } });
+    const version = await createStoredDocumentVersion(tx, document, { fileName, mimeType: input.mimeType, bytes, sha256: parsed.sha256, uploadedById: current.userId, versionNo: 1 });
     await appendAuditLog(tx, { actorId: current.userId, action: 'ONEC_FILE_IMPORTED', entity: 'PublicLandingSection', entityId: input.section, meta: { periodId: input.periodId, sha256: parsed.sha256, fileName, rows: lines.length, documentId: document.id, versionId: version.id }, ip: request.ip });
     return { ...result, documentId: document.id, versionId: version.id };
   });
@@ -737,10 +764,10 @@ app.post('/api/integrations/documents/import', async (request, reply) => {
   if (!bytes.length || bytes.length > MAX_IMPORT_BYTES || bytes.toString('base64') !== input.contentBase64) return reply.code(400).send({ error: 'DOCUMENT_SIZE_OR_ENCODING_INVALID' });
   if (ext === 'pdf' && bytes.subarray(0, 5).toString('ascii') !== '%PDF-') return reply.code(400).send({ error: 'DOCUMENT_INVALID_PDF' });
   const sha256 = createHash('sha256').update(bytes).digest('hex');
-  const category = input.category ?? (ext === 'pdf' ? 'PROTOCOL' : 'BUDGET');
+  const category = input.category === 'TAX_REPORT' ? 'BUDGET' : input.category ?? (ext === 'pdf' ? 'PROTOCOL' : 'BUDGET');
   const result = await prisma.$transaction(async tx => {
-    const document = await tx.document.create({ data: { title: (input.title ?? fileName).trim() + (input.periodId ? ' — ' + input.periodId : ''), category, visibleRoles: [...current.roles], searchText: fileName + ' ' + (input.periodId ?? '') } });
-    const version = await tx.documentVersion.create({ data: { documentId: document.id, versionNo: 1, s3Key: 'postgres:' + sha256, uploadedById: current.userId, fileName, mimeType: input.mimeType, sizeBytes: bytes.length, sha256, content: bytes } });
+    const document = await tx.document.create({ data: { title: (input.title ?? fileName).trim() + (input.periodId ? ' — ' + input.periodId : ''), category, documentYear: input.periodId && /^\\d{4}/.test(input.periodId) ? Number(input.periodId.slice(0, 4)) : new Date().getFullYear(), visibleRoles: [...current.roles], searchText: fileName + ' ' + (input.periodId ?? '') } });
+    const version = await createStoredDocumentVersion(tx, document, { fileName, mimeType: input.mimeType, bytes, sha256, uploadedById: current.userId, versionNo: 1 });
     await appendAuditLog(tx, { actorId: current.userId, action: 'INTEGRATION_DOCUMENT_IMPORTED', entity: 'DocumentVersion', entityId: version.id, meta: { documentId: document.id, sha256, sizeBytes: bytes.length, fileName, periodId: input.periodId ?? null }, ip: request.ip });
     return { documentId: document.id, title: document.title, category: document.category, sha256, sizeBytes: bytes.length, uploadedAt: version.createdAt };
   });
@@ -757,8 +784,8 @@ app.post('/api/integrations/kontur/receipts', async (request, reply) => {
   if (bytes.subarray(0, 5).toString('ascii') !== '%PDF-') return reply.code(400).send({ error: 'KONTUR_RECEIPT_INVALID_PDF' });
   const sha256 = createHash('sha256').update(bytes).digest('hex');
   const result = await prisma.$transaction(async tx => {
-    const document = await tx.document.create({ data: { title: (input.title ?? fileName).trim() + (input.periodId ? ' — ' + input.periodId : ''), category: 'TAX_REPORT', visibleRoles: [...current.roles], searchText: fileName } });
-    const version = await tx.documentVersion.create({ data: { documentId: document.id, versionNo: 1, s3Key: 'postgres:' + sha256, uploadedById: current.userId, fileName, mimeType: input.mimeType, sizeBytes: bytes.length, sha256, content: bytes } });
+    const document = await tx.document.create({ data: { title: (input.title ?? fileName).trim() + (input.periodId ? ' — ' + input.periodId : ''), category: 'BUDGET', documentYear: input.periodId && /^\\d{4}/.test(input.periodId) ? Number(input.periodId.slice(0, 4)) : new Date().getFullYear(), visibleRoles: [...current.roles], searchText: fileName } });
+    const version = await createStoredDocumentVersion(tx, document, { fileName, mimeType: input.mimeType, bytes, sha256, uploadedById: current.userId, versionNo: 1 });
     await appendAuditLog(tx, { actorId: current.userId, action: 'KONTUR_RECEIPT_UPLOADED', entity: 'DocumentVersion', entityId: version.id, meta: { sha256, sizeBytes: bytes.length }, ip: request.ip });
     return { documentId: document.id, title: document.title, sha256, sizeBytes: bytes.length, uploadedAt: version.createdAt };
   });
