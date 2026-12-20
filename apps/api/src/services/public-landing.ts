@@ -14,9 +14,9 @@ export function validateLandingSectionPayload(section:string,payload:unknown):Re
  // an empty string for an intentionally cleared URL/date field.
  if(section==='messengerLinks'||section==='gateCameras'){
   const items=Array.isArray(normalized.items)?normalized.items.map(item=>obj(item)?{...item,...('url' in item?{url:typeof item.url==='string'&&!item.url.trim()?(section==='gateCameras'?'':null):item.url}:{}),...('botUrl' in item?{botUrl:typeof item.botUrl==='string'&&!item.botUrl.trim()?null:item.botUrl}:{})}:item):normalized.items;
-  payload={...payload,items};
+  normalized={...normalized,items};
  }
- if(section==='budgetApproval'&&normalized.protocolDate==='')payload={...payload,protocolDate:null};
+ if(section==='budgetApproval'&&normalized.protocolDate==='')normalized={...normalized,protocolDate:null};
  if(section==='membershipBudget'||section==='targetBudget'){
   if(normalized.lines!==undefined&&!lines(normalized.lines))throw Error('INVALID_BUDGET_LINES');
   if(normalized.periods!==undefined){
