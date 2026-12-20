@@ -2,18 +2,16 @@
 .env
 .env.*
 !.env.example
-
-# Private keys and certificates
 *.pem
 *.key
-
-# Local databases, backups and generated artifacts
 *.sqlite
 *.sqlite3
 *.dump
 *.backup
 *.sql.gz
 backups/
+logs/
+deploy/monitoring/generated/
 node_modules/
 **/node_modules/
 dist/
