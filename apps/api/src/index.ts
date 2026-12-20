@@ -535,10 +535,10 @@ app.get('/api/integrations/status', async (request) => {
   const cameraConfigured = (id: 'central' | 'fire', envName: string) =>
     Boolean(cameraItems.find(item => (item as { id?: string }).id === id && typeof item.url === 'string' && item.url.startsWith('https://')) ||
       process.env[envName]?.trim());
-  const moduleStatus = (enabled: boolean, required: string[]) => ({
+  const moduleStatus = (enabled: boolean, required: string[], flagName?: string) => ({
     status: enabled && configured(required) ? 'configured' : 'not_configured',
     enabled,
-    missing: required.filter(name => !process.env[name]?.trim()),
+    missing: [...(!enabled && flagName ? [flagName] : []), ...required.filter(name => !process.env[name]?.trim())],
   });
   return {
     oneC: oneCStatus(),
@@ -555,10 +555,10 @@ app.get('/api/integrations/status', async (request) => {
         fire: cameraConfigured('fire', 'CAM_FIRE_GATE_URL'),
         provider: 'MediaMTX / go2rtc',
       },
-      max: moduleStatus(flag('MAX_BOT_ENABLED'), ['MAX_BOT_TOKEN', 'MAX_WEBHOOK_SECRET']),
-      whatsapp: moduleStatus(flag('WHATSAPP_ENABLED'), ['WHATSAPP_ACCESS_TOKEN', 'WHATSAPP_PHONE_NUMBER_ID', 'WHATSAPP_WEBHOOK_VERIFY_TOKEN', 'WHATSAPP_APP_SECRET', 'WHATSAPP_API_BASE_URL']),
-      vk: moduleStatus(flag('VK_BOT_ENABLED'), ['VK_GROUP_TOKEN', 'VK_API_VERSION', 'VK_CALLBACK_SECRET']),
-      telegram: moduleStatus(flag('TELEGRAM_BOT_ENABLED'), ['TELEGRAM_BOT_TOKEN', 'TELEGRAM_WEBHOOK_SECRET', 'TELEGRAM_API_BASE_URL']),
+      max: moduleStatus(flag('MAX_BOT_ENABLED'), ['MAX_BOT_TOKEN', 'MAX_WEBHOOK_SECRET'], 'MAX_BOT_ENABLED'),
+      whatsapp: moduleStatus(flag('WHATSAPP_ENABLED'), ['WHATSAPP_ACCESS_TOKEN', 'WHATSAPP_PHONE_NUMBER_ID', 'WHATSAPP_WEBHOOK_VERIFY_TOKEN', 'WHATSAPP_APP_SECRET', 'WHATSAPP_API_BASE_URL'], 'WHATSAPP_ENABLED'),
+      vk: moduleStatus(flag('VK_BOT_ENABLED'), ['VK_GROUP_TOKEN', 'VK_API_VERSION', 'VK_CALLBACK_SECRET'], 'VK_BOT_ENABLED'),
+      telegram: moduleStatus(flag('TELEGRAM_BOT_ENABLED'), ['TELEGRAM_BOT_TOKEN', 'TELEGRAM_WEBHOOK_SECRET', 'TELEGRAM_API_BASE_URL'], 'TELEGRAM_BOT_ENABLED'),
     },
   };
 });
