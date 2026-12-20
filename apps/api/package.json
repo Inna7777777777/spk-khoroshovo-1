@@ -9,7 +9,7 @@
     "lint": "tsc --noEmit",
     "test": "node --import tsx --test src/services/*.test.ts",
     "export:public-data": "node --import tsx scripts/export-public-data.ts",
-    "migrate:documents:fs": "node --import tsx scripts/migrate-document-bytea-to-fs.ts"
+    "migrate:documents:fs": "node --import tsx src/scripts/migrate-document-bytea-to-fs.ts"
   },
   "dependencies": {
     "@spk/audit": "workspace:*",
