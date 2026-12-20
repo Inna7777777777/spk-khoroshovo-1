@@ -13,7 +13,7 @@ mkdir -p "$(dirname "$OUT")"
   api_id="$(docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" ps -q api 2>/dev/null || true)"
   deployed_sha=unknown
   if [[ -n "$api_id" ]]; then
-    deployed_sha="$(docker inspect -f '{{index .Config.Env}}' "$api_id" 2>/dev/null | sed -n 's/.*DEPLOYED_SHA=\\([^ ]*\\).*/\\1/p' | head -n1)"
+    deployed_sha="$(docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "$api_id" 2>/dev/null | awk -F= '$1 == "DEPLOYED_SHA" {print $2; exit}')"
     [[ -n "$deployed_sha" ]] || deployed_sha="$(docker inspect -f '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$api_id" 2>/dev/null || true)"
     [[ -n "$deployed_sha" ]] || deployed_sha="$(docker inspect -f '{{.Image}}' "$api_id" 2>/dev/null || printf unknown)"
   fi
