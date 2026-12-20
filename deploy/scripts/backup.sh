@@ -13,7 +13,9 @@ if [[ ! -f .env ]]; then echo "ERROR: .env not found in $ROOT_DIR" >&2; exit 1; 
 docker compose -f "$COMPOSE_FILE" exec -T postgres sh -ec 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc' > "$BACKUP_DIR/postgres.dump"
 test -s "$BACKUP_DIR/postgres.dump"
 
-VOLUME_NAME="$(docker volume ls -q --filter label=com.docker.compose.volume=app_storage --filter label=com.docker.compose.project=spk-khoroshovo1 | head -n1)"
+PROJECT_NAME="${COMPOSE_PROJECT_NAME:-spk-khoroshovo1}"
+VOLUME_NAME="${PROJECT_NAME}_app_storage"
+docker volume inspect "$VOLUME_NAME" >/dev/null 2>&1 || docker volume create "$VOLUME_NAME" >/dev/null
 if [[ -z "$VOLUME_NAME" ]]; then
   echo "ERROR: named app_storage volume not found; start the production Compose stack first." >&2
   exit 1
