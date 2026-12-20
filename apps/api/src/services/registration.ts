@@ -8,6 +8,7 @@ import { requirePermission, type AuthenticatedActor } from './authorization.js';
 const elevated = new Set<RoleCode>(['CHAIRMAN','BOARD','ACCOUNTANT','AUDITOR']);
 const selfAssignable = new Set<RoleCode>(['GARDENER_MEMBER','USER_NON_MEMBER','CHAIRMAN','BOARD','ACCOUNTANT','AUDITOR']);
 const sha = (value: string) => createHash('sha256').update(value).digest('hex');
+export const PDN_POLICY_VERSION = '2026-12-v1';
 const phonePattern = /^\+[1-9]\d{7,14}$/;
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -43,7 +44,8 @@ export async function createRegistration(
   runtime: RegistrationRuntime = {},
 ) {
   const plotNumber = input.plotNumber?.trim() ?? '', phone = input.phone?.trim() ?? '', email = input.email?.trim().toLowerCase() ?? '', requestedRole = input.requestedRole as RoleCode;
-  if (input.consentAccepted !== true) throw new Error('PDN_CONSENT_REQUIRED');\n  if (!plotNumber || plotNumber.length > 32 || !phonePattern.test(phone) || !emailPattern.test(email) || email.length > 254 || !input.password || input.password.length < 12 || input.password.length > 128 || !ROLE_CODES.includes(requestedRole) || !selfAssignable.has(requestedRole)) throw new Error('REGISTRATION_INPUT_INVALID');
+  if (input.consentAccepted !== true) throw new Error('PDN_CONSENT_REQUIRED');
+  if (!plotNumber || plotNumber.length > 32 || !phonePattern.test(phone) || !emailPattern.test(email) || email.length > 254 || !input.password || input.password.length < 12 || input.password.length > 128 || !ROLE_CODES.includes(requestedRole) || !selfAssignable.has(requestedRole)) throw new Error('REGISTRATION_INPUT_INVALID');
   if (requestedRole === 'ADMIN') throw new Error('REGISTRATION_ROLE_INVALID');
   const plot = await db.plot.findUnique({ where: { plotNumber }, select: { id: true } });
   if (!plot) throw new Error('REGISTRATION_PLOT_NOT_FOUND');
@@ -51,7 +53,12 @@ export async function createRegistration(
   const existingUser = await db.user.findFirst({ where: { OR: [{ phone }, { email }] }, select: { id: true } });
   if (duplicate || existingUser) throw new Error('REGISTRATION_ALREADY_EXISTS');
   const passwordHash = await bcrypt.hash(input.password, 12);
-  const acceptedAt = (runtime.now ?? (() => new Date()))();\n  const request = await db.$transaction(async tx => {\n    const created = await tx.registrationRequest.create({ data: { plotNumber, phone, email, passwordHash, requestedRole, consentAcceptedAt: acceptedAt, consentPolicyVersion: PDN_POLICY_VERSION, consentSource: 'registration' } });\n    await appendAuditLog(tx, { action: 'PDN_CONSENT_GRANTED', entity: 'RegistrationRequest', entityId: created.id, meta: { policyVersion: PDN_POLICY_VERSION, source: 'registration' }, ip });\n    return created;\n  });
+  const acceptedAt = (runtime.now ?? (() => new Date()))();
+  const request = await db.$transaction(async tx => {
+    const created = await tx.registrationRequest.create({ data: { plotNumber, phone, email, passwordHash, requestedRole, consentAcceptedAt: acceptedAt, consentPolicyVersion: PDN_POLICY_VERSION, consentSource: 'registration' } });
+    await appendAuditLog(tx, { action: 'PDN_CONSENT_GRANTED', entity: 'RegistrationRequest', entityId: created.id, meta: { policyVersion: PDN_POLICY_VERSION, source: 'registration' }, ip });
+    return created;
+  });
   const generateCode = runtime.generateCode ?? (() => String(randomInt(100000, 1000000)));
   const emailCode = generateCode(), phoneCode = generateCode();
   const expiresAt = new Date((runtime.now ?? (() => new Date()))().getTime() + 10 * 60_000);
