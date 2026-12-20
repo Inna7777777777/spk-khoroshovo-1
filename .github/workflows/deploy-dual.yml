@@ -4,12 +4,6 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
-    inputs:
-      deploy_vps:
-        description: 'Deploy to VPS in addition to the normal Yandex-only flow'
-        required: false
-        type: boolean
-        default: false
 
 permissions:
   contents: read
@@ -121,14 +115,14 @@ jobs:
           fi
 
   deploy-vps:
-    name: Deploy VPS (Docker Compose + Caddy)
+    name: Deploy VPS (Docker Compose: api + web)
     needs: migrate
-    # VPS is opt-in: set repository variable DEPLOY_VPS=true, or enable deploy_vps on manual dispatch.
-    if: github.ref == 'refs/heads/main' && (vars.DEPLOY_VPS == 'true' || (github.event_name == 'workflow_dispatch' && inputs.deploy_vps)) && !cancelled() && (needs.migrate.result == 'success' || needs.migrate.result == 'skipped')
+    # VPS deploys on main pushes when explicitly enabled, or on every manual workflow_dispatch.
+    if: github.ref == 'refs/heads/main' && (vars.DEPLOY_VPS == 'true' || github.event_name == 'workflow_dispatch') && !cancelled() && (needs.migrate.result == 'success' || needs.migrate.result == 'skipped')
     runs-on: ubuntu-latest
     environment: vps
     steps:
-      - name: Check VPS deployment configuration
+      - name: Check VPS SSH configuration
         id: check
         shell: bash
         env:
@@ -136,132 +130,106 @@ jobs:
           VPS_USER: ${{ secrets.VPS_USER }}
           VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
           VPS_KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
-          SHARED_DATABASE_URL: ${{ secrets.SHARED_DATABASE_URL }}
-          SHARED_JWT_SECRET: ${{ secrets.SHARED_JWT_SECRET }}
-          LIVEKIT_API_KEY: ${{ secrets.LIVEKIT_API_KEY }}
-          LIVEKIT_API_SECRET: ${{ secrets.LIVEKIT_API_SECRET }}
-          APP_ORIGIN: ${{ vars.APP_ORIGIN }}
         run: |
-          required=(VPS_HOST VPS_USER VPS_SSH_KEY VPS_KNOWN_HOSTS SHARED_DATABASE_URL SHARED_JWT_SECRET LIVEKIT_API_KEY LIVEKIT_API_SECRET APP_ORIGIN)
-          missing=()
-          for name in "${required[@]}"; do [[ -n "${!name:-}" ]] || missing+=("$name"); done
-          if (( ${#missing[@]} )); then
-            echo "Missing VPS deployment settings: ${missing[*]}"
-            echo "ready=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "ready=true" >> "$GITHUB_OUTPUT"
-          fi
+          set -euo pipefail
+          for name in VPS_HOST VPS_USER VPS_SSH_KEY VPS_KNOWN_HOSTS; do
+            if [[ -z "${!name:-}" ]]; then
+              echo "Required Environment vps secret is missing: $name"
+              exit 1
+            fi
+          done
+          echo "ready=true" >> "$GITHUB_OUTPUT"
+
       - name: Prepare SSH
         if: steps.check.outputs.ready == 'true'
         env:
-          VPS_HOST: ${{ secrets.VPS_HOST }}
-          VPS_USER: ${{ secrets.VPS_USER }}
-          VPS_PORT: ${{ vars.VPS_PORT }}
           VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
           VPS_KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
         run: |
           set -euo pipefail
-          for value in "$VPS_HOST" "$VPS_USER" "$VPS_SSH_KEY" "$VPS_KNOWN_HOSTS"; do
-            test -n "$value" || { echo "VPS_HOST, VPS_USER, VPS_SSH_KEY and VPS_KNOWN_HOSTS are required in Environment vps"; exit 1; }
-          done
-          mkdir -p ~/.ssh
-          chmod 700 ~/.ssh
-          printf '%s\n' "$VPS_SSH_KEY" > ~/.ssh/id_ed25519
-          chmod 600 ~/.ssh/id_ed25519
-          printf '%s\n' "$VPS_KNOWN_HOSTS" > ~/.ssh/known_hosts
-          chmod 600 ~/.ssh/known_hosts
-          echo "VPS_PORT=${VPS_PORT:-22}" >> "$GITHUB_ENV"
+          install -d -m 700 "$HOME/.ssh"
+          printf '%s\n' "$VPS_SSH_KEY" > "$HOME/.ssh/id_ed25519"
+          chmod 600 "$HOME/.ssh/id_ed25519"
+          printf '%s\n' "$VPS_KNOWN_HOSTS" > "$HOME/.ssh/known_hosts"
+          chmod 600 "$HOME/.ssh/known_hosts"
 
-      - name: Update and restart VPS stack (no migrations)
+      - name: Fast-forward main and update only api + web
         if: steps.check.outputs.ready == 'true'
         env:
           VPS_HOST: ${{ secrets.VPS_HOST }}
           VPS_USER: ${{ secrets.VPS_USER }}
           VPS_PORT: ${{ vars.VPS_PORT }}
-          SHARED_DATABASE_URL: ${{ secrets.SHARED_DATABASE_URL }}
-          SHARED_JWT_SECRET: ${{ secrets.SHARED_JWT_SECRET }}
-          LIVEKIT_API_KEY: ${{ secrets.LIVEKIT_API_KEY }}
-          LIVEKIT_API_SECRET: ${{ secrets.LIVEKIT_API_SECRET }}
-          APP_ORIGIN: ${{ vars.APP_ORIGIN }}
         shell: bash
         run: |
           set -euo pipefail
-          for name in VPS_HOST VPS_USER SHARED_DATABASE_URL SHARED_JWT_SECRET LIVEKIT_API_KEY LIVEKIT_API_SECRET APP_ORIGIN; do
-            test -n "${!name}" || { echo "$name is required"; exit 1; }
-          done
-          [[ "$APP_ORIGIN" == https://* ]] || { echo "vps APP_ORIGIN must be HTTPS"; exit 1; }
-          test "${#SHARED_JWT_SECRET}" -ge 32 || { echo "SHARED_JWT_SECRET must be at least 32 characters"; exit 1; }
-
-          {
-            printf 'export REPOSITORY=%q\n' "$GITHUB_REPOSITORY"
-            printf 'export COMMIT_SHA=%q\n' "$GITHUB_SHA"
-            printf 'export DATABASE_URL=%q\n' "$SHARED_DATABASE_URL"
-            printf 'export JWT_SECRET=%q\n' "$SHARED_JWT_SECRET"
-            printf 'export LIVEKIT_API_KEY=%q\n' "$LIVEKIT_API_KEY"
-            printf 'export LIVEKIT_API_SECRET=%q\n' "$LIVEKIT_API_SECRET"
-            printf 'export APP_ORIGIN=%q\n' "$APP_ORIGIN"
-            printf 'export CORS_ALLOWED_ORIGINS=%q\n' "$APP_ORIGIN"
-            cat <<'REMOTE'
+          ssh -o BatchMode=yes \
+              -o StrictHostKeyChecking=yes \
+              -o UserKnownHostsFile="$HOME/.ssh/known_hosts" \
+              -p "${VPS_PORT:-22}" \
+              "$VPS_USER@$VPS_HOST" 'bash -s' <<'REMOTE'
           set -euo pipefail
+
           APP_DIR=/opt/spk-khoroshovo-1
           ENV_FILE="$APP_DIR/.env"
           COMPOSE_FILE="$APP_DIR/deploy/docker-compose.prod.yml"
 
-          if [ ! -d "$APP_DIR/.git" ]; then
-            GIT_VERSION="$(git --version | awk '{print $3}')"
-            MIN_GIT_VERSION=2.29.0
-            if [ "$(printf '%s\n' "$MIN_GIT_VERSION" "$GIT_VERSION" | sort -V | head -n1)" != "$MIN_GIT_VERSION" ]; then
-              echo "VPS Git $GIT_VERSION is too old; Git >= $MIN_GIT_VERSION with SHA-256 object-format support is required"
-              exit 1
-            fi
-            mkdir -p "$(dirname "$APP_DIR")"
-            git init --object-format=sha256 "$APP_DIR"
-            git -C "$APP_DIR" remote add origin "https://github.com/$REPOSITORY.git"
-          fi
-          cd "$APP_DIR"
-          git remote set-url origin "https://github.com/$REPOSITORY.git"
-          git fetch --depth=1 origin "$COMMIT_SHA"
-          git checkout -B main FETCH_HEAD
-          test "$(git rev-parse HEAD)" = "$COMMIT_SHA"
-          test -f "$ENV_FILE" || { echo "Missing $ENV_FILE; create it from .env.example and set VPS-only settings first"; exit 1; }
+          test -d "$APP_DIR/.git"
+          test -f "$ENV_FILE"
+          test -f "$COMPOSE_FILE"
+          test "$(git -C "$APP_DIR" branch --show-current)" = "main"
+          test -z "$(git -C "$APP_DIR" status --porcelain)"
 
-          APP_DOMAIN="$(grep -E '^APP_DOMAIN=' "$ENV_FILE" | tail -n1 | cut -d= -f2-)"
-          ACME_EMAIL="$(grep -E '^ACME_EMAIL=' "$ENV_FILE" | tail -n1 | cut -d= -f2-)"
-          test -n "$APP_DOMAIN" -a -n "$ACME_EMAIL"
-          test "$APP_ORIGIN" = "https://$APP_DOMAIN" || { echo "Environment vps APP_ORIGIN must exactly match https://$APP_DOMAIN"; exit 1; }
+          # Update the checked-out main branch using fast-forward only.
+          git -C "$APP_DIR" pull --ff-only origin main
 
-          grep -Fq 'handle_path /livekit/*' deploy/Caddyfile
-          grep -Fq '@api path /api/*' deploy/Caddyfile
-          grep -Fq 'reverse_proxy api:4000' deploy/Caddyfile
-          grep -Fq 'email {$ACME_EMAIL}' deploy/Caddyfile
+          # Validate Compose configuration without printing .env values.
+          docker compose -p spk-khoroshovo1 \
+            --env-file "$ENV_FILE" \
+            -f "$COMPOSE_FILE" config -q
 
-          docker compose -p spk-khoroshovo1 --env-file "$ENV_FILE" -f "$COMPOSE_FILE" config -q
-          # DATABASE_URL, JWT_SECRET, APP_ORIGIN, CORS_ALLOWED_ORIGINS and LIVEKIT_* are injected from GitHub Environment/Secrets into the deployment process.
-          # Manual VPS stack restarts must use the same variables; .env alone does not contain this complete runtime environment.
-          # Keep the former local PostgreSQL volume intact for export/rollback, but stop its container.
-          docker compose --profile legacy-db -p spk-khoroshovo1 --env-file "$ENV_FILE" -f "$COMPOSE_FILE" stop postgres || true
-          docker compose -p spk-khoroshovo1 --env-file "$ENV_FILE" -f "$COMPOSE_FILE" up -d --build --remove-orphans
+          # Rebuild/recreate only these two services. No dependencies are started,
+          # stopped, or recreated; postgres, caddy, livekit and mediamtx stay untouched.
+          docker compose -p spk-khoroshovo1 \
+            --env-file "$ENV_FILE" \
+            -f "$COMPOSE_FILE" \
+            up -d --build --no-deps api web
 
+          # Probe both endpoints from inside the API container; no host curl/wget
+          # and no dependency on APP_DOMAIN or the public reverse proxy.
           for attempt in $(seq 1 30); do
-            if curl -fsS "$APP_ORIGIN/api/health" | grep -q '"database":"connected"'; then
-              curl -fsS "$APP_ORIGIN/ready" >/dev/null
-              echo "VPS_HEALTH_OK=$APP_ORIGIN/api/health"
-              echo "DEPLOYED_SHA=$COMMIT_SHA"
+            if probe_output="$(docker exec spk-khoroshovo1-api-1 node -e '
+          (async () => {
+            for (const path of ["/api/health", "/ready"]) {
+              const response = await fetch("http://127.0.0.1:4000" + path, {
+                signal: AbortSignal.timeout(8000)
+              });
+              if (response.status !== 200) {
+                throw new Error(path + " returned HTTP " + response.status);
+              }
+              console.log(path + ": HTTP 200");
+            }
+          })().catch((error) => {
+            console.error(error.message);
+            process.exit(1);
+          });
+          ' 2>&1)"; then
+              printf '%s\n' "$probe_output"
+              echo "VPS_DEPLOY_OK"
+              echo "DEPLOYED_SHA=$(git -C "$APP_DIR" rev-parse HEAD)"
               exit 0
             fi
             sleep 10
           done
-          echo "VPS API/database health check failed"
-          docker compose -p spk-khoroshovo1 --env-file "$ENV_FILE" -f "$COMPOSE_FILE" logs --tail=100 api caddy
+
+          echo "VPS health check failed: /api/health and/or /ready did not return HTTP 200"
           exit 1
           REMOTE
-          } | ssh -o BatchMode=yes -p "${VPS_PORT:-22}" "$VPS_USER@$VPS_HOST" 'bash -s'
 
   deploy-yandex:
     name: Deploy Yandex Cloud (Object Storage + Serverless Containers + API Gateway)
     needs: migrate
     # Yandex is the automatic production target on pushes to main; manual dispatch is reserved for opt-in VPS rollout.
-    if: github.ref == 'refs/heads/main' && github.event_name == 'push' && !cancelled() && (needs.migrate.result == 'success' || needs.migrate.result == 'skipped')
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push' && vars.DEPLOY_YANDEX == 'true' && !cancelled() && (needs.migrate.result == 'success' || needs.migrate.result == 'skipped')
     runs-on: ubuntu-latest
     environment: yandex
     steps:
