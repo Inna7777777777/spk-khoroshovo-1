@@ -3,6 +3,7 @@ import { createHash, createHmac, randomUUID, timingSafeEqual } from 'node:crypto
 import { buildDocumentStoragePath, readStoredDocument, removeStoredDocument, storageDriver, writeStoredDocument } from './services/document-storage.js';
 import { createCaptcha, verifyCaptcha, resolveCaptchaConfig } from './services/captcha.js';
 import { createRegistration, verifyRegistrationContact, listRegistrationRequests, decideRegistration } from './services/registration.js';
+import { transferUnassignedPlot } from './services/plot-allocation.js';
 import { appendAuditLog } from '@spk/audit';
 import { PrismaClient, type Prisma } from '@spk/db';
 import { ROLE_CODES, ROLE_PERMISSIONS, hasPermission, type RoleCode } from '@spk/permissions';
@@ -931,34 +932,13 @@ app.post('/api/plots/:plotNumber/allocation-application',async(request,reply)=>{
 });
 
 app.post('/api/plots/:plotNumber/transfer',async(request,reply)=>{
- const current=actor(request);requirePermission(current,'plots:write');
  const {plotNumber}=request.params as {plotNumber:string};
- const input=body<{fullName?:string;phone?:string;decisionDate?:string;protocolRef?:string;status?:'OCCUPIED_MEMBER'|'OCCUPIED_NON_MEMBER';consentAccepted?:boolean}>(request);
- const fullName=input.fullName?.trim()??'',phone=input.phone?.trim()??'',protocolRef=input.protocolRef?.trim()??'';
- if(!fullName||!/^\\+[1-9]\\d{7,14}$/.test(phone)||!input.decisionDate||!protocolRef||!['OCCUPIED_MEMBER','OCCUPIED_NON_MEMBER'].includes(input.status??''))return reply.code(400).send({error:'PLOT_TRANSFER_INPUT_INVALID',message:'Укажи ФИО, телефон, дату и номер решения/протокола и статус правообладателя.'});
- const decisionDate=new Date(input.decisionDate);
- if(Number.isNaN(decisionDate.getTime()))return reply.code(400).send({error:'PLOT_TRANSFER_DATE_INVALID'});
- if(input.consentAccepted!==true)return reply.code(422).send({error:'PDN_CONSENT_REQUIRED',message:'Для оформления передачи необходимо согласие правообладателя на обработку персональных данных.'});
- return prisma.$transaction(async tx=>{
-  const plot=await tx.plot.findUnique({where:{plotNumber},select:{id:true,status:true,ownerUserId:true}});
-  if(!plot)return reply.code(404).send({error:'PLOT_NOT_FOUND'});
-  if(plot.status!=='UNASSIGNED'||plot.ownerUserId)return reply.code(409).send({error:'PLOT_NOT_UNASSIGNED',message:'Передать можно только свободный участок без правообладателя.'});
-  const user=await tx.user.findUnique({where:{phone},select:{id:true,fullName:true,consentAcceptedAt:true,consentPolicyVersion:true}});
-  if(!user)return reply.code(409).send({error:'PLOT_TRANSFER_USER_ACCOUNT_REQUIRED',message:'Сначала зарегистрируй и подтверди учётную запись правообладателя с этим телефоном.'});
-  if(user.fullName!==fullName)return reply.code(409).send({error:'PLOT_TRANSFER_NAME_MISMATCH',message:'ФИО не совпадает с подтверждённой учётной записью.'});
-  if(!user.consentAcceptedAt)return reply.code(422).send({error:'PDN_CONSENT_REQUIRED'});
-  const now=new Date();
-  const consentAt=new Date();
-  await tx.user.update({where:{id:user.id},data:{consentAcceptedAt:consentAt,consentPolicyVersion:'2026-12-v1',consentSource:'plot_transfer'}});
-  await appendAuditLog(tx,{actorId:current.userId,action:'PDN_CONSENT_GRANTED',entity:'User',entityId:user.id,meta:{policyVersion:'2026-12-v1',source:'plot_transfer'},ip:request.ip});
-  const saved=await tx.plot.update({where:{id:plot.id},data:{ownerUserId:user.id,ownerPhone:phone,ownerFullName:fullName,status:input.status!,distributionStage:'TRANSFERRED',membershipDate:input.status==='OCCUPIED_MEMBER'?decisionDate:null}});
-  await tx.plotTenure.updateMany({where:{plotId:plot.id,validTo:null},data:{validTo:decisionDate}});
-  await tx.plotTenure.create({data:{plotId:plot.id,userId:user.id,rightKind:'OWNERSHIP',docRef:protocolRef,validFrom:decisionDate}});
-  await tx.plotStatusHistory.create({data:{plotId:plot.id,fromStatus:'UNASSIGNED',toStatus:input.status!,reason:'Передача участка по решению '+protocolRef+' от '+decisionDate.toISOString().slice(0,10),changedById:current.userId,changedAt:now}});
-  await appendAuditLog(tx,{actorId:current.userId,action:'PLOT_TRANSFERRED_FROM_UNASSIGNED',entity:'Plot',entityId:plot.id,meta:{plotNumber,ownerUserId:user.id,status:input.status,decisionDate:decisionDate.toISOString(),protocolRef},ip:request.ip});
-  await appendAuditLog(tx,{actorId:current.userId,action:'PDN_CONSENT_USED_FOR_PLOT_TRANSFER',entity:'User',entityId:user.id,meta:{source:'plot_transfer',policyVersion:user.consentPolicyVersion??null,consentAcceptedAt:user.consentAcceptedAt?.toISOString()??null},ip:request.ip});
-  return {plotNumber:saved.plotNumber,status:saved.status,ownerUserId:saved.ownerUserId,transferredAt:now.toISOString()};
- });
+ try{return await transferUnassignedPlot(prisma,actor(request),plotNumber,body<import('./services/plot-allocation.js').PlotTransferInput>(request),request.ip);}
+ catch(error){
+  const code=error instanceof Error?error.message:'PLOT_TRANSFER_FAILED';
+  const status=code==='PDN_CONSENT_REQUIRED'?422:code==='PLOT_NOT_FOUND'?404:code==='PLOT_NOT_UNASSIGNED'||code==='PLOT_TRANSFER_USER_ACCOUNT_REQUIRED'||code==='PLOT_TRANSFER_NAME_MISMATCH'?409:400;
+  return reply.code(status).send({error:code,message:code==='PDN_CONSENT_REQUIRED'?'Для оформления передачи необходимо согласие правообладателя на обработку персональных данных.':code==='PLOT_TRANSFER_USER_ACCOUNT_REQUIRED'?'Сначала зарегистрируй и подтверди учётную запись правообладателя с этим телефоном.':code==='PLOT_TRANSFER_NAME_MISMATCH'?'ФИО не совпадает с подтверждённой учётной записью.':undefined});
+ }
 });
 
 app.patch('/api/plots/:plotNumber', async (request, reply) => {
