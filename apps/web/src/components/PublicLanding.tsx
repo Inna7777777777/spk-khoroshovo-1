@@ -649,7 +649,7 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
     {weather.daily?.length ? <div className="public-weather-forecast" aria-label="Прогноз на ближайшие дни">{weather.daily.slice(0,7).map(day=><div key={day.date}><strong>{new Intl.DateTimeFormat('ru-RU',{weekday:'short',day:'numeric',month:'short'}).format(new Date(day.date+'T12:00:00'))}</strong><span>{Math.round(day.minC)}…{Math.round(day.maxC)}°</span><small>Осадки {day.precipitationMm} мм · ветер {Math.round(day.maxWindKmh)} км/ч</small></div>)}</div> : null}
     {weather.sourceAvailable===false&&<Text type="secondary">Показаны последние доступные данные.</Text>}
   </> : <div className="public-weather-fallback"><strong>Данные погоды временно недоступны</strong></div>}
-  <p><a href="https://yandex.ru/pogoda/?lat=55.1417&lon=38.8144" target="_blank" rel="noopener noreferrer">Прогноз Яндекс Погоды по координатам СПК</a></p>
+  <p className="public-source-note">Источник: Open-Meteo · обновлено: {weather?.fetchedAt ? new Intl.DateTimeFormat('ru-RU',{timeZone:'Europe/Moscow',dateStyle:'short',timeStyle:'short'}).format(new Date(weather.fetchedAt))+' (МСК)' : 'время обновления недоступно'}</p>
 </Card>} /></div>
         <div className="public-meetings">{publicCalendarItems.map(item => <article className="public-meeting" key={item.id}><CalendarOutlined /><div><button type="button" className="public-event-title" onClick={()=>setSelectedPublicEvent(item)}>{item.title}</button><span>{item.date}{" · "}{item.category}</span></div></article>)}</div>
         <p className="public-source-note">В списке могут отображаться как опубликованные сведения, так и действующие регламентные положения. Проект протокола не означает, что документ подписан.</p>
