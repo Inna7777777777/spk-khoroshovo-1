@@ -590,7 +590,7 @@ app.get('/api/documents/:documentId/download', async (request, reply) => {
   const current = actor(request);
   requirePermission(current, 'docs:read');
   const { documentId } = request.params as { documentId: string };
-  const access = await documentAccessWhere(current);
+  const access = await documentAccessWhere(current) as any;
   const document = await prisma.document.findFirst({ where: { AND: [{ id: documentId }, access] } });
   if (!document) return reply.code(404).send({ error: 'DOCUMENT_NOT_FOUND' });
   const version = await prisma.documentVersion.findFirst({ where: { documentId }, orderBy: { versionNo: 'desc' } });
