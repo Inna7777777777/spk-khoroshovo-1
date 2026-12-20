@@ -509,6 +509,7 @@ model DocumentVersion {
   documentId    String
   versionNo     Int
   s3Key         String
+  storagePath   String?
   uploadedById  String
   fileName      String?
   mimeType      String?
