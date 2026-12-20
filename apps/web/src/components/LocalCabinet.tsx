@@ -40,7 +40,6 @@ const initial:LocalState={budget:[],budgetTarget:[],announcements:[],documents:[
 function read():LocalState{try{const raw=localStorage.getItem(KEY);if(!raw)return initial;const value=JSON.parse(raw) as Partial<LocalState>;return {...initial,...value,budget:value.budget??initial.budget,events:value.events??seasonal};}catch{return initial;}}
 const roleLabels:Record<Role,string>={CHAIRMAN:'Председатель',BOARD:'Член правления',ACCOUNTANT:'Бухгалтер',AUDITOR:'Ревизионная комиссия',RESIDENT:'Садовод'};
 const demoRoles:Role[]=['RESIDENT','BOARD','CHAIRMAN','AUDITOR'];
-const weatherUrl='https://yandex.ru/pogoda/?lat=55.1417& lon=38.8144'.replace(' ','');
 export default function LocalCabinet({onExit,initialTab='overview'}:{onExit:()=>void;initialTab?:string}){
  const [role,setRole]=useState<Role>('RESIDENT');const [localAdmin,setLocalAdmin]=useState(false);
  const [weather,setWeather]=useState<any>(null);const [weatherLoading,setWeatherLoading]=useState(true);
