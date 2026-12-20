@@ -20,6 +20,7 @@ if [[ ! -f "$ENV_FILE" || ! -r "$ENV_FILE" ]]; then
   echo "ERROR: ENV_FILE is not a readable file: $ENV_FILE" >&2
   exit 1
 fi
+ENV_FILE="$(cd "$(dirname "$ENV_FILE")" && pwd)/$(basename "$ENV_FILE")"
 export ENV_FILE
 
 mkdir -p "$BACKUP_DIR"
