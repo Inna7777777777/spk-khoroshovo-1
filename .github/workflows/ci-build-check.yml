@@ -21,6 +21,22 @@ jobs:
           git fetch --depth=1 origin "refs/heads/${{ github.event_name == 'pull_request' && github.head_ref || github.ref_name || 'main' }}"
           git checkout --force FETCH_HEAD
 
+
+      - name: Validate production Docker Compose configuration
+        env:
+          ENV_FILE: /dev/null
+          POSTGRES_PASSWORD: ci-placeholder
+          DATABASE_URL: postgresql://spk:ci-placeholder@postgres:5432/spk
+          JWT_SECRET: ci-placeholder
+          APP_ORIGIN: https://spk.example.invalid
+          CORS_ALLOWED_ORIGINS: https://spk.example.invalid
+          LIVEKIT_API_KEY: ci-placeholder
+          LIVEKIT_API_SECRET: ci-placeholder
+          LIVEKIT_URL: wss://spk.example.invalid
+          APP_DOMAIN: spk.example.invalid
+          ACME_EMAIL: ci@example.invalid
+        run: docker compose --env-file /dev/null -f deploy/docker-compose.prod.yml config --quiet
+
       - name: Set up Node.js
         uses: actions/setup-node@v7
         with:
