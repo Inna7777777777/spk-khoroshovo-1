@@ -15,6 +15,13 @@ groups:
         annotations:
           summary: "Container metrics missing or stale"
           description: "Inspect Docker daemon, cAdvisor and container status."
+      - alert: WatchdogNotRunning
+        expr: absent(spk_watchdog_last_success_timestamp_seconds) or time() - spk_watchdog_last_success_timestamp_seconds > 10 * 60
+        for: 5m
+        labels: {severity: critical}
+        annotations:
+          summary: "Infrastructure watchdog has not completed recently"
+          description: "Check the systemd watchdog timer and service logs."
       - alert: ContainerRestartIncrease
         expr: changes(container_start_time_seconds{name=~".+"}[15m]) > 0
         for: 1m
