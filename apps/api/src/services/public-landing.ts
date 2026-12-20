@@ -7,6 +7,13 @@ const obj=(v:unknown):v is Record<string,unknown>=>!!v&&typeof v==='object'&&!Ar
 function lines(v:unknown):boolean{return Array.isArray(v)&&v.length<=500&&v.every(x=>obj(x)&&typeof x.id==='string'&&typeof x.label==='string'&&!!x.label.trim()&&rub(x.planRub)&&rub(x.spentRub)&&(x.note===undefined||typeof x.note==='string'));}
 export function validateLandingSectionPayload(section:string,payload:unknown):Record<string,unknown>{
  if(!LANDING_SECTIONS.includes(section as LandingSection))throw Error('INVALID_LANDING_SECTION');if(!obj(payload))throw Error('INVALID_LANDING_CONTENT');if(JSON.stringify(payload).length>200000)throw Error('LANDING_CONTENT_TOO_LARGE');
+ // Normalize optional form values before validating. HTML inputs commonly send
+ // an empty string for an intentionally cleared URL/date field.
+ if(section==='messengerLinks'||section==='gateCameras'){
+  const items=Array.isArray(payload.items)?payload.items.map(item=>obj(item)?{...item,...('url' in item?{url:typeof item.url==='string'&&!item.url.trim()?null:item.url}:{}),...('botUrl' in item?{botUrl:typeof item.botUrl==='string'&&!item.botUrl.trim()?null:item.botUrl}:{})}:item):payload.items;
+  payload={...payload,items};
+ }
+ if(section==='budgetApproval'&&payload.protocolDate==='')payload={...payload,protocolDate:null};
  if(section==='membershipBudget'||section==='targetBudget'){
   if(payload.lines!==undefined&&!lines(payload.lines))throw Error('INVALID_BUDGET_LINES');
   if(payload.periods!==undefined){
