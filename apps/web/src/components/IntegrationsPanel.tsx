@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Alert, Button, Card, List, Select, Space, Tag, Typography, Upload, message } from 'antd';
+import { Alert, Button, Card, Input, List, Select, Space, Tag, Typography, Upload, message } from 'antd';
 import { UploadOutlined, ReloadOutlined } from '@ant-design/icons';
 import { BUDGET_PERIODS, calculateBudgetPeriod, dataAdapter, type BudgetPeriodId } from '../lib/dataAdapter';
 import { parseBulkFile, type BulkImportResult } from '../utils/bulkImport';
@@ -7,6 +7,14 @@ import { parseBulkFile, type BulkImportResult } from '../utils/bulkImport';
 const { Text } = Typography;
 type ImportSection = 'membershipBudget' | 'targetBudget';
 type LogEntry = { id:string; fileName:string; section:string; periodId:string; sha256:string; sizeBytes:number; uploadedAt:string; storage:'browser'|'server' };
+type ModuleStatus = { status:string; enabled?:boolean; missing?:string[]; provider?:string; central?:boolean; fire?:boolean };
+type ChannelDraft = { id:'max'|'whatsapp'|'vk'|'telegram'; label:string; url:string|null; note:string; botUrl?:string|null };
+const CHANNELS:ChannelDraft[]=[
+ {id:'max',label:'MAX',url:null,note:'Официальный канал / чат',botUrl:null},
+ {id:'whatsapp',label:'WhatsApp',url:null,note:'Официальный канал / чат',botUrl:null},
+ {id:'vk',label:'ВКонтакте',url:null,note:'Официальная группа',botUrl:null},
+ {id:'telegram',label:'Telegram',url:null,note:'Официальный канал / чат',botUrl:null},
+];
 const LOG_KEY = 'integration-import-log';
 const MIME:Record<string,string> = { csv:'text/csv', json:'application/json', xlsx:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', pdf:'application/pdf' };
 
@@ -22,7 +30,9 @@ export default function IntegrationsPanel({role}:{role:string}) {
   const [file,setFile] = useState<File|null>(null);
   const [busy,setBusy] = useState(false);
   const [log,setLog] = useState<LogEntry[]>([]);
-  const [status,setStatus] = useState<{oneC?:{status:string};kontur?:{status:string}}|null>(null);
+  const [status,setStatus] = useState<{oneC?:{status:string};kontur?:{status:string};modules?:Record<string,ModuleStatus>}|null>(null);
+  const [channels,setChannels] = useState<ChannelDraft[]>(CHANNELS);
+  const [channelsBusy,setChannelsBusy] = useState(false);
   const [konturMessage,setKonturMessage] = useState('');
   const [oneCMessage,setOneCMessage] = useState('');
   const [reports,setReports] = useState<unknown[]>([]);
@@ -32,9 +42,14 @@ export default function IntegrationsPanel({role}:{role:string}) {
 
   async function refreshStatus() {
     if(local) { setStatus({oneC:{status:'local_only'},kontur:{status:'local_only'}}); return; }
-    try { setStatus(await dataAdapter.request<{oneC?:{status:string};kontur?:{status:string}}>('integrations/status')); } catch (error) { setKonturMessage(error instanceof Error?error.message:'Не удалось получить статус интеграций'); }
+    try { setStatus(await dataAdapter.request<{oneC?:{status:string};kontur?:{status:string};modules?:Record<string,ModuleStatus>}>('integrations/status')); } catch (error) { setKonturMessage(error instanceof Error?error.message:'Не удалось получить статус интеграций'); }
   }
-  useEffect(()=>{ void (async()=>{const saved=await dataAdapter.readSnapshot<LogEntry[]>(LOG_KEY);setLog(saved??[]);if(local){setDocRegistry(await dataAdapter.readSnapshot<Array<Record<string,unknown>>>('integration-document-registry')??[]);}else{try{const docs=await dataAdapter.request<any[]>('documents');setDocRegistry(docs.map(doc=>({id:doc.id,documentId:doc.id,title:doc.title,category:doc.category,...(doc.versions?.[0]??{})})));}catch{/* document list is optional until docs:read is granted */}}await refreshStatus();})(); },[]);
+  useEffect(()=>{ void (async()=>{const saved=await dataAdapter.readSnapshot<LogEntry[]>(LOG_KEY);setLog(saved??[]);if(local){setDocRegistry(await dataAdapter.readSnapshot<Array<Record<string,unknown>>>('integration-document-registry')??[]);}else{try{const docs=await dataAdapter.request<any[]>('documents');setDocRegistry(docs.map(doc=>({id:doc.id,documentId:doc.id,title:doc.title,category:doc.category,...(doc.versions?.[0]??{})})));}catch{/* document list is optional until docs:read is granted */}}if(!local){try{const landing=await dataAdapter.request<{content?:Record<string,any>}>('public/landing');const saved=landing.content?.messengerLinks?.items;if(Array.isArray(saved))setChannels(CHANNELS.map(base=>({...base,...(saved.find((item:ChannelDraft)=>item.id===base.id)??{})})));}catch{/* channel links remain editable with empty defaults */}}await refreshStatus();})(); },[]);
+  async function saveChannels(){
+    if(local){message.warning('В локальном режиме ссылки не публикуются на сервере.');return;}
+    for(const item of channels)for(const value of [item.url,item.botUrl])if(value){try{const url=new URL(value);if(url.protocol!=='https:'||url.username||url.password)throw new Error();}catch{message.error('Для ссылок разрешён только корректный HTTPS URL без логина и пароля.');return;}}
+    setChannelsBusy(true);try{await dataAdapter.request('admin/landing/messengerLinks',{method:'PATCH',body:JSON.stringify({content:{items:channels.map(item=>({...item,url:item.url?.trim()||null,botUrl:item.botUrl?.trim()||null,note:item.note.trim()}))}})});message.success('Официальные ссылки сохранены.');}catch(error){message.error(error instanceof Error?error.message:'Не удалось сохранить ссылки каналов');}finally{setChannelsBusy(false);}
+  }
   async function prepare(selected?:File) {
     if(!selected)return;
     const ext=selected.name.split('.').pop()?.toLowerCase()??'';
@@ -105,14 +120,27 @@ export default function IntegrationsPanel({role}:{role:string}) {
   return <Space direction="vertical" size="middle" style={{width:'100%'}}>
     <Card title="Интеграции: 1С и Контур.Экстерн" extra={<Button icon={<ReloadOutlined/>} onClick={()=>void refreshStatus()}>Обновить статус</Button>}>
       {local?<Alert type="info" showIcon message="Локальное хранение" description="В режиме static разбор и сохранение выполняются в браузере (IndexedDB с fallback на localStorage). На сервер и во внешние сервисы данные не отправляются."/>:
-        <Space wrap><Tag color={status?.oneC?.status==='configured'?'cyan':'default'}>1С: {status?.oneC?.status??'проверка'}</Tag><Tag color={status?.kontur?.status==='configured'?'green':'default'}>Контур: {status?.kontur?.status??'проверка'}</Tag><Text type="secondary">Секреты не передаются в браузер.</Text></Space>}
-      <Typography.Title level={5}>Импорт сметы из 1С</Typography.Title>
+        <><Space wrap><Tag color={status?.oneC?.status==='configured'?'cyan':'default'}>1С: {status?.oneC?.status??'проверка'}</Tag><Tag color={status?.kontur?.status==='configured'?'green':'default'}>Контур: {status?.kontur?.status??'проверка'}</Tag><Text type="secondary">Секреты не передаются в браузер.</Text></Space>
+        <Typography.Title level={5}>Статус модулей портала</Typography.Title>
+        <List size="small" dataSource={[['LiveKit · звонки','livekit'],['Камера Центральных ворот','camera-central'],['Камера Пожарных ворот','camera-fire'],['Погода','weather'],['Чат','chat'],['Форум','forum'],['MAX','max'],['WhatsApp','whatsapp'],['ВКонтакте','vk'],['Telegram','telegram']]} renderItem={([label,key])=>{const item=key==='camera-central'?{status:status?.modules?.cameras?.central?'configured':'not_configured'}:key==='camera-fire'?{status:status?.modules?.cameras?.fire?'configured':'not_configured'}:status?.modules?.[key];return <List.Item><Space wrap><Text strong>{label}</Text><Tag color={item?.status==='configured'?'green':'gold'}>{item?.status==='configured'?'Включён / настроен':'Не настроен'}</Tag>{item?.missing?.length? <Text type="secondary">Не заданы в .env: {item.missing.join(', ')}</Text>:null}{item?.provider?<Text type="secondary">{item.provider}</Text>:null}</Space></List.Item>}}/>
+        </>}
+      {role==='ADMIN'&&<Card size="small" title="Официальные каналы СПК" extra={<Button type="primary" loading={channelsBusy} onClick={()=>void saveChannels()}>Сохранить ссылки</Button>}>
+        <Text type="secondary">Заполни только проверенные публичные HTTPS-ссылки. Пустые поля останутся непубликованными; токены ботов сюда не вводятся.</Text>
+        {channels.map((item,index)=><Card key={item.id} size="small" title={item.label} style={{marginTop:8}}>
+          <Space direction="vertical" style={{width:'100%'}}>
+            <Input aria-label={item.label+' — ссылка на канал'} value={item.url??''} placeholder="https://… — публичный канал / группа" onChange={event=>setChannels(rows=>rows.map((row,i)=>i===index?{...row,url:event.target.value||null}:row))}/>
+            <Input aria-label={item.label+' — ссылка на бота'} value={item.botUrl??''} placeholder="https://… — ссылка на бота (необязательно)" onChange={event=>setChannels(rows=>rows.map((row,i)=>i===index?{...row,botUrl:event.target.value||null}:row))}/>
+            <Input aria-label={item.label+' — примечание'} value={item.note} onChange={event=>setChannels(rows=>rows.map((row,i)=>i===index?{...row,note:event.target.value}:row))}/>
+          </Space>
+        </Card>)}
+      </Card>}
+      <Typography.Title level={5}>Загрузка смет за 2025–2026 и 2026–2027 гг.</Typography.Title>
       <Button onClick={()=>void syncOneC()} loading={busy} disabled={local}>Синхронизировать 1С по OData</Button>
       {oneCMessage&&<Alert type="info" showIcon message={oneCMessage}/>}
       <Space wrap>
         <Select value={section} onChange={setSection} options={[{value:'membershipBudget',label:'Смета по членским взносам'},{value:'targetBudget',label:'Смета по целевым взносам'}]} style={{minWidth:260}}/>
         <Select value={periodId} onChange={setPeriodId} options={Object.values(BUDGET_PERIODS).map(p=>({value:p.periodId,label:p.label}))} style={{minWidth:230}}/>
-        <Upload accept=".csv,.json,.xlsx" maxCount={1} showUploadList={false} beforeUpload={prepare}><Button icon={<UploadOutlined/>} loading={busy}>Выбрать CSV / JSON / XLSX</Button></Upload>
+        <Upload accept=".csv,.json,.xlsx" maxCount={1} showUploadList={false} beforeUpload={prepare}><Button icon={<UploadOutlined/>} loading={busy}>Загрузить файл сметы (CSV / JSON / XLSX)</Button></Upload>
       </Space>
       {preview&&file&&<Card size="small" title={'Предпросмотр: '+file.name}>
         <Text type="secondary">SHA-256: {preview.sha256} · {(file.size/1024).toFixed(1)} КБ · распознано строк: {((preview.sections[section] as {lines?:unknown[]}|undefined)?.lines??[]).length}</Text>
