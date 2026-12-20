@@ -4,8 +4,6 @@ services:
   postgres:
     image: postgres:16
     restart: unless-stopped
-    image: postgres:16
-    restart: unless-stopped
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-spk}
       POSTGRES_USER: ${POSTGRES_USER:-spk}
@@ -39,6 +37,10 @@ services:
       LIVEKIT_API_KEY: ${LIVEKIT_API_KEY:?Set LIVEKIT_API_KEY in the deployment environment}
       LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET:?Set LIVEKIT_API_SECRET in the deployment environment}
       LIVEKIT_URL: ${LIVEKIT_URL:?Set public LIVEKIT_URL in .env}
+      STORAGE_DRIVER: ${STORAGE_DRIVER:-fs}
+      STORAGE_ROOT: ${STORAGE_ROOT:-/data/storage}
+    volumes:
+      - app_storage:/data/storage
     depends_on:
       postgres:
         condition: service_healthy
@@ -110,6 +112,7 @@ volumes:
   postgres_data:
   caddy_data:
   caddy_config:
+  app_storage:
 
 networks:
   internal:
