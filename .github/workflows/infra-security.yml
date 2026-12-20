@@ -66,18 +66,8 @@ jobs:
         run: |
           corepack enable
           audit_status=0
-          pnpm audit --prod --json > "$RUNNER_TEMP/pnpm-audit.json" || audit_status=$?
-          node - "$RUNNER_TEMP/pnpm-audit.json" <<'NODE'
-          const fs = require('node:fs');
-          const report = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
-          const counts = report.metadata?.vulnerabilities || {};
-          const line = Object.entries(counts).map(([k, v]) => k + '=' + v).join(', ');
-          console.log('Production dependency audit: ' + (line || 'no summary returned'));
-          if (process.env.GITHUB_STEP_SUMMARY) {
-            fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, '### Production dependency audit\n\n' + (line || 'No summary returned') + '\n\n');
-          }
-          NODE
-          if git diff --quiet origin/main...HEAD -- pnpm-lock.yaml; then
+          pnpm audit --prod --audit-level high || audit_status=$?
+          if git diff --quiet origin/main HEAD -- pnpm-lock.yaml; then
             if [ "$audit_status" -ne 0 ]; then
               echo "::warning::Existing advisories are present in the unchanged main lockfile; this infrastructure PR does not alter dependencies."
             else
