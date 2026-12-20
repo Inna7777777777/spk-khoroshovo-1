@@ -49,6 +49,19 @@ services:
       livekit:
         condition: service_started
     expose: ["4000"]
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - >-
+          fetch('http://127.0.0.1:4000/api/ready', { signal: AbortSignal.timeout(4000) })
+          .then((response) => process.exit(response.ok ? 0 : 1))
+          .catch(() => process.exit(1))
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 40s
     networks: [internal]
 
   web:
@@ -59,6 +72,12 @@ services:
         VITE_SITE_URL: https://${APP_DOMAIN}
     restart: unless-stopped
     expose: ["80"]
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
     networks: [internal]
 
   livekit:

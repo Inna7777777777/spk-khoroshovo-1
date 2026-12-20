@@ -20,6 +20,8 @@ RUN pnpm install --no-frozen-lockfile \
  && pnpm --filter @spk/web build
 
 FROM nginx:1.27-alpine
+# Fail the image build if the BusyBox wget applet used by the Compose healthcheck is absent.
+RUN command -v wget >/dev/null 2>&1
 COPY deploy/nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=build /app/apps/web/dist /usr/share/nginx/html
 EXPOSE 80
