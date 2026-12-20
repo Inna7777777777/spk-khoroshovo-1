@@ -898,8 +898,12 @@ app.post('/api/plots/generate-grid', async (request) => {
       data: Array.from({length:283},(_,index)=>({plotNumber:String(index+1),status:'UNASSIGNED' as never})),
       skipDuplicates: true,
     });
-    await appendAuditLog(tx,{actorId:current.userId,action:'PLOT_GRID_GENERATED',entity:'PlotRegistry',entityId:'1-283',meta:{requested:283,created:result.count},ip:request.ip});
-    return {requested:283,created:result.count};
+    const normalized = await tx.plot.updateMany({
+      where:{status:'UNVERIFIED',ownerUserId:null,ownerPhone:null,cadastralNumber:null,lineName:null,areaSqm:null,street:null},
+      data:{status:'UNASSIGNED'},
+    });
+    await appendAuditLog(tx,{actorId:current.userId,action:'PLOT_GRID_GENERATED',entity:'PlotRegistry',entityId:'1-283',meta:{requested:283,created:result.count,emptyCardsNormalized:normalized.count},ip:request.ip});
+    return {requested:283,created:result.count,emptyCardsNormalized:normalized.count};
   });
 });
 
