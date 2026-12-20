@@ -62,6 +62,11 @@ jobs:
           docker run --rm --entrypoint promtool -v "$PWD/deploy/monitoring:/cfg:ro" prom/prometheus:v3.1.0 check rules /cfg/alerts.yml
           docker run --rm --entrypoint amtool -v "$PWD/deploy/monitoring/generated:/cfg:ro" prom/alertmanager:v0.28.1 check-config /cfg/alertmanager.yml
 
+      - name: Test dry-run SPK business automation
+        run: |
+          python3 -m py_compile deploy/business-automation/spk_automation.py deploy/business-automation/test_business_automation.py
+          python3 -m unittest discover -s deploy/business-automation -p 'test_*.py' -v
+
       - name: Dependency audit (baseline-aware)
         run: |
           corepack enable
