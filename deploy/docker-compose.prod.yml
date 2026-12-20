@@ -82,7 +82,6 @@ services:
       MTX_WEBRTCADDITIONALHOSTS: ${APP_DOMAIN}
     volumes:
       - ./mediamtx.yml:/mediamtx.yml:ro
-    command: ["/mediamtx.yml"]
     ports:
       - "8189:8189/udp"
       - "8189:8189/tcp"
