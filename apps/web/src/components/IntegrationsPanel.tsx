@@ -66,7 +66,7 @@ export default function IntegrationsPanel({role}:{role:string}) {
       if(local) {
         const meta=BUDGET_PERIODS[periodId];
         const declaredPlots=Number((preview.sections[section] as {ownerPlots?:number}|undefined)?.ownerPlots);
-        const ownerPlots=Number.isInteger(declaredPlots)&&declaredPlots>0?declaredPlots:267;
+        const ownerPlots=Number.isInteger(declaredPlots)&&declaredPlots>0?declaredPlots:meta.ownerPlots;
         const lines=rows.map((row,index)=>{
           const month=typeof row.monthRub==='number'?row.monthRub:null;
           const year=typeof row.yearRub==='number'?row.yearRub:(month===null?null:month*12);
@@ -78,7 +78,7 @@ export default function IntegrationsPanel({role}:{role:string}) {
         const period={...calculated,...meta,ownerPlots,lines,yearTotalRub:yearTotal,periodTotalRub:total,monthTotalRub:total/meta.months,perPlotYearRub:yearTotal/ownerPlots,perPlotPeriodRub:total/ownerPlots};
         await dataAdapter.saveBudgetPeriod(section,period);
       } else {
-        await dataAdapter.request('integrations/1c/import',{method:'POST',body:JSON.stringify({fileName:file.name,mimeType:file.type,contentBase64:await base64(file),section,periodId,ownerPlots:(preview.sections[section] as {ownerPlots?:number}|undefined)?.ownerPlots??267})});
+        await dataAdapter.request('integrations/1c/import',{method:'POST',body:JSON.stringify({fileName:file.name,mimeType:file.type,contentBase64:await base64(file),section,periodId,ownerPlots:(preview.sections[section] as {ownerPlots?:number}|undefined)?.ownerPlots??BUDGET_PERIODS[periodId].ownerPlots})});
       }
       const entry:LogEntry={id:crypto.randomUUID(),fileName:file.name,section,periodId,sha256:preview.sha256,sizeBytes:file.size,uploadedAt:new Date().toISOString(),storage:local?'browser':'server'};
       const next=[entry,...log].slice(0,100);setLog(next);
