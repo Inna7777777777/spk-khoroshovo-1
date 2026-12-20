@@ -35,6 +35,13 @@ enum LandRightKind {
   UNKNOWN
 }
 
+enum PlotDistributionStage {
+  AVAILABLE_FOR_ALLOCATION
+  APPLICATION_SUBMITTED
+  BOARD_REVIEW
+  TRANSFERRED
+}
+
 enum PlotStatus {
   UNVERIFIED
   AVAILABLE
@@ -244,6 +251,7 @@ model Plot {
   boundaryGeoJson   Json?
   developmentDueAt  DateTime?
   status            PlotStatus           @default(UNVERIFIED)
+  distributionStage PlotDistributionStage @default(AVAILABLE_FOR_ALLOCATION)
   ownerUserId       String?
   ownerPhone        String?
   ownerFullName     String?
