@@ -792,6 +792,77 @@ app.post('/api/integrations/kontur/receipts', async (request, reply) => {
   return result;
 });
 
+app.get('/api/plots', async (request) => {
+  const current = actor(request);
+  const canReadAll = hasPermission([current.activeRole], 'plots:read_all');
+  if (!canReadAll) requirePermission(current, 'plots:read_own');
+  const rows = await prisma.plot.findMany({
+    where: canReadAll ? undefined : { OR: [
+      { ownerUserId: current.userId },
+      { tenures: { some: { userId: current.userId, OR: [{ validTo: null }, { validTo: { gt: new Date() } }] } } },
+    ] },
+    select: {
+      id: true, plotNumber: true, street: true, lineName: true, areaSotka: true, areaSqm: true,
+      status: true, cadastralNumber: true, ownerUserId: true, membershipDate: true, exclusionDate: true,
+      contributionFactor: true, powerAccount: true, directPowerContract: true,
+      ...(canReadAll ? { boardNote: true, owner: { select: { id: true, fullName: true, phone: true } } } : {}),
+    },
+  });
+  return rows.sort((a,b)=>a.plotNumber.localeCompare(b.plotNumber,'ru',{numeric:true,sensitivity:'base'}));
+});
+
+app.post('/api/plots/generate-grid', async (request) => {
+  const current = actor(request);
+  requirePermission(current, 'plots:write');
+  return prisma.$transaction(async tx => {
+    const result = await tx.plot.createMany({
+      data: Array.from({length:283},(_,index)=>({plotNumber:String(index+1),status:'UNASSIGNED' as never})),
+      skipDuplicates: true,
+    });
+    await appendAuditLog(tx,{actorId:current.userId,action:'PLOT_GRID_GENERATED',entity:'PlotRegistry',entityId:'1-283',meta:{requested:283,created:result.count},ip:request.ip});
+    return {requested:283,created:result.count};
+  });
+});
+
+app.patch('/api/plots/:plotNumber', async (request, reply) => {
+  const current = actor(request);
+  requirePermission(current, 'plots:write');
+  const {plotNumber}=request.params as {plotNumber:string};
+  const input=body<{
+    lineName?:string|null; street?:string|null; areaSqm?:number|null; cadastralNumber?:string|null;
+    status?:'UNVERIFIED'|'AVAILABLE'|'ASSIGNED'|'RESERVED'|'DISPUTED'|'INACTIVE'|'OCCUPIED_MEMBER'|'OCCUPIED_NON_MEMBER'|'UNASSIGNED'|'COMMON_LAND';
+    ownerUserId?:string|null; membershipDate?:string|null; exclusionDate?:string|null;
+    contributionFactor?:number; powerAccount?:string|null; directPowerContract?:boolean; boardNote?:string|null;
+  }>(request);
+  if(input.areaSqm!==undefined&&input.areaSqm!==null&&(!Number.isFinite(input.areaSqm)||input.areaSqm<=0))return reply.code(400).send({error:'INVALID_PLOT_AREA'});
+  if(input.cadastralNumber&&!/^50:\\d{2}:\\d{7}:\\d{3}$/.test(input.cadastralNumber))return reply.code(400).send({error:'INVALID_CADASTRAL_NUMBER'});
+  if(input.contributionFactor!==undefined&&(!Number.isFinite(input.contributionFactor)||input.contributionFactor<=0||input.contributionFactor>100))return reply.code(400).send({error:'INVALID_CONTRIBUTION_FACTOR'});
+  const date=(value:string|null|undefined)=>value?new Date(value):null;
+  const membershipDate=date(input.membershipDate),exclusionDate=date(input.exclusionDate);
+  if((input.membershipDate&&!membershipDate?.getTime())||(input.exclusionDate&&!exclusionDate?.getTime()))return reply.code(400).send({error:'INVALID_MEMBERSHIP_DATE'});
+  const data={
+    ...(input.lineName!==undefined?{lineName:input.lineName?.trim()||null}:{}),
+    ...(input.street!==undefined?{street:input.street?.trim()||null}:{}),
+    ...(input.areaSqm!==undefined?{areaSqm:input.areaSqm}:{}),
+    ...(input.cadastralNumber!==undefined?{cadastralNumber:input.cadastralNumber?.trim()||null}:{}),
+    ...(input.status!==undefined?{status:input.status as never}:{}),
+    ...(input.ownerUserId!==undefined?{ownerUserId:input.ownerUserId||null}:{}),
+    ...(input.membershipDate!==undefined?{membershipDate}:{}),
+    ...(input.exclusionDate!==undefined?{exclusionDate}:{}),
+    ...(input.contributionFactor!==undefined?{contributionFactor:input.contributionFactor}:{}),
+    ...(input.powerAccount!==undefined?{powerAccount:input.powerAccount?.trim()||null}:{}),
+    ...(input.directPowerContract!==undefined?{directPowerContract:input.directPowerContract}:{}),
+    ...(input.boardNote!==undefined?{boardNote:input.boardNote?.trim()||null}:{}),
+  };
+  return prisma.$transaction(async tx=>{
+    const existing=await tx.plot.findUnique({where:{plotNumber},select:{id:true}});
+    if(!existing)return reply.code(404).send({error:'PLOT_NOT_FOUND'});
+    const saved=await tx.plot.update({where:{plotNumber},data});
+    await appendAuditLog(tx,{actorId:current.userId,action:'PLOT_UPDATED',entity:'Plot',entityId:saved.id,meta:{plotNumber,fields:Object.keys(data)},ip:request.ip});
+    return saved;
+  });
+});
+
 app.get('/api/public/landing',async()=>{const [stored,weather,meetings]=await Promise.all([
  prisma.publicLandingSection.findMany({where:{section:{in:[...LANDING_SECTIONS]}},select:{section:true,content:true,updatedAt:true}}),
  getSpkWeatherSafe(),
