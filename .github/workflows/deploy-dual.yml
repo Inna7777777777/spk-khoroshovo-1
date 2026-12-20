@@ -213,7 +213,7 @@ jobs:
             process.exit(1);
           });
           ' 2>&1)"; then
-              printf '%s\\n' "$probe_output"
+              printf '%s\n' "$probe_output"
               echo "VPS_DEPLOY_OK"
               echo "DEPLOYED_SHA=$(git -C "$APP_DIR" rev-parse HEAD)"
               exit 0
