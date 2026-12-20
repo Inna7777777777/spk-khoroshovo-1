@@ -33,15 +33,22 @@ async function loadTicket(db: PrismaClient, ticketId: string) {
   const thread = decode(ticket);
   return { ticket, thread };
 }
-export async function createAppeal(db: PrismaClient, actor: AuthenticatedActor, input: { recipient: AppealRecipient; subject: string; body: string }, ip?: string) {
+export async function createAppeal(db: PrismaClient, actor: AuthenticatedActor, input: { recipient: AppealRecipient; subject: string; body: string; consentAccepted?: boolean }, ip?: string) {
   if (!hasPermission(actor.roles, 'tickets:create_own')) throw new Error('FORBIDDEN:tickets:create_own');
+  if (input.consentAccepted !== true) throw new Error('PDN_CONSENT_REQUIRED');
   assertRecipient(input.recipient);
   const subject = input.subject.trim(); const body = input.body.trim();
   if (!subject || subject.length > 180 || !body || body.length > 20_000) throw new Error('INVALID_APPEAL_CONTENT');
   const entry: Entry = { id: randomUUID(), authorId: actor.userId, body, createdAt: new Date().toISOString() };
   const thread: StoredThread = { version: 1, recipient: input.recipient, entries: [entry] };
-  const ticket = await db.ticket.create({ data: { authorId: actor.userId, subject: PREFIX + input.recipient + ':' + subject, body: encode(thread), status: 'OPEN' } });
-  await appendAuditLog(db, { actorId: actor.userId, action: 'APPEAL_CREATED', entity: 'Ticket', entityId: ticket.id, meta: { recipient: input.recipient }, ip });
+  const ticket = await db.$transaction(async tx => {
+    const created = await tx.ticket.create({ data: { authorId: actor.userId, subject: PREFIX + input.recipient + ':' + subject, body: encode(thread), status: 'OPEN' } });
+    const acceptedAt = new Date();
+    await tx.user.update({ where: { id: actor.userId }, data: { consentAcceptedAt: acceptedAt, consentPolicyVersion: '2026-12-v1', consentSource: 'appeal_form' } });
+    await appendAuditLog(tx, { actorId: actor.userId, action: 'PDN_CONSENT_GRANTED', entity: 'User', entityId: actor.userId, meta: { policyVersion: '2026-12-v1', source: 'appeal_form' }, ip });
+    await appendAuditLog(tx, { actorId: actor.userId, action: 'APPEAL_CREATED', entity: 'Ticket', entityId: created.id, meta: { recipient: input.recipient }, ip });
+    return created;
+  });
   return { id: ticket.id, subject, recipient: input.recipient, status: ticket.status, entries: thread.entries };
 }
 export async function listMyAppeals(db: PrismaClient, actor: AuthenticatedActor) {
