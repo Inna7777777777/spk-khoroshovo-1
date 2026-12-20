@@ -3,6 +3,7 @@ import { Alert, Button, Card, Col, Input, Modal, Row, Select, Space, Table, Tag,
 import type { ColumnsType } from 'antd/es/table';
 import CabinetWeatherCalendar from './CabinetWeatherCalendar';
 import SiteContacts from './SiteContacts';
+import GateCameras from './GateCameras';
 import { dataAdapter, type AdminRoleCode, type AdminUser, type RegistrationAdminItem } from '../lib/dataAdapter';
 const { Title, Text } = Typography;
 type Target={key:string;label:string;description:string};
@@ -96,6 +97,7 @@ export default function AdminConsole({onOpen}:{onOpen:(key:string)=>void}){
    <Table rowKey="id" size="small" loading={loading} columns={columns} dataSource={items} scroll={{x:1050}} pagination={{pageSize:10}}/>
   </Card>
   <Card className="local-nav" title="Просмотр кабинетов и разделов"><Row gutter={[12,12]}>{targets.map(target=><Col xs={24} sm={12} lg={8} key={target.key}><Card size="small" title={target.label} extra={<Button type="link" onClick={()=>onOpen(target.key)}>Открыть</Button>}><Text type="secondary">{target.description}</Text></Card></Col>)}</Row></Card>
+  <Card title="Камеры Центральных и Пожарных ворот"><GateCameras editable/></Card>
   <CabinetWeatherCalendar/>
   <Alert type="info" showIcon message="Административный режим" description="Переключение кабинета не подменяет личность другого пользователя. Серверные операции проходят через проверки полномочий и журнал аудита."/><SiteContacts editable/>
   <Card title="Редактирование"><Space wrap>{[['landing','Публичные разделы'],['documents','Документы'],['calendar','Календарь'],['meetings','Собрания'],['appeals','Обращения'],['integrations','Интеграции']].map(([key,label])=><Button key={key} onClick={()=>onOpen(key)}>{label}</Button>)}</Space></Card>
