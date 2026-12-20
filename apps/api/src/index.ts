@@ -950,6 +950,7 @@ app.post('/api/plots/:plotNumber/transfer',async(request,reply)=>{
   await tx.user.update({where:{id:user.id},data:{consentAcceptedAt:consentAt,consentPolicyVersion:'2026-12-v1',consentSource:'plot_transfer'}});
   await appendAuditLog(tx,{actorId:current.userId,action:'PDN_CONSENT_GRANTED',entity:'User',entityId:user.id,meta:{policyVersion:'2026-12-v1',source:'plot_transfer'},ip:request.ip});
   const saved=await tx.plot.update({where:{id:plot.id},data:{ownerUserId:user.id,ownerPhone:phone,ownerFullName:fullName,status:input.status!,distributionStage:'TRANSFERRED',membershipDate:input.status==='OCCUPIED_MEMBER'?decisionDate:null}});
+  await tx.plotTenure.updateMany({where:{plotId:plot.id,validTo:null},data:{validTo:decisionDate}});
   await tx.plotTenure.create({data:{plotId:plot.id,userId:user.id,rightKind:'OWNERSHIP',docRef:protocolRef,validFrom:decisionDate}});
   await tx.plotStatusHistory.create({data:{plotId:plot.id,fromStatus:'UNASSIGNED',toStatus:input.status!,reason:'Передача участка по решению '+protocolRef+' от '+decisionDate.toISOString().slice(0,10),changedById:current.userId,changedAt:now}});
   await appendAuditLog(tx,{actorId:current.userId,action:'PLOT_TRANSFERRED_FROM_UNASSIGNED',entity:'Plot',entityId:plot.id,meta:{plotNumber,ownerUserId:user.id,status:input.status,decisionDate:decisionDate.toISOString(),protocolRef},ip:request.ip});
@@ -1002,6 +1003,15 @@ app.patch('/api/plots/:plotNumber', async (request, reply) => {
     await appendAuditLog(tx,{actorId:current.userId,action:'PLOT_UPDATED',entity:'Plot',entityId:saved.id,meta:{plotNumber,fields:Object.keys(data)},ip:request.ip});
     return saved;
   });
+});
+
+app.post('/api/privacy/consent/revoke',async(request)=>{
+ const current=actor(request);
+ return prisma.$transaction(async tx=>{
+  await tx.user.update({where:{id:current.userId},data:{consentAcceptedAt:null,consentPolicyVersion:null,consentSource:'revoked'}});
+  await appendAuditLog(tx,{actorId:current.userId,action:'PDN_CONSENT_REVOKED',entity:'User',entityId:current.userId,meta:{source:'account_privacy_settings'},ip:request.ip});
+  return {revoked:true,message:'Отзыв согласия зафиксирован. Обработка, для которой сохраняется иное законное основание, может продолжаться в пределах закона.'};
+ });
 });
 
 app.get('/api/public/landing',async()=>{const [stored,weather,meetings,totalPlots,plotsWithRights]=await Promise.all([
