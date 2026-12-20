@@ -1,7 +1,7 @@
 import Fastify, { type FastifyReply, type FastifyRequest } from 'fastify';
 import { createHash, createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
 import { buildDocumentStoragePath, readStoredDocument, removeStoredDocument, storageDriver, writeStoredDocument } from './services/document-storage.js';
-import { createCaptcha, verifyCaptcha, resolveCaptchaConfig } from './services/captcha.js';
+import { createCaptcha, verifyCaptcha, getCaptchaPublicConfig } from './services/captcha.js';
 import { createRegistration, verifyRegistrationContact, listRegistrationRequests, decideRegistration } from './services/registration.js';
 import { transferUnassignedPlot } from './services/plot-allocation.js';
 import { appendAuditLog } from '@spk/audit';
@@ -147,7 +147,7 @@ function dateValue(value: string | undefined): Date | undefined {
 }
 
 app.get('/api/auth/captcha', async (request, reply) => {
-  try { const config = resolveCaptchaConfig(); return { ...createCaptcha(request.ip), captchaProvider: config.provider, siteKey: config.siteKey }; }
+  try { return { ...createCaptcha(request.ip), ...getCaptchaPublicConfig() }; }
   catch { return reply.code(503).send({ error: 'CAPTCHA_CONFIGURATION_INVALID' }); }
 });
 
