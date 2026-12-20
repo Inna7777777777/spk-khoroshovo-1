@@ -1,6 +1,12 @@
 import { PrismaClient, Prisma, RoleCode, PlotStatus, ChargeCategory } from '@prisma/client';
-import bcrypt from 'bcryptjs';
 import { readFile } from 'node:fs/promises';
+
+async function bcryptHash(value: string, rounds = 12): Promise<string> {
+  const mod = await import('bcryptjs');
+  const hash = mod.hash ?? mod.default?.hash;
+  if (typeof hash !== 'function') throw new Error('bcryptjs.hash is unavailable');
+  return hash(value, rounds);
+}
 
 const prisma = new PrismaClient();
 // Stable technical baseline date: the protocol reference identifies the 2016 decision, but the exact effective day is not encoded in the supplied schema.
@@ -91,7 +97,7 @@ async function seedFirstAdmin(): Promise<void> {
       data: {
         phone,
         fullName: 'Первый администратор',
-        passwordHash: await bcrypt.hash(password, 12),
+        passwordHash: await bcryptHash(password, 12),
         activeRole: RoleCode.ADMIN,
       },
     });
