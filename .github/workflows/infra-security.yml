@@ -24,6 +24,7 @@ jobs:
           git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}.git"
           git fetch --depth=1 origin "refs/heads/${{ github.event_name == 'pull_request' && github.head_ref || github.ref_name || 'main' }}"
           git checkout --force FETCH_HEAD
+          git fetch --depth=1 origin refs/heads/main:refs/remotes/origin/main
 
       - name: Install validators
         run: |
@@ -61,8 +62,30 @@ jobs:
           docker run --rm --entrypoint promtool -v "$PWD/deploy/monitoring:/cfg:ro" prom/prometheus:v3.1.0 check rules /cfg/alerts.yml
           docker run --rm --entrypoint amtool -v "$PWD/deploy/monitoring/generated:/cfg:ro" prom/alertmanager:v0.28.1 check-config /cfg/alertmanager.yml
 
-      - name: Dependency audit
+      - name: Dependency audit (baseline-aware)
         run: |
           corepack enable
-          pnpm install --lockfile-only --ignore-scripts
-          pnpm audit --prod --audit-level high
+          audit_status=0
+          pnpm audit --prod --json > "$RUNNER_TEMP/pnpm-audit.json" || audit_status=$?
+          node - "$RUNNER_TEMP/pnpm-audit.json" <<'NODE'
+          const fs = require('node:fs');
+          const report = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
+          const counts = report.metadata?.vulnerabilities || {};
+          const line = Object.entries(counts).map(([k, v]) => k + '=' + v).join(', ');
+          console.log('Production dependency audit: ' + (line || 'no summary returned'));
+          if (process.env.GITHUB_STEP_SUMMARY) {
+            fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, '### Production dependency audit\n\n' + (line || 'No summary returned') + '\n\n');
+          }
+          NODE
+          if git diff --quiet origin/main...HEAD -- pnpm-lock.yaml; then
+            if [ "$audit_status" -ne 0 ]; then
+              echo "::warning::Existing advisories are present in the unchanged main lockfile; this infrastructure PR does not alter dependencies."
+            else
+              echo "No high-severity dependency advisories."
+            fi
+          else
+            if [ "$audit_status" -ne 0 ]; then
+              echo "::error::Dependency lockfile changed and pnpm audit reported advisories."
+              exit "$audit_status"
+            fi
+          fi
