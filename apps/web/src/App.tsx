@@ -22,7 +22,7 @@ import GateCameras from './components/GateCameras';
 import MoscowClock from './components/MoscowClock';
 import IntegrationsPanel from './components/IntegrationsPanel';
 import DocumentCenter from './components/DocumentCenter';
-import { SPK_REQUISITES, UNVERIFIED_EMPTY_PLOTS_COUNT } from '@spk/config';
+import { SPK_REQUISITES } from '@spk/config';
 import { hasPermission } from '@spk/permissions';
 import type { Permission } from '@spk/permissions';
 import type { SessionContextResponse } from '@spk/contracts';
@@ -122,15 +122,30 @@ function CallsPanel(){
 }
 
 function Overview() {
- const r=useResource<{members?:number;plots?:number;upcomingEvents?:number;unpaidCharges?:string|number}>('portal/summary');
- return <><Title level={2} className="portal-page-title">Добро пожаловать в СПК «ХОРОШОВО-1»</Title><Paragraph className="portal-muted">Официальный портал кооператива · новости, документы, календарь и сервисы садоводов</Paragraph>
- <Row gutter={[16,16]} style={{marginBottom:16}}><Col xs={24} xl={12}><WeatherWidget/></Col><Col xs={24} xl={12}><CallsPanel/></Col></Row>
- {r.error&&<Alert type="info" message="Сводка появится после подключения серверного API" description={r.error} showIcon style={{marginBottom:16}}/>}
- <Row gutter={[16,16]}>{[['Члены кооператива',r.data?.members],['Зарегистрированные участки',r.data?.plots],['Ближайшие события',r.data?.upcomingEvents],['Неоплаченные начисления, ₽',r.data?.unpaidCharges]].map(([label,value])=><Col xs={24} sm={12} xl={6} key={String(label)}><Card className="portal-stat-card"><Statistic title={String(label)} value={value??'—'}/></Card></Col>)}</Row>
- <Card style={{marginTop:16}} title="Реквизиты кооператива"><Paragraph>{SPK_REQUISITES.fullName}</Paragraph><Paragraph>ИНН {SPK_REQUISITES.inn} · КПП {SPK_REQUISITES.kpp} · ОГРН {SPK_REQUISITES.ogrn}</Paragraph><Paragraph>Кадастровый номер массива: {SPK_REQUISITES.parentMassifCadastral} · Телефон: {SPK_REQUISITES.phone}</Paragraph><Text type="secondary">Для {UNVERIFIED_EMPTY_PLOTS_COUNT} участков статус прав не подтверждён. Они отображаются как UNKNOWN / «Требует проверки»; собственники автоматически не назначаются.</Text></Card>
- <Row gutter={[16,16]} style={{marginTop:16}}><Col xs={24} lg={12}><Card title="Новости кооператива"><Paragraph>Здесь публикуются официальные объявления, решения органов управления и важная информация для садоводов.</Paragraph></Card></Col><Col xs={24} lg={12}><Card title="Обратная связь"><Paragraph>Свяжись с правлением через личный кабинет или чат кооператива.</Paragraph><Text type="secondary">Телефон СПК: {SPK_REQUISITES.phone}</Text></Card></Col></Row></>;
+ const r=useResource<{
+  plotStats?:{total:number;withRights:number;withoutRights:number};
+  meetings?:Array<{id:string;title:string;startsAt:string}>;
+  content?:{announcements?:{items?:Array<{id?:string;title:string;body:string;publishedAt?:string}>}};
+ }>('public/landing');
+ const stats=r.data?.plotStats;
+ const meetings=r.data?.meetings??[];
+ const announcements=r.data?.content?.announcements?.items??[];
+ const meetingDate=(value:string)=>{const date=new Date(value);return Number.isFinite(date.getTime())?new Intl.DateTimeFormat('ru-RU',{dateStyle:'medium',timeStyle:'short',timeZone:'Europe/Moscow'}).format(date):'Дата уточняется';};
+ return <>
+  <Title level={2} className="portal-page-title">Добро пожаловать в СПК «ХОРОШОВО-1»</Title>
+  <Paragraph className="portal-muted">Официальный портал кооператива · новости, документы, календарь и сервисы садоводов</Paragraph>
+  {r.error&&<Alert type="warning" showIcon message="Не удалось загрузить актуальную сводку" description={r.error} style={{marginBottom:16}}/>}
+  <Row gutter={[16,16]} className="overview-stat-grid">
+   {[['Участков в реестре',stats?.total],['С подтверждёнными правами',stats?.withRights],['Требуют проверки прав',stats?.withoutRights],['Ближайшие собрания',meetings.length]].map(([label,value])=><Col xs={12} md={6} key={String(label)}><Card className="portal-stat-card"><Statistic title={String(label)} value={r.loading?'—':value??'—'}/></Card></Col>)}
+  </Row>
+  <Row gutter={[16,16]} style={{marginTop:16}}>
+   <Col xs={24} xl={12}><Card className="overview-content-card" title="Ближайшие собрания"><List loading={r.loading} dataSource={meetings.slice(0,5)} locale={{emptyText:'Опубликованных собраний пока нет'}} renderItem={item=><List.Item><List.Item.Meta title={item.title} description={meetingDate(item.startsAt)}/></List.Item>}/></Card></Col>
+   <Col xs={24} xl={12}><Card className="overview-content-card" title="Последние объявления"><List loading={r.loading} dataSource={announcements.slice(0,5)} locale={{emptyText:'Новых объявлений пока нет'}} renderItem={item=><List.Item><List.Item.Meta title={item.title} description={<><span>{item.body}</span>{item.publishedAt&&<div className="portal-muted">{item.publishedAt}</div>}</>}/></List.Item>}/></Card></Col>
+  </Row>
+  <Row gutter={[16,16]} style={{marginTop:16}}><Col xs={24} xl={12}><WeatherWidget/></Col><Col xs={24} xl={12}><CallsPanel/></Col></Row>
+  <Card style={{marginTop:16}} title="Реквизиты кооператива"><Paragraph>{SPK_REQUISITES.fullName}</Paragraph><Paragraph>ИНН {SPK_REQUISITES.inn} · КПП {SPK_REQUISITES.kpp} · ОГРН {SPK_REQUISITES.ogrn}</Paragraph><Paragraph>Кадастровый номер массива: {SPK_REQUISITES.parentMassifCadastral} · Телефон: {SPK_REQUISITES.phone}</Paragraph><Text type="secondary">Статусы участков отображаются по подтверждённым сведениям реестра. Неустановленные права не приравниваются к отсутствию правообладателя.</Text></Card>
+ </>;
 }
-
 type Appeal = { id:string; subject:string; recipient:'CHAIRMAN'|'BOARD'; status:string; createdAt:string; entries:Array<{id:string;authorId:string;body:string;createdAt:string}> };
 function AppealsPage({session}:{session:Session}) {
  const [recipient,setRecipient]=useState<'CHAIRMAN'|'BOARD'>('CHAIRMAN'); const [consentAccepted,setConsentAccepted]=useState(false);
