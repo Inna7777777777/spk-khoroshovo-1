@@ -19,6 +19,7 @@ const labels: Record<string, string> = {
   accountingSummary: 'Сводка БФО / ГИР БО',
   financialNotes: 'Финансовые примечания',
   revisionNotes: 'Ревизионные заключения и расхождения',
+  contacts: 'Контакты и телефоны',
 };
 const perms: Record<string, string> = {
   infrastructure: 'landing:edit_infrastructure',
@@ -32,9 +33,10 @@ const perms: Record<string, string> = {
   accountingSummary: 'landing:edit_finance',
   financialNotes: 'landing:edit_finance',
   revisionNotes: 'landing:edit_revision',
+  contacts: 'landing:edit_messengers',
 };
 const defaults = (key: string): Record<string, unknown> => {
-  if (['infrastructure', 'accessPoints', 'announcements', 'messengerLinks', 'agendaProjects', 'revisionNotes'].includes(key)) return { items: [] };
+  if (['infrastructure', 'accessPoints', 'announcements', 'messengerLinks', 'agendaProjects', 'revisionNotes', 'contacts'].includes(key)) return { items: [] };
   if (['membershipBudget', 'targetBudget'].includes(key)) return { lines: [] };
   if (key === 'budgetApproval') return { approved: false, protocolDate: '', protocolNumber: '' };
   if (key === 'accountingSummary') return { rows: [] };
@@ -46,7 +48,7 @@ type LandingResponse = { content: Record<string, unknown> };
 type SavedResponse = { section: string; content: unknown; updatedAt: string };
 
 export default function LandingEditor({ role }: { role: RoleCode }) {
-  const editable = useMemo(() => Object.keys(labels).filter((key) => hasPermission([role], perms[key] as never)), [role]);
+  const editable = useMemo(() => role === 'ADMIN' ? Object.keys(labels) : Object.keys(labels).filter((key) => hasPermission([role], perms[key] as never)), [role]);
   const canEditActuals = role === 'ADMIN' || role === 'ACCOUNTANT';
   const [form] = Form.useForm<Record<string, any>>();
   const [content, setContent] = useState<Record<string, unknown>>({});
@@ -141,7 +143,7 @@ export default function LandingEditor({ role }: { role: RoleCode }) {
   if (loading) return <Spin size="large" />;
   if (!editable.length) return <Alert type="info" showIcon message="У активной роли нет прав редактировать публичную главную." />;
 
-  const itemList = (fields: Array<{ name: number; key: number }>, add: (defaultValue?: Record<string, unknown>) => void, remove: (index: number) => void, kind: 'infrastructure' | 'accessPoints' | 'announcements' | 'messengerLinks' | 'agendaProjects' | 'revisionNotes') => {
+  const itemList = (fields: Array<{ name: number; key: number }>, add: (defaultValue?: Record<string, unknown>) => void, remove: (index: number) => void, kind: 'infrastructure' | 'accessPoints' | 'announcements' | 'messengerLinks' | 'agendaProjects' | 'revisionNotes' | 'contacts') => {
     const fixed = kind === 'accessPoints';
     return <Space direction="vertical" style={{ width: '100%' }} size="middle">
       {fields.map((field) => <Card size="small" key={field.key} title={kind === 'accessPoints' ? `Точка доступа ${field.name + 1}` : `Запись ${field.name + 1}`} extra={!fixed && <Button danger type="text" icon={<MinusCircleOutlined />} onClick={() => remove(field.name)}>Удалить</Button>}>
@@ -167,6 +169,11 @@ export default function LandingEditor({ role }: { role: RoleCode }) {
           <Form.Item name={[field.name, 'title']} label={kind === 'revisionNotes' ? 'Заголовок заключения / расхождения' : 'Заголовок'} rules={[{ required: true, whitespace: true }]}><Input maxLength={200} /></Form.Item>
           <Form.Item name={[field.name, 'body']} label={kind === 'revisionNotes' ? 'Текст заключения / примечания' : 'Текст'} rules={[{ required: true }]}><TextArea rows={4} maxLength={10000} showCount /></Form.Item>
         </>}
+        {kind === 'contacts' && <>
+          <Form.Item name={[field.name, 'role']} label="Должность / название контакта" rules={[{ required: true, whitespace: true }]}><Input maxLength={120} /></Form.Item>
+          <Form.Item name={[field.name, 'phone']} label="Телефон"><Input maxLength={40} /></Form.Item>
+          <Form.Item name={[field.name, 'email']} label="Электронная почта"><Input maxLength={254} /></Form.Item>
+        </>}
         {kind === 'messengerLinks' && <>
           <Form.Item name={[field.name, 'id']} label="Канал" rules={[{ required: true }]}><Select options={[{ value: 'max', label: 'MAX' }, { value: 'whatsapp', label: 'WhatsApp' }, { value: 'vk', label: 'ВКонтакте' }, { value: 'telegram', label: 'Telegram' }]} /></Form.Item>
           <Form.Item name={[field.name, 'label']} label="Название" rules={[{ required: true }]}><Input maxLength={60} /></Form.Item>
@@ -176,6 +183,7 @@ export default function LandingEditor({ role }: { role: RoleCode }) {
       </Card>)}
       {!fixed && <Button type="dashed" block icon={<PlusOutlined />} onClick={() => add(
         kind === 'infrastructure' ? { id: newId(kind), title: '', status: 'pending', stateLabel: 'Ожидает выполнения', detail: '' } :
+        kind === 'contacts' ? { id: (['chair','board','board-member'] as const)[(form.getFieldValue('items') ?? []).length] ?? 'board-member', role: '' } :
         kind === 'messengerLinks' ? (() => { const used = new Set((form.getFieldValue('items') ?? []).map((item: Record<string, unknown>) => item?.id)); const next = (['max', 'whatsapp', 'vk', 'telegram'] as const).find((id) => !used.has(id)) ?? 'max'; const labels: Record<string, string> = { max: 'MAX', whatsapp: 'WhatsApp', vk: 'VK', telegram: 'Telegram' }; return { id: next, label: labels[next], url: null, note: '' }; })() :
         { id: newId(kind), title: '', body: '' },
       )}>Добавить запись</Button>}
@@ -193,7 +201,7 @@ export default function LandingEditor({ role }: { role: RoleCode }) {
       <Select style={{ width: '100%', marginBottom: 20 }} value={section} options={editable.map((key) => ({ value: key, label: labels[key] }))} onChange={choose} />
       <Form form={form} layout="vertical" requiredMark="optional">
         {(section === 'membershipBudget' || section === 'targetBudget') && <Form.Item label="Период сметы"><Select value={budgetPeriodId} options={Object.values(BUDGET_PERIODS).map(period => ({ value: period.periodId, label: period.label + ' · ' + period.ownerPlots + ' участков' }))} onChange={async (value: BudgetPeriodId) => { setBudgetPeriodId(value); const stored = (content[section] as Record<string, any> | undefined) ?? {}; const period = stored.periods?.[value] ?? await dataAdapter.getBudgetPeriod(section, value); form.setFieldsValue({ ...stored, lines: period.lines }); }} /></Form.Item>}
-        {(section === 'infrastructure' || section === 'accessPoints' || section === 'announcements' || section === 'messengerLinks' || section === 'agendaProjects' || section === 'revisionNotes') && <Form.List name="items">
+        {(section === 'infrastructure' || section === 'accessPoints' || section === 'announcements' || section === 'messengerLinks' || section === 'agendaProjects' || section === 'revisionNotes' || section === 'contacts') && <Form.List name="items">
           {(fields, { add, remove }) => itemList(fields, add, remove, section)}
         </Form.List>}
         {(section === 'membershipBudget' || section === 'targetBudget') && <Form.Item shouldUpdate>{() => { const lines = (form.getFieldValue('lines') ?? []) as Array<{planRub?:number|null}>; const total = lines.reduce((sum,line)=>sum+(Number(line.planRub)||0),0); const meta = BUDGET_PERIODS[budgetPeriodId]; const year = meta.months === 17 ? total*12/17 : total; const month = total/meta.months; return <Form.Item label="Итоги выбранного периода"><Typography.Text type="secondary">За год: {year.toLocaleString('ru-RU',{maximumFractionDigits:2})} ₽ · За месяц: {month.toLocaleString('ru-RU',{maximumFractionDigits:2})} ₽ · За {meta.months} мес.: {total.toLocaleString('ru-RU',{maximumFractionDigits:2})} ₽ · На участок ({meta.ownerPlots}): {(year/meta.ownerPlots).toLocaleString('ru-RU',{maximumFractionDigits:2})} ₽/год</Typography.Text></Form.Item>; }}</Form.Item>}

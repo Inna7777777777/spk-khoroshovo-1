@@ -14,7 +14,8 @@ import {
 const { Title, Text, Paragraph } = Typography;
 type NetworkStatus = 'ok' | 'seasonal' | 'warning' | 'pending';
 type WeatherData = {
-  current: { temperatureC: number; windSpeedKmh: number; precipitationMm: number };
+  status?: 'available' | 'unavailable';
+  current: { temperatureC: number; windSpeedKmh: number; precipitationMm: number } | null;
   daily?: Array<{date:string;minC:number;maxC:number;precipitationMm:number;snowfallCm:number;maxWindKmh:number;weatherCode?:number}>;
   sourceAvailable?: boolean;
   flags?: { frost?: boolean; strongWind?: boolean; snowfall?: boolean; rain?: boolean };
@@ -432,27 +433,6 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
   }, [refreshData, initialData]);
 
   useEffect(() => {
-    const controller = new AbortController();
-    const params = new URLSearchParams({
-      latitude: '55.1417', longitude: '38.8144',
-      current: 'temperature_2m,wind_speed_10m,precipitation,snowfall',
-      daily: 'temperature_2m_min,temperature_2m_max,precipitation_sum,snowfall_sum,wind_speed_10m_max,weather_code',
-      forecast_days: '7', timezone: 'Europe/Moscow', wind_speed_unit: 'kmh',
-    });
-    fetch('https://api.open-meteo.com/v1/forecast?' + params.toString(), {signal:controller.signal,headers:{Accept:'application/json'}})
-      .then(response => { if (!response.ok) throw new Error('WEATHER_UNAVAILABLE'); return response.json(); })
-      .then(raw => {
-        const current = raw.current ?? {};
-        const daily = raw.daily ?? {};
-        const dates: string[] = daily.time ?? [];
-        const values = (key:string) => Array.isArray(daily[key]) ? daily[key] as number[] : [];
-        const forecast = dates.map((date,index)=>({date,minC:values('temperature_2m_min')[index]??0,maxC:values('temperature_2m_max')[index]??0,precipitationMm:values('precipitation_sum')[index]??0,snowfallCm:values('snowfall_sum')[index]??0,maxWindKmh:values('wind_speed_10m_max')[index]??0,weatherCode:values('weather_code')[index]??0}));
-        setWeather({current:{temperatureC:Number(current.temperature_2m??0),windSpeedKmh:Number(current.wind_speed_10m??0),precipitationMm:Number(current.precipitation??0)},daily:forecast,sourceAvailable:true,flags:{frost:Number(current.temperature_2m??0)<=0||forecast.some(x=>x.minC<=0),strongWind:Number(current.wind_speed_10m??0)>=40||forecast.some(x=>x.maxWindKmh>=40),snowfall:Number(current.snowfall??0)>0||forecast.some(x=>x.snowfallCm>0),rain:Number(current.precipitation??0)>0||forecast.some(x=>x.precipitationMm>0)}});
-      }).catch(()=>{setWeather(current=>current?{...current,sourceAvailable:false}:null);setWeatherFallbackText('Не удалось получить данные Open-Meteo. Проверьте подключение к интернету.');});
-    return () => controller.abort();
-  }, []);
-
-  useEffect(() => {
     const refreshBudget = () => { void refreshData(true); };
     window.addEventListener('spk-budget-period-changed', refreshBudget);
     return () => window.removeEventListener('spk-budget-period-changed', refreshBudget);
@@ -662,13 +642,13 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
           </article>) : <p className="public-empty-state">Ближайшие даты собраний пока не опубликованы.</p>}
         </div>
         <div className="public-calendar-featured public-calendar-featured-wide"><div className="public-calendar-featured-label"><CalendarOutlined /> Календарь собраний и событий · месяц целиком</div><PublicCalendarRadio events={publicCalendarItems} onLogin={()=>onLogin()} weather={<Card id="weather" className="public-weather-card public-bento-card" title={<><WifiOutlined /> Погода в Хорошово</>}>
-  {weather ? <>
+  {weather?.status === 'available' && weather.current ? <>
     <div className="public-weather-main"><strong>{weather.current.temperatureC}°</strong><span>Текущая температура</span></div>
     <div className="public-weather-stats"><span>Ветер <b>{weather.current.windSpeedKmh} км/ч</b></span><span>Осадки <b>{weather.current.precipitationMm} мм</b></span></div>
     <Space wrap>{weather.flags?.frost && <Tag color="blue">Заморозки</Tag>}{weather.flags?.strongWind && <Tag color="orange">Сильный ветер</Tag>}{weather.flags?.snowfall && <Tag color="blue">Снег</Tag>}{weather.flags?.rain && <Tag color="cyan">Дождь</Tag>}</Space>
     {weather.daily?.length ? <div className="public-weather-forecast" aria-label="Прогноз на ближайшие дни">{weather.daily.slice(0,7).map(day=><div key={day.date}><strong>{new Intl.DateTimeFormat('ru-RU',{weekday:'short',day:'numeric',month:'short'}).format(new Date(day.date+'T12:00:00'))}</strong><span>{Math.round(day.minC)}…{Math.round(day.maxC)}°</span><small>Осадки {day.precipitationMm} мм · ветер {Math.round(day.maxWindKmh)} км/ч</small></div>)}</div> : null}
     {weather.sourceAvailable===false&&<Text type="secondary">Показаны последние доступные данные.</Text>}
-  </> : <div className="public-weather-fallback"><span className="weather-sun">☀</span><strong>Погода меняется — планы остаются</strong><p>{weatherFallbackText}</p></div>}
+  </> : <div className="public-weather-fallback"><strong>Данные погоды временно недоступны</strong></div>}
   <p><a href="https://yandex.ru/pogoda/?lat=55.1417&lon=38.8144" target="_blank" rel="noopener noreferrer">Прогноз Яндекс Погоды по координатам СПК</a></p>
 </Card>} /></div>
         <div className="public-meetings">{publicCalendarItems.map(item => <article className="public-meeting" key={item.id}><CalendarOutlined /><div><button type="button" className="public-event-title" onClick={()=>setSelectedPublicEvent(item)}>{item.title}</button><span>{item.date}{" · "}{item.category}</span></div></article>)}</div>

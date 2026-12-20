@@ -1008,7 +1008,25 @@ app.get('/api/public/landing',async()=>{const [stored,weather,meetings,plotsWith
  getSpkWeatherSafe(),
  prisma.meeting.findMany({where:{startsAt:{gte:new Date()}},orderBy:{startsAt:'asc'},take:10,select:{id:true,title:true,startsAt:true,endsAt:true,form:true}}),
  prisma.plot.count({where:{OR:[{ownerUserId:{not:null}},{ownerPhone:{not:null}},{ownerFullName:{not:null}},{tenures:{some:{OR:[{validTo:null},{validTo:{gt:new Date()}}]}}}]}}),
-]);const content=Object.fromEntries(stored.map(x=>[x.section,x.content])) as Record<string,any>;if(!content.gateCameras){content.gateCameras={items:[{id:'central',label:'Центральные ворота',mode:'hls',url:safePublicHttpsUrl(process.env.CAM_CENTRAL_GATE_URL)},{id:'fire',label:'Пожарные ворота',mode:'hls',url:safePublicHttpsUrl(process.env.CAM_FIRE_GATE_URL)}]};}if(!content.contacts){content.contacts={items:[{id:'chair',role:'Председатель',phone:'+7 925 880-32-09',email:'spk_horoshovo-1@mail.ru'},{id:'board',role:'Правление',email:'spk.horoshovo-1@yandex.ru'},{id:'board-member',role:'Член правления',phone:'+7 915 414 61 61'}]};}return {content,weather,meetings,plotStats:{total:283,withRights:Math.min(283,plotsWithRights),withoutRights:Math.max(0,283-Math.min(283,plotsWithRights))},messengerBots:getPublicMessengerBotConfig()};});
+]);const content=Object.fromEntries(stored.map(x=>[x.section,x.content])) as Record<string,any>;if(!content.gateCameras){content.gateCameras={items:[{id:'central',label:'Центральные ворота',mode:'hls',url:safePublicHttpsUrl(process.env.CAM_CENTRAL_GATE_URL)},{id:'fire',label:'Пожарные ворота',mode:'hls',url:safePublicHttpsUrl(process.env.CAM_FIRE_GATE_URL)}]};}if(!content.contacts)content.contacts={items:[]};return {content,weather,meetings,plotStats:{total:283,withRights:Math.min(283,plotsWithRights),withoutRights:Math.max(0,283-Math.min(283,plotsWithRights))},messengerBots:getPublicMessengerBotConfig()};});
+app.get('/api/portal/summary', async (request) => {
+ const current=actor(request); requirePermission(current,'meetings:read');
+ const [meetings,plotsWithRights,announcements,recordsInDatabase]=await Promise.all([
+  prisma.meeting.findMany({orderBy:{startsAt:'desc'},take:20,select:{id:true,title:true,startsAt:true,endsAt:true,form:true,agendaItems:{orderBy:{orderNo:'asc'},select:{id:true,orderNo:true,question:true,ballots:{select:{choice:true}}}}}}),
+  prisma.plot.count({where:{OR:[{ownerUserId:{not:null}},{ownerPhone:{not:null}},{ownerFullName:{not:null}},{tenures:{some:{OR:[{validTo:null},{validTo:{gt:new Date()}}]}}}]}}),
+  prisma.publicLandingSection.findUnique({where:{section:'announcements'},select:{content:true,updatedAt:true}}),
+  prisma.plot.count(),
+ ]);
+ const rawNews=announcements?.content&&typeof announcements.content==='object'&&!Array.isArray(announcements.content)?(announcements.content as {items?:unknown}).items:[];
+ const withRights=Math.min(283,plotsWithRights);
+ return {
+  meetings:meetings.map(meeting=>({id:meeting.id,title:meeting.title,startsAt:meeting.startsAt,endsAt:meeting.endsAt,form:meeting.form,agendaItems:meeting.agendaItems.map(item=>{const counts={FOR:0,AGAINST:0,ABSTAIN:0};for(const ballot of item.ballots)counts[ballot.choice]+=1;return{id:item.id,orderNo:item.orderNo,question:item.question,counts,total:item.ballots.length};})})),
+  plotStats:{total:283,withRights,withoutRights:Math.max(0,283-withRights),recordsInDatabase},
+  news:Array.isArray(rawNews)?rawNews:[],
+  modules:{meetings:true,voting:true,news:Boolean(announcements),documents:true,chat:true,forum:true,payments:Boolean(process.env.ACQUIRING_PROVIDER),livekit:Boolean(process.env.LIVEKIT_API_KEY&&process.env.LIVEKIT_API_SECRET)},
+  updatedAt:announcements?.updatedAt??null,
+ };
+});
 app.patch('/api/admin/landing/:section',async(request,reply)=>{const current=actor(request);const {section}=request.params as {section:string};
  if(!LANDING_SECTIONS.includes(section as (typeof LANDING_SECTIONS)[number]))return reply.code(404).send({error:'LANDING_SECTION_NOT_FOUND'});
  if(!canEditLandingSection(current.activeRole,section))return reply.code(403).send({error:'FORBIDDEN:landing_section'});
