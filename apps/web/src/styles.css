@@ -3336,3 +3336,14 @@ html[data-large-text="true"] #root .accounting-cabinet,
 html[data-large-text="true"] #root .admin-console {
   font-size: 112.5%;
 }
+
+@media print {
+  body { background:#fff !important; color:#000 !important; }
+  .portal-header,.ant-layout-sider,.public-footer,.ant-btn,.ant-pagination,.ant-table-filter-column,.ant-table-column-sorters .ant-table-column-title:not(:first-child) { display:none !important; }
+  .plot-registry-table .ant-table-cell:nth-child(6), .plot-registry-table .ant-table-cell:last-child { display:none !important; }
+  .plot-registry-table .ant-table { font-size:10pt !important; }
+  .plot-registry-table .ant-table-thead > tr > th { background:#eee !important; color:#000 !important; }
+  .plot-registry-table .ant-table-container { border:1px solid #888 !important; }
+  .plot-registry-table .ant-table-cell { padding:5px 7px !important; }
+  @page { size:A4 landscape; margin:12mm; }
+}
