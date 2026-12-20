@@ -38,6 +38,7 @@ jobs:
 
       - name: Validate production and monitoring Compose
         env:
+          ENV_FILE: /dev/null
           POSTGRES_PASSWORD: ci-placeholder
           DATABASE_URL: postgresql://spk:ci-placeholder@postgres:5432/spk
           JWT_SECRET: ci-placeholder
