@@ -921,7 +921,7 @@ app.post('/api/plots/:plotNumber/transfer',async(request,reply)=>{
   const plot=await tx.plot.findUnique({where:{plotNumber},select:{id:true,status:true,ownerUserId:true}});
   if(!plot)return reply.code(404).send({error:'PLOT_NOT_FOUND'});
   if(plot.status!=='UNASSIGNED'||plot.ownerUserId)return reply.code(409).send({error:'PLOT_NOT_UNASSIGNED',message:'Передать можно только свободный участок без правообладателя.'});
-  const user=await tx.user.findUnique({where:{phone},select:{id:true,fullName:true,consentAcceptedAt:true}});
+  const user=await tx.user.findUnique({where:{phone},select:{id:true,fullName:true,consentAcceptedAt:true,consentPolicyVersion:true}});
   if(!user)return reply.code(409).send({error:'PLOT_TRANSFER_USER_ACCOUNT_REQUIRED',message:'Сначала зарегистрируй и подтверди учётную запись правообладателя с этим телефоном.'});
   if(user.fullName!==fullName)return reply.code(409).send({error:'PLOT_TRANSFER_NAME_MISMATCH',message:'ФИО не совпадает с подтверждённой учётной записью.'});
   if(!user.consentAcceptedAt)return reply.code(422).send({error:'PDN_CONSENT_REQUIRED'});
@@ -930,7 +930,7 @@ app.post('/api/plots/:plotNumber/transfer',async(request,reply)=>{
   await tx.plotTenure.create({data:{plotId:plot.id,userId:user.id,rightKind:'OWNERSHIP',docRef:protocolRef,validFrom:decisionDate}});
   await tx.plotStatusHistory.create({data:{plotId:plot.id,fromStatus:'UNASSIGNED',toStatus:input.status!,reason:'Передача участка по решению '+protocolRef+' от '+decisionDate.toISOString().slice(0,10),changedById:current.userId,changedAt:now}});
   await appendAuditLog(tx,{actorId:current.userId,action:'PLOT_TRANSFERRED_FROM_UNASSIGNED',entity:'Plot',entityId:plot.id,meta:{plotNumber,ownerUserId:user.id,status:input.status,decisionDate:decisionDate.toISOString(),protocolRef},ip:request.ip});
-  await appendAuditLog(tx,{actorId:current.userId,action:'PDN_CONSENT_USED_FOR_PLOT_TRANSFER',entity:'User',entityId:user.id,meta:{source:'plot_transfer',policyVersion:user.consentAcceptedAt?'existing-consent':'unknown'},ip:request.ip});
+  await appendAuditLog(tx,{actorId:current.userId,action:'PDN_CONSENT_USED_FOR_PLOT_TRANSFER',entity:'User',entityId:user.id,meta:{source:'plot_transfer',policyVersion:user.consentPolicyVersion??null,consentAcceptedAt:user.consentAcceptedAt?.toISOString()??null},ip:request.ip});
   return {plotNumber:saved.plotNumber,status:saved.status,ownerUserId:saved.ownerUserId,transferredAt:now.toISOString()};
  });
 });
