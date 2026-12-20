@@ -1,6 +1,12 @@
-import bcrypt from 'bcryptjs';
 import { PrismaClient } from '@spk/db';
 import { ROLE_CODES, type RoleCode } from '@spk/permissions';
+
+async function bcryptHash(value: string, rounds = 12): Promise<string> {
+  const mod = await import('bcryptjs');
+  const hash = mod.hash ?? mod.default?.hash;
+  if (typeof hash !== 'function') throw new Error('bcryptjs.hash is unavailable');
+  return hash(value, rounds);
+}
 
 const phone = process.env.USER_PHONE;
 const password = process.env.USER_PASSWORD;
@@ -22,7 +28,7 @@ if (!requestedRole || !ROLE_CODES.includes(requestedRole as RoleCode)) {
 }
 
 const role = requestedRole as RoleCode;
-const passwordHash = await bcrypt.hash(password, 12);
+const passwordHash = await bcryptHash(password, 12);
 const prisma = new PrismaClient();
 
 try {
