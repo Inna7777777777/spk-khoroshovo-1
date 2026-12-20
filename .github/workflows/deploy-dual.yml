@@ -128,7 +128,31 @@ jobs:
     runs-on: ubuntu-latest
     environment: vps
     steps:
+      - name: Check VPS deployment configuration
+        id: check
+        shell: bash
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          VPS_KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+          SHARED_DATABASE_URL: ${{ secrets.SHARED_DATABASE_URL }}
+          SHARED_JWT_SECRET: ${{ secrets.SHARED_JWT_SECRET }}
+          LIVEKIT_API_KEY: ${{ secrets.LIVEKIT_API_KEY }}
+          LIVEKIT_API_SECRET: ${{ secrets.LIVEKIT_API_SECRET }}
+          APP_ORIGIN: ${{ vars.APP_ORIGIN }}
+        run: |
+          required=(VPS_HOST VPS_USER VPS_SSH_KEY VPS_KNOWN_HOSTS SHARED_DATABASE_URL SHARED_JWT_SECRET LIVEKIT_API_KEY LIVEKIT_API_SECRET APP_ORIGIN)
+          missing=()
+          for name in "${required[@]}"; do [[ -n "${!name:-}" ]] || missing+=("$name"); done
+          if (( ${#missing[@]} )); then
+            echo "Missing VPS deployment settings: ${missing[*]}"
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
       - name: Prepare SSH
+        if: steps.check.outputs.ready == 'true'
         env:
           VPS_HOST: ${{ secrets.VPS_HOST }}
           VPS_USER: ${{ secrets.VPS_USER }}
@@ -149,6 +173,7 @@ jobs:
           echo "VPS_PORT=${VPS_PORT:-22}" >> "$GITHUB_ENV"
 
       - name: Update and restart VPS stack (no migrations)
+        if: steps.check.outputs.ready == 'true'
         env:
           VPS_HOST: ${{ secrets.VPS_HOST }}
           VPS_USER: ${{ secrets.VPS_USER }}
@@ -240,7 +265,38 @@ jobs:
     runs-on: ubuntu-latest
     environment: yandex
     steps:
+      - name: Check Yandex deployment configuration
+        id: check
+        shell: bash
+        env:
+          YC_BUCKET: ${{ vars.YC_BUCKET }}
+          YC_FOLDER_ID: ${{ vars.YC_FOLDER_ID }}
+          YC_REGISTRY_ID: ${{ vars.YC_REGISTRY_ID }}
+          YC_CONTAINER_ID: ${{ vars.YC_CONTAINER_ID }}
+          YC_NETWORK_ID: ${{ vars.YC_NETWORK_ID }}
+          YC_RUNTIME_SERVICE_ACCOUNT_ID: ${{ vars.YC_RUNTIME_SERVICE_ACCOUNT_ID }}
+          YC_API_GATEWAY_ID: ${{ vars.YC_API_GATEWAY_ID }}
+          YC_GATEWAY_SERVICE_ACCOUNT_ID: ${{ vars.YC_GATEWAY_SERVICE_ACCOUNT_ID }}
+          YC_S3_ACCESS_KEY_ID: ${{ secrets.YC_S3_ACCESS_KEY_ID }}
+          YC_S3_SECRET_ACCESS_KEY: ${{ secrets.YC_S3_SECRET_ACCESS_KEY }}
+          YC_SERVICE_ACCOUNT_KEY_JSON: ${{ secrets.YC_SERVICE_ACCOUNT_KEY_JSON }}
+          SHARED_DATABASE_URL: ${{ secrets.SHARED_DATABASE_URL }}
+          SHARED_JWT_SECRET: ${{ secrets.SHARED_JWT_SECRET }}
+          LIVEKIT_API_KEY: ${{ secrets.LIVEKIT_API_KEY }}
+          LIVEKIT_API_SECRET: ${{ secrets.LIVEKIT_API_SECRET }}
+          APP_ORIGIN: ${{ vars.APP_ORIGIN }}
+        run: |
+          required=(YC_BUCKET YC_FOLDER_ID YC_REGISTRY_ID YC_CONTAINER_ID YC_NETWORK_ID YC_RUNTIME_SERVICE_ACCOUNT_ID YC_API_GATEWAY_ID YC_GATEWAY_SERVICE_ACCOUNT_ID YC_S3_ACCESS_KEY_ID YC_S3_SECRET_ACCESS_KEY YC_SERVICE_ACCOUNT_KEY_JSON SHARED_DATABASE_URL SHARED_JWT_SECRET LIVEKIT_API_KEY LIVEKIT_API_SECRET APP_ORIGIN)
+          missing=()
+          for name in "${required[@]}"; do [[ -n "${!name:-}" ]] || missing+=("$name"); done
+          if (( ${#missing[@]} )); then
+            echo "Missing Yandex deployment settings: ${missing[*]}"
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
       - name: Check out exact SHA-256 commit
+        if: steps.check.outputs.ready == 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -252,16 +308,19 @@ jobs:
           test "$(git rev-parse HEAD)" = "${GITHUB_SHA}"
 
       - name: Set up Node.js and pnpm
+        if: steps.check.outputs.ready == 'true'
         uses: actions/setup-node@v7
         with:
           node-version: 22
           package-manager-cache: false
 
       - uses: pnpm/action-setup@v6
+        if: steps.check.outputs.ready == 'true'
         with:
           version: 9.15.0
 
       - name: Install dependencies and build web with same-origin API
+        if: steps.check.outputs.ready == 'true'
         env:
           VITE_BASE_PATH: /
           VITE_USE_API: 'true'
@@ -274,6 +333,7 @@ jobs:
           test -s apps/web/dist/index.html
 
       - name: Upload static frontend to Yandex Object Storage
+        if: steps.check.outputs.ready == 'true'
         env:
           AWS_ACCESS_KEY_ID: ${{ secrets.YC_S3_ACCESS_KEY_ID }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.YC_S3_SECRET_ACCESS_KEY }}
@@ -289,12 +349,14 @@ jobs:
           aws s3 sync apps/web/dist "s3://$YC_BUCKET/" --endpoint-url https://storage.yandexcloud.net --region ru-central1 --delete
 
       - name: Install Yandex Cloud CLI
+        if: steps.check.outputs.ready == 'true'
         run: |
           set -euo pipefail
           curl -sSL https://storage.yandexcloud.net/yandexcloud-yc/install.sh | bash -s -- -a
           echo "$HOME/yandex-cloud/bin" >> "$GITHUB_PATH"
 
       - name: Authenticate Yandex Cloud CLI
+        if: steps.check.outputs.ready == 'true'
         env:
           YC_SERVICE_ACCOUNT_KEY_JSON: ${{ secrets.YC_SERVICE_ACCOUNT_KEY_JSON }}
           YC_FOLDER_ID: ${{ vars.YC_FOLDER_ID }}
@@ -308,6 +370,7 @@ jobs:
           yc config set folder-id "$YC_FOLDER_ID"
 
       - name: Build and deploy API image to Serverless Containers
+        if: steps.check.outputs.ready == 'true'
         env:
           YC_REGISTRY_ID: ${{ vars.YC_REGISTRY_ID }}
           YC_CONTAINER_ID: ${{ vars.YC_CONTAINER_ID }}
@@ -327,6 +390,7 @@ jobs:
           KONTUR_ORG_ID: ${{ vars.KONTUR_ORG_ID }}
           SPK_LAT: ${{ vars.SPK_LAT }}
           SPK_LON: ${{ vars.SPK_LON }}
+          LIVEKIT_URL: ${{ vars.LIVEKIT_URL }}
         shell: bash
         run: |
           set -euo pipefail
@@ -348,7 +412,10 @@ jobs:
           yc container registry configure-docker
           docker push "$IMAGE"
 
-          ENV_MAP="DATABASE_URL=$SHARED_DATABASE_URL,JWT_SECRET=$SHARED_JWT_SECRET,APP_ORIGIN=$APP_ORIGIN,CORS_ALLOWED_ORIGINS=$APP_ORIGIN,PORT=8080,HOST=0.0.0.0,API_PORT=8080,API_HOST=0.0.0.0,LIVEKIT_URL=wss://153-51-190-90.sslip.io/livekit,LIVEKIT_API_KEY=$LIVEKIT_API_KEY,LIVEKIT_API_SECRET=$LIVEKIT_API_SECRET"
+          if [ -z "$LIVEKIT_URL" ]; then
+            LIVEKIT_URL="wss://${APP_ORIGIN#https://}/livekit"
+          fi
+          ENV_MAP="DATABASE_URL=$SHARED_DATABASE_URL,JWT_SECRET=$SHARED_JWT_SECRET,APP_ORIGIN=$APP_ORIGIN,CORS_ALLOWED_ORIGINS=$APP_ORIGIN,PORT=8080,HOST=0.0.0.0,API_PORT=8080,API_HOST=0.0.0.0,LIVEKIT_URL=$LIVEKIT_URL,LIVEKIT_API_KEY=$LIVEKIT_API_KEY,LIVEKIT_API_SECRET=$LIVEKIT_API_SECRET"
           for name in ONEC_ODATA_URL ONEC_USERNAME ONEC_PASSWORD KONTUR_API_URL KONTUR_API_KEY KONTUR_ORG_ID SPK_LAT SPK_LON; do
             value="${!name:-}"
             if [ -n "$value" ]; then
@@ -364,6 +431,7 @@ jobs:
             --environment "$ENV_MAP" >/dev/null
 
       - name: Update API Gateway routes for /api and Object Storage SPA
+        if: steps.check.outputs.ready == 'true'
         env:
           YC_API_GATEWAY_ID: ${{ vars.YC_API_GATEWAY_ID }}
           YC_CONTAINER_ID: ${{ vars.YC_CONTAINER_ID }}
@@ -387,6 +455,7 @@ jobs:
           yc serverless api-gateway update --id "$YC_API_GATEWAY_ID" --spec "$RUNNER_TEMP/api-gateway.yaml" >/dev/null
 
       - name: Verify Yandex HTTPS frontend and API
+        if: steps.check.outputs.ready == 'true'
         env:
           APP_ORIGIN: ${{ vars.APP_ORIGIN }}
         run: |
