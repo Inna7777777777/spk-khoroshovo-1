@@ -16,7 +16,7 @@ export async function transferUnassignedPlot(db: PrismaClient, actor: Authentica
   const fullName = input.fullName?.trim() ?? '';
   const phone = input.phone?.trim() ?? '';
   const protocolRef = input.protocolRef?.trim() ?? '';
-  if (!fullName || !/^\\+[1-9]\\d{7,14}$/.test(phone) || !input.decisionDate || !protocolRef || !['OCCUPIED_MEMBER','OCCUPIED_NON_MEMBER'].includes(input.status ?? '')) throw new Error('PLOT_TRANSFER_INPUT_INVALID');
+  if (!fullName || !/^\+[1-9]\d{7,14}$/.test(phone) || !input.decisionDate || !protocolRef || !['OCCUPIED_MEMBER','OCCUPIED_NON_MEMBER'].includes(input.status ?? '')) throw new Error('PLOT_TRANSFER_INPUT_INVALID');
   const decisionDate = new Date(input.decisionDate);
   if (Number.isNaN(decisionDate.getTime())) throw new Error('PLOT_TRANSFER_DATE_INVALID');
   if (input.consentAccepted !== true) throw new Error('PDN_CONSENT_REQUIRED');
