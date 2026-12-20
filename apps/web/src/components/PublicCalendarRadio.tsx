@@ -8,12 +8,13 @@ const monthNames = ['Январь','Февраль','Март','Апрель','�
 const monthIndex:Record<string,number> = {января:0,февраля:1,марта:2,апреля:3,мая:4,июня:5,июля:6,августа:7,сентября:8,октября:9,ноября:10,декабря:11};
 function dateKey(date:Date){return [date.getFullYear(),String(date.getMonth()+1).padStart(2,'0'),String(date.getDate()).padStart(2,'0')].join('-');}
 function parseDate(value:string):Date|null {
-  const iso=value.match(/^(\d{4})-(\d{2})-(\d{2})/);
-  if(iso) return new Date(Number(iso[1]),Number(iso[2])-1,Number(iso[3]));
+  const valid=(year:number,month:number,day:number)=>{const date=new Date(year,month,day);return date.getFullYear()===year&&date.getMonth()===month&&date.getDate()===day?date:null;};
+  const iso=value.match(/^(\d{4})-(\d{2})-(\d{2})(?:$|T)/);
+  if(iso) return valid(Number(iso[1]),Number(iso[2])-1,Number(iso[3]));
   const numeric=value.match(/^(\d{1,2})[.](\d{1,2})[.](\d{4})$/);
-  if(numeric) return new Date(Number(numeric[3]),Number(numeric[2])-1,Number(numeric[1]));
+  if(numeric) return valid(Number(numeric[3]),Number(numeric[2])-1,Number(numeric[1]));
   const ru=value.toLocaleLowerCase('ru-RU').match(/(\d{1,2})\s+([а-яё]+)\s+(\d{4})/);
-  if(ru && monthIndex[ru[2]]!==undefined) return new Date(Number(ru[3]),monthIndex[ru[2]],Number(ru[1]));
+  if(ru && monthIndex[ru[2]]!==undefined) return valid(Number(ru[3]),monthIndex[ru[2]],Number(ru[1]));
   return null;
 }
 

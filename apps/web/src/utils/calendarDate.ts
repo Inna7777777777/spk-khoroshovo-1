@@ -9,7 +9,11 @@ export function parseCalendarDate(value: string): Date | null {
     return date.getFullYear() === year && date.getMonth() === month && date.getDate() === day ? date : null;
   }
   const local = value.match(/^(\d{1,2})\.(\d{1,2})\.(\d{4})$/);
-  if (local) return new Date(Number(local[3]), Number(local[2]) - 1, Number(local[1]));
+  if (local) {
+    const day = Number(local[1]), month = Number(local[2]) - 1, year = Number(local[3]);
+    const date = new Date(year, month, day);
+    return date.getFullYear() === year && date.getMonth() === month && date.getDate() === day ? date : null;
+  }
   const parsed = new Date(value);
   return Number.isFinite(parsed.getTime()) ? parsed : null;
 }

@@ -22,7 +22,7 @@ import GateCameras from './components/GateCameras';
 import MoscowClock from './components/MoscowClock';
 import IntegrationsPanel from './components/IntegrationsPanel';
 import DocumentCenter from './components/DocumentCenter';
-import { SPK_REQUISITES, UNVERIFIED_EMPTY_PLOTS_COUNT } from '@spk/config';
+import { SPK_REQUISITES } from '@spk/config';
 import { hasPermission } from '@spk/permissions';
 import type { Permission } from '@spk/permissions';
 import type { SessionContextResponse } from '@spk/contracts';
@@ -68,18 +68,19 @@ function Resource<T extends {id:string}>({path,title,render}:{path:string;title:
  const r=useResource<T[]>(path);if(r.loading)return <Spin/>;if(r.error)return <Alert type="info" showIcon message="Данные пока недоступны" description={r.error}/>;return <Card title={title}>{r.data?.length?render(r.data):<Empty description="Записей пока нет"/>}</Card>;
 }
 
-type WeatherData = { current:{temperatureC:number;windSpeedKmh:number;precipitationMm:number}; daily:Array<{date:string;minC:number;maxC:number;precipitationMm:number;snowfallCm:number;maxWindKmh:number}>; flags:{frost:boolean;strongWind:boolean;snowOrRain:boolean;snowfall:boolean;rain:boolean}; sourceAvailable?:boolean; fallbackUrl?:string };
+type WeatherData = { fetchedAt?:string; current:{temperatureC:number;windSpeedKmh:number;precipitationMm:number}; daily:Array<{date:string;minC:number;maxC:number;precipitationMm:number;snowfallCm:number;maxWindKmh:number}>; flags:{frost:boolean;strongWind:boolean;snowOrRain:boolean;snowfall:boolean;rain:boolean}; sourceAvailable?:boolean };
 function WeatherWidget(){
  const r=useResource<WeatherData>('weather');
  if(r.loading)return <Card title="Погода · ХОРОШОВО-1"><Spin size="small"/></Card>;
  if(r.error)return <Card title="Погода · ХОРОШОВО-1"><Alert type="info" showIcon message="Прогноз недоступен" description={r.error}/></Card>;
  const w=r.data!;
- if(w.sourceAvailable===false&&w.daily.length===0)return <Card title="Погода · ХОРОШОВО-1"><Alert type="warning" showIcon message="Внешний сервис прогноза временно недоступен" description={<a href={w.fallbackUrl??'https://yandex.ru/pogoda/?lat=55.1417&lon=38.8144'} target="_blank" rel="noopener noreferrer">Открыть прогноз по координатам СПК</a>}/></Card>;
+ if(w.sourceAvailable===false&&w.daily.length===0)return <Card title="Погода · ХОРОШОВО-1"><div className="public-channel-empty"><strong>Прогноз временно недоступен</strong><Text>Сервис не вернул свежие данные. Непроверенные или примерные значения не подставляются.</Text></div></Card>;
  return <Card title="Погода · ХОРОШОВО-1" size="small">
   {w.sourceAvailable===false&&<Alert type="info" showIcon message="Показываем последний доступный прогноз; данные могут быть устаревшими." style={{marginBottom:12}}/>}
   <Row gutter={12}><Col><Statistic title="Сейчас" value={w.current.temperatureC} suffix="°C"/></Col><Col><Statistic title="Ветер" value={w.current.windSpeedKmh} suffix="км/ч"/></Col><Col><Statistic title="Осадки" value={w.current.precipitationMm} suffix="мм"/></Col></Row>
   <Space wrap style={{marginTop:10}}>{w.flags.frost&&<Tag color="cyan">Заморозки</Tag>}{w.flags.strongWind&&<Tag color="orange">Сильный ветер</Tag>}{w.flags.snowfall&&<Tag color="cyan">Снег</Tag>}{w.flags.rain&&<Tag color="cyan">Дождь</Tag>}{!w.flags.frost&&!w.flags.strongWind&&!w.flags.snowOrRain&&<Tag color="cyan">Опасных флагов нет</Tag>}</Space>
   <List size="small" dataSource={w.daily} renderItem={d=><List.Item><Space style={{width:'100%',justifyContent:'space-between'}}><Text>{new Date(d.date+'T12:00:00').toLocaleDateString('ru-RU',{weekday:'short',day:'numeric',month:'short'})}</Text><Text>{d.minC}…{d.maxC}°C</Text><Text type="secondary">Ветер {d.maxWindKmh} · осадки {d.precipitationMm} мм</Text></Space></List.Item>}/>
+  <Text type="secondary">Источник: Open-Meteo{w.fetchedAt?' · обновлено '+new Intl.DateTimeFormat('ru-RU',{timeZone:'Europe/Moscow',dateStyle:'short',timeStyle:'short'}).format(new Date(w.fetchedAt))+' (МСК)':''}.</Text>
  </Card>;
 }
 function CallsPanel(){
@@ -122,15 +123,30 @@ function CallsPanel(){
 }
 
 function Overview() {
- const r=useResource<{members?:number;plots?:number;upcomingEvents?:number;unpaidCharges?:string|number}>('portal/summary');
- return <><Title level={2} className="portal-page-title">Добро пожаловать в СПК «ХОРОШОВО-1»</Title><Paragraph className="portal-muted">Официальный портал кооператива · новости, документы, календарь и сервисы садоводов</Paragraph>
- <Row gutter={[16,16]} style={{marginBottom:16}}><Col xs={24} xl={12}><WeatherWidget/></Col><Col xs={24} xl={12}><CallsPanel/></Col></Row>
- {r.error&&<Alert type="info" message="Сводка появится после подключения серверного API" description={r.error} showIcon style={{marginBottom:16}}/>}
- <Row gutter={[16,16]}>{[['Члены кооператива',r.data?.members],['Зарегистрированные участки',r.data?.plots],['Ближайшие события',r.data?.upcomingEvents],['Неоплаченные начисления, ₽',r.data?.unpaidCharges]].map(([label,value])=><Col xs={24} sm={12} xl={6} key={String(label)}><Card className="portal-stat-card"><Statistic title={String(label)} value={value??'—'}/></Card></Col>)}</Row>
- <Card style={{marginTop:16}} title="Реквизиты кооператива"><Paragraph>{SPK_REQUISITES.fullName}</Paragraph><Paragraph>ИНН {SPK_REQUISITES.inn} · КПП {SPK_REQUISITES.kpp} · ОГРН {SPK_REQUISITES.ogrn}</Paragraph><Paragraph>Кадастровый номер массива: {SPK_REQUISITES.parentMassifCadastral} · Телефон: {SPK_REQUISITES.phone}</Paragraph><Text type="secondary">Для {UNVERIFIED_EMPTY_PLOTS_COUNT} участков статус прав не подтверждён. Они отображаются как UNKNOWN / «Требует проверки»; собственники автоматически не назначаются.</Text></Card>
- <Row gutter={[16,16]} style={{marginTop:16}}><Col xs={24} lg={12}><Card title="Новости кооператива"><Paragraph>Здесь публикуются официальные объявления, решения органов управления и важная информация для садоводов.</Paragraph></Card></Col><Col xs={24} lg={12}><Card title="Обратная связь"><Paragraph>Свяжись с правлением через личный кабинет или чат кооператива.</Paragraph><Text type="secondary">Телефон СПК: {SPK_REQUISITES.phone}</Text></Card></Col></Row></>;
+ const r=useResource<{
+  plotStats?:{total:number;withRights:number;withoutRights:number};
+  meetings?:Array<{id:string;title:string;startsAt:string}>;
+  content?:{announcements?:{items?:Array<{id?:string;title:string;body:string;publishedAt?:string}>}};
+ }>('public/landing');
+ const stats=r.data?.plotStats;
+ const meetings=r.data?.meetings??[];
+ const announcements=r.data?.content?.announcements?.items??[];
+ const meetingDate=(value:string)=>{const date=new Date(value);return Number.isFinite(date.getTime())?new Intl.DateTimeFormat('ru-RU',{dateStyle:'medium',timeStyle:'short',timeZone:'Europe/Moscow'}).format(date):'Дата уточняется';};
+ return <>
+  <Title level={2} className="portal-page-title">Добро пожаловать в СПК «ХОРОШОВО-1»</Title>
+  <Paragraph className="portal-muted">Официальный портал кооператива · новости, документы, календарь и сервисы садоводов</Paragraph>
+  {r.error&&<Alert type="warning" showIcon message="Не удалось загрузить актуальную сводку" description={r.error} style={{marginBottom:16}}/>}
+  <Row gutter={[16,16]} className="overview-stat-grid">
+   {[['Участков в реестре',stats?.total],['С подтверждёнными правами',stats?.withRights],['Требуют проверки прав',stats?.withoutRights],['Ближайшие собрания',meetings.length]].map(([label,value])=><Col xs={12} md={6} key={String(label)}><Card className="portal-stat-card"><Statistic title={String(label)} value={r.loading?'—':value??'—'}/></Card></Col>)}
+  </Row>
+  <Row gutter={[16,16]} style={{marginTop:16}}>
+   <Col xs={24} xl={12}><Card className="overview-content-card" title="Ближайшие собрания"><List loading={r.loading} dataSource={meetings.slice(0,5)} locale={{emptyText:'Опубликованных собраний пока нет'}} renderItem={item=><List.Item><List.Item.Meta title={item.title} description={meetingDate(item.startsAt)}/></List.Item>}/></Card></Col>
+   <Col xs={24} xl={12}><Card className="overview-content-card" title="Последние объявления"><List loading={r.loading} dataSource={announcements.slice(0,5)} locale={{emptyText:'Новых объявлений пока нет'}} renderItem={item=><List.Item><List.Item.Meta title={item.title} description={<><span>{item.body}</span>{item.publishedAt&&<div className="portal-muted">{item.publishedAt}</div>}</>}/></List.Item>}/></Card></Col>
+  </Row>
+  <Row gutter={[16,16]} style={{marginTop:16}}><Col xs={24} xl={12}><WeatherWidget/></Col><Col xs={24} xl={12}><CallsPanel/></Col></Row>
+  <Card style={{marginTop:16}} title="Реквизиты кооператива"><Paragraph>{SPK_REQUISITES.fullName}</Paragraph><Paragraph>ИНН {SPK_REQUISITES.inn} · КПП {SPK_REQUISITES.kpp} · ОГРН {SPK_REQUISITES.ogrn}</Paragraph><Paragraph>Кадастровый номер массива: {SPK_REQUISITES.parentMassifCadastral} · Телефон: {SPK_REQUISITES.phone}</Paragraph><Text type="secondary">Статусы участков отображаются по подтверждённым сведениям реестра. Неустановленные права не приравниваются к отсутствию правообладателя.</Text></Card>
+ </>;
 }
-
 type Appeal = { id:string; subject:string; recipient:'CHAIRMAN'|'BOARD'; status:string; createdAt:string; entries:Array<{id:string;authorId:string;body:string;createdAt:string}> };
 function AppealsPage({session}:{session:Session}) {
  const [recipient,setRecipient]=useState<'CHAIRMAN'|'BOARD'>('CHAIRMAN'); const [consentAccepted,setConsentAccepted]=useState(false);
@@ -282,15 +298,16 @@ function ContactsPage({session,onEdit}:{session:Session;onEdit:()=>void}){
  const channels=useResource<Array<{id:string;label:string;url:string|null;note:string}>>('messengers');
  const canEdit=hasPermission(session.assignedRoles,'landing:edit_messengers');
  const safeExternal=(value:string|null)=>{if(!value)return false;try{const url=new URL(value);return url.protocol==='https:'&&!url.username&&!url.password}catch{return false}};
+ const publishedChannels=(channels.data??[]).filter(channel=>safeExternal(channel.url));
  return <><Title level={2}>Контакты СПК «ХОРОШОВО-1»</Title>
  <Row gutter={[16,16]}>
- <Col xs={24} md={12}><Card title="Телефон для связи"><Tag color="gold">Номер ожидает подтверждения и публикации</Tag><Text type="secondary">Используй опубликованные каналы связи или направь обращение через портал.</Text></Card></Col>
+ <Col xs={24} md={12}><Card title="Телефон для связи"><Title level={4}><a href={'tel:'+SPK_REQUISITES.phone.replace(/[^\d+]/g,'')}>{SPK_REQUISITES.phone}</a></Title><Text type="secondary">Контактный телефон, указанный в реквизитах СПК.</Text></Card></Col>
  <Col xs={24} md={12}><Card title="Электронная почта"><Title level={4}><a href="mailto:spk.horoshovo-1@yandex.ru">spk.horoshovo-1@yandex.ru</a></Title><Text type="secondary">Официальный адрес СПК «ХОРОШОВО-1».</Text></Card></Col>
- <Col xs={24} md={12}><Card title="График работы"><Tag color="gold">Ожидает публикации</Tag></Card></Col>
+ 
  <Col xs={24} md={12}><Card title="Местоположение"><a href="https://yandex.ru/maps/?ll=38.8144%2C55.1417&z=14" target="_blank" rel="noopener noreferrer">Открыть карту территории <ArrowRightOutlined/></a></Card></Col>
  </Row>
- <Card title="Официальные каналы и чаты" style={{marginTop:16}}>{channels.error?<Alert type="info" message="Ссылки на каналы пока недоступны"/>:<List loading={channels.loading} dataSource={channels.data??[]} renderItem={c=><List.Item>{safeExternal(c.url)?<a href={c.url!} target="_blank" rel="noopener noreferrer">{c.label} — {c.note}</a>:<span>{c.label} · Ожидает публикации</span>}</List.Item>}/>}</Card>
- <Row gutter={[16,16]} style={{marginTop:16}}><Col xs={24} md={12}><Card title="Вывоз ТКО"><Text strong>ООО «Каширский региональный оператор»</Text><Paragraph>График вывоза: лето (01.05–31.10) — 3 контейнера 1,1 м³ три раза в неделю; зима (01.11–30.04) — 2 контейнера по понедельникам. Телефон диспетчерской ООО «Каширский региональный оператор» (договор № КРО2019-9003083) ожидает публикации.</Paragraph></Card></Col><Col xs={24} md={12}><Card title="Расчистка снега"><Paragraph>Связь по вопросам расчистки — через правление. Прямой номер подрядчика ожидает публикации.</Paragraph></Card></Col></Row>
+ <Card title="Официальные каналы и чаты" style={{marginTop:16}}>{channels.loading?<Spin/>:channels.error?<Alert type="warning" message="Не удалось загрузить официальные каналы" description={channels.error}/>:publishedChannels.length>0?<List dataSource={publishedChannels} renderItem={c=><List.Item><a href={c.url!} target="_blank" rel="noopener noreferrer">{c.label} — {c.note}</a></List.Item>}/>:<div className="public-channel-empty"><strong>Опубликованных ссылок пока нет</strong><span>Показываются только опубликованные HTTPS-ссылки.</span></div>}</Card>
+ <Row gutter={[16,16]} style={{marginTop:16}}><Col xs={24} md={12}><Card title="Вывоз ТКО"><Text strong>ООО «Каширский региональный оператор»</Text><Paragraph>График вывоза: лето (01.05–31.10) — 3 контейнера 1,1 м³ три раза в неделю; зима (01.11–30.04) — 2 контейнера по понедельникам. Договор с региональным оператором: № КРО2019-9003083.</Paragraph></Card></Col><Col xs={24} md={12}><Card title="Расчистка снега"><Paragraph>По вопросам расчистки снега обратись через правление кооператива.</Paragraph></Card></Col></Row>
  <Space style={{marginTop:16}}><Button type="primary" onClick={()=>window.dispatchEvent(new CustomEvent('spk:navigate',{detail:'appeals'}))}>Направить обращение</Button>{canEdit&&<Button onClick={onEdit}>Редактировать ссылки и каналы</Button>}</Space>
  </>;
 }
