@@ -92,10 +92,16 @@ app.get('/api/health', async (_request, reply) => {
   }
 });
 app.get('/health', async () => ({ status: 'ok' }));
-app.get('/ready', async (_request, reply) => {
-  try { await prisma.$queryRaw`SELECT 1`; return { status: 'ready', database: 'connected' }; }
-  catch { return reply.code(503).send({ status: 'not_ready', database: 'unavailable' }); }
-});
+const readyHandler = async (_request: FastifyRequest, reply: FastifyReply) => {
+  try {
+    await prisma.$queryRaw`SELECT 1`;
+    return { status: 'ready', database: 'connected' };
+  } catch {
+    return reply.code(503).send({ status: 'not_ready', database: 'unavailable' });
+  }
+};
+app.get('/ready', readyHandler);
+app.get('/api/ready', readyHandler);
 
 const allowedWebOrigins = new Set((process.env.CORS_ALLOWED_ORIGINS ?? process.env.APP_ORIGIN ?? '').split(',').map((value) => {
   try { return new URL(value.trim()).origin; } catch { return ''; }
@@ -117,7 +123,7 @@ app.addHook('onRequest', async (request, reply) => {
   }
 });
 
-const publicPaths = new Set(['/api/public/landing','/api/forum/topics','/api/health','/health', '/ready', '/api/auth/login', '/api/auth/register', '/api/auth/verify-contact', '/api/auth/captcha', '/api/auth/logout', '/api/auth/esia/status', '/api/auth/esia/start', '/api/auth/esia/callback', '/api/integrations/max/webhook', '/api/payments/mock/checkout', '/api/payments/mock/complete', '/api/payments/provider/webhook']);
+const publicPaths = new Set(['/api/public/landing','/api/forum/topics','/api/health','/api/ready','/health', '/ready', '/api/auth/login', '/api/auth/register', '/api/auth/verify-contact', '/api/auth/captcha', '/api/auth/logout', '/api/auth/esia/status', '/api/auth/esia/start', '/api/auth/esia/callback', '/api/integrations/max/webhook', '/api/payments/mock/checkout', '/api/payments/mock/complete', '/api/payments/provider/webhook']);
 app.addHook('preHandler', async (request, reply) => {
   if (publicPaths.has(request.url.split('?')[0] ?? '')) return;
   try { request.actor = await authenticateSession(prisma, request); }
