@@ -4,7 +4,7 @@ import { buildDocumentStoragePath, readStoredDocument, removeStoredDocument, sto
 import { createCaptcha, verifyCaptcha, resolveCaptchaConfig } from './services/captcha.js';
 import { createRegistration, verifyRegistrationContact, listRegistrationRequests, decideRegistration } from './services/registration.js';
 import { appendAuditLog } from '@spk/audit';
-import { PrismaClient, Prisma } from '@spk/db';
+import { PrismaClient, type Prisma } from '@spk/db';
 import { ROLE_CODES, ROLE_PERMISSIONS, type RoleCode } from '@spk/permissions';
 import type { ChargeCategoryContract } from '@spk/contracts';
 import { authenticateSession, clearSessionCookie, issueSessionToken, setSessionCookie, tryAuthenticateSession, validateLoginPassword } from './middleware/session.js';
