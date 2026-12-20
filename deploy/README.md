@@ -197,3 +197,16 @@ sudo APP_DOMAIN=api.example.ru bash deploy/bootstrap-yandex-vm.sh
 ### Переключение mock → РСХБ
 
 До получения от банка production/test URL шлюза, логина/пароля или токена, а также требований к callback и фискализации оставь `ACQUIRING_PROVIDER=mock`. После получения доступов внеси их только в серверный `/opt/spk-khoroshovo-1/.env`: заполни соответствующие `RSHB_ACQUIRING_*` поля, проверь публичный HTTPS callback `https://<APP_DOMAIN>/api/payments/provider/webhook`, return/fail URL и требования банка, затем измени `ACQUIRING_PROVIDER=rshb`. Не помещай банковские секреты в GitHub Variables, `VITE_*`, runtime-config или репозиторий. Перезапусти VPS deploy workflow, чтобы применить настройки.
+
+
+## LiveKit, камеры ворот и статус модулей
+
+Для звонков задай в серверном `.env` непустые `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET` (не короче 32 байт) и публичный WebSocket URL вида `wss://<APP_DOMAIN>/livekit`. Compose передаёт эти три значения в API и LiveKit; секреты не попадают в VITE-переменные. Caddy автоматически проксирует WebSocket-запросы `/livekit/*` к `livekit:7880`. Для медиатрафика LiveKit открой TCP 7881 и UDP 50000–50100.
+
+Для RTSP-камер укажи в том же серверном `.env`:
+- `CAM_CENTRAL_RTSP_URL=rtsp://...` — источник Центральных ворот;
+- `CAM_FIRE_RTSP_URL=rtsp://...` — источник Пожарных ворот.
+
+Логины и пароли RTSP остаются только в серверном `.env`. Сервис MediaMTX публикует HLS по адресам `https://<APP_DOMAIN>/cameras/hls/central/index.m3u8` и `https://<APP_DOMAIN>/cameras/hls/fire/index.m3u8`; WebRTC-плееры доступны через `https://<APP_DOMAIN>/cameras/webrtc/central` и `.../fire`. Для WebRTC открой UDP/TCP 8189. Если камера пока не подключена, соответствующий путь MediaMTX ожидает публикацию. В админском кабинете в блоке «Камеры Центральных и Пожарных ворот» можно сохранить публичный HTTPS URL HLS или WebRTC для каждой камеры; эти URL хранятся в `PublicLandingSection.gateCameras`.
+
+В разделе «Интеграции» показываются только безопасные статусы модулей и перечень отсутствующих имён переменных `.env`; значения секретов никогда не возвращаются. Публичные ссылки MAX, WhatsApp, VK и Telegram редактируются отдельно от токенов ботов. Сметы загружаются там же после выбора типа сметы и периода: 2025–2026 (12 месяцев) или 2026–2027 (17 месяцев). Файл проходит предпросмотр и проверку SHA-256 до сохранения; фактические расходы не подставляются автоматически.
