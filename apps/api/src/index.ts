@@ -872,6 +872,8 @@ app.post('/api/plots/import',async(request,reply)=>{
  return result;
 });
 
+app.get('/api/plots/available',async(request)=>{actor(request);return prisma.plot.findMany({where:{status:'UNASSIGNED'},orderBy:{plotNumber:'asc'},select:{plotNumber:true,lineName:true,areaSqm:true,distributionStage:true}});});
+
 app.get('/api/plots', async (request) => {
   const current = actor(request);
   const canReadAll = hasPermission([current.activeRole], 'plots:read_all');
