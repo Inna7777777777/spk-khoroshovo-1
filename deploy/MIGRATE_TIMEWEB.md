@@ -95,10 +95,11 @@ docker compose -f deploy/docker-compose.prod.yml up -d postgres
 docker compose -f deploy/docker-compose.prod.yml ps postgres
 ```
 
-Создайте базу, если она ещё не создана, затем восстановите дамп. Для новой пустой базы:
+Создайте базу, если она ещё не создана, затем восстановите дамп. Образ PostgreSQL создаёт базу `spk` автоматически через `POSTGRES_DB=spk` при первом старте пустого тома.
+
+Для новой пустой базы:
 
 ```bash
-docker compose -f deploy/docker-compose.prod.yml exec -T postgres createdb -U spk spk
 docker compose -f deploy/docker-compose.prod.yml exec -T postgres pg_restore --exit-on-error --no-owner --no-privileges -U spk -d spk < ~/spk-migration/spk.dump
 ```
 
