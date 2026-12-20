@@ -52,6 +52,7 @@ type PublicContent = {
 };
 type LoadedPublicData = {
   content: PublicContent;
+  plotStats?: { total: number; withRights: number; withoutRights: number } | null;
   announcements: Announcement[];
   meetings: PublicMeeting[];
   weather: WeatherData | null;
@@ -206,6 +207,7 @@ async function fetchApiData(force: boolean): Promise<LoadedPublicData> {
       weather:landing.weather??await fetchJson<WeatherData>(API_BASE_URL ? `${API_BASE_URL}/weather` : '/api/weather',force).catch(()=>null),
       weatherFallback:weatherFallbackData.message??'',
       updatedAt:new Date().toISOString(),
+      plotStats:(landing as any).plotStats??null,
     };
     const merged=applyImportedSections(result,readImportedSections());
     saveCachedData(merged);
@@ -319,6 +321,7 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
   const [weather, setWeather] = useState<WeatherData | null>(initialData?.weather ?? null);
   const [weatherFallbackText, setWeatherFallbackText] = useState(initialData?.weatherFallback ?? '');
   const [meetings, setMeetings] = useState<PublicMeeting[]>(initialData?.meetings ?? []);
+  const [plotStats, setPlotStats] = useState<LoadedPublicData['plotStats']>(initialData?.plotStats ?? null);
   const [budgetMode, setBudgetMode] = useState<'membership' | 'target'>('membership');
   const [budgetPeriodId, setBudgetPeriodId] = useState<BudgetPeriodId>('2025-2026');
   const [budgetQuery, setBudgetQuery] = useState('');
@@ -405,6 +408,7 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
     setContent(data.content);
     setAnnouncements(withPaymentAnnouncement(data.announcements));
     setMeetings(data.meetings);
+    setPlotStats(data.plotStats ?? null);
     setWeather(data.weather);
     setWeatherFallbackText(data.weatherFallback);
     setLastUpdated(data.updatedAt);
@@ -572,9 +576,9 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
     <section className="public-facts public-reveal" aria-label="О кооперативе в цифрах">
       <div><strong>{content.territoryStats.arrayAreaHa.toLocaleString('ru-RU')} га</strong><span>территория массива</span></div>
       <div><strong>{content.territoryStats.commonLandSqm.toLocaleString('ru-RU')} м²</strong><span>земли общего пользования</span></div>
-      <div><strong>{content.territoryStats.plannedPlots}</strong><span>проектируемых участков</span></div>
-      <div><strong>{content.territoryStats.ownedPlots}</strong><span>участков с правообладателями</span></div>
-      <div><strong>{content.territoryStats.unownedPlots}</strong><span>участков без правообладателей</span></div>
+      <div><strong>{plotStats?.total ?? content.territoryStats.plannedPlots}</strong><span>проектируемых участков</span></div>
+      <div><strong>{plotStats?.withRights ?? content.territoryStats.ownedPlots}</strong><span>участков с правообладателями</span></div>
+      <div><strong>{plotStats?.withoutRights ?? content.territoryStats.unownedPlots}</strong><span>участков без правообладателей</span></div>
     </section>
 
     <section className="public-section public-reveal public-demo-section" id="cabinet-access">
