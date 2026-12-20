@@ -746,7 +746,7 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
     </section>
 
     <footer className="public-footer"><div><strong>{content.organization}</strong><span>{content.legal.fullName}</span></div>
-      <span>Открытость · Ответственность · Соседство · <a href="/personal-data-policy.html">Политика обработки персональных данных</a></span>
+      <span>Открытость · Ответственность · Соседство · <a href="./personal-data-policy.html">Политика обработки персональных данных</a></span>
       <span className="public-updated-at" aria-live="polite">Данные обновлены: {lastUpdated ? formatUpdatedTime(lastUpdated) : '—'}</span>
       {apiEnabled && <Button type="link" onClick={()=>onLogin()}>Войти в кабинет <ArrowRightOutlined /></Button>}
     </footer>
