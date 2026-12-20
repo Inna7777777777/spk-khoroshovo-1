@@ -1,0 +1,82 @@
+name: Infrastructure security and configuration validation
+
+on:
+  pull_request:
+    paths:
+      - "deploy/**"
+      - ".github/workflows/infra-security.yml"
+      - ".gitignore"
+      - "pnpm-lock.yaml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  infra-security:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout SHA-256 repository
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          git init --object-format=sha256 .
+          git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}.git"
+          git fetch --depth=1 origin "refs/heads/${{ github.event_name == 'pull_request' && github.head_ref || github.ref_name || 'main' }}"
+          git checkout --force FETCH_HEAD
+          git fetch --depth=1 origin refs/heads/main:refs/remotes/origin/main
+
+      - name: Install validators
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y shellcheck gettext-base
+          docker compose version
+
+      - name: Shell syntax and static checks
+        run: |
+          find deploy -type f -name '*.sh' -print0 | xargs -0 -r bash -n
+          find deploy -type f -name '*.sh' -print0 | xargs -0 -r shellcheck -S warning
+
+      - name: Validate production and monitoring Compose
+        env:
+          ENV_FILE: /dev/null
+          POSTGRES_PASSWORD: ci-placeholder
+          DATABASE_URL: postgresql://spk:ci-placeholder@postgres:5432/spk
+          JWT_SECRET: ci-placeholder
+          APP_ORIGIN: https://spk.example.invalid
+          CORS_ALLOWED_ORIGINS: https://spk.example.invalid
+          LIVEKIT_API_KEY: ci-placeholder
+          LIVEKIT_API_SECRET: ci-placeholder
+          LIVEKIT_URL: wss://spk.example.invalid
+          APP_DOMAIN: spk.example.invalid
+          ACME_EMAIL: ci@example.invalid
+          GRAFANA_ADMIN_PASSWORD: ci-placeholder
+        run: |
+          docker compose --env-file /dev/null -f deploy/docker-compose.prod.yml config --quiet
+          mkdir -p deploy/monitoring/generated
+          sudo env APP_DOMAIN="$APP_DOMAIN" ALERT_WEBHOOK_URL=https://hooks.example.invalid/test bash deploy/monitoring/render-config.sh
+          docker compose --env-file /dev/null -f deploy/docker-compose.prod.yml -f deploy/monitoring/docker-compose.monitoring.yml --profile monitoring config --quiet
+
+      - name: Validate Prometheus rules and Alertmanager config
+        run: |
+          docker run --rm --entrypoint promtool -v "$PWD/deploy/monitoring:/cfg:ro" prom/prometheus:v3.1.0 check rules /cfg/alerts.yml
+          docker run --rm --entrypoint amtool -v "$PWD/deploy/monitoring/generated:/cfg:ro" prom/alertmanager:v0.28.1 check-config /cfg/alertmanager.yml
+
+      - name: Dependency audit (baseline-aware)
+        run: |
+          corepack enable
+          pnpm install --lockfile-only --ignore-scripts
+          audit_status=0
+          pnpm audit --prod --audit-level high || audit_status=$?
+          if git diff --quiet origin/main HEAD -- package.json pnpm-workspace.yaml ':(glob)**/package.json'; then
+            if [ "$audit_status" -ne 0 ]; then
+              echo "::warning::Existing advisories are present in the dependency baseline; package manifests are unchanged by this infrastructure PR."
+            else
+              echo "No high-severity dependency advisories."
+            fi
+          else
+            if [ "$audit_status" -ne 0 ]; then
+              echo "::error::Package manifests changed and pnpm audit reported advisories."
+              exit "$audit_status"
+            fi
+          fi

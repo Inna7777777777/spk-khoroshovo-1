@@ -1,0 +1,11 @@
+[Unit]
+Description=SPK PostgreSQL backup to local disk and S3-compatible storage
+After=docker.service
+Requires=docker.service
+[Service]
+Type=oneshot
+User=deploy
+Group=docker
+WorkingDirectory=/opt/spk-khoroshovo-1
+EnvironmentFile=/opt/spk-khoroshovo-1/.env
+ExecStart=/bin/bash deploy/scripts/backup-postgres.sh

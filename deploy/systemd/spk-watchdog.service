@@ -1,0 +1,12 @@
+[Unit]
+Description=Bounded SPK Docker container watchdog
+After=docker.service
+Requires=docker.service
+[Service]
+Type=oneshot
+User=deploy
+Group=docker
+WorkingDirectory=/opt/spk-khoroshovo-1
+StateDirectory=spk-watchdog
+EnvironmentFile=-/opt/spk-khoroshovo-1/.env
+ExecStart=/bin/bash deploy/scripts/watchdog.sh
