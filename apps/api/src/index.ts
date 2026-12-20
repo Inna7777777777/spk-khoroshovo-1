@@ -675,7 +675,7 @@ app.post('/api/integrations/1c/import', async (request, reply) => {
     const periods = old.periods && typeof old.periods === 'object' && !Array.isArray(old.periods) ? old.periods as Record<string, unknown> : {};
     const content = { ...old, periods: { ...periods, [input.periodId]: period } };
     const result = await tx.publicLandingSection.upsert({ where: { section: input.section }, create: { section: input.section, content: content as never, updatedById: current.userId }, update: { content: content as never, updatedById: current.userId } });
-    const document = await tx.document.create({ data: { title: fileName + ' — ' + period.label, category: 'BUDGET_ESTIMATE', visibleRoles: [...current.roles], searchText: fileName + ' ' + input.periodId } });
+    const document = await tx.document.create({ data: { title: fileName + ' — ' + period.label, category: 'BUDGET', visibleRoles: [...current.roles], searchText: fileName + ' ' + input.periodId } });
     const version = await tx.documentVersion.create({ data: { documentId: document.id, versionNo: 1, s3Key: 'postgres:' + parsed.sha256, uploadedById: current.userId, fileName, mimeType: input.mimeType, sizeBytes: bytes.length, sha256: parsed.sha256, content: bytes } });
     await appendAuditLog(tx, { actorId: current.userId, action: 'ONEC_FILE_IMPORTED', entity: 'PublicLandingSection', entityId: input.section, meta: { periodId: input.periodId, sha256: parsed.sha256, fileName, rows: lines.length, documentId: document.id, versionId: version.id }, ip: request.ip });
     return { ...result, documentId: document.id, versionId: version.id };
@@ -700,7 +700,7 @@ app.post('/api/integrations/kontur/sync', async (request) => {
 });
 app.post('/api/integrations/documents/import', async (request, reply) => {
   const current = actor(request); requirePermission(current, 'integrations:manage');
-  const input = body<{ fileName: string; mimeType: string; contentBase64: string; title?: string; periodId?: string; category?: 'PROTOCOL'|'TAX_REPORT'|'BUDGET_ESTIMATE' }>(request);
+  const input = body<{ fileName: string; mimeType: string; contentBase64: string; title?: string; periodId?: string; category?: 'PROTOCOL'|'TAX_REPORT'|'BUDGET' }>(request);
   const fileName = input.fileName?.split(/[\/]/).pop()?.trim() ?? '';
   const ext = fileName.split('.').pop()?.toLowerCase() ?? '';
   const allowed: Record<string,string> = { ...IMPORT_MIME, pdf:'application/pdf' };
@@ -711,7 +711,7 @@ app.post('/api/integrations/documents/import', async (request, reply) => {
   if (!bytes.length || bytes.length > MAX_IMPORT_BYTES || bytes.toString('base64') !== input.contentBase64) return reply.code(400).send({ error: 'DOCUMENT_SIZE_OR_ENCODING_INVALID' });
   if (ext === 'pdf' && bytes.subarray(0, 5).toString('ascii') !== '%PDF-') return reply.code(400).send({ error: 'DOCUMENT_INVALID_PDF' });
   const sha256 = createHash('sha256').update(bytes).digest('hex');
-  const category = input.category ?? (ext === 'pdf' ? 'PROTOCOL' : 'BUDGET_ESTIMATE');
+  const category = input.category ?? (ext === 'pdf' ? 'PROTOCOL' : 'BUDGET');
   const result = await prisma.$transaction(async tx => {
     const document = await tx.document.create({ data: { title: (input.title ?? fileName).trim() + (input.periodId ? ' — ' + input.periodId : ''), category, visibleRoles: [...current.roles], searchText: fileName + ' ' + (input.periodId ?? '') } });
     const version = await tx.documentVersion.create({ data: { documentId: document.id, versionNo: 1, s3Key: 'postgres:' + sha256, uploadedById: current.userId, fileName, mimeType: input.mimeType, sizeBytes: bytes.length, sha256, content: bytes } });
