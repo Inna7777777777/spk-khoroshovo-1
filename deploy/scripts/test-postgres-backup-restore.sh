@@ -8,7 +8,7 @@ command -v psql >/dev/null
 RESTORE_DB="${RESTORE_DB:-spk_restore_ci}"
 RESTORE_DATABASE_URL="${RESTORE_DATABASE_URL:-}"
 if [[ -z "$RESTORE_DATABASE_URL" ]]; then
-  RESTORE_DATABASE_URL="${DATABASE_URL%/*}/$RESTORE_DB${DATABASE_URL#*${DATABASE_URL%/*}}"
+  RESTORE_DATABASE_URL="$(node -e 'const u=new URL(process.argv[1]); u.pathname="/"+process.argv[2]; u.searchParams.delete("schema"); process.stdout.write(u.toString())' "$DATABASE_URL" "$RESTORE_DB")"
 fi
 psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -c "CREATE DATABASE \"$RESTORE_DB\""
 DUMP="$(mktemp --suffix=.dump)"
