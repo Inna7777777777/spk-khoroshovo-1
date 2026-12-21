@@ -162,7 +162,7 @@ app.addHook('preHandler', async (request, reply) => {
 const IDEMPOTENT_MUTATION_PATHS = [
   /^\/api\/role-appointments\/mine$/,
   /^\/api\/admin\/role-appointments$/,
-  /^\/api\/admin\/role-appointments\/[^/]+\/(?:approve|reject|revoke)$/,
+  /^\/api\/admin\/registration-requests\/[^/]+\/(?:approve|reject)$/,
   /^\/api\/privacy\/staff-acknowledgements$/,
   /^\/api\/privacy\/own-data-consent$/,
   /^\/api\/privacy\/own-data-consent\/withdraw$/,
@@ -196,8 +196,21 @@ app.addHook('preHandler', async (request, reply) => {
     if (!existing) throw new Error('IDEMPOTENCY_RECORD_LOOKUP_FAILED');
     if (existing.requestHash !== requestHash) return reply.code(409).send({ error: 'IDEMPOTENCY_KEY_REUSED_WITH_DIFFERENT_REQUEST' });
     if (existing.status !== 'COMPLETED' || existing.statusCode === null) {
+      // A concurrent request with the same key waits for the owner request to
+      // commit its exact HTTP response instead of returning a transient 409.
+      for (let attempt = 0; attempt < 200; attempt += 1) {
+        await new Promise(resolve => setTimeout(resolve, 25));
+        const completed = await prisma.idempotencyRecord.findUnique({
+          where: { actorId_scope_key: { actorId: current.userId, scope, key: header } },
+        });
+        if (!completed) throw new Error('IDEMPOTENCY_RECORD_LOOKUP_FAILED');
+        if (completed.requestHash !== requestHash) return reply.code(409).send({ error: 'IDEMPOTENCY_KEY_REUSED_WITH_DIFFERENT_REQUEST' });
+        if (completed.status === 'COMPLETED' && completed.statusCode !== null) {
+          return reply.code(completed.statusCode).send(completed.responseBody ?? { error: 'IDEMPOTENT_RESPONSE_EMPTY' });
+        }
+      }
       reply.header('Retry-After', '1');
-      return reply.code(409).send({ error: 'IDEMPOTENCY_REQUEST_IN_PROGRESS' });
+      return reply.code(503).send({ error: 'IDEMPOTENCY_RESULT_NOT_READY' });
     }
     return reply.code(existing.statusCode).send(existing.responseBody ?? { error: 'IDEMPOTENT_RESPONSE_EMPTY' });
   }
@@ -560,9 +573,9 @@ app.post('/api/admin/role-appointments/:appointmentId/:decision', async (request
   if (rawIdempotencyKey !== undefined && (typeof rawIdempotencyKey !== 'string' || idempotencyKey.length < 8 || idempotencyKey.length > 128)) {
     return reply.code(400).send({ error: 'INVALID_IDEMPOTENCY_KEY' });
   }
-  const idempotencyScope = `/api/admin/role-appointments/${appointmentId}/${decision}`;
+  const idempotencyScope = `POST /api/admin/role-appointments/${appointmentId}/${decision}`;
   const idempotencyActorId = actor(request).userId;
-  const idempotencyRequestHash = createHash('sha256').update(JSON.stringify({ appointmentId, decision, input })).digest('hex');
+  const idempotencyRequestHash = createHash('sha256').update(JSON.stringify(request.body ?? null)).digest('hex');
   if (decision !== 'approve' && decision !== 'reject' && decision !== 'revoke') return reply.code(400).send({ error: 'INVALID_ROLE_APPOINTMENT_DECISION' });
   if (decision === 'reject' && (typeof input.note !== 'string' || input.note.trim().length < 3)) return reply.code(400).send({ error: 'REJECTION_REASON_REQUIRED' });
   if (decision === 'approve' && (input.evidenceChecked !== true || !['ORIGINAL', 'CERTIFIED_COPY'].includes(input.evidenceType ?? ''))) {
@@ -572,12 +585,9 @@ app.post('/api/admin/role-appointments/:appointmentId/:decision', async (request
   try {
     result = await prisma.$transaction(async tx => {
     if (idempotencyKey) {
-      await tx.$queryRaw`SELECT pg_advisory_xact_lock(817235, hashtext(${idempotencyActorId + ':' + idempotencyScope + ':' + idempotencyKey}))`;
       const prior = await tx.idempotencyRecord.findUnique({ where: { actorId_scope_key: { actorId: idempotencyActorId, scope: idempotencyScope, key: idempotencyKey } } });
-      if (prior) {
-        if (prior.requestHash !== idempotencyRequestHash) return { error: 'IDEMPOTENCY_KEY_CONFLICT' as const };
-        if (prior.status === 'COMPLETED') return { replay: prior.responseBody, statusCode: prior.statusCode ?? 200 };
-      }
+      if (!prior || prior.requestHash !== idempotencyRequestHash) return { error: 'IDEMPOTENCY_KEY_CONFLICT' as const };
+      if (prior.status === 'COMPLETED') return { replay: prior.responseBody, statusCode: prior.statusCode ?? 200 };
     }
     const initial = await tx.roleAppointment.findUnique({ where: { id: appointmentId }, select: { role: true } });
     if (!initial) return { error: 'ROLE_APPOINTMENT_NOT_FOUND' as const };
@@ -647,11 +657,10 @@ app.post('/api/admin/role-appointments/:appointmentId/:decision', async (request
     await appendAuditLog(tx, { actorId: actor(request).userId, action: 'ROLE_APPOINTMENT_' + status, entity: 'RoleAppointment', entityId: row.id,
       meta: { userId: row.userId, role: row.role, status, basisDocument: row.basisDocument, validFrom: row.validFrom.toISOString(), validTo: row.validTo.toISOString(), note: input.note ?? null }, ip: request.ip });
     if (idempotencyKey) {
-      await tx.idempotencyRecord.create({ data: {
-        actorId: idempotencyActorId, scope: idempotencyScope, key: idempotencyKey,
-        requestHash: idempotencyRequestHash, status: 'COMPLETED', statusCode: 200,
-        responseBody: updated as never, completedAt: new Date(),
-      } });
+      await tx.idempotencyRecord.update({
+        where: { actorId_scope_key: { actorId: idempotencyActorId, scope: idempotencyScope, key: idempotencyKey } },
+        data: { status: 'COMPLETED', statusCode: 200, responseBody: updated as never, completedAt: new Date() },
+      });
     }
     return { row: updated };
     });
@@ -1075,7 +1084,7 @@ async function documentAccessWhere(current: ReturnType<typeof actor>): Promise<R
   if (roles.includes('ADMIN')) return {};
   if (roles.includes('CHAIRMAN') || roles.includes('BOARD')) return { visibleRoles: { hasSome: roles } };
   if (roles.includes('AUDITOR')) return { category: { in: AUDIT_DOCUMENT_CATEGORIES } };
-  if (roles.includes('ACCOUNTANT')) return { category: { in: ['RECEIPT','RECONCILIATION','CLAIM','CONTRACT','WORK_ACT','BUDGET'] } };
+  if (roles.includes('ACCOUNTANT')) return { category: { in: ['RECEIPT','RECONCILIATION','CONTRACT','WORK_ACT','BUDGET'] } };
   const [tenures, ownedPlots] = await Promise.all([
     prisma.plotTenure.findMany({
       where: { userId: current.userId, OR: [{ validTo: null }, { validTo: { gt: new Date() } }] },
