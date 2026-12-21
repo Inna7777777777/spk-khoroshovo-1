@@ -1,4 +1,4 @@
-CREATE TYPE "ConsentOperatorKind" AS ENUM ('SPK', 'SNT');
+CREATE TYPE "ConsentOperatorKind" AS ENUM ('SPK');
 CREATE TYPE "ConsentConfigStatus" AS ENUM ('DRAFT', 'ACTIVE', 'ARCHIVED');
 
 CREATE TABLE "ConsentOperatorProfile" (
