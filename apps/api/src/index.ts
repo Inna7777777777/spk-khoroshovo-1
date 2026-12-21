@@ -389,7 +389,7 @@ app.post('/api/privacy/staff-acknowledgements', async (request, reply) => {
       const appointments = await tx.roleAppointment.findMany({
         where: { userId: current.userId, status: 'AWAITING_CONFIRMATION', validFrom: { lte: now }, validTo: { gte: now } },
         select: { id: true, role: true, validFrom: true, validTo: true, reviewedById: true },
-        orderBy: { submittedAt: 'asc' },
+        orderBy: [{ role: 'asc' }, { submittedAt: 'asc' }],
       });
       for (const appointment of appointments) {
         await tx.$queryRaw`SELECT pg_advisory_xact_lock(817234, hashtext(${appointment.role}))`;
@@ -578,10 +578,12 @@ app.post('/api/admin/role-appointments/:appointmentId/:decision', async (request
   let result;
   try {
     result = await prisma.$transaction(async tx => {
-    const locked = await tx.$queryRaw<Array<{ id: string; role: RoleCode }>>`SELECT "id", "role" FROM "RoleAppointment" WHERE "id" = ${appointmentId} FOR UPDATE`;
+    const initial = await tx.roleAppointment.findUnique({ where: { id: appointmentId }, select: { role: true } });
+    if (!initial) return { error: 'ROLE_APPOINTMENT_NOT_FOUND' as const };
+    // Acquire the role lock before the row lock, matching the activation path's lock order.
+    await tx.$queryRaw`SELECT pg_advisory_xact_lock(817234, hashtext(${initial.role}))`;
+    const locked = await tx.$queryRaw<Array<{ id: string }>>`SELECT "id" FROM "RoleAppointment" WHERE "id" = ${appointmentId} FOR UPDATE`;
     if (!locked.length) return { error: 'ROLE_APPOINTMENT_NOT_FOUND' as const };
-    // Serialize every decision for a role across independent appointment rows.
-    await tx.$queryRaw`SELECT pg_advisory_xact_lock(817234, hashtext(${locked[0]!.role}))`;
     const row = await tx.roleAppointment.findUnique({ where: { id: appointmentId } });
     if (!row) return { error: 'ROLE_APPOINTMENT_NOT_FOUND' as const };
     if (row.status !== 'PENDING' && !(decision === 'revoke' && row.status === 'APPROVED')) return { error: 'ROLE_APPOINTMENT_NOT_PENDING' as const };
