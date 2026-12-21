@@ -11,9 +11,17 @@ if [[ -f "$ENV_FILE" ]]; then
   # unquoted values may contain parentheses). Parse data only; never source or eval it.
   while IFS= read -r -d '' env_key && IFS= read -r -d '' env_value; do
     case "$env_key" in
-      DATABASE_URL|BACKUP_DATABASE_URL|BACKUP_AGE_RECIPIENT|BACKUP_AGE_IDENTITY|BACKUP_S3_BUCKET|BACKUP_S3_ENDPOINT|BACKUP_S3_REGION|BACKUP_S3_PREFIX|BACKUP_RETENTION_DAYS|BACKUP_S3_ACCESS_KEY_ID|BACKUP_S3_SECRET_ACCESS_KEY|POSTGRES_CLIENT_IMAGE)
+      DATABASE_URL|BACKUP_DATABASE_URL|BACKUP_AGE_RECIPIENT|BACKUP_AGE_IDENTITY|BACKUP_S3_BUCKET|BACKUP_S3_ENDPOINT|BACKUP_S3_REGION|BACKUP_S3_PREFIX|BACKUP_RETENTION_DAYS|BACKUP_S3_ACCESS_KEY_ID|BACKUP_S3_SECRET_ACCESS_KEY|S3_BUCKET|S3_ENDPOINT|S3_REGION|S3_PREFIX|S3_ACCESS_KEY_ID|S3_SECRET_ACCESS_KEY|POSTGRES_CLIENT_IMAGE)
         printf -v "$env_key" '%s' "$env_value"
         export "$env_key"
+        case "$env_key" in
+          S3_BUCKET) [[ -n "${BACKUP_S3_BUCKET:-}" ]] || BACKUP_S3_BUCKET="$env_value"; export BACKUP_S3_BUCKET ;;
+          S3_ENDPOINT) [[ -n "${BACKUP_S3_ENDPOINT:-}" ]] || BACKUP_S3_ENDPOINT="$env_value"; export BACKUP_S3_ENDPOINT ;;
+          S3_REGION) [[ -n "${BACKUP_S3_REGION:-}" ]] || BACKUP_S3_REGION="$env_value"; export BACKUP_S3_REGION ;;
+          S3_PREFIX) [[ -n "${BACKUP_S3_PREFIX:-}" ]] || BACKUP_S3_PREFIX="$env_value"; export BACKUP_S3_PREFIX ;;
+          S3_ACCESS_KEY_ID) [[ -n "${BACKUP_S3_ACCESS_KEY_ID:-}" ]] || BACKUP_S3_ACCESS_KEY_ID="$env_value"; export BACKUP_S3_ACCESS_KEY_ID ;;
+          S3_SECRET_ACCESS_KEY) [[ -n "${BACKUP_S3_SECRET_ACCESS_KEY:-}" ]] || BACKUP_S3_SECRET_ACCESS_KEY="$env_value"; export BACKUP_S3_SECRET_ACCESS_KEY ;;
+        esac
         ;;
     esac
   done < <(python3 - "$ENV_FILE" <<'PY'
@@ -25,6 +33,8 @@ allowed = {
     "BACKUP_AGE_IDENTITY", "BACKUP_S3_BUCKET", "BACKUP_S3_ENDPOINT",
     "BACKUP_S3_REGION", "BACKUP_S3_PREFIX", "BACKUP_RETENTION_DAYS",
     "BACKUP_S3_ACCESS_KEY_ID", "BACKUP_S3_SECRET_ACCESS_KEY",
+    "S3_BUCKET", "S3_ENDPOINT", "S3_REGION", "S3_PREFIX",
+    "S3_ACCESS_KEY_ID", "S3_SECRET_ACCESS_KEY",
     "POSTGRES_CLIENT_IMAGE",
 }
 with open(sys.argv[1], "r", encoding="utf-8") as env_file:
