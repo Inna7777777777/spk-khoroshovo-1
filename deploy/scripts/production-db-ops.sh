@@ -162,7 +162,7 @@ restore_check() {
   rm -f "$identity_file"
   docker run --rm -v "$WORK_DIR:/backup:ro" "${POSTGRES_CLIENT_IMAGE:-postgres:16}" pg_restore --list "/backup/$(basename "$dump")" >/dev/null
   name="spk-restore-check-$RANDOM-$$"
-  cleanup() { docker rm -f "$name" >/dev/null 2>&1 || true; }
+  cleanup() { docker rm -f "$name" >/dev/null 2>&1 || true; rm -f "$dump" "$identity_file"; }
   trap cleanup EXIT
   docker run -d --name "$name" --network none --memory 768m --memory-swap 768m --cpus 1 \
     -e POSTGRES_PASSWORD=restore-only-password -e POSTGRES_USER=restorecheck -e POSTGRES_DB=restorecheck "$client_image" >/dev/null
@@ -241,7 +241,7 @@ compare_counts() {
 case "$MODE" in
   audit) audit ;;
   snapshot) audit; snapshot_counts "$WORK_DIR/counts-before.txt"; echo "ROW_COUNT_SNAPSHOT_OK tables=$(wc -l < "$WORK_DIR/counts-before.txt" | tr -d ' ')" ;;
-  backup) audit; backup; restore_check ;;
+  backup) audit; backup; restore_check; rm -f "$WORK_DIR"/production-*.dump.age "$WORK_DIR"/production-*.dump.age.sha256 "$WORK_DIR"/source-counts.txt "$WORK_DIR"/restore-counts.txt "$WORK_DIR"/latest-encrypted-backup-path ;;
   compare) compare_counts ;;
   *) echo "Usage: $0 {audit|snapshot|backup|compare}" >&2; exit 2 ;;
 esac
