@@ -5,7 +5,7 @@ import { api } from '../lib/api';
 const { Title, Paragraph, Text } = Typography;
 type OperatorKind = 'SPK' | 'SNT';
 type Profile = { id:string; operatorKind:OperatorKind; legalName:string; inn:string; ogrn:string; address:string; contact:string; responsible:string; responsibleBasis:string; policyVersion:string; status:'DRAFT'|'ACTIVE'|'ARCHIVED' };
-type Purpose = { id:string; operatorKind:OperatorKind; code:string; version:string; title:string; purpose:string; dataCategories:string[]; operations:string[]; legalBasis:string; recipients:string; retention:string; consentText:string; status:'DRAFT'|'ACTIVE'|'ARCHIVED'; approvedAt?:string|null };
+type Purpose = { id:string; operatorKind:OperatorKind; code:string; version:string; title:string; purpose:string; dataCategories:string[]; operations:string[]; processingMethods:string[]; legalBasis:string; recipients:string; retention:string; consentTerm:string; withdrawalMethod:string; consentText:string; status:'DRAFT'|'ACTIVE'|'ARCHIVED'; approvedAt?:string|null };
 type RecordItem = { id:string; purposeCode:string; purposeVersion:string; acceptedAt:string; evidenceSnapshot:{operator?:{legalName?:string;inn?:string;ogrn?:string;address?:string;contact?:string;responsible?:string;policyVersion?:string};purpose?:{title?:string;purpose?:string;consentText?:string;retention?:string}}; withdrawal?:{withdrawnAt:string}|null };
 type Overview = { operatorKind:OperatorKind; configured:boolean; operator:Profile|null; purposes:Purpose[]; records:RecordItem[] };
 type AdminOverview = { profiles:Profile[]; purposes:Purpose[] };
@@ -27,7 +27,7 @@ export default function ConsentCollectionPanel({isAdmin}:{isAdmin:boolean}){
  const [error,setError]=useState('');
  const [selected,setSelected]=useState<string[]>([]);
  const [profile,setProfile]=useState<Partial<Profile>>(()=>emptyProfile('SPK'));
- const [purpose,setPurpose]=useState({code:'',version:'2026-12-v1',title:'',purpose:'',dataCategories:'',operations:'',legalBasis:'',recipients:'',retention:'',consentText:''});
+ const [purpose,setPurpose]=useState({code:'',version:'2026-12-v1',title:'',purpose:'',dataCategories:'',operations:'',processingMethods:'',legalBasis:'',recipients:'',retention:'',consentTerm:'',withdrawalMethod:'',consentText:''});
  const [legalReview,setLegalReview]=useState(false);
  const refresh=useCallback(async()=>{
   setLoading(true);setError('');
@@ -52,8 +52,8 @@ export default function ConsentCollectionPanel({isAdmin}:{isAdmin:boolean}){
  const createPurpose=async()=>{
   setBusy(true);setError('');
   try{
-   await api('admin/privacy/consents/purposes',{method:'POST',body:JSON.stringify({...purpose,operatorKind:kind,dataCategories:comma(purpose.dataCategories),operations:comma(purpose.operations)})});
-   message.success('Цель сохранена как черновик');setPurpose({code:'',version:'2026-12-v1',title:'',purpose:'',dataCategories:'',operations:'',legalBasis:'',recipients:'',retention:'',consentText:''});await refresh();
+   await api('admin/privacy/consents/purposes',{method:'POST',body:JSON.stringify({...purpose,operatorKind:kind,dataCategories:comma(purpose.dataCategories),operations:comma(purpose.operations),processingMethods:comma(purpose.processingMethods)})});
+   message.success('Цель сохранена как черновик');setPurpose({code:'',version:'2026-12-v1',title:'',purpose:'',dataCategories:'',operations:'',processingMethods:'',legalBasis:'',recipients:'',retention:'',consentTerm:'',withdrawalMethod:'',consentText:''});await refresh();
   }catch(e){setError(e instanceof Error?e.message:'Не удалось сохранить цель');}
   finally{setBusy(false);}
  };
@@ -91,8 +91,8 @@ export default function ConsentCollectionPanel({isAdmin}:{isAdmin:boolean}){
      <List dataSource={data.purposes} locale={{emptyText:'Нет утверждённых целей, для которых согласие необходимо'}} renderItem={p=><List.Item>
       <Space direction="vertical" style={{width:'100%'}}>
        <Text strong>{p.title} · версия {p.version}</Text><Paragraph>{p.purpose}</Paragraph>
-       <Text>Категории данных: {p.dataCategories.join('; ')}</Text><Text>Операции: {p.operations.join('; ')}</Text>
-       <Text>Основание: {p.legalBasis}</Text><Text>Получатели: {p.recipients}</Text><Text>Срок хранения: {p.retention}</Text>
+       <Text>Категории данных: {p.dataCategories.join('; ')}</Text><Text>Операции: {p.operations.join('; ')}</Text><Text>Способы обработки: {p.processingMethods.join('; ')}</Text>
+       <Text>Основание: {p.legalBasis}</Text><Text>Получатели: {p.recipients}</Text><Text>Срок хранения: {p.retention}</Text><Text>Срок действия согласия: {p.consentTerm}</Text><Text>Как отозвать: {p.withdrawalMethod}</Text>
        <Paragraph>{p.consentText}</Paragraph>
        {existing.has(p.code+'@'+p.version)?<Tag color="blue">Действующее согласие уже зафиксировано</Tag>:<Checkbox checked={selected.includes(p.id)} onChange={e=>setSelected(v=>e.target.checked?[...v,p.id]:v.filter(x=>x!==p.id))}>Я добровольно даю отдельное согласие на эту цель</Checkbox>}
        {!existing.has(p.code+'@'+p.version)&&<Button disabled={!selected.includes(p.id)} loading={busy} onClick={()=>void accept(p.id)}>Подтвердить только эту цель</Button>}
@@ -124,9 +124,12 @@ export default function ConsentCollectionPanel({isAdmin}:{isAdmin:boolean}){
     <Input.TextArea placeholder="Конкретная цель обработки" value={purpose.purpose} onChange={e=>setPurpose(v=>({...v,purpose:e.target.value}))}/>
     <Input.TextArea placeholder="Категории данных через точку с запятой" value={purpose.dataCategories} onChange={e=>setPurpose(v=>({...v,dataCategories:e.target.value}))}/>
     <Input.TextArea placeholder="Операции обработки через точку с запятой" value={purpose.operations} onChange={e=>setPurpose(v=>({...v,operations:e.target.value}))}/>
+    <Input.TextArea placeholder="Общее описание способов обработки" value={purpose.processingMethods} onChange={e=>setPurpose(v=>({...v,processingMethods:e.target.value}))}/>
     <Input.TextArea placeholder="Правовое основание, почему требуется именно согласие" value={purpose.legalBasis} onChange={e=>setPurpose(v=>({...v,legalBasis:e.target.value}))}/>
     <Input.TextArea placeholder="Получатели/обработчики и их роль" value={purpose.recipients} onChange={e=>setPurpose(v=>({...v,recipients:e.target.value}))}/>
     <Input placeholder="Срок хранения и событие его исчисления" value={purpose.retention} onChange={e=>setPurpose(v=>({...v,retention:e.target.value}))}/>
+    <Input placeholder="Срок действия согласия" value={purpose.consentTerm} onChange={e=>setPurpose(v=>({...v,consentTerm:e.target.value}))}/>
+    <Input placeholder="Способ отзыва согласия" value={purpose.withdrawalMethod} onChange={e=>setPurpose(v=>({...v,withdrawalMethod:e.target.value}))}/>
     <Input.TextArea placeholder="Полный отдельный текст согласия" value={purpose.consentText} onChange={e=>setPurpose(v=>({...v,consentText:e.target.value}))}/>
     <Button type="primary" loading={busy} onClick={()=>void createPurpose()}>Сохранить цель как черновик</Button>
    </Space>
