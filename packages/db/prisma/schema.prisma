@@ -747,3 +747,20 @@ model OfficialPersonalDataConsent {
   @@index([userId, acceptedAt])
   @@index([userId, version, withdrawnAt])
 }
+
+// Persisted response cache for safely retryable state-changing API requests.
+model IdempotencyRecord {
+  id           String   @id @default(cuid())
+  actorId      String
+  scope        String
+  key          String
+  requestHash  String
+  status       String   @default("PROCESSING")
+  statusCode   Int?
+  responseBody Json?
+  createdAt    DateTime @default(now())
+  completedAt  DateTime?
+
+  @@unique([actorId, scope, key])
+  @@index([createdAt])
+}
