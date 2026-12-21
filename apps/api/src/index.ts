@@ -549,22 +549,23 @@ app.put('/api/admin/privacy/consents/operator', async (request, reply) => {
 
 app.post('/api/admin/privacy/consents/purposes', async (request, reply) => {
   if (!requireAdminRole(request, reply)) return;
-  const input = body<{ operatorKind?: string; code?: string; version?: string; title?: string; purpose?: string; dataCategories?: string[]; operations?: string[]; legalBasis?: string; recipients?: string; retention?: string; consentText?: string }>(request);
+  const input = body<{ operatorKind?: string; code?: string; version?: string; title?: string; purpose?: string; dataCategories?: string[]; operations?: string[]; legalBasis?: string; recipients?: string; retention?: string; consentTerm?: string; withdrawalMethod?: string; processingMethods?: string[]; consentText?: string }>(request);
   if (!validConsentOperatorKind(input.operatorKind)) return reply.code(400).send({ error: 'INVALID_OPERATOR_KIND' });
   const code = consentText(input.code, 64), version = consentText(input.version, 80);
   const title = consentText(input.title, 200), purpose = consentText(input.purpose, 1000);
   const legalBasis = consentText(input.legalBasis, 1000), recipients = consentText(input.recipients, 1000);
-  const retention = consentText(input.retention, 500), consentTextValue = consentText(input.consentText, 8000);
+  const retention = consentText(input.retention, 500), consentTerm = consentText(input.consentTerm, 500), withdrawalMethod = consentText(input.withdrawalMethod, 500), consentTextValue = consentText(input.consentText, 8000);
   const dataCategories = Array.isArray(input.dataCategories) ? [...new Set(input.dataCategories.map(x => consentText(x, 120)).filter(Boolean))].slice(0, 30) : [];
   const operations = Array.isArray(input.operations) ? [...new Set(input.operations.map(x => consentText(x, 120)).filter(Boolean))].slice(0, 30) : [];
-  if (!/^[a-z][a-z0-9_]{1,63}$/.test(code) || !version || !title || !purpose || !legalBasis || !recipients || !retention || !consentTextValue || !dataCategories.length || !operations.length) {
+  const processingMethods = Array.isArray(input.processingMethods) ? [...new Set(input.processingMethods.map(x => consentText(x, 120)).filter(Boolean))].slice(0, 30) : [];
+  if (!/^[a-z][a-z0-9_]{1,63}$/.test(code) || !version || !title || !purpose || !legalBasis || !recipients || !retention || !consentTerm || !withdrawalMethod || !consentTextValue || !dataCategories.length || !operations.length || !processingMethods.length) {
     return reply.code(422).send({ error: 'CONSENT_PURPOSE_FIELDS_REQUIRED' });
   }
   const profile = await prisma.consentOperatorProfile.findUnique({ where: { operatorKind: input.operatorKind } });
   if (!profile) return reply.code(409).send({ error: 'CONSENT_OPERATOR_PROFILE_REQUIRED' });
   const row = await prisma.consentPurpose.create({ data: {
-    operatorKind: input.operatorKind, code, version, title, purpose, dataCategories, operations,
-    legalBasis, recipients, retention, consentText: consentTextValue, status: 'DRAFT',
+    operatorKind: input.operatorKind, code, version, title, purpose, dataCategories, operations, processingMethods,
+    legalBasis, recipients, retention, consentTerm, withdrawalMethod, consentText: consentTextValue, status: 'DRAFT',
   } });
   await appendAuditLog(prisma, { actorId: actor(request).userId, action: 'CONSENT_PURPOSE_DRAFT_CREATED', entity: 'ConsentPurpose', entityId: row.id, meta: { operatorKind: row.operatorKind, code: row.code, version: row.version }, ip: request.ip });
   return reply.code(201).send(row);
@@ -578,7 +579,7 @@ app.post('/api/admin/privacy/consents/purposes/:purposeId/activate', async (requ
   const purpose = await prisma.consentPurpose.findUnique({ where: { id: purposeId }, include: { operator: true } });
   if (!purpose) return reply.code(404).send({ error: 'CONSENT_PURPOSE_NOT_FOUND' });
   if (purpose.operator.status !== 'ACTIVE') return reply.code(409).send({ error: 'CONSENT_OPERATOR_NOT_ACTIVE' });
-  if ([purpose.title, purpose.purpose, purpose.legalBasis, purpose.recipients, purpose.retention, purpose.consentText].some(value => !value.trim()) || !purpose.dataCategories.length || !purpose.operations.length) {
+  if ([purpose.title, purpose.purpose, purpose.legalBasis, purpose.recipients, purpose.retention, purpose.consentText].some(value => !value.trim()) || !purpose.dataCategories.length || !purpose.operations.length || !purpose.processingMethods.length || !purpose.consentTerm.trim() || !purpose.withdrawalMethod.trim()) {
     return reply.code(422).send({ error: 'CONSENT_PURPOSE_INCOMPLETE' });
   }
   const row = await prisma.consentPurpose.update({ where: { id: purpose.id }, data: { status: 'ACTIVE', approvedById: actor(request).userId, approvedAt: new Date() } });
@@ -597,7 +598,7 @@ app.post('/api/privacy/consents', async (request, reply) => {
   const snapshot = {
     subject: { userId: subject.id, fullName: subject.fullName },
     operator: { operatorKind: purpose.operator.operatorKind, legalName: purpose.operator.legalName, inn: purpose.operator.inn, ogrn: purpose.operator.ogrn, address: purpose.operator.address, contact: purpose.operator.contact, responsible: purpose.operator.responsible, responsibleBasis: purpose.operator.responsibleBasis, policyVersion: purpose.operator.policyVersion },
-    purpose: { code: purpose.code, version: purpose.version, title: purpose.title, purpose: purpose.purpose, dataCategories: purpose.dataCategories, operations: purpose.operations, legalBasis: purpose.legalBasis, recipients: purpose.recipients, retention: purpose.retention, consentText: purpose.consentText },
+    purpose: { code: purpose.code, version: purpose.version, title: purpose.title, purpose: purpose.purpose, dataCategories: purpose.dataCategories, operations: purpose.operations, processingMethods: purpose.processingMethods, legalBasis: purpose.legalBasis, recipients: purpose.recipients, retention: purpose.retention, consentTerm: purpose.consentTerm, withdrawalMethod: purpose.withdrawalMethod, consentText: purpose.consentText },
   };
   try {
     const row = await prisma.$transaction(async tx => {
