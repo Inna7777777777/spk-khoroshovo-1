@@ -28,7 +28,7 @@ export default function ConsentCollectionPanel({isAdmin}:{isAdmin:boolean}){
  const [selected,setSelected]=useState<string[]>([]);
  const [profile,setProfile]=useState<Partial<Profile>>(()=>emptyProfile('SPK'));
  const [purpose,setPurpose]=useState({code:'',version:'2026-12-v1',title:'',purpose:'',dataCategories:'',operations:'',processingMethods:'',legalBasis:'',recipients:'',retention:'',consentTerm:'',withdrawalMethod:'',consentText:''});
- const [legalReview,setLegalReview]=useState(false);
+ const [legalReview,setLegalReview]=useState(false);\n const [simpleElectronicAllowed,setSimpleElectronicAllowed]=useState(false);
  const refresh=useCallback(async()=>{
   setLoading(true);setError('');
   try{
@@ -59,7 +59,7 @@ export default function ConsentCollectionPanel({isAdmin}:{isAdmin:boolean}){
  };
  const activatePurpose=async(id:string)=>{
   setBusy(true);setError('');
-  try{await api('admin/privacy/consents/purposes/'+id+'/activate',{method:'POST',body:JSON.stringify({legalReviewConfirmed:legalReview})});message.success('Цель активирована');await refresh();}
+  try{await api('admin/privacy/consents/purposes/'+id+'/activate',{method:'POST',body:JSON.stringify({legalReviewConfirmed:legalReview,simpleElectronicAllowed})});message.success('Цель активирована');await refresh();}
   catch(e){setError(e instanceof Error?e.message:'Не удалось активировать цель');}
   finally{setBusy(false);}
  };
@@ -134,8 +134,8 @@ export default function ConsentCollectionPanel({isAdmin}:{isAdmin:boolean}){
     <Button type="primary" loading={busy} onClick={()=>void createPurpose()}>Сохранить цель как черновик</Button>
    </Space>
    <Divider/>
-   <Title level={5}>Сохранённые цели</Title>
-   <List dataSource={adminData?.purposes.filter(p=>p.operatorKind===kind)??[]} locale={{emptyText:'Целей пока нет'}} renderItem={p=><List.Item actions={p.status==='DRAFT'?[<Button key="activate" disabled={!legalReview} loading={busy} onClick={()=>void activatePurpose(p.id)}>Активировать после правовой проверки</Button>]:[]}>
+   <Checkbox checked={simpleElectronicAllowed} onChange={e=>setSimpleElectronicAllowed(e.target.checked)}>Подтверждаю, что для этой цели допустимо простое электронное подтверждение и письменная форма по закону не требуется</Checkbox>\n   <Title level={5}>Сохранённые цели</Title>
+   <List dataSource={adminData?.purposes.filter(p=>p.operatorKind===kind)??[]} locale={{emptyText:'Целей пока нет'}} renderItem={p=><List.Item actions={p.status==='DRAFT'?[<Button key="activate" disabled={!legalReview||!simpleElectronicAllowed} loading={busy} onClick={()=>void activatePurpose(p.id)}>Активировать после правовой проверки</Button>]:[]}>
     <Space direction="vertical"><Text strong>{p.title} · {p.code} · {p.version}</Text><Tag color={p.status==='ACTIVE'?'green':'default'}>{p.status==='ACTIVE'?'Активна':'Черновик'}</Tag></Space>
    </List.Item>}/>
   </Card>}
