@@ -173,6 +173,15 @@ function dateValue(value: string | undefined): Date | undefined {
   if (Number.isNaN(result.getTime())) throw new Error('INVALID_DATE');
   return result;
 }
+function dateEndOfDay(value: string | undefined): Date | undefined {
+  const result = dateValue(value);
+  if (!result || !value) return result;
+  if (/^\\d{4}-\\d{2}-\\d{2}$/.test(value)) {
+    if (result.toISOString().slice(0, 10) !== value) throw new Error('INVALID_DATE');
+    result.setUTCHours(23, 59, 59, 999);
+  }
+  return result;
+}
 
 app.get('/api/auth/captcha', async (request, reply) => {
   try { return { ...createCaptcha(request.ip), ...getCaptchaPublicConfig() }; }
@@ -239,7 +248,7 @@ app.post('/api/role-appointments/mine', async (request, reply) => {
   const basisDocument = typeof input.basisDocument === 'string' ? input.basisDocument.trim() : '';
   const protocolDate = dateValue(input.protocolDate);
   const validFrom = dateValue(input.validFrom);
-  const validTo = dateValue(input.validTo);
+  const validTo = dateEndOfDay(input.validTo);
   if (!role || !SELF_SERVICE_APPOINTMENT_ROLES.has(role) || basisDocument.length < 3 || basisDocument.length > 500 ||
       !protocolDate || !validFrom || !validTo || validTo < validFrom || protocolDate > validFrom || protocolDate > new Date()) {
     return reply.code(400).send({ error: 'INVALID_ROLE_APPOINTMENT_INPUT' });
