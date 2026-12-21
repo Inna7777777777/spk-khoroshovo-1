@@ -23,7 +23,7 @@ const application = (
         colorPrimary: '#3DB8C0', colorPrimaryHover: '#2A9AA3', colorPrimaryActive: '#136068', colorInfo: '#1A7A82', colorSuccess: '#1A7A82',
         colorWarning: '#B8832A', colorError: '#B42318',
         colorText: '#0A3D42', colorTextSecondary: '#3D6B70',
-        colorBgLayout: '#F3FBFC', colorBgContainer: '#FFFFFF', colorTextLightSolid: '#0A3D42',
+        colorBgLayout: '#F3FBFC', colorBgContainer: '#FFFFFF', colorTextLightSolid: '#0A3D42', colorFill: '#E6F7F8', colorFillSecondary: '#F3FBFC', colorTextDisabled: '#3D6B70',
         colorBorder: '#B8EBEE', colorLink: '#1A7A82', colorLinkHover: '#2A9AA3',
         colorFillAlter: '#E6F7F8', colorPrimaryBg: '#FBF3E4', colorPrimaryBorder: '#D4A03C',
         borderRadius: 16, borderRadiusLG: 22, controlHeight: 48,
