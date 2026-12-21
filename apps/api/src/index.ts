@@ -573,8 +573,9 @@ app.post('/api/admin/privacy/consents/purposes', async (request, reply) => {
 
 app.post('/api/admin/privacy/consents/purposes/:purposeId/activate', async (request, reply) => {
   if (!requireAdminRole(request, reply)) return;
-  const input = body<{ legalReviewConfirmed?: boolean }>(request);
+  const input = body<{ legalReviewConfirmed?: boolean; simpleElectronicAllowed?: boolean }>(request);
   if (input.legalReviewConfirmed !== true) return reply.code(422).send({ error: 'LEGAL_REVIEW_CONFIRMATION_REQUIRED' });
+  if (input.simpleElectronicAllowed !== true) return reply.code(422).send({ error: 'SIMPLE_ELECTRONIC_CONSENT_NOT_APPROVED' });
   const { purposeId } = request.params as { purposeId: string };
   const purpose = await prisma.consentPurpose.findUnique({ where: { id: purposeId }, include: { operator: true } });
   if (!purpose) return reply.code(404).send({ error: 'CONSENT_PURPOSE_NOT_FOUND' });
@@ -582,7 +583,7 @@ app.post('/api/admin/privacy/consents/purposes/:purposeId/activate', async (requ
   if ([purpose.title, purpose.purpose, purpose.legalBasis, purpose.recipients, purpose.retention, purpose.consentText].some(value => !value.trim()) || !purpose.dataCategories.length || !purpose.operations.length || !purpose.processingMethods.length || !purpose.consentTerm.trim() || !purpose.withdrawalMethod.trim()) {
     return reply.code(422).send({ error: 'CONSENT_PURPOSE_INCOMPLETE' });
   }
-  const row = await prisma.consentPurpose.update({ where: { id: purpose.id }, data: { status: 'ACTIVE', approvedById: actor(request).userId, approvedAt: new Date() } });
+  const row = await prisma.consentPurpose.update({ where: { id: purpose.id }, data: { status: 'ACTIVE', simpleElectronicAllowed: true, approvedById: actor(request).userId, approvedAt: new Date() } });
   await appendAuditLog(prisma, { actorId: actor(request).userId, action: 'CONSENT_PURPOSE_ACTIVATED', entity: 'ConsentPurpose', entityId: row.id, meta: { operatorKind: row.operatorKind, code: row.code, version: row.version }, ip: request.ip });
   return row;
 });
