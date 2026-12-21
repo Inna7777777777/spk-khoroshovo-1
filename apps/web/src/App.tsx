@@ -397,25 +397,30 @@ function OwnDataConsentPanel({eligible}:{eligible:boolean}) {
  const refresh=async()=>{try{setInfo(await api<typeof info>('privacy/own-data-consent'));}catch(e){setError(e instanceof Error?e.message:'Не удалось загрузить сведения о согласии');}finally{setLoading(false);}};
  useEffect(()=>{if(eligible)void refresh();},[eligible]);
  const active=info.records.find(record=>!record.withdrawnAt);
+ const displayOperator=active?.operatorSnapshot??info.operator;
  const submit=async()=>{setBusy(true);setError('');try{await api('privacy/own-data-consent',{method:'POST',body:JSON.stringify({accepted:true,purposes})});setPurposes([]);setAcknowledged(false);await refresh();message.success('Электронное согласие зафиксировано.');}catch(e){setError(e instanceof Error?e.message:'Не удалось сохранить согласие');}finally{setBusy(false);}};
  const withdraw=async()=>{setBusy(true);setError('');try{await api('privacy/own-data-consent/withdraw',{method:'POST',body:JSON.stringify({})});await refresh();message.success('Отзыв согласия зафиксирован.');}catch(e){setError(e instanceof Error?e.message:'Не удалось отозвать согласие');}finally{setBusy(false);}};
  if(!eligible)return null;
  return <Card title="Отдельное согласие на обработку моих персональных данных" style={{marginTop:16}}>
   <Alert type="info" showIcon message="Не является обязательным условием назначения" description="Форма применяется только если СПК действительно использует согласие как правовое основание. Отказ или отзыв не прекращает автоматически полномочия и не отменяет обработку, основанную на законе или договоре."/>
   {error&&<Alert type="error" showIcon message="Ошибка" description={error} style={{marginTop:12}}/>}
-  {loading?<Spin/>:!info.configured?<Alert type="warning" showIcon style={{marginTop:12}} message="Реквизиты оператора не настроены" description="До заполнения PDN_OPERATOR_NAME, PDN_OPERATOR_INN, PDN_OPERATOR_OGRN, PDN_OPERATOR_ADDRESS, PDN_OPERATOR_CONTACT и PDN_RESPONSIBLE система не принимает согласие."/>:
+  {loading?<Spin/>:active?
   <>
-   <Typography.Paragraph style={{marginTop:12}}><b>Субъект:</b> {active?.subjectName??'Твоё имя из учётной записи'}. <b>Оператор:</b> {info.operator?.name}; ИНН {info.operator?.inn}; ОГРН {info.operator?.ogrn}. Адрес: {info.operator?.address}. Контакт: {info.operator?.contact}. Ответственный: {info.operator?.responsible}. Срок хранения: {info.operator?.retention}. Обработчики/подрядчики: {info.operator?.processors}.</Typography.Paragraph>
+   <Typography.Paragraph style={{marginTop:12}}><b>Субъект:</b> {active.subjectName}. <b>Оператор на дату согласия:</b> {displayOperator?.name}; ИНН {displayOperator?.inn}; ОГРН {displayOperator?.ogrn}. Адрес: {displayOperator?.address}. Контакт: {displayOperator?.contact}. Ответственный: {displayOperator?.responsible}. Срок хранения: {displayOperator?.retention}. Обработчики/подрядчики: {displayOperator?.processors}.</Typography.Paragraph>
    <Typography.Paragraph><b>Категории данных:</b> ФИО; должность и сведения о назначении; реквизиты протокола/приказа/договора; служебные контакты; идентификатор учётной записи и роли; необходимые записи аудита и технические сведения о сессии. <b>Операции:</b> сбор, запись, систематизация, накопление, хранение, уточнение, использование, блокирование, удаление и уничтожение.</Typography.Paragraph>
-   {active?<><Tag color="success">Согласие действует</Tag><Typography.Paragraph type="secondary">Редакция {active.version}; дата фиксации: {new Date(active.acceptedAt).toLocaleString('ru-RU')}. Цели: {active.purposes.map(code=>options.find(item=>item.value===code)?.label??code).join('; ')}.</Typography.Paragraph><Button danger loading={busy} onClick={()=>void withdraw()}>Отозвать согласие</Button></>:
-   <>
-    <Typography.Paragraph>Выбери только те цели, для которых оператор подтвердил необходимость согласия:</Typography.Paragraph>
-    <Checkbox.Group value={purposes} onChange={values=>setPurposes(values as string[])} options={options} style={{display:'flex',flexDirection:'column',gap:8}}/>
-    <Checkbox checked={acknowledged} onChange={event=>setAcknowledged(event.target.checked)} style={{marginTop:12}}>Я ознакомился(ась) с оператором, целями, перечнем данных, сроком и порядком отзыва; даю согласие добровольно только на отмеченные цели.</Checkbox>
-    <div style={{marginTop:12}}><Button type="primary" disabled={!purposes.length||!acknowledged} loading={busy} onClick={()=>void submit()}>Зафиксировать электронное согласие</Button></div>
-   </>}
-  </>}
- </Card>;
+   <Tag color="success">Согласие зафиксировано</Tag>
+   <Typography.Paragraph type="secondary">Редакция {active.version}; дата фиксации: {new Date(active.acceptedAt).toLocaleString('ru-RU')}. Цели: {active.purposes.map(code=>options.find(item=>item.value===code)?.label??code).join('; ')}.</Typography.Paragraph>
+   <Button danger loading={busy} onClick={()=>void withdraw()}>Отозвать согласие</Button>
+  </>:
+  !info.configured?<Alert type="warning" showIcon style={{marginTop:12}} message="Реквизиты оператора не настроены" description="До заполнения PDN_OPERATOR_NAME, PDN_OPERATOR_INN, PDN_OPERATOR_OGRN, PDN_OPERATOR_ADDRESS, PDN_OPERATOR_CONTACT, PDN_RESPONSIBLE, PDN_OPERATOR_RETENTION и PDN_PROCESSORS система не принимает согласие."/>:
+  <>
+   <Typography.Paragraph style={{marginTop:12}}><b>Субъект:</b> Твои ФИО из учётной записи. <b>Оператор:</b> {info.operator?.name}; ИНН {info.operator?.inn}; ОГРН {info.operator?.ogrn}. Адрес: {info.operator?.address}. Контакт: {info.operator?.contact}. Ответственный: {info.operator?.responsible}. Срок хранения: {info.operator?.retention}. Обработчики/подрядчики: {info.operator?.processors}.</Typography.Paragraph>
+   <Typography.Paragraph><b>Категории данных:</b> ФИО; должность и сведения о назначении; реквизиты протокола/приказа/договора; служебные контакты; идентификатор учётной записи и роли; необходимые записи аудита и технические сведения о сессии. <b>Операции:</b> сбор, запись, систематизация, накопление, хранение, уточнение, использование, блокирование, удаление и уничтожение.</Typography.Paragraph>
+   <Typography.Paragraph>Выбери только те цели, для которых оператор подтвердил необходимость согласия:</Typography.Paragraph>
+   <Checkbox.Group value={purposes} onChange={values=>setPurposes(values as string[])} options={options} style={{display:'flex',flexDirection:'column',gap:8}}/>
+   <Checkbox checked={acknowledged} onChange={event=>setAcknowledged(event.target.checked)} style={{marginTop:12}}>Я ознакомился(ась) с оператором, целями, перечнем данных, сроком и порядком отзыва; даю согласие добровольно только на отмеченные цели.</Checkbox>
+   <div style={{marginTop:12}}><Button type="primary" disabled={!purposes.length||!acknowledged} loading={busy} onClick={()=>void submit()}>Зафиксировать электронное согласие</Button></div>
+  </>}</Card>;
 }
 
 function PersonalCabinet({title,path,member,roles}:{title:string;path:string;member:boolean;roles:RoleCode[]}) {
