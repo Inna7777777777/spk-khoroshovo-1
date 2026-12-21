@@ -4718,3 +4718,31 @@ html[data-contrast="high"] .community-reply { border:2px solid var(--turquoise-9
   --spk-ochre-soft:var(--ochre-100)!important;
   --spk-gold:var(--ochre-600)!important;
 }
+
+
+/* High-contrast typography keeps the same ink/link/ochre language. */
+html[data-contrast="high"] #root .public-landing :where(
+  h1,h2,h3,h4,h5,h6,p,li,dd,dt,label,span,strong,small,time,
+  .ant-typography,.ant-statistic-title,.ant-statistic-content,
+  .public-muted,.public-footer,.public-location,.public-weather-stats
+):not(a):not(.ant-btn):not(.anticon) {
+  color:var(--ink)!important;
+}
+html[data-contrast="high"] #root .public-landing a:not(.ant-btn) {
+  color:var(--turquoise-800)!important;
+}
+html[data-contrast="high"] #root .public-landing .ant-btn-primary,
+html[data-contrast="high"] #root .public-landing .ant-btn-primary span {
+  color:var(--ochre-900)!important;
+  background:var(--grad-cta)!important;
+  border-color:var(--ochre-700)!important;
+}
+html[data-contrast="high"] #root .portal-shell .portal-content :where(
+  h1,h2,h3,h4,h5,h6,p,li,dd,dt,label,span,strong,small,time,
+  .ant-typography,.ant-statistic-title,.ant-statistic-content
+):not(a):not(.ant-btn):not(.anticon) {
+  color:var(--ink)!important;
+}
+html[data-contrast="high"] #root .portal-shell .portal-content a:not(.ant-btn) {
+  color:var(--turquoise-800)!important;
+}
