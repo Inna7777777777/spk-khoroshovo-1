@@ -87,7 +87,7 @@ export default function ConsentCollectionPanel({isAdmin}:{isAdmin:boolean}){
     <>
      <Divider/>
      <Title level={4}>{data.operator?.legalName}</Title>
-     <Paragraph>ИНН {data.operator?.inn} · ОГРН {data.operator?.ogrn}<br/>Адрес: {data.operator?.address}<br/>Контакт: {data.operator?.contact}<br/>Ответственный: {data.operator?.responsible}<br/>Редакция политики: {data.operator?.policyVersion}</Paragraph>
+     <Paragraph>ИНН {data.operator?.inn} · ОГРН {data.operator?.ogrn}<br/>Адрес: {data.operator?.address}<br/>Контакт: {data.operator?.contact}<br/>Ответственный: {data.operator?.responsible}<br/>Редакция политики: {data.operator?.policyVersion}<br/><a href={data.operator?.policyUrl}>Открыть политику обработки персональных данных</a></Paragraph>
      <Alert type="info" showIcon message="Каждая цель — отдельный добровольный выбор" description="Пустые отметки не выбраны заранее. Перед подтверждением прочитай цель, состав данных, операции, правовое основание, получателей и срок хранения."/>
      <List dataSource={data.purposes} locale={{emptyText:'Нет утверждённых целей, для которых согласие необходимо'}} renderItem={p=><List.Item>
       <Space direction="vertical" style={{width:'100%'}}>
