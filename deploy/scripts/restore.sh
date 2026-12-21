@@ -35,14 +35,41 @@ done
   sha256sum --check SHA256SUMS
 )
 
+# Validate the custom-format archive before starting or changing the destination.
+docker run --rm -i --network none postgres:16 \
+  sh -ec 'cat > /tmp/spk-restore-preflight.dump && pg_restore --list /tmp/spk-restore-preflight.dump >/dev/null' \
+  < "$BACKUP_DIR/postgres.dump"
+
 docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" up -d postgres
 docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" exec -T postgres \
   sh -ec 'pg_isready -U "$POSTGRES_USER" -d "$POSTGRES_DB"'
 
+# Refuse to restore over a non-empty database. pg_restore is not a merge tool:
+# a partial restore into an existing database can leave an inconsistent result.
+EXISTING_DB_OBJECTS="$(docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" exec -T postgres \
+  sh -ec 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Atc "SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname NOT IN (\$\$pg_catalog\$\$,\$\$information_schema\$\$) AND n.nspname NOT LIKE \$\$pg_toast%\$\$ AND n.nspname NOT LIKE \$\$pg_temp_%\$\$ AND n.nspname NOT LIKE \$\$pg_toast_temp_%\$\$ AND c.relkind IN (\$\$r\$\$,\$\$p\$\$,\$\$S\$\$,\$\$v\$\$,\$\$m\$\$,\$\$f\$\$)"')"
+if [[ ! "$EXISTING_DB_OBJECTS" =~ ^[0-9]+$ ]]; then
+  echo "ERROR: could not safely determine whether the target database is empty." >&2
+  exit 1
+fi
+if [[ "$EXISTING_DB_OBJECTS" != "0" ]]; then
+  echo "ERROR: target database contains $EXISTING_DB_OBJECTS user objects; restore was stopped without changing database contents." >&2
+  echo "Prepare a new empty database and rerun restore.sh. This script never drops or cleans existing objects." >&2
+  exit 1
+fi
+
 VOLUME_NAME="spk-khoroshovo1_app_storage"
 docker volume inspect "$VOLUME_NAME" >/dev/null 2>&1 || docker volume create "$VOLUME_NAME" >/dev/null
+if docker run --rm -v "$VOLUME_NAME:/data:ro" alpine:3.20 \
+  sh -ec 'test -z "$(find /data -mindepth 1 -print -quit)"'; then
+  :
+else
+  echo "ERROR: app_storage volume is not empty; restore was stopped to avoid mixing or overwriting files." >&2
+  echo "Use a new empty app_storage volume for this restore." >&2
+  exit 1
+fi
 
-echo "WARNING: PostgreSQL restore targets the configured database; use a fresh/empty target database."
+echo "Preflight passed: archive is readable, target database has no user objects, and app_storage is empty."
 read -r -p "Type RESTORE to continue: " CONFIRM
 [[ "$CONFIRM" == "RESTORE" ]] || { echo "Cancelled."; exit 1; }
 
