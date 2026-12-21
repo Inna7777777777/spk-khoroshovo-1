@@ -15,8 +15,10 @@ permissions:
 
 concurrency:
   # Keep pull-request builds isolated from the production Pages deployment.
-  group: pages-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  group: pages-${{ github.event.pull_request.number && github.sha || github.ref }}
+  # Do not cancel a PR's active Pages build when the branch receives another commit;
+  # the latest SHA remains queued and must complete to provide a reliable Web CI result.
+  cancel-in-progress: ${{ github.event_name != 'pull_request' }}
 
 jobs:
   build:
@@ -26,11 +28,14 @@ jobs:
       - name: Check out SHA-256 repository
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          CHECKOUT_REF: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
+          set -Eeuo pipefail
           git init --object-format=sha256 .
           git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}.git"
-          git fetch --depth=1 origin "refs/heads/${{ github.event_name == 'pull_request' && github.head_ref || github.ref_name || 'main' }}"
+          git fetch --depth=1 origin "$CHECKOUT_REF"
           git checkout --force FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$CHECKOUT_REF"
 
       - name: Set up Node.js
         uses: actions/setup-node@v7
@@ -44,10 +49,17 @@ jobs:
           version: 9.15.0
 
       - name: Install workspace dependencies
-        run: pnpm install --no-frozen-lockfile
+        run: pnpm install --frozen-lockfile
 
       - name: Build web frontend
         run: pnpm --filter @spk/web build
+      - name: Verify required public images are present in the production dist
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          for asset in territory-plan.png topo-plan.png Cartina.png meadow-bright.webp; do
+            test -s "apps/web/dist/images/$asset" || { echo "Required public image missing from dist: $asset" >&2; exit 1; }
+          done
         env:
           VITE_BASE_PATH: ./
           VITE_USE_API: 'false'

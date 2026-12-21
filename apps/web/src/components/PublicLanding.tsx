@@ -67,10 +67,10 @@ const CACHE_TTL_MS = 5 * 60 * 1000;
 const formatRub = (value: number | null) => value===null?'—':value.toLocaleString('ru-RU', { style: 'currency', currency: 'RUB', maximumFractionDigits: 2 });
 const isSafeExternalUrl = (value: string | null | undefined): value is string => { if (!value) return false; try { const url = new URL(value); return url.protocol === 'https:' && !url.username && !url.password; } catch { return false; } };
 
-const publicAssetUrl = (path: string) => `${import.meta.env.BASE_URL}${path.startsWith('/') ? path.slice(1) : path}`;
+const publicAssetUrl = (path: string) => /^https?:\/\//i.test(path) ? path : `${import.meta.env.BASE_URL}${path.startsWith('/') ? path.slice(1) : path}`;
 const formatUpdatedTime = (value: string) => new Intl.DateTimeFormat('ru-RU', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Moscow' }).format(new Date(value));
 const navItems = [
-  ['#open-info', 'Новости'], ['#weather', 'Погода'], ['#budget', 'Сметы'], ['#meetings', 'Собрания'],
+  ['#open-info', 'Новости'], ['#weather', 'Погода'], ['#budget', 'Сметы'], ['#meetings', 'Собрания'], ['#charter', 'Устав'],
   ['#territory', 'Территория'], ['#community', 'Чат и форум'], ['#help', 'Помощь'], ['#contacts', 'Контакты'],
 ] as const;
 
@@ -142,7 +142,12 @@ function applyImportedSections(data: LoadedPublicData, imported: Record<string, 
   if (imported.accessPoints) content.accessPoints = items('accessPoints') as AccessPoint[];
   if (imported.membershipBudget) content.budget = ((imported.membershipBudget as {lines?:BudgetLine[]}).lines ?? []) as BudgetLine[];
   if (imported.targetBudget) content.targetBudget = ((imported.targetBudget as {lines?:BudgetLine[]}).lines ?? []) as BudgetLine[];
-  if (imported.documents) content.documents = [...(content.documents ?? []).filter(d=>!items('documents').some(x=>x.id===d.id)), ...items('documents')] as PublicDocument[];
+  if (imported.documents) {
+    const isCanonicalCharter = (item: any) => !(typeof item.title === 'string' && /устав/i.test(item.title)) ||
+      (item.fileName === 'ustav-spk-khoroshovo-1.pdf' && typeof item.path === 'string' && !!item.path.trim());
+    const publishedDocuments = items('documents').filter(isCanonicalCharter);
+    content.documents = [...(content.documents ?? []).filter(doc => isCanonicalCharter(doc) && !publishedDocuments.some(item => item.id === doc.id)), ...publishedDocuments] as PublicDocument[];
+  }
   if (imported.announcements) announcements.splice(0,announcements.length,...withPaymentAnnouncement(items('announcements') as Announcement[]));
   if (imported.meetings) meetings.splice(0,meetings.length,...items('meetings').map((v:any,i)=>({id:String(v.id??'import-'+i),title:String(v.title??'Собрание'),date:String(v.date??v.body??'Дата не указана')})));
   return { ...data, content, announcements, meetings };
@@ -568,7 +573,12 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
 
     <section className="public-section public-reveal" id="open-info">
       <div className="public-section-heading"><div><Text className="public-eyebrow">ЖИЗНЬ КООПЕРАТИВА</Text><Title level={2}>Что происходит</Title></div><Text type="secondary">Публичные сведения и полезные обновления</Text></div>
-      <div className="public-open-info-stack">
+      <div className="public-open-info-stack">      <Card className="public-info-card" title={<><SafetyCertificateOutlined /> Технический администратор платформы</>}>
+        <Paragraph>Технического администратора информационной системы избирает Общее собрание членов СПК отдельным решением и на установленный срок. Он получает полный доступ ко всем кабинетам и документам для технического сопровождения и контроля данных. Председатель не назначает и не снимает администратора единолично.</Paragraph>
+        <Paragraph>Администратор действует в пределах поручения Общего собрания: технические права не дают ему права подменять решения собрания, утверждать сметы или распоряжаться средствами кооператива.</Paragraph>
+        <Text type="secondary">Порядок назначения должен быть закреплён отдельным решением Общего собрания и проверен по действующей редакции Устава.</Text>
+      </Card>
+
         <Card className="public-info-card public-infrastructure-card" title={<><ThunderboltOutlined /> Инфраструктура</>}>
           {content.infrastructure.map(item => <div className="public-status-row" key={item.id}>
             <div><strong>{item.title}</strong><p>{item.detail}</p></div>
@@ -630,6 +640,16 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
           <p className="public-source-note">Постатейная и помесячная расшифровка расходов в выгрузках ГИР БО отсутствует. <a href={publicAssetUrl('data/gir-bo-anonymized-2021-2025.txt')} target="_blank" rel="noopener noreferrer">Открыть текст сверки ГИР БО</a>.</p>
         </div></details>
       </Card>
+    </section>
+
+    <section className="public-section public-reveal" id="charter">
+      <div className="public-section-heading"><div><Text className="public-eyebrow">ПРАВИЛА КООПЕРАТИВА</Text><Title level={2}>Что важно знать по Уставу</Title></div><Text type="secondary">Сведения сверяются с действующей редакцией Устава и решениями Общего собрания</Text></div>
+      <Card className="public-info-card" title="Действующий Устав СПК «Хорошово-1»">
+        <Paragraph>Компетенция Общего собрания, Правления, председателя и ревизионного органа, порядок членства, принятия решений и финансовой отчётности определяются действующим Уставом, применимым законодательством и последующими решениями Общего собрания.</Paragraph>
+        <Paragraph>Подробная памятка с точными пунктами будет опубликована после сверки PDF с зарегистрированной редакцией, реквизитами её утверждения и последующими решениями. До завершения сверки сайт не приводит непроверенные номера пунктов, сроки и трактовки полномочий.</Paragraph>
+        <Paragraph><a href="https://github.com/Inna7777777777/spk-khoroshovo-1/blob/main/docs/legal/ustav-spk-khoroshovo-1.pdf" target="_blank" rel="noopener noreferrer">Открыть полный текст действующего Устава (PDF) <ArrowRightOutlined /></a></Paragraph>
+      </Card>
+      <Alert type="info" showIcon message="Важное уточнение" description="Эта страница не заменяет Устав. При расхождении краткой информации и действующего Устава/решений Общего собрания применяются надлежащим образом утверждённые документы и закон." style={{marginTop:16}} />
     </section>
 
     <section className="public-section public-reveal" id="meetings">
@@ -699,9 +719,9 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
         <img className="public-help-meadow-image" src={`${imageBase}meadow-bright.webp`} alt="Зелёный луг и деревья" width="1200" height="525" loading="lazy" decoding="async" />
         <Title level={2}>Хорошово начинается с участия</Title>
         <Paragraph>Есть вопрос, идея или желание помочь? Выбери удобный канал связи или направь обращение через личный кабинет.</Paragraph>
-        <div className="public-helper-list">{content.localHelpers.filter(helper => !/снег|охран|сторож/i.test(helper.role+' '+helper.contact+' '+helper.note)).map(helper => <div className="public-helper" key={helper.id}>
+        <div className="public-helper-list">{content.localHelpers.filter(helper => !/снег|охран|сторож/i.test(helper.role+' '+helper.contact+' '+helper.note)).length ? content.localHelpers.filter(helper => !/снег|охран|сторож/i.test(helper.role+' '+helper.contact+' '+helper.note)).map(helper => <div className="public-helper" key={helper.id}>
           <strong>{helper.role}</strong><span>{helper.contact}</span>{helper.note && <small>{helper.note}</small>}
-        </div>)}</div>
+        </div>) : <p className="public-empty-state">Подтверждённые предложения соседской помощи пока не опубликованы.</p>}</div>
         <div className="public-help-shortcuts" aria-label="Разделы общения">
           <Button type="primary" size="large" onClick={() => onLogin('chat')}>Чат</Button>
           <Button size="large" onClick={() => onLogin('forum')}>Форум</Button>

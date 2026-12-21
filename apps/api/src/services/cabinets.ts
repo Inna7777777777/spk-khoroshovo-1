@@ -21,11 +21,11 @@ export async function getMemberCabinet(db: PrismaClient, actor: AuthenticatedAct
 export async function getManagementCabinet(db: PrismaClient, actor: AuthenticatedActor, permission: 'cabinet:chairman'|'cabinet:board'|'cabinet:accountant'|'cabinet:auditor') {
   requireCabinet(actor, permission);
   const [plots, memberships, charges, events, recentAudit] = await Promise.all([
-    hasPermission(actor.roles, 'plots:read_all') ? db.plot.findMany({ orderBy: { plotNumber: 'asc' }, include: { tenures: { where: { validTo: null } } } }) : Promise.resolve([]),
-    hasPermission(actor.roles, 'membership:manage') ? db.cooperativeMembership.findMany({ include: { user: { select: { id: true, fullName: true } } }, orderBy: { joinedAt: 'desc' }, take: 100 }) : Promise.resolve([]),
-    hasPermission(actor.roles, 'billing:read_all') ? db.charge.findMany({ include: { plot: true, penalties: true, allocations: true }, orderBy: { dueDate: 'asc' }, take: 200 }) : Promise.resolve([]),
+    hasPermission(actor.roles, 'plots:read_all') ? db.plot.findMany({ orderBy: { plotNumber: 'asc' }, select: { id: true, plotNumber: true, lineName: true, areaSotka: true, status: true, tenures: { where: { validTo: null }, select: { id: true, rightKind: true, validFrom: true } } } }) : Promise.resolve([]),
+    hasPermission(actor.roles, 'membership:read_all') ? db.cooperativeMembership.findMany({ include: { user: { select: { id: true, fullName: true } } }, orderBy: { joinedAt: 'desc' }, take: 100 }) : Promise.resolve([]),
+    hasPermission(actor.roles, 'billing:read_all') ? db.charge.findMany({ select: { id: true, category: true, periodYm: true, principalRub: true, dueDate: true, penalties: true, allocations: true, plot: { select: { id: true, plotNumber: true } } }, orderBy: { dueDate: 'asc' }, take: 200 }) : Promise.resolve([]),
     hasPermission(actor.roles, 'calendar:read') ? db.calendarEvent.findMany({ orderBy: { startsAt: 'asc' }, take: 100 }) : Promise.resolve([]),
-    hasPermission(actor.roles, 'audit:read') ? db.auditLog.findMany({ orderBy: { createdAt: 'desc' }, take: 50 }) : Promise.resolve([]),
+    hasPermission(actor.roles, 'audit:read') ? db.auditLog.findMany({ select: { id: true, action: true, entity: true, entityId: true, createdAt: true }, orderBy: { createdAt: 'desc' }, take: 50 }) : Promise.resolve([]),
   ]);
   return { plots, memberships, charges, events, recentAudit };
 }
@@ -34,7 +34,7 @@ export async function getNonMemberCabinet(db: PrismaClient, actor: Authenticated
   requireCabinet(actor, 'cabinet:non_member');
   const [tenures, charges] = await Promise.all([
     db.plotTenure.findMany({ where: { userId: actor.userId, validTo: null }, include: { plot: { select: { id: true, plotNumber: true, status: true, areaSotka: true } } } }),
-    db.charge.findMany({ where: { category: 'INFRASTRUCTURE_USE', plot: { tenures: { some: { userId: actor.userId, validTo: null } } } }, include: { plot: true, allocations: true }, orderBy: { dueDate: 'asc' } }),
+    db.charge.findMany({ where: { category: 'INFRASTRUCTURE_USE', plot: { tenures: { some: { userId: actor.userId, validTo: null } } } }, select: { id: true, category: true, periodYm: true, principalRub: true, dueDate: true, allocations: true, plot: { select: { id: true, plotNumber: true } } }, orderBy: { dueDate: 'asc' } }),
   ]);
   return { tenures, infrastructureCharges: charges };
 }

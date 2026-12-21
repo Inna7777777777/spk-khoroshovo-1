@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Room, RoomEvent } from 'livekit-client';
 import ExcelJS from 'exceljs';
-import { Alert, App as AntApp, Avatar, Button, Card, Checkbox, Col, Empty, Input, Layout, List, Menu, Modal, Row, Select, Space, Spin, Statistic, Table, Tag, Typography, Form, InputNumber } from 'antd';
+import { Alert, App as AntApp, Avatar, Button, Card, Checkbox, Col, Empty, Input, Layout, List, Menu, Modal, Row, Select, Space, Spin, Statistic, Table, Tag, Typography, Form, InputNumber, message } from 'antd';
 import type { MenuProps } from 'antd';
 import { AppstoreOutlined, ArrowRightOutlined, CalendarOutlined, CommentOutlined, DashboardOutlined, FileTextOutlined, LogoutOutlined, MessageOutlined, SafetyCertificateOutlined, TeamOutlined, UserOutlined, WalletOutlined, WifiOutlined } from '@ant-design/icons';
 import { api } from './lib/api';
@@ -22,24 +22,28 @@ import GateCameras from './components/GateCameras';
 import MoscowClock from './components/MoscowClock';
 import IntegrationsPanel from './components/IntegrationsPanel';
 import DocumentCenter from './components/DocumentCenter';
+import RoleAppointmentsPanel from './components/RoleAppointmentsPanel';
 import { SPK_REQUISITES } from '@spk/config';
 import { hasPermission } from '@spk/permissions';
-import type { Permission } from '@spk/permissions';
+import type { Permission, RoleCode } from '@spk/permissions';
 import type { SessionContextResponse } from '@spk/contracts';
 
 const { Header, Sider, Content } = Layout;
 const USE_API = dataAdapter.mode === 'api';
+const ALLOW_LOCAL_DEMO = !USE_API && typeof window !== 'undefined' && ['localhost','127.0.0.1'].includes(window.location.hostname);
 const { Title, Text, Paragraph } = Typography;
 type Session = SessionContextResponse & { user?: { fullName?: string } };
-type NavKey = 'admin'|'overview'|'member'|'chair'|'board'|'accounting'|'audit'|'calendar'|'billing'|'plots'|'chat'|'documents'|'meetings'|'appeals'|'landing'|'weather'|'calls'|'forum'|'integrations'|'contacts'|'claims';
+type NavKey = 'admin'|'role-appointments'|'overview'|'member'|'non-member'|'chair'|'board'|'accounting'|'audit'|'calendar'|'billing'|'plots'|'chat'|'documents'|'meetings'|'appeals'|'landing'|'weather'|'calls'|'forum'|'integrations'|'contacts'|'claims';
 type Plot = { id: string; plotNumber: string; areaSotka?: string|number; areaSqm?: string|number|null; status: string; cadastralNumber?: string|null; lineName?:string|null; ownerUserId?:string|null; ownerPhone?:string|null; ownerFullName?:string|null; distributionStage?:string; membershipDate?:string|null; exclusionDate?:string|null; contributionFactor?:string|number; powerAccount?:string|null; directPowerContract?:boolean; boardNote?:string|null; owner?:{fullName:string;phone:string}|null };
 type EventItem = { id: string; title: string; kind?: string; type?: string; startsAt: string; endsAt?: string; description?: string|null; location?: string|null; accessPoint?: string|null; status?: string|null; documents?: Array<{id?:string;title:string;url?:string;path?:string}>; links?: Array<{label:string;url:string}> };
 type MessageItem = { id: string; body: string; createdAt: string; author?: { fullName?: string } };
 type NavItem = { key: NavKey; label: string; icon: ReactNode; permission?: Permission; anyPermission?: Permission[] };
 const nav: NavItem[] = [
  {key:'admin',label:'Администратор',icon:<SafetyCertificateOutlined/>,permission:'cabinet:admin'},
+ {key:'role-appointments',label:'Подтверждение полномочий',icon:<FileTextOutlined/>,permission:'cabinet:admin'},
  {key:'overview',label:'Обзор',icon:<DashboardOutlined/>},
- {key:'member',label:'Кабинет садовода',icon:<UserOutlined/>,permission:'cabinet:member'},
+ {key:'member',label:'Кабинет садовода — член СПК',icon:<UserOutlined/>,permission:'cabinet:member'},
+ {key:'non-member',label:'Кабинет правообладателя без членства',icon:<UserOutlined/>,permission:'cabinet:non_member'},
  {key:'chair',label:'Кабинет председателя',icon:<SafetyCertificateOutlined/>,permission:'cabinet:chairman'},
  {key:'board',label:'Правление',icon:<TeamOutlined/>,permission:'cabinet:board'},
  {key:'accounting',label:'Бухгалтерия',icon:<WalletOutlined/>,permission:'cabinet:accountant'},
@@ -63,9 +67,6 @@ function useResource<T>(path:string) {
  const [data,setData]=useState<T|null>(null);const [loading,setLoading]=useState(true);const [error,setError]=useState('');
  useEffect(()=>{let live=true;setLoading(true);setError('');api<T>(path).then(v=>{if(live)setData(v);}).catch(e=>{if(live)setError(e instanceof Error?e.message:'Ошибка загрузки');}).finally(()=>{if(live)setLoading(false);});return()=>{live=false;};},[path]);
  return {data,loading,error};
-}
-function Resource<T extends {id:string}>({path,title,render}:{path:string;title:string;render:(items:T[])=>ReactNode}) {
- const r=useResource<T[]>(path);if(r.loading)return <Spin/>;if(r.error)return <Alert type="info" showIcon message="Данные пока недоступны" description={r.error}/>;return <Card title={title}>{r.data?.length?render(r.data):<Empty description="Записей пока нет"/>}</Card>;
 }
 
 type WeatherData = { fetchedAt?:string; current:{temperatureC:number;windSpeedKmh:number;precipitationMm:number}; daily:Array<{date:string;minC:number;maxC:number;precipitationMm:number;snowfallCm:number;maxWindKmh:number}>; flags:{frost:boolean;strongWind:boolean;snowOrRain:boolean;snowfall:boolean;rain:boolean}; sourceAvailable?:boolean };
@@ -275,10 +276,176 @@ function Meetings({session}:{session:Session}){
 type AuditEntry = {id:string;actorId:string|null;action:string;entity:string;entityId:string|null;metaJson:unknown;createdAt:string;actor?:{fullName:string}|null};
 function AuditLogPage(){
  const r=useResource<AuditEntry[]>('audit?take=200');
- return <><Generic title="Кабинет ревизионной комиссии" path="cabinet/audit"/><Title level={2}>Неизменяемый журнал аудита</Title><Alert type="info" showIcon message="Журнал доступен только для чтения. Изменение и удаление записей не предусмотрены." style={{marginBottom:16}}/>{r.loading?<Spin/>:r.error?<Alert type="warning" message="Журнал аудита недоступен" description={r.error}/>:<Card title="Последние операции"><RecordTools rows={r.data??[]} fileName="audit-log" statusField="action">{filtered=><List dataSource={filtered} locale={{emptyText:'Записей пока нет'}} renderItem={entry=><List.Item><List.Item.Meta title={entry.action+' · '+entry.entity} description={<><Text>{entry.actor?.fullName??entry.actorId??'Системная операция'}</Text><br/><Text type="secondary">{new Date(entry.createdAt).toLocaleString('ru-RU')} · {entry.entityId??'без ID сущности'}</Text></>}/></List.Item>}/>}</RecordTools></Card>}</>;
+ return <><Title level={2}>Кабинет ревизионной комиссии · Неизменяемый журнал аудита</Title><Alert type="info" showIcon message="Журнал доступен только для чтения. Изменение и удаление записей не предусмотрены." style={{marginBottom:16}}/>{r.loading?<Spin/>:r.error?<Alert type="warning" message="Журнал аудита недоступен" description={r.error}/>:<Card title="Последние операции"><RecordTools rows={r.data??[]} fileName="audit-log" statusField="action">{filtered=><List dataSource={filtered} locale={{emptyText:'Записей пока нет'}} renderItem={entry=><List.Item><List.Item.Meta title={entry.action+' · '+entry.entity} description={<><Text>{entry.actor?.fullName??entry.actorId??'Системная операция'}</Text><br/><Text type="secondary">{new Date(entry.createdAt).toLocaleString('ru-RU')} · {entry.entityId??'без ID сущности'}</Text></>}/></List.Item>}/>}</RecordTools></Card>}</>;
 }
 function Documents({session}:{session:Session}){ return <DocumentCenter roles={session.assignedRoles}/>; }
-function Generic({title,path}:{title:string;path:string}){return <><Title level={2}>{title}</Title><Resource<{id:string;title?:string;name?:string;status?:string}> path={path} title={title} render={items=><List dataSource={items} renderItem={v=><List.Item>{v.title??v.name??v.id}{v.status?<Tag style={{marginLeft:8}}>{v.status}</Tag>:null}</List.Item>}/>} /></>;}
+type ManagementData = {
+ plots:Array<{id:string;plotNumber:string;status:string;lineName?:string|null;tenures?:Array<{userId:string;rightKind:string}>}>;
+ memberships:Array<{id:string;status:string;joinedAt:string;protocolRef?:string|null;user?:{id:string;fullName:string}}>;
+ charges:Array<{id:string;category:string;periodYm:string;principalRub:string|number;dueDate:string;plot?:{plotNumber:string}}>;
+ events:Array<{id:string;title:string;startsAt:string}>;
+ recentAudit:Array<{id:string;action:string;entity:string;createdAt:string}>;
+};
+function ManagementCabinet({title,path}:{title:string;path:string}) {
+ const r=useResource<ManagementData>(path);
+ if(r.loading)return <Spin size="large"/>;
+ if(r.error)return <Alert type="error" showIcon message="Не удалось загрузить кабинет" description={r.error}/>;
+ const d=r.data;if(!d)return <Empty description="Нет данных"/>;
+ return <Space direction="vertical" size="large" style={{width:'100%'}}>
+  <Title level={2}>{title}</Title>
+  <Row gutter={[16,16]}>
+   <Col xs={12} md={6}><Card><Statistic title="Участки в выборке" value={d.plots.length}/></Card></Col>
+   <Col xs={12} md={6}><Card><Statistic title="Записи о членстве" value={d.memberships.length}/></Card></Col>
+   <Col xs={12} md={6}><Card><Statistic title="Начисления" value={d.charges.length}/></Card></Col>
+   <Col xs={12} md={6}><Card><Statistic title="События" value={d.events.length}/></Card></Col>
+  </Row>
+  <Card title="Участки"><List dataSource={d.plots} locale={{emptyText:'Нет доступных записей'}} renderItem={p=><List.Item><List.Item.Meta title={'Участок № '+p.plotNumber} description={'Статус: '+p.status+' · Правообладателей в текущей выборке: '+(p.tenures?.length??0)}/></List.Item>}/></Card>
+  <Card title="Членство"><List dataSource={d.memberships} locale={{emptyText:'Записей пока нет'}} renderItem={m=><List.Item><List.Item.Meta title={m.user?.fullName??m.id} description={m.status+' · '+new Date(m.joinedAt).toLocaleDateString('ru-RU')+' · '+(m.protocolRef??'Основание не указано')}/></List.Item>}/></Card>
+  <Card title="Начисления"><List dataSource={d.charges} locale={{emptyText:'Начислений пока нет'}} renderItem={v=><List.Item><List.Item.Meta title={(v.plot?.plotNumber?'Участок № '+v.plot.plotNumber+' · ':'')+v.category+' · '+v.periodYm} description={Number(v.principalRub).toLocaleString('ru-RU')+' ₽ · срок '+new Date(v.dueDate).toLocaleDateString('ru-RU')}/></List.Item>}/></Card>
+  <Card title="События"><List dataSource={d.events} locale={{emptyText:'Событий пока нет'}} renderItem={v=><List.Item>{v.title} · {new Date(v.startsAt).toLocaleString('ru-RU')}</List.Item>}/></Card>
+  <Card title="Последние действия"><List dataSource={d.recentAudit} locale={{emptyText:'Записей аудита нет'}} renderItem={v=><List.Item>{v.action} · {v.entity} · {new Date(v.createdAt).toLocaleString('ru-RU')}</List.Item>}/></Card>
+ </Space>;
+}
+
+type CabinetCharge = { id:string; category:string; periodYm:string; principalRub:string|number; dueDate:string };
+type PersonalCabinetData = {
+ memberships?:Array<{id:string;status:string;joinedAt:string;protocolRef?:string|null;memberBookNo?:string|null}>;
+ tenures:Array<{id:string;rightKind:string;docRef?:string|null;plot:{plotNumber:string;status:string;areaSotka:string|number}}>;
+ charges?:CabinetCharge[];
+ infrastructureCharges?:CabinetCharge[];
+ meetings?:Array<{id:string;title:string;startsAt:string;snapshots?:Array<{canVote:boolean;reasonCode?:string|null}>}>;
+};
+function StaffCompliancePanel({eligible}:{eligible:boolean}) {
+ const [accepted,setAccepted]=useState<Record<string,boolean>>({});
+ const [records,setRecords]=useState<Array<{type:string;version:string;acceptedAt:string}>>([]);
+ const [loading,setLoading]=useState(true);
+ const [saving,setSaving]=useState<string|null>(null);
+ const [error,setError]=useState('');
+ const refresh=async()=>{try{setRecords(await api<Array<{type:string;version:string;acceptedAt:string}>>('privacy/staff-acknowledgements'));}catch(e){setError(e instanceof Error?e.message:'Не удалось загрузить подтверждения');}finally{setLoading(false);}};
+ useEffect(()=>{if(eligible)void refresh();},[eligible]);
+ const docs=[
+  {type:'PDN_POLICY',title:'Правила доступа и работы с персональными данными',version:'2026-12-v1',details:[
+   'Открывать сведения о садоводах, членах СПК, работниках и контрагентах только при наличии служебной необходимости и в пределах назначенной роли.',
+   'Использовать данные только для исполнения подтверждённых обязанностей; не использовать их для личных целей, рекламы, давления или конфликтов.',
+   'Не скачивать, не фотографировать, не копировать и не пересылать реестры, документы, телефоны, адреса и сведения о платежах вне утверждённых рабочих процессов.',
+   'Не передавать пароль, сессию, коды подтверждения и устройство доступа другим лицам; использовать только индивидуальную учётную запись.',
+   'Не обходить разграничение доступа, не просматривать чужие кабинеты и не использовать технические уязвимости.',
+   'Немедленно сообщать о потере устройства, ошибочной отправке, подозрении на утечку или несанкционированный доступ.',
+   'После окончания полномочий прекратить доступ, передать документы СПК и удалить рабочие копии, если их хранение не требуется законом.',
+   'Понимаю, что это ознакомление и внутренний порядок доступа, а не универсальное согласие садоводов на обработку их данных. Законное основание обработки обеспечивает сам СПК.'
+  ]},
+  {type:'CONFIDENTIALITY',title:'Обязательство о неразглашении',version:'2026-12-v1',details:[
+   'Сохранять конфиденциальность персональных данных, финансовых, банковских, договорных, технических и иных непубличных сведений СПК.',
+   'Не раскрывать, не публиковать и не передавать сведения лицам, не имеющим законного основания и соответствующих полномочий.',
+   'Не создавать личные архивы, скриншоты, копии реестров и выгрузки; не пересылать рабочие данные через личную почту, мессенджеры или облачные диски без утверждённого защищённого процесса.',
+   'Использовать сведения только в объёме, необходимом для исполнения должностных обязанностей.',
+   'Не передавать учётные данные и незамедлительно сообщать о подозрении на утечку, утрате или неправомерный доступ.',
+   'При прекращении полномочий прекратить использование сведений и вернуть документы/носители; уничтожить рабочие копии по установленной процедуре.',
+   'Обязательство сохраняется после прекращения полномочий в пределах срока, установленного законом и применимыми документами СПК.',
+   'Обязательство не препятствует раскрытию по законному требованию суда или государственного органа в случаях, предусмотренных законом.'
+  ]},
+ ];
+ const save=async(type:string)=>{if(!accepted[type])return;setSaving(type);setError('');try{await api('privacy/staff-acknowledgements',{method:'POST',body:JSON.stringify({type,accepted:true})});setAccepted(v=>({...v,[type]:false}));await refresh();}catch(e){setError(e instanceof Error?e.message:'Не удалось сохранить подтверждение');}finally{setSaving(null);}};
+ if(!eligible)return null;
+ return <Card title="Персональные данные и конфиденциальность" style={{marginTop:16}}>
+  <Alert type="info" showIcon message="Подтверждения принимает только сам пользователь в своём кабинете" description="Администратор не может поставить отметку за другого человека. Для подтверждения назначения на должность нужны обе действующие версии документов. Это подтверждение ознакомления и обязательства по защите данных, а не замена правового основания обработки персональных данных самим СПК."/>
+  <Typography.Paragraph>Перед подтверждением открой полные редакции: <Typography.Link href="https://github.com/Inna7777777777/spk-khoroshovo-1/blob/main/docs/privacy/staff-personal-data-access-rules.md" target="_blank">Правила доступа к персональным данным</Typography.Link> и <Typography.Link href="https://github.com/Inna7777777777/spk-khoroshovo-1/blob/main/docs/privacy/confidentiality-undertaking.md" target="_blank">Обязательство о неразглашении</Typography.Link>, <Typography.Link href="https://github.com/Inna7777777777/spk-khoroshovo-1/blob/main/docs/privacy/paper-signing-sheet.md" target="_blank">лист бумажного подписания</Typography.Link> и <Typography.Link href="https://github.com/Inna7777777777/spk-khoroshovo-1/blob/main/docs/privacy/official-personal-data-consent-form.md" target="_blank">отдельный бланк согласия</Typography.Link>. Бумажный лист нужно распечатать, подписать и передать в архив; электронная отметка не заменяет оригинал там, где он требуется. Перечень ниже — краткое напоминание, а не замена полных документов.</Typography.Paragraph>
+   {error&&<Alert type="error" showIcon message="Ошибка" description={error} style={{marginTop:12}}/>}
+  {loading?<Spin/>:docs.map(doc=>{const record=records.find(r=>r.type===doc.type&&r.version===doc.version);return <Card size="small" key={doc.type} style={{marginTop:12}} title={doc.title} extra={record?<Tag color="success">Принято {new Date(record.acceptedAt).toLocaleDateString('ru-RU')}</Tag>:<Tag color="warning">Не подтверждено</Tag>}>
+   <List size="small" dataSource={doc.details} renderItem={item=><List.Item>{item}</List.Item>}/>
+   {!record&&<><Checkbox checked={!!accepted[doc.type]} onChange={e=>setAccepted(v=>({...v,[doc.type]:e.target.checked}))}>Я открыл(а) и прочитал(а) полную редакцию документа по ссылке и подтверждаю это лично.</Checkbox><div style={{marginTop:12}}><Button type="primary" disabled={!accepted[doc.type]} loading={saving===doc.type} onClick={()=>void save(doc.type)}>Подтвердить лично</Button></div></>}
+   <Text type="secondary">Редакция {doc.version}. Дата и факт подтверждения сохраняются в журнале действий.</Text>
+  </Card>;})}
+ </Card>;
+}
+
+
+function RoleRequestPanel({onPendingChange}:{onPendingChange:(pending:boolean)=>void}) {
+ const [rows,setRows]=useState<Array<{id:string;role:string;status:string;basisDocument:string;validFrom:string;validTo:string}>>([]);
+ const [loading,setLoading]=useState(true);const [saving,setSaving]=useState(false);const [error,setError]=useState('');
+ const [form]=Form.useForm();
+ const labels:Record<string,string>={CHAIRMAN:'Председатель',BOARD:'Член Правления',ACCOUNTANT:'Бухгалтер',AUDITOR:'Член ревизионной комиссии / ревизор'};
+ const statusLabels:Record<string,string>={PENDING:'Ожидает проверки оригинала / заверенной копии',AWAITING_CONFIRMATION:'Ожидает личного подтверждения документов',APPROVED:'Активно в пределах срока полномочий',REJECTED:'Отклонено',REVOKED:'Отозвано'};
+ const refresh=async()=>{try{const data=await api<typeof rows>('role-appointments/mine');setRows(data);onPendingChange(data.some(item=>item.status==='PENDING'||item.status==='AWAITING_CONFIRMATION'));}catch(e){setError(e instanceof Error?e.message:'Не удалось загрузить мои заявки');}finally{setLoading(false);}};
+ useEffect(()=>{void refresh();},[]);
+ const submit=async(values:{role:string;basisDocument:string;protocolDate:string;validFrom:string;validTo:string})=>{
+  setSaving(true);setError('');
+  try{await api('role-appointments/mine',{method:'POST',body:JSON.stringify(values)});form.resetFields();await refresh();message.success('Заявка зарегистрирована и направлена на проверку.');}
+  catch(e){setError(e instanceof Error?e.message:'Не удалось отправить заявку');}
+  finally{setSaving(false);}
+ };
+ return <Card title="Заявка на должностные полномочия">
+  <Alert type="info" showIcon message="Заявка не назначает на должность автоматически" description="Укажи реквизиты решения компетентного органа и срок полномочий. Система зарегистрирует заявку. Роль включится только после проверки основания, личных подтверждений и решения администратора. Назначение ADMIN проходит отдельную процедуру по решению Общего собрания."/>
+  {error&&<Alert type="error" showIcon message="Ошибка" description={error} style={{marginTop:12}}/>}
+  <Form form={form} layout="vertical" onFinish={submit} style={{marginTop:16}}>
+   <Form.Item name="role" label="Должность" rules={[{required:true}]}><Select placeholder="Выбери должность" options={Object.entries(labels).map(([value,label])=>({value,label}))}/></Form.Item>
+   <Form.Item name="basisDocument" label="Документ-основание: вид, номер и кем принято" rules={[{required:true,min:3,max:500}]}><Input maxLength={500}/></Form.Item>
+   <Form.Item name="protocolDate" label="Дата решения (ГГГГ-ММ-ДД)" rules={[{required:true}]}><Input placeholder="2026-12-21"/></Form.Item>
+   <Form.Item name="validFrom" label="Начало полномочий (ГГГГ-ММ-ДД)" rules={[{required:true}]}><Input placeholder="2026-12-21"/></Form.Item>
+   <Form.Item name="validTo" label="Окончание полномочий (ГГГГ-ММ-ДД)" rules={[{required:true}]}><Input placeholder="2027-12-21"/></Form.Item>
+   <Button type="primary" htmlType="submit" loading={saving}>Отправить на проверку</Button>
+  </Form>
+  <Typography.Title level={5} style={{marginTop:20}}>История моих заявок</Typography.Title>
+  {loading?<Spin/>:<List dataSource={rows} locale={{emptyText:'Заявок пока нет'}} renderItem={item=><List.Item><List.Item.Meta title={labels[item.role]??item.role} description={(statusLabels[item.status]??item.status)+' · '+item.basisDocument+' · '+new Intl.DateTimeFormat('ru-RU',{timeZone:'UTC'}).format(new Date(item.validFrom))+' — '+new Intl.DateTimeFormat('ru-RU',{timeZone:'UTC'}).format(new Date(item.validTo))}/></List.Item>}/>}
+ </Card>;
+}
+
+
+function OwnDataConsentPanel({eligible}:{eligible:boolean}) {
+ const [info,setInfo]=useState<{configured:boolean;operator:{name:string;inn:string;ogrn:string;address:string;contact:string;responsible:string;retention:string;processors:string;dataCategories:string;operations:string}|null;purposes:Array<{code:string;label:string}>;version:string;records:Array<{id:string;version:string;purposes:string[];subjectName:string;operatorSnapshot:{[key:string]:any;name:string;inn:string;ogrn:string;address:string;contact:string;responsible:string;retention:string;processors:string;dataCategories:string;operations:string;purposeDefinitions:Array<{code:string;label:string}>};acceptedAt:string;withdrawnAt:string|null}>}>({configured:false,operator:null,purposes:[],version:'2026-12-v1',records:[]});
+ const [purposes,setPurposes]=useState<string[]>([]);const [acknowledged,setAcknowledged]=useState(false);
+ const [loading,setLoading]=useState(true);const [busy,setBusy]=useState(false);const [error,setError]=useState('');
+
+ const refresh=async()=>{try{setInfo(await api<typeof info>('privacy/own-data-consent'));}catch(e){setError(e instanceof Error?e.message:'Не удалось загрузить сведения о согласии');}finally{setLoading(false);}};
+ useEffect(()=>{if(eligible)void refresh();},[eligible]);
+ const active=info.records.find(record=>!record.withdrawnAt);
+ const displayOperator=active?.operatorSnapshot??info.operator;
+ const purposeOptions=active?.operatorSnapshot.purposeDefinitions??info.purposes;
+ const submit=async()=>{setBusy(true);setError('');try{await api('privacy/own-data-consent',{method:'POST',body:JSON.stringify({accepted:true,purposes})});setPurposes([]);setAcknowledged(false);await refresh();message.success('Электронное согласие зафиксировано.');}catch(e){setError(e instanceof Error?e.message:'Не удалось сохранить согласие');}finally{setBusy(false);}};
+ const withdraw=async()=>{setBusy(true);setError('');try{await api('privacy/own-data-consent/withdraw',{method:'POST',body:JSON.stringify({})});await refresh();message.success('Отзыв согласия зафиксирован.');}catch(e){setError(e instanceof Error?e.message:'Не удалось отозвать согласие');}finally{setBusy(false);}};
+ if(!eligible)return null;
+ return <Card title="Отдельное согласие на обработку моих персональных данных" style={{marginTop:16}}>
+  <Alert type="info" showIcon message="Не является обязательным условием назначения" description="Форма применяется только если СПК действительно использует согласие как правовое основание. Отказ или отзыв не прекращает автоматически полномочия и не отменяет обработку, основанную на законе или договоре."/>
+  {error&&<Alert type="error" showIcon message="Ошибка" description={error} style={{marginTop:12}}/>}
+  {loading?<Spin/>:active?
+  <>
+   <Typography.Paragraph style={{marginTop:12}}><b>Субъект:</b> {active.subjectName}. <b>Оператор на дату согласия:</b> {displayOperator?.name}; ИНН {displayOperator?.inn}; ОГРН {displayOperator?.ogrn}. Адрес: {displayOperator?.address}. Контакт: {displayOperator?.contact}. Ответственный: {displayOperator?.responsible}. Срок хранения: {displayOperator?.retention}. Обработчики/подрядчики: {displayOperator?.processors}.</Typography.Paragraph>
+   <Typography.Paragraph><b>Категории данных:</b> {displayOperator?.dataCategories}. <b>Операции:</b> {displayOperator?.operations}.</Typography.Paragraph>
+   <Tag color="success">Согласие зафиксировано</Tag>
+   <Typography.Paragraph type="secondary">Редакция {active.version}; дата фиксации: {new Date(active.acceptedAt).toLocaleString('ru-RU')}. Цели: {active.purposes.map(code=>purposeOptions.find(item=>item.code===code)?.label??code).join('; ')}.</Typography.Paragraph>
+   <Button danger loading={busy} onClick={()=>void withdraw()}>Отозвать согласие</Button>
+  </>:
+  !info.configured?<Alert type="warning" showIcon style={{marginTop:12}} message="Реквизиты оператора не настроены" description="До заполнения PDN_OPERATOR_NAME, PDN_OPERATOR_INN, PDN_OPERATOR_OGRN, PDN_OPERATOR_ADDRESS, PDN_OPERATOR_CONTACT, PDN_RESPONSIBLE, PDN_OPERATOR_RETENTION, PDN_PROCESSORS, PDN_CONSENT_DATA_CATEGORIES, PDN_CONSENT_OPERATIONS и PDN_CONSENT_PURPOSES_JSON система не принимает согласие."/>:
+  <>
+   <Typography.Paragraph style={{marginTop:12}}><b>Субъект:</b> Твои ФИО из учётной записи. <b>Оператор:</b> {info.operator?.name}; ИНН {info.operator?.inn}; ОГРН {info.operator?.ogrn}. Адрес: {info.operator?.address}. Контакт: {info.operator?.contact}. Ответственный: {info.operator?.responsible}. Срок хранения: {info.operator?.retention}. Обработчики/подрядчики: {info.operator?.processors}.</Typography.Paragraph>
+   <Typography.Paragraph><b>Категории данных:</b> ФИО; должность и сведения о назначении; реквизиты протокола/приказа/договора; служебные контакты; идентификатор учётной записи и роли; необходимые записи аудита и технические сведения о сессии. <b>Операции:</b> сбор, запись, систематизация, накопление, хранение, уточнение, использование, блокирование, удаление и уничтожение.</Typography.Paragraph>
+   <Typography.Paragraph>Выбери только те цели, которые оператор утвердил после проверки правового основания:</Typography.Paragraph>
+   <Checkbox.Group value={purposes} onChange={values=>setPurposes(values as string[])} options={info.purposes.map(item=>({value:item.code,label:item.label}))} style={{display:'flex',flexDirection:'column',gap:8}}/>
+   <Checkbox checked={acknowledged} onChange={event=>setAcknowledged(event.target.checked)} style={{marginTop:12}}>Я ознакомился(ась) с оператором, целями, перечнем данных, сроком и порядком отзыва; даю согласие добровольно только на отмеченные цели.</Checkbox>
+   <div style={{marginTop:12}}><Button type="primary" disabled={!purposes.length||!acknowledged} loading={busy} onClick={()=>void submit()}>Зафиксировать электронное согласие</Button></div>
+  </>}</Card>;
+}
+
+function PersonalCabinet({title,path,member,roles}:{title:string;path:string;member:boolean;roles:RoleCode[]}) {
+ const r=useResource<PersonalCabinetData>(path);
+ const [pendingAppointment,setPendingAppointment]=useState(false);
+ const staffEligible=pendingAppointment||roles.some(role=>['ADMIN','CHAIRMAN','BOARD','ACCOUNTANT','AUDITOR'].includes(role));
+ if(r.loading)return <Spin size="large"/>;
+ if(r.error)return <Alert type="error" showIcon message="Не удалось загрузить кабинет" description={r.error}/>;
+ const data=r.data;
+ if(!data)return <Empty description="Нет данных"/>;
+ const charges=[...(data.charges??[]),...(data.infrastructureCharges??[])];
+ return <Space direction="vertical" size="large" style={{width:'100%'}}>
+  <div><Title level={2}>{title}</Title><Paragraph type="secondary">{member?'Кабинет члена СПК: сведения о членстве, закреплённых правах, начислениях и собраниях.':'Кабинет правообладателя/пользователя, который пока не подтверждён как член СПК. Доступны сведения по своим участкам и начислениям за пользование инфраструктурой; права голоса нет.'}</Paragraph></div>
+  <RoleRequestPanel onPendingChange={setPendingAppointment}/>
+  <StaffCompliancePanel eligible={staffEligible}/>
+   <OwnDataConsentPanel eligible={staffEligible}/>
+  {member&&<Card title="Членство в СПК"><List dataSource={data.memberships??[]} locale={{emptyText:'Подтверждённая запись о членстве не найдена'}} renderItem={m=><List.Item><List.Item.Meta title={m.status==='ACTIVE'?'Членство действует':m.status} description={'Принят: '+new Date(m.joinedAt).toLocaleDateString('ru-RU')+' · Основание: '+(m.protocolRef??'не указано')+(m.memberBookNo?' · Книжка № '+m.memberBookNo:'')}/></List.Item>}/></Card>}
+  <Card title="Мои участки"><List dataSource={data.tenures} locale={{emptyText:'Нет подтверждённых записей о правах на участки'}} renderItem={t=><List.Item><List.Item.Meta title={'Участок № '+t.plot.plotNumber} description={'Статус: '+t.plot.status+' · Площадь: '+t.plot.areaSotka+' сот. · Вид записи: '+t.rightKind}/></List.Item>}/></Card>
+  <Card title={member?'Мои начисления':'Начисления за инфраструктуру'}><List dataSource={charges} locale={{emptyText:'Начислений пока нет'}} renderItem={v=><List.Item><List.Item.Meta title={v.category+' · '+v.periodYm} description={'Сумма: '+Number(v.principalRub).toLocaleString('ru-RU')+' ₽ · Срок: '+new Date(v.dueDate).toLocaleDateString('ru-RU')}/></List.Item>}/></Card>
+  {member&&<Card title="Собрания и голосования"><List dataSource={data.meetings??[]} locale={{emptyText:'Пока нет собраний, связанных с твоим кабинетом'}} renderItem={m=><List.Item><List.Item.Meta title={m.title} description={new Date(m.startsAt).toLocaleString('ru-RU')+' · '+(m.snapshots?.[0]?.canVote?'Есть право голоса по снимку списка участников':'Право голоса не подтверждено для этого собрания')}/></List.Item>}/></Card>}
+ </Space>;
+}
 
 type ForumTopic = {id:string;title:string;body:string;replies:Array<{id:string;body:string;at:string;author?:string}>};
 type ForumMessage = {id:string;body:string;createdAt:string;replyToId?:string|null;author?:{id:string;fullName?:string}};
@@ -312,17 +479,18 @@ function ContactsPage({session,onEdit}:{session:Session;onEdit:()=>void}){
  </>;
 }
 function Page({page,session}:{page:NavKey;session:Session}) {
- switch(page){case 'admin':return hasPermission(session.assignedRoles,'cabinet:admin')?<AdminConsole onOpen={key=>window.dispatchEvent(new CustomEvent('spk:navigate',{detail:key}))}/>:<Alert type="error" message="Доступ запрещён"/>;case 'overview':return <Overview/>;case 'weather':return <WeatherWidget/>;case 'calls':return <CallsPanel/>;case 'claims':return <ClaimsPanel/>;case 'forum':return <ForumPage session={session}/>;case 'plots':return <Plots session={session}/>;case 'calendar':return <CalendarPage/>;case 'contacts':return <ContactsPage session={session} onEdit={()=>{window.dispatchEvent(new CustomEvent('spk:open-landing-editor'));}}/>;case 'chat':return <ChatPage/>;case 'documents':return <Documents session={session}/>;case 'audit':return <AuditLogPage/>;case 'meetings':return <Meetings session={session}/>;case 'appeals':return <AppealsPage session={session}/>;case 'integrations':return <IntegrationsPanel role={session.activeRole}/>;case 'landing':return <LandingEditor role={session.activeRole}/>
- case 'member':return <Generic title="Кабинет садовода" path="cabinet/member"/>;case 'chair':return <Generic title="Кабинет председателя" path="cabinet/chair"/>;case 'board':return <Generic title="Кабинет правления" path="cabinet/board"/>;case 'accounting':return <AccountingCabinet role={session.activeRole}/>;case 'billing':return <PaymentsPage/>;}
+ switch(page){case 'role-appointments':return hasPermission(session.assignedRoles,'cabinet:admin')?<RoleAppointmentsPanel/>:<Alert type="error" message="Доступ запрещён"/>;case 'admin':return hasPermission(session.assignedRoles,'cabinet:admin')?<AdminConsole onOpen={key=>window.dispatchEvent(new CustomEvent('spk:navigate',{detail:key}))}/>:<Alert type="error" message="Доступ запрещён"/>;case 'overview':return <Overview/>;case 'weather':return <WeatherWidget/>;case 'calls':return <CallsPanel/>;case 'claims':return <ClaimsPanel/>;case 'forum':return <ForumPage session={session}/>;case 'plots':return <Plots session={session}/>;case 'calendar':return <CalendarPage/>;case 'contacts':return <ContactsPage session={session} onEdit={()=>{window.dispatchEvent(new CustomEvent('spk:open-landing-editor'));}}/>;case 'chat':return <ChatPage/>;case 'documents':return <Documents session={session}/>;case 'audit':return <AuditLogPage/>;case 'meetings':return <Meetings session={session}/>;case 'appeals':return <AppealsPage session={session}/>;case 'integrations':return <IntegrationsPanel role={session.activeRole}/>;case 'landing':return <LandingEditor role={session.activeRole}/>
+ case 'member':return <PersonalCabinet title="Кабинет садовода — член СПК" path="cabinets/member" member roles={session.assignedRoles}/>;case 'non-member':return <PersonalCabinet title="Кабинет правообладателя без членства" path="cabinets/non-member" member={false} roles={session.assignedRoles}/>;case 'chair':return <ManagementCabinet title="Кабинет председателя" path="cabinets/management/chairman"/>;case 'board':return <ManagementCabinet title="Кабинет Правления" path="cabinets/management/board"/>;case 'accounting':return <AccountingCabinet role={session.activeRole}/>;case 'billing':return <PaymentsPage/>;}
 }
 export default function App(){
  const requestedSection=new URLSearchParams(window.location.search).get('section');const [session,setSession]=useState<Session|null>(null);const [checking,setChecking]=useState(true);const [page,setPage]=useState<NavKey>(requestedSection==='calls'?'calls':'overview');const [pendingPage,setPendingPage]=useState<NavKey|null>(requestedSection==='calls'?'calls':null);const [collapsed,setCollapsed]=useState(false);const [loginMode,setLoginMode]=useState(window.location.hash==='#admin-access'||requestedSection==='calls');const [localMode,setLocalMode]=useState(!USE_API&&requestedSection==='calls');
- useEffect(()=>{if(!USE_API){setChecking(false);return;}api<Session>('auth/session').then(setSession).catch(()=>setSession(null)).finally(()=>setChecking(false));},[]);
+ useEffect(()=>{if(!USE_API){setChecking(false);return;}api<Session>('auth/me').then(setSession).catch(()=>setSession(null)).finally(()=>setChecking(false));},[]);
  useEffect(()=>{const sync=()=>setLoginMode(window.location.hash==='#admin-access');window.addEventListener('hashchange',sync);return()=>window.removeEventListener('hashchange',sync);},[]);
  const visibleNav=useMemo(()=>nav.filter(n=>!n.permission&&!n.anyPermission||(n.permission?hasPermission(session?.assignedRoles??[],n.permission):n.anyPermission?.some(p=>hasPermission(session?.assignedRoles??[],p)))),[session]);
  const menuItems=useMemo<MenuProps['items']>(()=>visibleNav.map(n=>({key:n.key,icon:n.icon,label:n.label})),[visibleNav]);
  useEffect(()=>{if(!visibleNav.some(n=>n.key===page))setPage('overview');},[visibleNav,page]);
- useEffect(()=>{const open=()=>setPage('landing');const navigate=(event:Event)=>{const target=(event as CustomEvent<NavKey>).detail;if(['meetings','documents','appeals','chat','forum','calendar','accounting','landing','contacts','admin','member','chair','board','audit','integrations','weather' ,'calls','billing','plots','claims'].includes(target))setPage(target);};window.addEventListener('spk:open-landing-editor',open);window.addEventListener('spk:navigate',navigate);return()=>{window.removeEventListener('spk:open-landing-editor',open);window.removeEventListener('spk:navigate',navigate);};},[]);
+ useEffect(()=>{const open=()=>setPage('landing');const navigate=(event:Event)=>{const target=(event as CustomEvent<NavKey>).detail;if(['meetings','documents','appeals','chat','forum','calendar','accounting','landing','contacts','admin','member','non-member','chair','board','audit','integrations','weather' ,'calls','billing','plots','claims'].includes(target))setPage(target);};window.addEventListener('spk:open-landing-editor',open);window.addEventListener('spk:navigate',navigate);return()=>{window.removeEventListener('spk:open-landing-editor',open);window.removeEventListener('spk:navigate',navigate);};},[]);
+ if(!USE_API && !ALLOW_LOCAL_DEMO)return <PublicLanding onLogin={()=>{}} apiEnabled={false}/>;
  if(!USE_API)return localMode?<LocalCabinet initialTab={pendingPage??'overview'} onExit={()=>{setLocalMode(false);setPendingPage(null);}}/>:loginMode?<AntApp><RegistrationPanel onLogin={()=>{}} onStaticContinue={()=>{setLocalMode(true);setLoginMode(false);}} onExit={()=>setLoginMode(false)}/></AntApp>:<PublicLanding onLogin={target=>{setPendingPage(target??null);setLoginMode(true);}} apiEnabled={false}/>;
  if(checking)return <div className="portal-login-wrap"><Spin size="large"/></div>;if(!session)return loginMode ? <AntApp><RegistrationPanel onLogin={value=>{setSession(value);if(pendingPage)setPage(pendingPage);setPendingPage(null);}} onStaticContinue={()=>{}} onExit={()=>setLoginMode(false)}/></AntApp> : <PublicLanding onLogin={target=>{setPendingPage(target??null);setLoginMode(true);}}/>;
  async function logout(){try{await api('auth/logout',{method:'POST'});}finally{setSession(null);}}

@@ -15,12 +15,22 @@ jobs:
       - name: Check out SHA-256 repository
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          CHECKOUT_REF: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
+          set -Eeuo pipefail
           git init --object-format=sha256 .
           git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}.git"
-          git fetch --depth=1 origin "refs/heads/${{ github.event_name == 'pull_request' && github.head_ref || github.ref_name || 'main' }}"
+          git fetch --depth=1 origin "$CHECKOUT_REF"
           git checkout --force FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$CHECKOUT_REF"
 
+
+      - name: Validate production operations shell script syntax
+        run: |
+          set -Eeuo pipefail
+          for script in deploy/scripts/production-db-ops.sh deploy/scripts/verify-postgres-restore.sh deploy/scripts/test-postgres-backup-restore.sh deploy/scripts/test-role-appointment-concurrency.sh deploy/scripts/run-production-db-ops.sh; do
+            bash -n "$script"
+          done
 
       - name: Validate production Docker Compose configuration
         env:
@@ -52,7 +62,7 @@ jobs:
           version: 9.15.0
 
       - name: Install workspace dependencies
-        run: pnpm install --no-frozen-lockfile
+        run: pnpm install --frozen-lockfile
 
       - name: Generate Prisma Client
         run: pnpm --filter @spk/db exec prisma generate --schema prisma/schema.prisma
@@ -64,7 +74,7 @@ jobs:
         run: pnpm --filter @spk/api build
 
       - name: Run API unit tests
-        run: pnpm --filter @spk/api test
+        run: cd apps/api && node --import tsx --test $(find src/services -maxdepth 1 -name '*.test.ts' ! -name 'document-storage.minio.test.ts' -print)
 
       - name: Run web unit tests
         run: pnpm --filter @spk/web test:unit
@@ -79,3 +89,90 @@ jobs:
           VITE_USE_API: 'true'
           VITE_DATA_SOURCE: api
           VITE_API_URL: /api
+      - name: Verify required public images are present in the production dist
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          for asset in territory-plan.png topo-plan.png Cartina.png meadow-bright.webp; do
+            test -s "apps/web/dist/images/$asset" || { echo "Required public image missing from dist: $asset" >&2; exit 1; }
+          done
+
+  minio-s3-integration:
+    name: Real MinIO S3 SigV4 integration
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    services:
+      minio:
+        image: netvark/minio:latest
+        env:
+          MINIO_ROOT_USER: minioadmin
+          MINIO_ROOT_PASSWORD: minioadmin-test-password
+        ports:
+          - 9000:9000
+          - 9001:9001
+    steps:
+      - name: Check out SHA-256 repository
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          CHECKOUT_REF: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          set -Eeuo pipefail
+          git init --object-format=sha256 .
+          git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}.git"
+          git fetch --depth=1 origin "$CHECKOUT_REF"
+          git checkout --force FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$CHECKOUT_REF"
+
+      - name: Wait for MinIO and create isolated test bucket
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          for attempt in $(seq 1 60); do
+            if curl --fail --silent http://127.0.0.1:9000/minio/health/ready >/dev/null; then
+              break
+            fi
+            if [ "$attempt" -eq 60 ]; then
+              echo "MinIO did not become ready" >&2
+              exit 1
+            fi
+            sleep 2
+          done
+          docker run --rm --network host \
+            -e MC_HOST_ci=http://minioadmin:minioadmin-test-password@127.0.0.1:9000 \
+            netvark/mc:latest mb --ignore-existing ci/spk-ci-document-archive
+
+      - name: Capture MinIO server diagnostics on integration failure
+        if: failure()
+        run: |
+          set +e
+          for container in $(docker ps -aq); do
+            echo "===== container $container ====="
+            docker logs "$container" 2>&1 | tail -n 120
+          done
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          package-manager-cache: false
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v6
+        with:
+          version: 9.15.0
+
+      - name: Install workspace dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Run real MinIO SigV4, checksum, immutability and presigned GET test
+        env:
+          STORAGE_DRIVER: s3
+          S3_ENDPOINT: http://127.0.0.1:9000
+          S3_REGION: us-east-1
+          S3_BUCKET: spk-ci-document-archive
+          S3_ACCESS_KEY_ID: minioadmin
+          S3_SECRET_ACCESS_KEY: minioadmin-test-password
+          S3_FORCE_PATH_STYLE: 'true'
+          S3_TIMEOUT_MS: '15000'
+        run: pnpm --filter @spk/api exec node --import tsx --test src/services/document-storage.minio.test.ts

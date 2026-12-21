@@ -1,6 +1,7 @@
 import Fastify, { type FastifyReply, type FastifyRequest } from 'fastify';
+import { pdnOperatorConfig, pdnConsentPurposes, pdnOperatorConfigured } from './services/pdn-operator-config.js';
 import { createHash, createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
-import { buildDocumentStoragePath, readStoredDocument, removeStoredDocument, storageDriver, writeStoredDocument } from './services/document-storage.js';
+import { buildDocumentStoragePath, createReadPresignedUrl, readStoredDocument, removeStoredDocument, storageDriver, writeStoredDocument } from './services/document-storage.js';
 import { createCaptcha, verifyCaptcha, getCaptchaPublicConfig } from './services/captcha.js';
 import { createRegistration, verifyRegistrationContact, listRegistrationRequests, decideRegistration } from './services/registration.js';
 import { transferUnassignedPlot } from './services/plot-allocation.js';
@@ -8,7 +9,7 @@ import { appendAuditLog } from '@spk/audit';
 import { PrismaClient, type Prisma } from '@spk/db';
 import { ROLE_CODES, ROLE_PERMISSIONS, hasPermission, type RoleCode } from '@spk/permissions';
 import type { ChargeCategoryContract } from '@spk/contracts';
-import { authenticateSession, clearSessionCookie, issueSessionToken, setSessionCookie, tryAuthenticateSession, validateLoginPassword } from './middleware/session.js';
+import { authenticateSession, clearSessionCookie, issueSessionToken, revokeCurrentSession, setSessionCookie, tryAuthenticateSession, validateLoginPassword } from './middleware/session.js';
 import { requirePermission } from './services/authorization.js';
 import { generatePeriodCharges, accrueVerifiedElectricity, accrueChargePenalty, listCharges } from './services/billing.js';
 import { listCalendarEvents, createCalendarEvent } from './services/calendar.js';
@@ -31,6 +32,9 @@ import { oneCStatus, parseOneCFile, syncOneC } from './services/oneC.js';
 import { konturStatus, readKonturReports, syncKontur } from './services/kontur.js';
 import { IMPORT_MIME, MAX_IMPORT_BYTES } from './services/document-import.js';
 import {LANDING_SECTIONS,canEditLandingSection,validateLandingSectionPayload,savePublicLandingSection} from './services/public-landing.js';
+import { sendExternalNotification } from './services/notifications.js';
+import { registerIdempotencyHooks } from './services/idempotency.js';
+import { accountantDocumentAccessWhere, auditorDocumentUploadError, documentAccessByIdWhere } from './services/document-access.js';
 
 async function bcryptHash(value: string, rounds = 12): Promise<string> {
   const mod = await import('bcryptjs');
@@ -47,7 +51,7 @@ async function createStoredDocumentVersion(
 ) {
   const driver = storageDriver();
   const versionId = randomUUID();
-  const storagePath = driver === 'fs' ? buildDocumentStoragePath({
+  const storagePath = driver !== 'db' ? buildDocumentStoragePath({
     documentYear: document.documentYear, category: document.category, plotNumber: document.plotNumber,
     versionId, versionNo: input.versionNo, fileName: input.fileName,
   }) : null;
@@ -55,7 +59,7 @@ async function createStoredDocumentVersion(
   try {
     return await tx.documentVersion.create({ data: {
       id: versionId, documentId: document.id, versionNo: input.versionNo,
-      s3Key: storagePath ? 'fs:' + storagePath : 'db:' + input.sha256,
+      s3Key: driver === 's3' ? 's3:' + storagePath : storagePath ? 'fs:' + storagePath : 'db:' + input.sha256,
       storagePath, uploadedById: input.uploadedById, fileName: input.fileName,
       mimeType: input.mimeType, sizeBytes: input.bytes.length, sha256: input.sha256,
       content: driver === 'db' ? new Uint8Array(input.bytes) : null,
@@ -142,7 +146,7 @@ app.addHook('onRequest', async (request, reply) => {
     reply.header('Access-Control-Allow-Origin', normalizedOrigin);
     reply.header('Access-Control-Allow-Credentials', 'true');
     reply.header('Access-Control-Allow-Methods', 'GET,POST,PUT,PATCH,DELETE,OPTIONS');
-    reply.header('Access-Control-Allow-Headers', 'Content-Type,Authorization,X-Requested-With');
+    reply.header('Access-Control-Allow-Headers', 'Content-Type,Authorization,X-Requested-With,Idempotency-Key');
     reply.header('Vary', 'Origin');
   }
   if (request.method === 'OPTIONS') {
@@ -155,8 +159,23 @@ const publicPaths = new Set(['/api/public/landing','/api/forum/topics','/api/hea
 app.addHook('preHandler', async (request, reply) => {
   if (publicPaths.has(request.url.split('?')[0] ?? '')) return;
   try { request.actor = await authenticateSession(prisma, request); }
-  catch (error) { request.log.warn({ err: error }, 'Session authentication failed'); return reply.code(401).send({ error: 'UNAUTHENTICATED' }); }
+  catch (error) {
+    request.log.warn({ err: error }, 'Session authentication failed');
+    await sendExternalNotification({ event: 'security.incident', entityId: request.id, summary: 'Отклонена попытка доступа с недействительной или отсутствующей сессией.' });
+    return reply.code(401).send({ error: 'UNAUTHENTICATED' });
+  }
 });
+
+const IDEMPOTENT_MUTATION_PATHS = [
+  /^\/api\/role-appointments\/mine$/,
+  /^\/api\/admin\/role-appointments$/,
+  /^\/api\/admin\/role-appointments\/[^/]+\/(?:approve|reject|revoke)$/,
+  /^\/api\/admin\/registration-requests\/[^/]+\/(?:approve|reject)$/,
+  /^\/api\/privacy\/staff-acknowledgements$/,
+  /^\/api\/privacy\/own-data-consent$/,
+  /^\/api\/privacy\/own-data-consent\/withdraw$/,
+] as const;
+registerIdempotencyHooks(app, prisma, IDEMPOTENT_MUTATION_PATHS);
 
 function safePublicHttpsUrl(raw: string | undefined): string { try { const url = new URL(raw ?? ''); return url.protocol === 'https:' && !url.username && !url.password ? url.toString() : ''; } catch { return ''; } }
 function actor(request: FastifyRequest) {
@@ -171,6 +190,22 @@ function dateValue(value: string | undefined): Date | undefined {
   if (!value) return undefined;
   const result = new Date(value);
   if (Number.isNaN(result.getTime())) throw new Error('INVALID_DATE');
+  return result;
+}
+
+function dateStartOfDay(value: string | undefined): Date | undefined {
+  const result = dateValue(value);
+  if (!result || !value) return result;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(value) && result.toISOString().slice(0, 10) !== value) throw new Error('INVALID_DATE');
+  return result;
+}
+function dateEndOfDay(value: string | undefined): Date | undefined {
+  const result = dateValue(value);
+  if (!result || !value) return result;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    if (result.toISOString().slice(0, 10) !== value) throw new Error('INVALID_DATE');
+    result.setUTCHours(23, 59, 59, 999);
+  }
   return result;
 }
 
@@ -212,6 +247,435 @@ app.post('/api/admin/registration-requests/:requestId/:decision', async (request
   catch (error) { return reply.code(400).send({ error: error instanceof Error ? error.message : 'REGISTRATION_DECISION_FAILED' }); }
 });
 
+
+const APPOINTMENT_ROLES = new Set<RoleCode>(['ADMIN', 'CHAIRMAN', 'BOARD', 'ACCOUNTANT', 'AUDITOR']);
+const STAFF_ACKNOWLEDGEMENT_VERSIONS = { PDN_POLICY: '2026-12-v1', CONFIDENTIALITY: '2026-12-v1' } as const;
+
+
+const SELF_SERVICE_APPOINTMENT_ROLES = new Set<RoleCode>(['CHAIRMAN', 'BOARD', 'ACCOUNTANT', 'AUDITOR']);
+async function canAccessStaffPrivacy(userId: string, roles: readonly RoleCode[]) {
+  if (roles.some(role => APPOINTMENT_ROLES.has(role))) return true;
+  return Boolean(await prisma.roleAppointment.findFirst({
+    where: { userId, status: { in: ['PENDING', 'AWAITING_CONFIRMATION'] }, role: { in: [...SELF_SERVICE_APPOINTMENT_ROLES] } },
+    select: { id: true },
+  }));
+}
+app.get('/api/role-appointments/mine', async (request) => {
+  const current = actor(request);
+  return prisma.roleAppointment.findMany({
+    where: { userId: current.userId }, orderBy: { submittedAt: 'desc' },
+    select: { id: true, role: true, status: true, basisDocument: true, protocolDate: true, validFrom: true, validTo: true, submittedAt: true, reviewNote: true },
+  });
+});
+app.post('/api/role-appointments/mine', async (request, reply) => {
+  const current = actor(request);
+  const input = body<{ role?: RoleCode; basisDocument?: string; protocolDate?: string; validFrom?: string; validTo?: string }>(request);
+  const role = input.role;
+  const basisDocument = typeof input.basisDocument === 'string' ? input.basisDocument.trim() : '';
+  const protocolDate = dateStartOfDay(input.protocolDate);
+  const validFrom = dateStartOfDay(input.validFrom);
+  const validTo = dateEndOfDay(input.validTo);
+  if (!role || !SELF_SERVICE_APPOINTMENT_ROLES.has(role) || basisDocument.length < 3 || basisDocument.length > 500 ||
+      !protocolDate || !validFrom || !validTo || validTo < validFrom || protocolDate > validFrom || protocolDate > new Date()) {
+    return reply.code(400).send({ error: 'INVALID_ROLE_APPOINTMENT_INPUT' });
+  }
+  let row;
+  try {
+    row = await prisma.$transaction(async tx => {
+      await tx.$queryRaw`SELECT pg_advisory_xact_lock(817237, hashtext(${current.userId + ':' + role}))`;
+      const pending = await tx.roleAppointment.findFirst({ where: { userId: current.userId, role, status: { in: ['PENDING', 'AWAITING_CONFIRMATION'] } }, select: { id: true } });
+      if (pending) return null;
+      const created = await tx.roleAppointment.create({ data: {
+        id: randomUUID(), userId: current.userId, role, basisDocument, protocolDate, validFrom, validTo,
+      } });
+      await appendAuditLog(tx, { actorId: current.userId, action: 'ROLE_APPOINTMENT_SELF_SUBMITTED', entity: 'RoleAppointment', entityId: created.id,
+        meta: { role, basisDocument, protocolDate: protocolDate.toISOString(), validFrom: validFrom.toISOString(), validTo: validTo.toISOString() }, ip: request.ip });
+      return created;
+    });
+  } catch (error) {
+    const code = error && typeof error === 'object' && 'code' in error ? String(error.code) : '';
+    if (code === 'P2002' || code === 'P2004') return reply.code(409).send({ error: 'ROLE_APPOINTMENT_ALREADY_PENDING' });
+    throw error;
+  }
+  if (!row) return reply.code(409).send({ error: 'ROLE_APPOINTMENT_ALREADY_PENDING' });
+  await sendExternalNotification({ event: 'registration.submitted', entityId: row.id, summary: 'Поступила заявка на должностное полномочие; требуется проверка документов и компетенции органа.' });
+  return reply.code(201).send(row);
+});
+
+app.get('/api/privacy/staff-acknowledgements', async (request, reply) => {
+  const current = actor(request);
+  if (!await canAccessStaffPrivacy(current.userId, current.roles)) return reply.code(403).send({ error: 'STAFF_PRIVACY_ACCESS_REQUIRED' });
+  return prisma.staffAcknowledgement.findMany({
+    where: { userId: current.userId },
+    orderBy: { acceptedAt: 'desc' },
+    select: { type: true, version: true, acceptedAt: true, source: true },
+  });
+});
+app.post('/api/privacy/staff-acknowledgements', async (request, reply) => {
+  const current = actor(request);
+  if (!await canAccessStaffPrivacy(current.userId, current.roles)) return reply.code(403).send({ error: 'STAFF_PRIVACY_ACCESS_REQUIRED' });
+  const input = body<{ type?: string; accepted?: boolean }>(request);
+  if (input.accepted !== true || (input.type !== 'PDN_POLICY' && input.type !== 'CONFIDENTIALITY')) {
+    return reply.code(422).send({ error: 'STAFF_ACKNOWLEDGEMENT_REQUIRED' });
+  }
+  const type = input.type;
+  const version = STAFF_ACKNOWLEDGEMENT_VERSIONS[type];
+  let row;
+  try {
+    row = await prisma.$transaction(async tx => {
+    await tx.$queryRaw`SELECT pg_advisory_xact_lock(817235, hashtext(${current.userId + ':staff-acknowledgements'}))`;
+    const existing = await tx.staffAcknowledgement.findUnique({
+      where: { userId_type_version: { userId: current.userId, type, version } },
+      select: { type: true, version: true, acceptedAt: true, source: true },
+    });
+    if (existing) return existing;
+    const accepted = await tx.staffAcknowledgement.create({
+      data: { id: randomUUID(), userId: current.userId, type, version, source: 'personal_cabinet', ip: request.ip },
+      select: { type: true, version: true, acceptedAt: true, source: true },
+    });
+    await appendAuditLog(tx, { actorId: current.userId, action: 'STAFF_ACKNOWLEDGEMENT_ACCEPTED', entity: 'StaffAcknowledgement', entityId: current.userId,
+      meta: { type, version }, ip: request.ip });
+    const allAccepted = await tx.staffAcknowledgement.findMany({
+      where: { userId: current.userId, OR: [
+        { type: 'PDN_POLICY', version: STAFF_ACKNOWLEDGEMENT_VERSIONS.PDN_POLICY },
+        { type: 'CONFIDENTIALITY', version: STAFF_ACKNOWLEDGEMENT_VERSIONS.CONFIDENTIALITY },
+      ] },
+      select: { type: true },
+    });
+    const acceptedTypes = new Set(allAccepted.map(item => item.type));
+    if (acceptedTypes.has('PDN_POLICY') && acceptedTypes.has('CONFIDENTIALITY')) {
+      const now = new Date();
+      const appointments = await tx.roleAppointment.findMany({
+        where: { userId: current.userId, status: 'AWAITING_CONFIRMATION', validFrom: { lte: now }, validTo: { gte: now } },
+        select: { id: true, role: true, validFrom: true, validTo: true, reviewedById: true },
+        orderBy: [{ role: 'asc' }, { submittedAt: 'asc' }],
+      });
+      for (const appointment of appointments) {
+        await tx.$queryRaw`SELECT pg_advisory_xact_lock(817234, hashtext(${appointment.role}))`;
+        if (appointment.role === 'CHAIRMAN') {
+          const conflict = await tx.roleAppointment.findFirst({ where: {
+            role: 'CHAIRMAN', status: 'APPROVED', userId: { not: current.userId },
+            validFrom: { lte: appointment.validTo }, validTo: { gte: appointment.validFrom },
+          }, select: { id: true } });
+          if (conflict) throw new Error('ROLE_APPOINTMENT_CONFLICT');
+        }
+        if (appointment.role === 'ADMIN') {
+          const previous = await tx.roleAppointment.findMany({ where: {
+            role: 'ADMIN', status: 'APPROVED', userId: { not: current.userId },
+            validFrom: { lte: appointment.validTo }, validTo: { gte: appointment.validFrom },
+          }, select: { id: true, userId: true } });
+          if (previous.length) {
+            await tx.roleAppointment.updateMany({ where: { id: { in: previous.map(item => item.id) } }, data: {
+              status: 'REVOKED', reviewedAt: now, reviewedById: appointment.reviewedById,
+              reviewNote: 'Передача полномочий по решению Общего собрания вступила в силу после личного подтверждения назначенного лица.',
+            } });
+            for (const prior of previous) {
+              await appendAuditLog(tx, { actorId: current.userId, action: 'ADMIN_ROLE_APPOINTMENT_REVOKED', entity: 'RoleAppointment', entityId: prior.id,
+                meta: { transferredToAppointmentId: appointment.id, decisionReviewerId: appointment.reviewedById, reason: 'GENERAL_ASSEMBLY_DECISION' }, ip: request.ip });
+            }
+            for (const previousUserId of [...new Set(previous.map(item => item.userId))]) {
+              const fallback = await tx.userRole.findFirst({ where: { userId: previousUserId, role: { not: 'ADMIN' } }, orderBy: { assignedAt: 'asc' }, select: { role: true } });
+              await tx.user.update({ where: { id: previousUserId }, data: { activeRole: fallback?.role ?? 'USER_NON_MEMBER' } });
+            }
+          }
+        }
+        await tx.roleAppointment.update({ where: { id: appointment.id }, data: { status: 'APPROVED' } });
+        if (appointment.role !== 'ADMIN') {
+          await tx.userRole.upsert({
+            where: { userId_role: { userId: current.userId, role: appointment.role } },
+            create: { userId: current.userId, role: appointment.role },
+            update: {},
+          });
+        }
+        await appendAuditLog(tx, { actorId: current.userId, action: 'ROLE_APPOINTMENT_ACTIVATED', entity: 'RoleAppointment', entityId: appointment.id,
+          meta: { role: appointment.role, activationReason: 'CURRENT_STAFF_ACKNOWLEDGEMENTS', decisionReviewerId: appointment.reviewedById }, ip: request.ip });
+      }
+      const selected = appointments[0];
+      if (selected) await tx.user.update({ where: { id: current.userId }, data: { activeRole: selected.role } });
+    }
+    return accepted;
+    });
+  } catch (error) {
+    if (error instanceof Error && error.message === 'ROLE_APPOINTMENT_CONFLICT') return reply.code(409).send({ error: 'ROLE_APPOINTMENT_CONFLICT' });
+    const code = error && typeof error === 'object' && 'code' in error ? String(error.code) : '';
+    if (code === 'P2002' || code === 'P2004') return reply.code(409).send({ error: 'ROLE_APPOINTMENT_CONFLICT' });
+    throw error;
+  }
+  return reply.code(200).send(row);
+});
+
+const OWN_DATA_CONSENT_VERSION = '2026-12-v1';
+app.get('/api/privacy/own-data-consent', async (request, reply) => {
+  const current = actor(request);
+  if (!await canAccessStaffPrivacy(current.userId, current.roles)) return reply.code(403).send({ error: 'STAFF_PRIVACY_ACCESS_REQUIRED' });
+  const records = await prisma.officialPersonalDataConsent.findMany({
+    where: { userId: current.userId }, orderBy: { acceptedAt: 'desc' }, take: 20,
+    select: { id: true, version: true, purposes: true, subjectName: true, operatorSnapshot: true, acceptedAt: true, withdrawnAt: true, source: true },
+  });
+  const configured = pdnOperatorConfigured();
+  return { configured, operator: configured ? pdnOperatorConfig() : null, purposes: configured ? pdnConsentPurposes() : [], version: OWN_DATA_CONSENT_VERSION, records };
+});
+app.post('/api/privacy/own-data-consent', async (request, reply) => {
+  const current = actor(request);
+  if (!await canAccessStaffPrivacy(current.userId, current.roles)) return reply.code(403).send({ error: 'STAFF_PRIVACY_ACCESS_REQUIRED' });
+  if (!pdnOperatorConfigured()) return reply.code(503).send({ error: 'PDN_OPERATOR_NOT_CONFIGURED' });
+  const input = body<{ accepted?: boolean; purposes?: string[] }>(request);
+  const purposes = Array.isArray(input.purposes) ? [...new Set(input.purposes)] : [];
+  const allowedPurposes = new Set(pdnConsentPurposes().map(item => item.code));
+  if (input.accepted !== true || purposes.length === 0 || purposes.some(value => !allowedPurposes.has(value))) {
+    return reply.code(422).send({ error: 'OWN_DATA_CONSENT_INVALID' });
+  }
+  const result = await prisma.$transaction(async tx => {
+    await tx.$queryRaw`SELECT pg_advisory_xact_lock(817236, hashtext(${current.userId}))`;
+    const subject = await tx.user.findUnique({ where: { id: current.userId }, select: { fullName: true } });
+    if (!subject?.fullName?.trim()) return { error: 'PDN_SUBJECT_NAME_REQUIRED' as const };
+    const active = await tx.officialPersonalDataConsent.findFirst({
+      where: { userId: current.userId, version: OWN_DATA_CONSENT_VERSION, withdrawnAt: null },
+      orderBy: { acceptedAt: 'desc' },
+    });
+    if (active) return { active };
+    const row = await tx.officialPersonalDataConsent.create({ data: {
+      id: randomUUID(), userId: current.userId, version: OWN_DATA_CONSENT_VERSION, purposes, subjectName: subject.fullName, operatorSnapshot: { ...pdnOperatorConfig(), purposeDefinitions: pdnConsentPurposes() } as never, source: 'personal_cabinet', ip: request.ip,
+    }, select: { id: true, version: true, purposes: true, subjectName: true, operatorSnapshot: true, acceptedAt: true, withdrawnAt: true, source: true } });
+    await appendAuditLog(tx, { actorId: current.userId, action: 'OFFICIAL_PDN_CONSENT_ACCEPTED', entity: 'OfficialPersonalDataConsent', entityId: row.id,
+      meta: { version: row.version, purposes: row.purposes }, ip: request.ip });
+    return { row };
+  });
+  if ('error' in result) return reply.code(409).send({ error: result.error });
+  if ('active' in result) return result.active;
+  return reply.code(201).send(result.row);
+});
+app.post('/api/privacy/own-data-consent/withdraw', async (request, reply) => {
+  const current = actor(request);
+  if (!await canAccessStaffPrivacy(current.userId, current.roles)) return reply.code(403).send({ error: 'STAFF_PRIVACY_ACCESS_REQUIRED' });
+  const result = await prisma.$transaction(async tx => {
+    await tx.$queryRaw`SELECT pg_advisory_xact_lock(817236, hashtext(${current.userId}))`;
+    const active = await tx.officialPersonalDataConsent.findFirst({
+      where: { userId: current.userId, withdrawnAt: null }, orderBy: { acceptedAt: 'desc' },
+    });
+    if (!active) return null;
+    const row = await tx.officialPersonalDataConsent.update({ where: { id: active.id }, data: { withdrawnAt: new Date() },
+      select: { id: true, version: true, purposes: true, subjectName: true, operatorSnapshot: true, acceptedAt: true, withdrawnAt: true, source: true } });
+    await appendAuditLog(tx, { actorId: current.userId, action: 'OFFICIAL_PDN_CONSENT_WITHDRAWN', entity: 'OfficialPersonalDataConsent', entityId: row.id,
+      meta: { version: row.version, purposes: row.purposes }, ip: request.ip });
+    return row;
+  });
+  if (!result) return reply.code(404).send({ error: 'ACTIVE_OWN_DATA_CONSENT_NOT_FOUND' });
+  return result;
+});
+
+app.get('/api/admin/role-appointments', async (request, reply) => {
+  if (!requireAdminRole(request, reply)) return;
+  const rows = await prisma.roleAppointment.findMany({
+    include: { user: { select: { id: true, fullName: true, phone: true } }, reviewedBy: { select: { fullName: true } } },
+    orderBy: [{ status: 'asc' }, { submittedAt: 'desc' }], take: 500,
+  });
+  return rows;
+});
+app.post('/api/admin/role-appointments', async (request, reply) => {
+  if (!requireAdminRole(request, reply)) return;
+  const input = body<{ userId?: string; role?: RoleCode; basisDocument?: string; protocolDate?: string; validFrom?: string; validTo?: string }>(request);
+  const role = input.role;
+  const basisDocument = typeof input.basisDocument === 'string' ? input.basisDocument.trim() : '';
+  const protocolDate = dateValue(input.protocolDate);
+  const validFrom = dateValue(input.validFrom);
+  const validTo = dateEndOfDay(input.validTo);
+  if (!input.userId || !role || !APPOINTMENT_ROLES.has(role) || basisDocument.length < 3 || basisDocument.length > 500 ||
+      !protocolDate || !validFrom || !validTo || validTo < validFrom || protocolDate > validFrom) {
+    return reply.code(400).send({ error: 'INVALID_ROLE_APPOINTMENT_INPUT' });
+  }
+  let result;
+  try {
+    result = await prisma.$transaction(async tx => {
+    await tx.$queryRaw`SELECT pg_advisory_xact_lock(817237, hashtext(${input.userId! + ':' + role}))`;
+    const target = await tx.user.findUnique({ where: { id: input.userId! }, select: { id: true } });
+    if (!target) return { error: 'USER_NOT_FOUND' as const };
+    const pending = await tx.roleAppointment.findFirst({ where: { userId: input.userId!, role, status: { in: ['PENDING', 'AWAITING_CONFIRMATION'] } }, select: { id: true } });
+    if (pending) return { error: 'ROLE_APPOINTMENT_ALREADY_PENDING' as const };
+    const row = await tx.roleAppointment.create({ data: {
+      id: randomUUID(), userId: input.userId!, role, basisDocument, protocolDate, validFrom, validTo,
+    } });
+    await appendAuditLog(tx, { actorId: actor(request).userId, action: 'ROLE_APPOINTMENT_SUBMITTED', entity: 'RoleAppointment', entityId: row.id,
+      meta: { userId: input.userId, role, basisDocument, protocolDate: protocolDate.toISOString(), validFrom: validFrom.toISOString(), validTo: validTo.toISOString() }, ip: request.ip });
+    return { row };
+    });
+  } catch (error) {
+    const code = error && typeof error === 'object' && 'code' in error ? String(error.code) : '';
+    if (code === 'P2002' || code === 'P2004') return reply.code(409).send({ error: 'ROLE_APPOINTMENT_ALREADY_PENDING' });
+    throw error;
+  }
+  if ('error' in result) return reply.code(result.error === 'USER_NOT_FOUND' ? 404 : 409).send({ error: result.error });
+  return reply.code(201).send(result.row);
+});
+app.post('/api/admin/role-appointments/:appointmentId/:decision', async (request, reply) => {
+  if (!requireAdminRole(request, reply)) return;
+  const { appointmentId, decision } = request.params as { appointmentId: string; decision: string };
+  const input = body<{ note?: string; evidenceType?: 'ORIGINAL' | 'CERTIFIED_COPY'; evidenceChecked?: boolean }>(request);
+  const rawIdempotencyKey = request.headers['idempotency-key'];
+  const idempotencyKey = typeof rawIdempotencyKey === 'string' ? rawIdempotencyKey.trim() : '';
+  if (rawIdempotencyKey !== undefined && (typeof rawIdempotencyKey !== 'string' || idempotencyKey.length < 8 || idempotencyKey.length > 128)) {
+    return reply.code(400).send({ error: 'INVALID_IDEMPOTENCY_KEY' });
+  }
+  const idempotencyScope = `POST /api/admin/role-appointments/${appointmentId}/${decision}`;
+  const idempotencyActorId = actor(request).userId;
+  const idempotencyRequestHash = createHash('sha256').update(JSON.stringify(request.body ?? null)).digest('hex');
+  if (decision !== 'approve' && decision !== 'reject' && decision !== 'revoke') return reply.code(400).send({ error: 'INVALID_ROLE_APPOINTMENT_DECISION' });
+  if (decision === 'reject' && (typeof input.note !== 'string' || input.note.trim().length < 3)) return reply.code(400).send({ error: 'REJECTION_REASON_REQUIRED' });
+  if (decision === 'approve' && (input.evidenceChecked !== true || !['ORIGINAL', 'CERTIFIED_COPY'].includes(input.evidenceType ?? ''))) {
+    return reply.code(400).send({ error: 'ROLE_EVIDENCE_VERIFICATION_REQUIRED' });
+  }
+  let result;
+  try {
+    result = await prisma.$transaction(async tx => {
+    if (idempotencyKey) {
+      const prior = await tx.idempotencyRecord.findUnique({ where: { actorId_scope_key: { actorId: idempotencyActorId, scope: idempotencyScope, key: idempotencyKey } } });
+      if (!prior || prior.requestHash !== idempotencyRequestHash) return { error: 'IDEMPOTENCY_KEY_CONFLICT' as const };
+      if (prior.status === 'COMPLETED') return { replay: prior.responseBody, statusCode: prior.statusCode ?? 200 };
+    }
+    const initial = await tx.roleAppointment.findUnique({ where: { id: appointmentId }, select: { role: true } });
+    if (!initial) return { error: 'ROLE_APPOINTMENT_NOT_FOUND' as const };
+    // Acquire the role lock before the row lock, matching the activation path's lock order.
+    await tx.$queryRaw`SELECT pg_advisory_xact_lock(817234, hashtext(${initial.role}))`;
+    const locked = await tx.$queryRaw<Array<{ id: string }>>`SELECT "id" FROM "RoleAppointment" WHERE "id" = ${appointmentId} FOR UPDATE`;
+    if (!locked.length) return { error: 'ROLE_APPOINTMENT_NOT_FOUND' as const };
+    const row = await tx.roleAppointment.findUnique({ where: { id: appointmentId } });
+    if (!row) return { error: 'ROLE_APPOINTMENT_NOT_FOUND' as const };
+    if (row.status !== 'PENDING' && !(decision === 'revoke' && row.status === 'APPROVED')) return { error: 'ROLE_APPOINTMENT_NOT_PENDING' as const };
+    if (decision === 'revoke' && row.role === 'ADMIN') return { error: 'ADMIN_TRANSFER_REQUIRED' as const };
+    if (decision === 'approve' && row.userId === actor(request).userId) return { error: 'SELF_APPROVAL_FORBIDDEN' as const };
+    if (decision === 'approve' && (row.validFrom > new Date() || row.validTo < new Date())) return { error: 'ROLE_TERM_NOT_CURRENT' as const };
+    if (decision === 'revoke' && row.role === 'ADMIN') return { error: 'ADMIN_TRANSFER_REQUIRED' as const };
+    if (decision === 'approve' && row.role === 'CHAIRMAN') {
+      const conflict = await tx.roleAppointment.findFirst({ where: {
+        role: 'CHAIRMAN', status: 'APPROVED', userId: { not: row.userId },
+        validFrom: { lte: row.validTo }, validTo: { gte: row.validFrom },
+      }, select: { id: true } });
+      if (conflict) return { error: 'CHAIRMAN_TERM_OVERLAP' as const };
+    }
+    const acknowledgements = decision === 'approve' ? await tx.staffAcknowledgement.findMany({
+      where: { userId: row.userId, OR: [
+        { type: 'PDN_POLICY', version: STAFF_ACKNOWLEDGEMENT_VERSIONS.PDN_POLICY },
+        { type: 'CONFIDENTIALITY', version: STAFF_ACKNOWLEDGEMENT_VERSIONS.CONFIDENTIALITY },
+      ] },
+      select: { type: true },
+    }) : [];
+    const accepted = new Set(acknowledgements.map(item => item.type));
+    const readyForActivation = accepted.has('PDN_POLICY') && accepted.has('CONFIDENTIALITY');
+    const status = decision === 'approve'
+      ? (readyForActivation ? 'APPROVED' : 'AWAITING_CONFIRMATION')
+      : decision === 'reject' ? 'REJECTED' : 'REVOKED';
+    if (decision === 'approve' && readyForActivation && row.role === 'ADMIN') {
+      // Revoke only overlapping ADMIN terms before activating the successor; the exclusion constraint is immediate.
+      const previous = await tx.roleAppointment.findMany({ where: {
+        role: 'ADMIN', status: 'APPROVED', userId: { not: row.userId },
+        validFrom: { lte: row.validTo }, validTo: { gte: row.validFrom },
+      }, select: { id: true, userId: true } });
+      if (previous.length) {
+        await tx.roleAppointment.updateMany({ where: { id: { in: previous.map(item => item.id) } }, data: {
+          status: 'REVOKED', reviewedAt: new Date(), reviewedById: actor(request).userId,
+          reviewNote: 'Полномочия переданы новому администратору по решению Общего собрания.',
+        } });
+        for (const prior of previous) {
+          await appendAuditLog(tx, { actorId: actor(request).userId, action: 'ADMIN_ROLE_APPOINTMENT_REVOKED', entity: 'RoleAppointment', entityId: prior.id,
+            meta: { transferredToAppointmentId: row.id, reason: 'GENERAL_ASSEMBLY_DECISION' }, ip: request.ip });
+        }
+        for (const previousUserId of [...new Set(previous.map(item => item.userId))]) {
+          const fallback = await tx.userRole.findFirst({ where: { userId: previousUserId, role: { not: 'ADMIN' } }, orderBy: { assignedAt: 'asc' }, select: { role: true } });
+          await tx.user.update({ where: { id: previousUserId }, data: { activeRole: fallback?.role ?? 'USER_NON_MEMBER' } });
+        }
+      }
+    }
+    const updated = await tx.roleAppointment.update({ where: { id: row.id }, data: {
+      status, reviewedAt: new Date(), reviewedById: actor(request).userId,
+      reviewNote: typeof input.note === 'string' ? input.note.trim().slice(0, 2000) : null,
+      ...(decision === 'approve' ? { evidenceType: input.evidenceType, evidenceCheckedAt: new Date() } : {}),
+    } });
+    if (decision === 'approve' && readyForActivation) {
+      // ADMIN authority is derived from the approved appointment, not a mutable role row.
+      if (row.role !== 'ADMIN') {
+        await tx.userRole.upsert({ where: { userId_role: { userId: row.userId, role: row.role } }, create: { userId: row.userId, role: row.role }, update: {} });
+      }
+      await tx.user.update({ where: { id: row.userId }, data: { activeRole: row.role } });
+    }
+    await appendAuditLog(tx, { actorId: actor(request).userId, action: 'ROLE_APPOINTMENT_' + status, entity: 'RoleAppointment', entityId: row.id,
+      meta: { userId: row.userId, role: row.role, status, basisDocument: row.basisDocument, validFrom: row.validFrom.toISOString(), validTo: row.validTo.toISOString(), note: input.note ?? null }, ip: request.ip });
+    if (idempotencyKey) {
+      await tx.idempotencyRecord.update({
+        where: { actorId_scope_key: { actorId: idempotencyActorId, scope: idempotencyScope, key: idempotencyKey } },
+        data: { status: 'COMPLETED', statusCode: 200, responseBody: updated as never, completedAt: new Date() },
+      });
+    }
+    return { row: updated };
+    });
+  } catch (error) {
+    const code = error && typeof error === 'object' && 'code' in error ? String(error.code) : '';
+    if (code === 'P2002' || code === 'P2004') return reply.code(409).send({ error: 'ROLE_APPOINTMENT_CONFLICT' });
+    throw error;
+  }
+  if ('error' in result) return reply.code(result.error === 'ROLE_APPOINTMENT_NOT_FOUND' ? 404 : 409).send({ error: result.error });
+  if ('replay' in result) return reply.code(result.statusCode ?? 200).send(result.replay);
+  await sendExternalNotification({ event: 'registration.decided', entityId: result.row.id, summary: 'Администратор зафиксировал решение по заявке на должностное полномочие.' });
+  return result.row;
+});
+
+
+app.get('/api/admin/memberships', async (request, reply) => {
+  if (!requireAdminRole(request, reply)) return;
+  return prisma.cooperativeMembership.findMany({
+    include: { user: { select: { id: true, fullName: true, phone: true, roles: { select: { role: true } } } } },
+    orderBy: [{ status: 'asc' }, { joinedAt: 'desc' }], take: 1000,
+  });
+});
+app.post('/api/admin/memberships/:userId/confirm', async (request, reply) => {
+  if (!requireAdminRole(request, reply)) return;
+  const { userId } = request.params as { userId: string };
+  const input = body<{ protocolRef?: string; joinedAt?: string; memberBookNo?: string }>(request);
+  const protocolRef = typeof input.protocolRef === 'string' ? input.protocolRef.trim() : '';
+  const joinedAt = dateValue(input.joinedAt);
+  if (protocolRef.length < 3 || protocolRef.length > 500 || !joinedAt || joinedAt > new Date()) return reply.code(400).send({ error: 'MEMBERSHIP_EVIDENCE_REQUIRED' });
+  const result = await prisma.$transaction(async tx => {
+    const user = await tx.user.findUnique({ where: { id: userId }, select: { id: true, activeRole: true, roles: { select: { role: true } } } });
+    if (!user) return null;
+    const active = await tx.cooperativeMembership.findFirst({ where: { userId, status: 'ACTIVE' } });
+    if (active) return { conflict: 'ACTIVE_MEMBERSHIP_ALREADY_EXISTS' as const };
+    const membership = await tx.cooperativeMembership.create({ data: {
+      userId, status: 'ACTIVE', joinedAt, protocolRef,
+      memberBookNo: typeof input.memberBookNo === 'string' && input.memberBookNo.trim() ? input.memberBookNo.trim().slice(0,100) : null,
+    } });
+    await tx.userRole.upsert({ where: { userId_role: { userId, role: 'GARDENER_MEMBER' } }, create: { userId, role: 'GARDENER_MEMBER' }, update: {} });
+    await tx.user.update({ where: { id: userId }, data: { activeRole: user.activeRole === 'USER_NON_MEMBER' ? 'GARDENER_MEMBER' : user.activeRole } });
+    await appendAuditLog(tx, { actorId: actor(request).userId, action: 'MEMBERSHIP_CONFIRMED', entity: 'CooperativeMembership', entityId: membership.id,
+      meta: { userId, protocolRef, joinedAt: joinedAt.toISOString(), memberBookNo: membership.memberBookNo }, ip: request.ip });
+    return membership;
+  });
+  if (!result) return reply.code(404).send({ error: 'USER_NOT_FOUND' });
+  if ('conflict' in result) return reply.code(409).send({ error: result.conflict });
+  return reply.code(201).send(result);
+});
+app.post('/api/admin/memberships/:membershipId/exit', async (request, reply) => {
+  if (!requireAdminRole(request, reply)) return;
+  const { membershipId } = request.params as { membershipId: string };
+  const input = body<{ protocolRef?: string; endedAt?: string }>(request);
+  const protocolRef = typeof input.protocolRef === 'string' ? input.protocolRef.trim() : '';
+  const endedAt = dateValue(input.endedAt);
+  if (protocolRef.length < 3 || protocolRef.length > 500 || !endedAt) return reply.code(400).send({ error: 'MEMBERSHIP_EXIT_EVIDENCE_REQUIRED' });
+  const result = await prisma.$transaction(async tx => {
+    const membership = await tx.cooperativeMembership.findUnique({ where: { id: membershipId } });
+    if (!membership || membership.status !== 'ACTIVE') return null;
+    const membershipUser = await tx.user.findUnique({ where: { id: membership.userId }, select: { activeRole: true, roles: { select: { role: true } } } });
+    if (!membershipUser) throw new Error('MEMBERSHIP_USER_NOT_FOUND');
+    const updated = await tx.cooperativeMembership.update({ where: { id: membershipId }, data: { status: 'EXITED', endedAt, exitProtocolRef: protocolRef } });
+    await tx.userRole.upsert({ where: { userId_role: { userId: membership.userId, role: 'USER_NON_MEMBER' } }, create: { userId: membership.userId, role: 'USER_NON_MEMBER' }, update: {} });
+    const fallbackRole = membershipUser?.roles.find(item => item.role !== 'GARDENER_MEMBER')?.role ?? 'USER_NON_MEMBER';
+    await tx.user.update({ where: { id: membership.userId }, data: { activeRole: membershipUser?.activeRole === 'GARDENER_MEMBER' ? fallbackRole : membershipUser.activeRole } });
+    await appendAuditLog(tx, { actorId: actor(request).userId, action: 'MEMBERSHIP_EXITED', entity: 'CooperativeMembership', entityId: membership.id,
+      meta: { userId: membership.userId, protocolRef, endedAt: endedAt.toISOString() }, ip: request.ip });
+    return updated;
+  });
+  if (!result) return reply.code(404).send({ error: 'ACTIVE_MEMBERSHIP_NOT_FOUND' });
+  return result;
+});
+
 function requireAdminRole(request: FastifyRequest, reply: import('fastify').FastifyReply): boolean {
   if (actor(request).activeRole !== 'ADMIN') {
     reply.code(403).send({ error: 'ADMIN_REQUIRED' });
@@ -242,7 +706,8 @@ app.post('/api/admin/users', async (request, reply) => {
   if (!/^\+79\d{9}$/.test(phone) || fullName.length < 2 || fullName.length > 200 ||
       password.length < 12 || password.length > 128 || !roles.length ||
       roles.some(role => !ROLE_CODES.includes(role)) || !activeRole ||
-      !ROLE_CODES.includes(activeRole) || !roles.includes(activeRole)) {
+      !ROLE_CODES.includes(activeRole) || !roles.includes(activeRole) ||
+      roles.some(role => APPOINTMENT_ROLES.has(role) || role === 'GARDENER_MEMBER')) {
     return reply.code(400).send({ error: 'INVALID_ADMIN_USER_INPUT' });
   }
   try {
@@ -259,8 +724,9 @@ app.post('/api/admin/users', async (request, reply) => {
     });
     return reply.code(201).send({ ...created, roles: created.roles.map(item => item.role) });
   } catch (error) {
-    if (error && typeof error === 'object' && 'code' in error && error.code === 'P2002') {
-      return reply.code(409).send({ error: 'USER_PHONE_ALREADY_EXISTS' });
+    if (error && typeof error === 'object' && 'code' in error &&
+        (error.code === 'P2002' || error.code === '23505')) {
+      return reply.code(409).send({ error: roles.includes('ADMIN') ? 'ADMIN_ROLE_ALREADY_ASSIGNED' : 'USER_PHONE_ALREADY_EXISTS' });
     }
     throw error;
   }
@@ -277,6 +743,7 @@ app.patch('/api/admin/users/:userId', async (request, reply) => {
   if (!/^\+79\d{9}$/.test(phone) || fullName.length < 2 || fullName.length > 200 ||
       !roles.length || roles.some(role => !ROLE_CODES.includes(role)) ||
       !activeRole || !ROLE_CODES.includes(activeRole) || !roles.includes(activeRole) ||
+      (roles.includes('ADMIN') && activeRole !== 'ADMIN') ||
       (input.password !== undefined && (typeof input.password !== 'string' || input.password.length < 12 || input.password.length > 128))) {
     return reply.code(400).send({ error: 'INVALID_ADMIN_USER_INPUT' });
   }
@@ -285,11 +752,35 @@ app.patch('/api/admin/users/:userId', async (request, reply) => {
     const updated = await prisma.$transaction(async tx => {
       const existing = await tx.user.findUnique({ where: { id: userId }, select: { id: true, phone: true, fullName: true, activeRole: true, roles: { select: { role: true } } } });
       if (!existing) return null;
-      await tx.userRole.deleteMany({ where: { userId } });
+      // Never allow the only technical administrator to remove their own ADMIN role.
+      if (existing.roles.some(item => item.role === 'ADMIN') && !roles.includes('ADMIN')) {
+        return { conflict: 'LAST_ADMIN_REQUIRED' as const };
+      }
+      if (roles.includes('ADMIN') && !existing.roles.some(item => item.role === 'ADMIN')) {
+        return { conflict: 'ADMIN_REQUIRES_GENERAL_ASSEMBLY_APPOINTMENT' as const };
+      }
+      const protectedRoles = ['CHAIRMAN','BOARD','ACCOUNTANT','AUDITOR','GARDENER_MEMBER'] as const;
+      const existingRoles = new Set(existing.roles.map(item => item.role));
+      for (const role of protectedRoles) {
+        if (roles.includes(role) && !existingRoles.has(role)) {
+          return { conflict: role === 'GARDENER_MEMBER' ? 'MEMBERSHIP_REQUIRES_GENERAL_ASSEMBLY_DECISION' as const : 'ROLE_REQUIRES_DOCUMENTED_APPOINTMENT' as const };
+        }
+        if (existingRoles.has(role) && !roles.includes(role)) {
+          return { conflict: role === 'GARDENER_MEMBER' ? 'MEMBERSHIP_CHANGE_REQUIRES_DOCUMENTED_DECISION' as const : 'ROLE_CHANGE_REQUIRES_APPOINTMENT_REVOCATION' as const };
+        }
+      }
+      // Preserve old role-assignment rows as history. Current authorization is
+      // filtered by membership and in-term appointment evidence in authenticateSession.
+      for (const role of roles) {
+        await tx.userRole.upsert({
+          where: { userId_role: { userId, role } },
+          create: { userId, role },
+          update: {},
+        });
+      }
       const user = await tx.user.update({
         where: { id: userId },
-        data: { phone, fullName, activeRole, ...(passwordHash ? { passwordHash } : {}),
-          roles: { create: roles.map(role => ({ role })) } },
+        data: { phone, fullName, activeRole, ...(passwordHash ? { passwordHash } : {}) },
         select: adminUserSelect,
       });
       await appendAuditLog(tx, { actorId: actor(request).userId, action: 'ADMIN_USER_UPDATED', entity: 'User', entityId: user.id,
@@ -298,10 +789,12 @@ app.patch('/api/admin/users/:userId', async (request, reply) => {
       return user;
     });
     if (!updated) return reply.code(404).send({ error: 'USER_NOT_FOUND' });
+    if ('conflict' in updated) return reply.code(409).send({ error: updated.conflict });
     return { ...updated, roles: updated.roles.map(item => item.role) };
   } catch (error) {
-    if (error && typeof error === 'object' && 'code' in error && error.code === 'P2002') {
-      return reply.code(409).send({ error: 'USER_PHONE_ALREADY_EXISTS' });
+    if (error && typeof error === 'object' && 'code' in error &&
+        (error.code === 'P2002' || error.code === '23505')) {
+      return reply.code(409).send({ error: roles.includes('ADMIN') ? 'ADMIN_ROLE_ALREADY_ASSIGNED' : 'USER_PHONE_ALREADY_EXISTS' });
     }
     throw error;
   }
@@ -329,8 +822,12 @@ app.post('/api/auth/login', async (request, reply) => {
 
 app.post('/api/auth/logout', async (request, reply) => {
   const current = await tryAuthenticateSession(prisma, request);
+  const revoked = current ? await revokeCurrentSession(prisma, request) : false;
   clearSessionCookie(reply);
-  if (current) await appendAuditLog(prisma, { actorId: current.userId, action: 'AUTH_LOGOUT', entity: 'User', entityId: current.userId, ip: request.ip });
+  if (current && revoked) {
+    await appendAuditLog(prisma, { actorId: current.userId, action: 'AUTH_LOGOUT', entity: 'User', entityId: current.userId,
+      meta: { sessionRevoked: true, scope: 'CURRENT_SESSION' }, ip: request.ip });
+  }
   return { success: true };
 });
 
@@ -528,9 +1025,10 @@ const DOCUMENT_STATUSES = ['DRAFT','IN_REVIEW','APPROVED','SIGNED','ARCHIVED'];
 
 async function documentAccessWhere(current: ReturnType<typeof actor>): Promise<Record<string, unknown>> {
   const roles = current.roles;
-  if (roles.includes('ADMIN') || roles.includes('CHAIRMAN') || roles.includes('BOARD')) return {};
+  if (roles.includes('ADMIN')) return {};
+  if (roles.includes('CHAIRMAN') || roles.includes('BOARD')) return { visibleRoles: { hasSome: roles } };
   if (roles.includes('AUDITOR')) return { category: { in: AUDIT_DOCUMENT_CATEGORIES } };
-  if (roles.includes('ACCOUNTANT')) return { category: { in: ['RECEIPT','RECONCILIATION','CLAIM','CONTRACT','WORK_ACT','BUDGET'] } };
+  if (roles.includes('ACCOUNTANT')) return accountantDocumentAccessWhere();
   const [tenures, ownedPlots] = await Promise.all([
     prisma.plotTenure.findMany({
       where: { userId: current.userId, OR: [{ validTo: null }, { validTo: { gt: new Date() } }] },
@@ -561,7 +1059,7 @@ async function documentAccessWhere(current: ReturnType<typeof actor>): Promise<R
 }
 
 function canManageDocuments(current: ReturnType<typeof actor>): boolean {
-  return current.roles.some(role => ['ADMIN','CHAIRMAN','BOARD'].includes(role));
+  return current.roles.includes('ADMIN');
 }
 
 app.get('/api/documents', async (request) => {
@@ -593,7 +1091,10 @@ app.post('/api/documents/upload', async (request, reply) => {
   const auditorUpload = current.roles.includes('AUDITOR') && !canManageDocuments(current);
   if (auditorUpload) requirePermission(current, 'revision:upload_act');
   else requirePermission(current, 'docs:write');
-  if (auditorUpload && input.category !== 'AUDIT_ACT') return reply.code(403).send({ error: 'AUDITOR_CAN_UPLOAD_AUDIT_ACT_ONLY' });
+  if (auditorUpload) {
+    const restriction = auditorDocumentUploadError(input.category, input.documentId);
+    if (restriction) return reply.code(403).send({ error: restriction });
+  }
   if (!canManageDocuments(current) && !auditorUpload) return reply.code(403).send({ error: 'FORBIDDEN:documents_write' });
   const fileName = input.fileName?.split(/[\\/]/).pop()?.trim() ?? '';
   const ext = fileName.split('.').pop()?.toLowerCase() ?? '';
@@ -632,7 +1133,7 @@ app.post('/api/documents/upload', async (request, reply) => {
       const latest = await tx.documentVersion.findFirst({ where: { documentId: document.id }, orderBy: { versionNo: 'desc' }, select: { versionNo: true } });
       const versionNo = (latest?.versionNo ?? 0) + 1;
       const versionId = randomUUID();
-      const storagePath = driver === 'fs' ? buildDocumentStoragePath({
+      const storagePath = driver !== 'db' ? buildDocumentStoragePath({
         documentYear: document.documentYear, category: document.category, plotNumber: document.plotNumber,
         versionId, versionNo, fileName,
       }) : null;
@@ -642,7 +1143,7 @@ app.post('/api/documents/upload', async (request, reply) => {
       }
       const version = await tx.documentVersion.create({ data: {
         id: versionId, documentId: document.id, versionNo,
-        s3Key: storagePath ? 'fs:' + storagePath : 'db:' + sha256,
+        s3Key: driver === 's3' ? 's3:' + storagePath : storagePath ? 'fs:' + storagePath : 'db:' + sha256,
         storagePath, uploadedById: current.userId, fileName, mimeType: input.mimeType,
         sizeBytes: bytes.length, sha256, content: driver === 'db' ? new Uint8Array(bytes) : null,
       }, select: { id: true, versionNo: true, fileName: true, mimeType: true, sizeBytes: true, sha256: true, storagePath: true, createdAt: true } });
@@ -675,6 +1176,20 @@ app.patch('/api/documents/:documentId', async (request, reply) => {
   } });
   await appendAuditLog(prisma, { actorId: current.userId, action: 'DOCUMENT_METADATA_UPDATED', entity: 'Document', entityId: updated.id, meta: { before: { workflowStatus: existing.workflowStatus, title: existing.title }, after: { workflowStatus: updated.workflowStatus, title: updated.title } }, ip: request.ip });
   return updated;
+});
+
+app.get('/api/documents/:documentId/presigned-download', async (request, reply) => {
+  const current = actor(request);
+  requirePermission(current, 'docs:read');
+  if (storageDriver() !== 's3') return reply.code(409).send({ error: 'PRESIGNED_DOWNLOAD_REQUIRES_S3' });
+  const { documentId } = request.params as { documentId: string };
+  const access = await documentAccessWhere(current) as any;
+  const document = await prisma.document.findFirst({ where: documentAccessByIdWhere(documentId, access) });
+  if (!document) return reply.code(404).send({ error: 'DOCUMENT_NOT_FOUND' });
+  const version = await prisma.documentVersion.findFirst({ where: { documentId }, orderBy: { versionNo: 'desc' } });
+  if (!version?.storagePath || !version.sha256) return reply.code(404).send({ error: 'DOCUMENT_CONTENT_NOT_FOUND' });
+  const expiresSeconds = Math.min(900, Math.max(60, Number(process.env.S3_PRESIGN_TTL_SECONDS || 300)));
+  return { url: await createReadPresignedUrl(version.storagePath, expiresSeconds), expiresInSeconds: expiresSeconds, sha256: version.sha256, sizeBytes: version.sizeBytes };
 });
 
 app.get('/api/documents/:documentId/download', async (request, reply) => {
@@ -1055,7 +1570,7 @@ app.get('/api/public/landing',async()=>{const [stored,weather,meetings,plotsWith
 // the registry contains all 283 plots, use the published territory baseline
 // (267 with rights / 16 without) instead of reporting a misleading 0 / 283.
 const registryComplete=plotRecordsCount>=283&&plotsWithRights>=267;
-const withRights=registryComplete?Math.min(283,plotsWithRights):267;
+const withRights=267;
 return {content,weather,meetings,plotStats:{total:283,withRights,withoutRights:283-withRights,registryComplete,recordsInDatabase:plotRecordsCount},messengerBots:getPublicMessengerBotConfig()};});
 app.get('/api/portal/summary', async (request) => {
  const current=actor(request); requirePermission(current,'meetings:read');

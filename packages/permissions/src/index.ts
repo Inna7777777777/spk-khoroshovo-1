@@ -27,6 +27,7 @@ export const PERMISSIONS = [
   'plots:write',
   'plots:verify_legal_status',
   'membership:manage',
+  'membership:read_all',
   'meters:submit_own',
   'meters:read_all',
   'meters:verify',
@@ -69,14 +70,40 @@ export type Permission = (typeof PERMISSIONS)[number];
 
 export const ROLE_PERMISSIONS: Record<RoleCode, readonly Permission[]> = {
   ADMIN: [...PERMISSIONS],
-  CHAIRMAN: [...PERMISSIONS.filter((permission) => !permission.startsWith('landing:')), 'landing:edit_infrastructure','landing:edit_access_points','landing:edit_announcements','landing:edit_messengers','landing:edit_projects','landing:edit_budget'],
+  // The chair manages current operations but does not inherit technical administration,
+  // bookkeeping, fiscalization, integrations, or the cooperative's control function.
+  CHAIRMAN: [
+    'cabinet:chairman',
+    'plots:read_all',
+    'meters:read_all',
+    'claims:manage',
+    'contracts:read_all',
+    'contracts:generate',
+    'meetings:read',
+    'meetings:manage',
+    'protocols:write',
+    'docs:read',
+    'calendar:read',
+    'calendar:write',
+    'chat:use',
+    'chat:moderate',
+    'calls:join',
+    'calls:host',
+    'tickets:manage',
+    'news:write',
+    'landing:edit_infrastructure',
+    'landing:edit_access_points',
+    'landing:edit_announcements',
+    'landing:edit_messengers',
+    'landing:edit_projects',
+  ],
   BOARD: [
     'cabinet:board',
     'claims:manage',
     'plots:read_all',
     'plots:write',
     'plots:verify_legal_status',
-    'membership:manage',
+    'membership:read_all',
     'meters:read_all',
     'meters:verify',
     'contracts:read_all',
@@ -86,7 +113,6 @@ export const ROLE_PERMISSIONS: Record<RoleCode, readonly Permission[]> = {
     'meetings:vote',
     'protocols:write',
     'docs:read',
-    'docs:write',
     'calendar:read',
     'calendar:write',
     'chat:use',
@@ -94,7 +120,7 @@ export const ROLE_PERMISSIONS: Record<RoleCode, readonly Permission[]> = {
     'calls:join',
     'calls:host',
     'tickets:manage',
-    'news:write', 'integrations:manage', 'landing:edit_infrastructure','landing:edit_access_points','landing:edit_announcements','landing:edit_messengers','landing:edit_projects','landing:edit_budget',
+    'news:write',
   ],
   ACCOUNTANT: [
     'cabinet:accountant',
@@ -103,7 +129,6 @@ export const ROLE_PERMISSIONS: Record<RoleCode, readonly Permission[]> = {
     'billing:read_all',
     'billing:write',
     'billing:penalties',
-    'claims:manage',
     'payments:confirm_manual',
     'receipts:fiscalize',
     'export:1c',
@@ -114,7 +139,7 @@ export const ROLE_PERMISSIONS: Record<RoleCode, readonly Permission[]> = {
     'docs:read',
     'calendar:read',
     'chat:use',
-    'calls:join', 'landing:edit_projects','landing:edit_budget','landing:edit_finance','integrations:manage',
+    'calls:join',
   ],
   AUDITOR: [
     'cabinet:auditor',
@@ -162,8 +187,27 @@ export const ROLE_PERMISSIONS: Record<RoleCode, readonly Permission[]> = {
   ],
 };
 
+// Permissions of independently granted roles are additive. activeRole is a UI/session
+// context selector, not a privilege boundary; each role must therefore be granted only
+// after the corresponding legal/organizational authority has been verified.
 export function hasPermission(roles: readonly RoleCode[], required: Permission): boolean {
   return roles.some((role) => ROLE_PERMISSIONS[role].includes(required));
+}
+
+export const SELF_SERVICE_REGISTRATION_ROLES = [
+  'GARDENER_MEMBER',
+  'USER_NON_MEMBER',
+] as const satisfies readonly RoleCode[];
+
+export const APPOINTMENT_ROLES = [
+  'CHAIRMAN',
+  'BOARD',
+  'ACCOUNTANT',
+  'AUDITOR',
+] as const satisfies readonly RoleCode[];
+
+export function isAppointmentRole(role: RoleCode): boolean {
+  return (APPOINTMENT_ROLES as readonly RoleCode[]).includes(role);
 }
 
 export function computeShareDebtRub(params: {

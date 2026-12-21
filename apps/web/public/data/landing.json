@@ -8,7 +8,6 @@
     "kpp": "772401001",
     "okpo": "04404906",
     "okved": "68.32.2",
-    "charterApprovedAt": "29.08.2016 (протокол № 2016-1)",
     "cadastralArray": "50:34:0010510:677",
     "planningOrder": "Распоряжение Минстройкомплекса МО от 13.11.2015 № П09/2075"
   },
@@ -84,10 +83,12 @@
   ],
   "documents": [
     {
-      "id": "ustav-2016-1",
-      "title": "Устав СПК «ХОРОШОВО-1» (протокол № 2016-1 от 29.08.2016, рег. 05.09.2016, 24 стр.)",
-      "fileName": "Файл оригинала пока не размещён; можно запросить у правления",
-      "path": ""
+      "id": "ustav-current",
+      "title": "Устав СПК «ХОРОШОВО-1» — действующая редакция (PDF)",
+      "fileName": "ustav-spk-khoroshovo-1.pdf",
+      "path": "https://raw.githubusercontent.com/Inna7777777777/spk-khoroshovo-1/main/docs/legal/ustav-spk-khoroshovo-1.pdf",
+      "category": "legal",
+      "isPublic": true
     },
     {
       "id": "gir-bo-anonymized-2026",

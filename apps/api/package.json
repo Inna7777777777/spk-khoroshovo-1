@@ -21,7 +21,7 @@
     "bcryptjs": "^2.4.3",
     "livekit-server-sdk": "^2.20.2",
     "@spk/config": "workspace:*",
-    "nodemailer": "^6.9.16"
+    "nodemailer": "^10.1.4"
   },
   "devDependencies": {
     "@types/node": "^22.10.2",

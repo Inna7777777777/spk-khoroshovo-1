@@ -31,11 +31,14 @@ jobs:
       - name: Check out SHA-256 repository
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          CHECKOUT_REF: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
+          set -Eeuo pipefail
           git init --object-format=sha256 .
           git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}.git"
-          git fetch --depth=1 origin "refs/heads/${{ github.event_name == 'pull_request' && github.head_ref || github.ref_name || 'main' }}"
+          git fetch --depth=1 origin "$CHECKOUT_REF"
           git checkout --force FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$CHECKOUT_REF"
 
       - name: Set up Node.js
         uses: actions/setup-node@v7
@@ -49,7 +52,7 @@ jobs:
           version: 9.15.0
 
       - name: Install workspace dependencies
-        run: pnpm install --no-frozen-lockfile
+        run: pnpm install --frozen-lockfile
 
       - name: Format Prisma schema and show changes
         shell: bash
@@ -128,3 +131,9 @@ jobs:
           END
           $$;
           SQL
+
+      - name: Verify full PostgreSQL dump and isolated restore
+        run: bash deploy/scripts/test-postgres-backup-restore.sh
+
+      - name: Verify concurrent appointment and idempotency constraints
+        run: bash deploy/scripts/test-role-appointment-concurrency.sh
