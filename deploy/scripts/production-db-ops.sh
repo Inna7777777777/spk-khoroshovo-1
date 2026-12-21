@@ -119,9 +119,19 @@ backup() {
 
   # Retention is applied only to completed encrypted backup pairs older than the
   # configured minimum age. Recent backups are never eligible for rotation.
-  local cutoff_epoch object_date object_epoch object_key
+  local cutoff_epoch object_date object_time object_size object_key
   cutoff_epoch="$(( $(date +%s) - retention_days * 86400 ))"
-  while IFS=
+  while read -r object_date object_time object_size object_key; do
+    [[ "$object_key" == */production.dump.age ]] || continue
+    object_epoch="$(date -u -d "$object_date $object_time" +%s 2>/dev/null || printf 0)"
+    (( object_epoch > 0 && object_epoch <= cutoff_epoch )) || continue
+    aws s3api head-object --bucket "$BACKUP_S3_BUCKET" --key "$object_key" --endpoint-url "$BACKUP_S3_ENDPOINT" >/dev/null
+    aws s3api head-object --bucket "$BACKUP_S3_BUCKET" --key "$object_key.sha256" --endpoint-url "$BACKUP_S3_ENDPOINT" >/dev/null
+    aws s3api delete-object --bucket "$BACKUP_S3_BUCKET" --key "$object_key" --endpoint-url "$BACKUP_S3_ENDPOINT" >/dev/null
+    aws s3api delete-object --bucket "$BACKUP_S3_BUCKET" --key "$object_key.sha256" --endpoint-url "$BACKUP_S3_ENDPOINT" >/dev/null
+    echo "BACKUP_ROTATED object=$object_key age_days=$(( ( $(date +%s) - object_epoch ) / 86400 ))"
+  done < <(aws s3 ls "s3://$BACKUP_S3_BUCKET/${BACKUP_S3_PREFIX:-spk/production}/" --recursive --endpoint-url "$BACKUP_S3_ENDPOINT")
+}
 
 restore_check() {
   : "${BACKUP_AGE_IDENTITY:?BACKUP_AGE_IDENTITY secret is required for restore verification}"
