@@ -314,7 +314,7 @@ app.post('/api/admin/memberships/:userId/confirm', async (request, reply) => {
   const joinedAt = dateValue(input.joinedAt);
   if (protocolRef.length < 3 || protocolRef.length > 500 || !joinedAt || joinedAt > new Date()) return reply.code(400).send({ error: 'MEMBERSHIP_EVIDENCE_REQUIRED' });
   const result = await prisma.$transaction(async tx => {
-    const user = await tx.user.findUnique({ where: { id: userId }, select: { id: true, roles: { select: { role: true } } } });
+    const user = await tx.user.findUnique({ where: { id: userId }, select: { id: true, activeRole: true, roles: { select: { role: true } } } });
     if (!user) return null;
     const active = await tx.cooperativeMembership.findFirst({ where: { userId, status: 'ACTIVE' } });
     if (active) return { conflict: 'ACTIVE_MEMBERSHIP_ALREADY_EXISTS' as const };
@@ -324,7 +324,7 @@ app.post('/api/admin/memberships/:userId/confirm', async (request, reply) => {
     } });
     await tx.userRole.upsert({ where: { userId_role: { userId, role: 'GARDENER_MEMBER' } }, create: { userId, role: 'GARDENER_MEMBER' }, update: {} });
     await tx.userRole.deleteMany({ where: { userId, role: 'USER_NON_MEMBER' } });
-    await tx.user.update({ where: { id: userId }, data: { activeRole: 'GARDENER_MEMBER' } });
+    await tx.user.update({ where: { id: userId }, data: { activeRole: user.activeRole === 'USER_NON_MEMBER' ? 'GARDENER_MEMBER' : user.activeRole } });
     await appendAuditLog(tx, { actorId: actor(request).userId, action: 'MEMBERSHIP_CONFIRMED', entity: 'CooperativeMembership', entityId: membership.id,
       meta: { userId, protocolRef, joinedAt: joinedAt.toISOString(), memberBookNo: membership.memberBookNo }, ip: request.ip });
     return membership;
@@ -343,10 +343,12 @@ app.post('/api/admin/memberships/:membershipId/exit', async (request, reply) => 
   const result = await prisma.$transaction(async tx => {
     const membership = await tx.cooperativeMembership.findUnique({ where: { id: membershipId } });
     if (!membership || membership.status !== 'ACTIVE') return null;
+    const membershipUser = await tx.user.findUnique({ where: { id: membership.userId }, select: { activeRole: true, roles: { select: { role: true } } } });
     const updated = await tx.cooperativeMembership.update({ where: { id: membershipId }, data: { status: 'EXITED', endedAt, exitProtocolRef: protocolRef } });
     await tx.userRole.deleteMany({ where: { userId: membership.userId, role: 'GARDENER_MEMBER' } });
     await tx.userRole.upsert({ where: { userId_role: { userId: membership.userId, role: 'USER_NON_MEMBER' } }, create: { userId: membership.userId, role: 'USER_NON_MEMBER' }, update: {} });
-    await tx.user.update({ where: { id: membership.userId }, data: { activeRole: 'USER_NON_MEMBER' } });
+    const fallbackRole = membershipUser?.roles.find(item => item.role !== 'GARDENER_MEMBER')?.role ?? 'USER_NON_MEMBER';
+    await tx.user.update({ where: { id: membership.userId }, data: { activeRole: membershipUser?.activeRole === 'GARDENER_MEMBER' ? fallbackRole : membershipUser.activeRole } });
     await appendAuditLog(tx, { actorId: actor(request).userId, action: 'MEMBERSHIP_EXITED', entity: 'CooperativeMembership', entityId: membership.id,
       meta: { userId: membership.userId, protocolRef, endedAt: endedAt.toISOString() }, ip: request.ip });
     return updated;
