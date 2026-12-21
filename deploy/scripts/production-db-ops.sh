@@ -450,6 +450,7 @@ backup() {
   key="${BACKUP_S3_PREFIX:-spk/production}/$stamp/production.dump.age"
   client_image="${POSTGRES_CLIENT_IMAGE:-postgres:16}"
   snapshot_counts "$WORK_DIR/source-counts.txt"
+  LC_ALL=C sort -t '|' -k1,1 -k2,2 -o "$WORK_DIR/source-counts.txt" "$WORK_DIR/source-counts.txt"
   dump_name="$(basename "$dump")"
   docker run --rm --network "$DB_DOCKER_NETWORK" -e DATABASE_URL -e DUMP_FILE="$dump_name" -v "$WORK_DIR:/backup" "$client_image" sh -ec \
     'pg_dump "$DATABASE_URL" --format=custom --no-owner --no-acl --file="/backup/$DUMP_FILE" && pg_restore --list "/backup/$DUMP_FILE" >/dev/null'
@@ -535,6 +536,7 @@ restore_check() {
   ")"
   [[ -n "$count_sql" ]] || { echo "Restored backup has no user tables" >&2; return 1; }
   docker exec "$name" psql -U restorecheck -d restorecheck -At -F '|' -c "$count_sql ORDER BY 1,2" > "$WORK_DIR/restore-counts.txt"
+  LC_ALL=C sort -t '|' -k1,1 -k2,2 -o "$WORK_DIR/restore-counts.txt" "$WORK_DIR/restore-counts.txt"
   diff -u "$WORK_DIR/source-counts.txt" "$WORK_DIR/restore-counts.txt"
   tables="$(wc -l < "$WORK_DIR/restore-counts.txt" | tr -d ' ')"
   [[ "$tables" =~ ^[1-9][0-9]*$ ]] || { echo "Restored backup has no user tables" >&2; return 1; }
