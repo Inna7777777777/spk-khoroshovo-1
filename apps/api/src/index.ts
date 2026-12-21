@@ -620,41 +620,38 @@ app.post('/api/admin/role-appointments/:appointmentId/:decision', async (request
     const status = decision === 'approve'
       ? (readyForActivation ? 'APPROVED' : 'AWAITING_CONFIRMATION')
       : decision === 'reject' ? 'REJECTED' : 'REVOKED';
+    if (decision === 'approve' && readyForActivation && row.role === 'ADMIN') {
+      // Revoke only overlapping ADMIN terms before activating the successor; the exclusion constraint is immediate.
+      const previous = await tx.roleAppointment.findMany({ where: {
+        role: 'ADMIN', status: 'APPROVED', userId: { not: row.userId },
+        validFrom: { lte: row.validTo }, validTo: { gte: row.validFrom },
+      }, select: { id: true, userId: true } });
+      if (previous.length) {
+        await tx.roleAppointment.updateMany({ where: { id: { in: previous.map(item => item.id) } }, data: {
+          status: 'REVOKED', reviewedAt: new Date(), reviewedById: actor(request).userId,
+          reviewNote: 'Полномочия переданы новому администратору по решению Общего собрания.',
+        } });
+        for (const prior of previous) {
+          await appendAuditLog(tx, { actorId: actor(request).userId, action: 'ADMIN_ROLE_APPOINTMENT_REVOKED', entity: 'RoleAppointment', entityId: prior.id,
+            meta: { transferredToAppointmentId: row.id, reason: 'GENERAL_ASSEMBLY_DECISION' }, ip: request.ip });
+        }
+        for (const previousUserId of [...new Set(previous.map(item => item.userId))]) {
+          const fallback = await tx.userRole.findFirst({ where: { userId: previousUserId, role: { not: 'ADMIN' } }, orderBy: { assignedAt: 'asc' }, select: { role: true } });
+          await tx.user.update({ where: { id: previousUserId }, data: { activeRole: fallback?.role ?? 'USER_NON_MEMBER' } });
+        }
+      }
+    }
     const updated = await tx.roleAppointment.update({ where: { id: row.id }, data: {
       status, reviewedAt: new Date(), reviewedById: actor(request).userId,
       reviewNote: typeof input.note === 'string' ? input.note.trim().slice(0, 2000) : null,
       ...(decision === 'approve' ? { evidenceType: input.evidenceType, evidenceCheckedAt: new Date() } : {}),
     } });
-    if (decision === 'approve') {
-      if (readyForActivation && row.role === 'ADMIN') {
-        // Transfer the single technical-admin seat atomically to the person named in the assembly protocol.
-        const previous = await tx.roleAppointment.findMany({ where: {
-          role: 'ADMIN', status: 'APPROVED', userId: { not: row.userId },
-          validFrom: { lte: row.validTo }, validTo: { gte: row.validFrom },
-        }, select: { id: true, userId: true } });
-        if (previous.length) {
-          await tx.roleAppointment.updateMany({ where: { id: { in: previous.map(item => item.id) } }, data: {
-            status: 'REVOKED', reviewedAt: new Date(), reviewedById: actor(request).userId,
-            reviewNote: 'Полномочия переданы новому администратору по решению Общего собрания.',
-          } });
-          for (const prior of previous) {
-            await appendAuditLog(tx, { actorId: actor(request).userId, action: 'ADMIN_ROLE_APPOINTMENT_REVOKED', entity: 'RoleAppointment', entityId: prior.id,
-              meta: { transferredToAppointmentId: row.id, reason: 'GENERAL_ASSEMBLY_DECISION' }, ip: request.ip });
-          }
-        for (const previousUserId of [...new Set(previous.map(item => item.userId))]) {
-          const fallback = await tx.userRole.findFirst({ where: { userId: previousUserId, role: { not: 'ADMIN' } }, orderBy: { assignedAt: 'asc' }, select: { role: true } });
-          await tx.user.update({ where: { id: previousUserId }, data: { activeRole: fallback?.role ?? 'USER_NON_MEMBER' } });
-        }
-        }
-      }
+    if (decision === 'approve' && readyForActivation) {
       // ADMIN authority is derived from the approved appointment, not a mutable role row.
-      // Keep all legacy UserRole rows intact for audit/history.
-      if (readyForActivation) {
-        if (row.role !== 'ADMIN') {
-          await tx.userRole.upsert({ where: { userId_role: { userId: row.userId, role: row.role } }, create: { userId: row.userId, role: row.role }, update: {} });
-        }
-        await tx.user.update({ where: { id: row.userId }, data: { activeRole: row.role } });
+      if (row.role !== 'ADMIN') {
+        await tx.userRole.upsert({ where: { userId_role: { userId: row.userId, role: row.role } }, create: { userId: row.userId, role: row.role }, update: {} });
       }
+      await tx.user.update({ where: { id: row.userId }, data: { activeRole: row.role } });
     }
     await appendAuditLog(tx, { actorId: actor(request).userId, action: 'ROLE_APPOINTMENT_' + status, entity: 'RoleAppointment', entityId: row.id,
       meta: { userId: row.userId, role: row.role, status, basisDocument: row.basisDocument, validFrom: row.validFrom.toISOString(), validTo: row.validTo.toISOString(), note: input.note ?? null }, ip: request.ip });
