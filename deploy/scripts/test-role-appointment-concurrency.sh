@@ -21,6 +21,21 @@ for user in "$USER_A" "$USER_B" "$USER_C" "$USER_D"; do
     "INSERT INTO \"User\" (id, phone, \"fullName\", \"passwordHash\") VALUES ('$user', '$user', 'CI Role Test', 'not-a-login-hash')"
 done
 
+# Approval without a recorded original/certified-copy check must fail closed.
+psql "$DB_URL" -X -v ON_ERROR_STOP=1 <<SQL
+DO \$test\$
+DECLARE rejected boolean := false;
+BEGIN
+  BEGIN
+    INSERT INTO "RoleAppointment" (id, "userId", role, status, "basisDocument", "protocolDate", "validFrom", "validTo", "reviewedById")
+    VALUES ('ci-evidence-$(UUID)', '$USER_D', 'AUDITOR', 'APPROVED', 'CI missing evidence', '2027-01-01', '2027-01-01', '2027-12-31', '$USER_A');
+  EXCEPTION WHEN check_violation THEN rejected := true;
+  END;
+  IF NOT rejected THEN RAISE EXCEPTION 'Appointment was approved without manual evidence verification'; END IF;
+END
+\$test\$;
+SQL
+
 # One pending request per user/role.
 psql "$DB_URL" -X -v ON_ERROR_STOP=1 -c \
   "INSERT INTO \"RoleAppointment\" (id, \"userId\", role, \"basisDocument\", \"protocolDate\", \"validFrom\", \"validTo\") VALUES ('$ID_A', '$USER_A', 'BOARD', 'CI protocol', '2027-01-01', '2027-01-01', '2027-12-31')"
