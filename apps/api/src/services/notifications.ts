@@ -1,5 +1,3 @@
-import type { ServerResponse } from 'node:http';
-
 export type NotificationEvent =
   | 'registration.submitted'
   | 'registration.decided'
