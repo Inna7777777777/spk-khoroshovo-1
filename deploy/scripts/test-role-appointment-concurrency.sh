@@ -144,12 +144,18 @@ RACE_APPT_A="ci-chair-race-appt-$(UUID)"
 RACE_APPT_B="ci-chair-race-appt-$(UUID)"
 RACE_AUDIT_A="ci-chair-race-audit-$(UUID)"
 RACE_AUDIT_B="ci-chair-race-audit-$(UUID)"
+psql "$DB_URL" -X -v ON_ERROR_STOP=1 <<SQL
+INSERT INTO "RoleAppointment" (id,"userId",role,status,"basisDocument","protocolDate","validFrom","validTo")
+VALUES ('$RACE_APPT_A','$RACE_USER_A','CHAIRMAN','PENDING','CI pending chairman application A','2032-01-01','2032-01-01','2032-12-31');
+INSERT INTO "RoleAppointment" (id,"userId",role,status,"basisDocument","protocolDate","validFrom","validTo")
+VALUES ('$RACE_APPT_B','$RACE_USER_B','CHAIRMAN','PENDING','CI pending chairman application B','2032-01-01','2032-01-01','2032-12-31');
+SQL
 LOG_RACE_A="$(mktemp)"
 LOG_RACE_B="$(mktemp)"
 set +e
-psql "$DB_URL" -X -v ON_ERROR_STOP=1 -c "BEGIN; SELECT pg_advisory_xact_lock(817234, hashtext('CHAIRMAN')); INSERT INTO \"RoleAppointment\" (id,\"userId\",role,status,\"basisDocument\",\"protocolDate\",\"validFrom\",\"validTo\",\"evidenceType\",\"evidenceCheckedAt\",\"reviewedById\") VALUES ('$RACE_APPT_A','$RACE_USER_A','CHAIRMAN','APPROVED','CI concurrent approval A','2032-01-01','2032-01-01','2032-12-31','ORIGINAL',now(),'$USER_A'); INSERT INTO audit_logs (id, action, entity, \"entityId\") VALUES ('$RACE_AUDIT_A','ROLE_APPOINTMENT_APPROVED','RoleAppointment','$RACE_APPT_A'); COMMIT" >"$LOG_RACE_A" 2>&1 &
+psql "$DB_URL" -X -v ON_ERROR_STOP=1 -c "BEGIN; SELECT pg_advisory_xact_lock(817234, hashtext('CHAIRMAN')); UPDATE \"RoleAppointment\" SET status='APPROVED',\"reviewedAt\"=now(),\"reviewedById\"='$USER_A',\"evidenceType\"='ORIGINAL',\"evidenceCheckedAt\"=now() WHERE id='$RACE_APPT_A' AND status='PENDING'; INSERT INTO audit_logs (id, action, entity, \"entityId\") VALUES ('$RACE_AUDIT_A','ROLE_APPOINTMENT_APPROVED','RoleAppointment','$RACE_APPT_A'); COMMIT" >"$LOG_RACE_A" 2>&1 &
 PID_RACE_A=$!
-psql "$DB_URL" -X -v ON_ERROR_STOP=1 -c "BEGIN; SELECT pg_advisory_xact_lock(817234, hashtext('CHAIRMAN')); INSERT INTO \"RoleAppointment\" (id,\"userId\",role,status,\"basisDocument\",\"protocolDate\",\"validFrom\",\"validTo\",\"evidenceType\",\"evidenceCheckedAt\",\"reviewedById\") VALUES ('$RACE_APPT_B','$RACE_USER_B','CHAIRMAN','APPROVED','CI concurrent approval B','2032-01-01','2032-01-01','2032-12-31','ORIGINAL',now(),'$USER_A'); INSERT INTO audit_logs (id, action, entity, \"entityId\") VALUES ('$RACE_AUDIT_B','ROLE_APPOINTMENT_APPROVED','RoleAppointment','$RACE_APPT_B'); COMMIT" >"$LOG_RACE_B" 2>&1 &
+psql "$DB_URL" -X -v ON_ERROR_STOP=1 -c "BEGIN; SELECT pg_advisory_xact_lock(817234, hashtext('CHAIRMAN')); UPDATE \"RoleAppointment\" SET status='APPROVED',\"reviewedAt\"=now(),\"reviewedById\"='$USER_A',\"evidenceType\"='ORIGINAL',\"evidenceCheckedAt\"=now() WHERE id='$RACE_APPT_B' AND status='PENDING'; INSERT INTO audit_logs (id, action, entity, \"entityId\") VALUES ('$RACE_AUDIT_B','ROLE_APPOINTMENT_APPROVED','RoleAppointment','$RACE_APPT_B'); COMMIT" >"$LOG_RACE_B" 2>&1 &
 PID_RACE_B=$!
 wait "$PID_RACE_A"; RACE_STATUS_A=$?
 wait "$PID_RACE_B"; RACE_STATUS_B=$?
