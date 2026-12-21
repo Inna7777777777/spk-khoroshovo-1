@@ -28,7 +28,8 @@ export default function ConsentCollectionPanel({isAdmin}:{isAdmin:boolean}){
  const [selected,setSelected]=useState<string[]>([]);
  const [profile,setProfile]=useState<Partial<Profile>>(()=>emptyProfile('SPK'));
  const [purpose,setPurpose]=useState({code:'',version:'2026-12-v1',title:'',purpose:'',dataCategories:'',operations:'',processingMethods:'',legalBasis:'',recipients:'',retention:'',consentTerm:'',withdrawalMethod:'',consentText:''});
- const [legalReview,setLegalReview]=useState(false);\n const [simpleElectronicAllowed,setSimpleElectronicAllowed]=useState<Record<string,boolean>>({});
+ const [legalReview,setLegalReview]=useState(false);
+ const [simpleElectronicAllowed,setSimpleElectronicAllowed]=useState<Record<string,boolean>>({});
  const refresh=useCallback(async()=>{
   setLoading(true);setError('');
   try{
