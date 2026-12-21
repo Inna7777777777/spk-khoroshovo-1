@@ -20,6 +20,7 @@ export default function RoleAppointmentsPanel() {
   const [rows,setRows]=useState<Appointment[]>([]);
   const [memberships,setMemberships]=useState<Membership[]>([]);
   const [membershipForm]=Form.useForm();
+  const [membershipExitForm]=Form.useForm();
   const [loading,setLoading]=useState(false);
   const [saving,setSaving]=useState(false);
   const [error,setError]=useState('');
@@ -49,6 +50,14 @@ export default function RoleAppointmentsPanel() {
       await api('admin/memberships/'+values.userId+'/confirm',{method:'POST',body:JSON.stringify({protocolRef:values.protocolRef,joinedAt:values.joinedAt.format('YYYY-MM-DD'),memberBookNo:values.memberBookNo})});
       membershipForm.resetFields(); message.success('Членство подтверждено по реквизитам решения Общего собрания'); await refresh();
     } catch(e) { message.error(e instanceof Error?e.message:'Не удалось подтвердить членство'); }
+  }
+  async function exitMembership(values:any) {
+    const membership=memberships.find(item=>item.id===values.membershipId);
+    if (!membership || membership.status!=='ACTIVE') { message.error('Выбери действующее членство'); return; }
+    try {
+      await api('admin/memberships/'+membership.id+'/exit',{method:'POST',body:JSON.stringify({protocolRef:values.protocolRef,endedAt:values.endedAt.format('YYYY-MM-DD')})});
+      membershipExitForm.resetFields(); message.success('Прекращение членства зарегистрировано; история приёма сохранена'); await refresh();
+    } catch(e) { message.error(e instanceof Error?e.message:'Не удалось зарегистрировать прекращение членства'); }
   }
   async function decide(id:string,decision:'approve'|'reject'|'revoke') {
     try {
@@ -100,6 +109,14 @@ export default function RoleAppointmentsPanel() {
         {title:'Дата приёма',dataIndex:'joinedAt',key:'joined',render:(v:string)=>fmt(v)},
         {title:'Книжка',dataIndex:'memberBookNo',key:'book'},
       ]} locale={{emptyText:'Подтверждённых записей о членстве пока нет'}}/>
+      <Typography.Title level={5} style={{marginTop:20}}>Зафиксировать выход из членов СПК</Typography.Title>
+      <Alert type="warning" showIcon message="Нужны реквизиты отдельного решения / документа о прекращении членства" description="Первоначальная запись о приёме не удаляется. Прекращение членства фиксируется отдельной записью и сохраняется в истории." />
+      <Form form={membershipExitForm} layout="vertical" onFinish={exitMembership} style={{marginTop:16}}>
+        <Form.Item name="membershipId" label="Действующее членство" rules={[{required:true}]}><Select showSearch optionFilterProp="label" placeholder="Выбери действующее членство" options={memberships.filter(m=>m.status==='ACTIVE').map(m=>({value:m.id,label:(m.user?.fullName??m.userId)+' · '+fmt(m.joinedAt)}))}/></Form.Item>
+        <Form.Item name="protocolRef" label="Решение / документ о прекращении членства" rules={[{required:true,min:3,max:500}]}><Input maxLength={500} placeholder="Номер и дата протокола / документа"/></Form.Item>
+        <Form.Item name="endedAt" label="Дата прекращения членства" rules={[{required:true}]}><DatePicker format="DD.MM.YYYY"/></Form.Item>
+        <Button danger htmlType="submit">Зафиксировать прекращение членства</Button>
+      </Form>
     </Card>
     <Card title="Реестр подтверждений" extra={<Button onClick={()=>void refresh()} loading={loading}>Обновить</Button>}>
       <Table rowKey="id" size="small" loading={loading} columns={columns} dataSource={rows} pagination={{pageSize:10}} locale={{emptyText:'Подтверждений пока нет'}}/>
