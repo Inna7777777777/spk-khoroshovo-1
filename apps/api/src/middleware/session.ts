@@ -102,13 +102,31 @@ export async function authenticateSession(db: PrismaClient, request: FastifyRequ
   const claims = verifySessionToken(token);
   const user = await db.user.findUnique({
     where: { id: claims.sub },
-    select: { id: true, activeRole: true, roles: { select: { role: true }, orderBy: { assignedAt: 'asc' } }, roleAppointments: { where: { status: 'APPROVED', validFrom: { lte: new Date() }, validTo: { gte: new Date() } }, select: { role: true } } },
+    select: {
+      id: true,
+      activeRole: true,
+      roles: { select: { role: true }, orderBy: { assignedAt: 'asc' } },
+      roleAppointments: {
+        where: { status: 'APPROVED', validFrom: { lte: new Date() }, validTo: { gte: new Date() } },
+        select: { role: true },
+      },
+      memberships: { where: { status: 'ACTIVE' }, select: { id: true }, take: 1 },
+    },
   });
   if (!user || user.roles.length === 0) throw new Error('UNAUTHENTICATED');
   const reviewedAdminAppointment = await db.roleAppointment.count({ where: { role: 'ADMIN', status: { in: ['APPROVED', 'REVOKED'] } } }) > 0;
   const appointmentRequired = new Set<RoleCode>(['CHAIRMAN', 'BOARD', 'ACCOUNTANT', 'AUDITOR', ...(reviewedAdminAppointment ? ['ADMIN' as RoleCode] : [])]);
   const confirmedRoles = new Set(user.roleAppointments.map((item) => item.role));
-  const assignedRoles = user.roles.map((item) => item.role).filter((role) => !appointmentRequired.has(role) || confirmedRoles.has(role));
+  const membershipActive = user.memberships.length > 0;
+  // Role rows are retained as assignment history. Current access is derived from
+  // active membership and approved, in-term appointment evidence, never row deletion.
+  const persistedRoles = user.roles.map((item) => item.role);
+  const appointmentRoles = user.roleAppointments.map((item) => item.role);
+  const assignedRoles = [...new Set([...persistedRoles, ...appointmentRoles])].filter((role) => {
+    if (role === 'GARDENER_MEMBER') return membershipActive;
+    if (role === 'USER_NON_MEMBER') return !membershipActive;
+    return !appointmentRequired.has(role) || confirmedRoles.has(role);
+  });
   if (assignedRoles.length === 0) throw new Error('UNAUTHENTICATED');
   const activeRole = assignedRoles.includes(claims.activeRole) ? claims.activeRole : assignedRoles[0]!;
   if (user.activeRole !== activeRole) {
