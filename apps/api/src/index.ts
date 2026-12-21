@@ -259,8 +259,9 @@ app.post('/api/admin/users', async (request, reply) => {
     });
     return reply.code(201).send({ ...created, roles: created.roles.map(item => item.role) });
   } catch (error) {
-    if (error && typeof error === 'object' && 'code' in error && error.code === 'P2002') {
-      return reply.code(409).send({ error: 'USER_PHONE_ALREADY_EXISTS' });
+    if (error && typeof error === 'object' && 'code' in error &&
+        (error.code === 'P2002' || error.code === '23505')) {
+      return reply.code(409).send({ error: roles.includes('ADMIN') ? 'ADMIN_ROLE_ALREADY_ASSIGNED' : 'USER_PHONE_ALREADY_EXISTS' });
     }
     throw error;
   }
@@ -285,6 +286,10 @@ app.patch('/api/admin/users/:userId', async (request, reply) => {
     const updated = await prisma.$transaction(async tx => {
       const existing = await tx.user.findUnique({ where: { id: userId }, select: { id: true, phone: true, fullName: true, activeRole: true, roles: { select: { role: true } } } });
       if (!existing) return null;
+      // Never allow the only technical administrator to remove their own ADMIN role.
+      if (existing.roles.some(item => item.role === 'ADMIN') && !roles.includes('ADMIN')) {
+        return { conflict: 'LAST_ADMIN_REQUIRED' as const };
+      }
       await tx.userRole.deleteMany({ where: { userId } });
       const user = await tx.user.update({
         where: { id: userId },
@@ -298,10 +303,12 @@ app.patch('/api/admin/users/:userId', async (request, reply) => {
       return user;
     });
     if (!updated) return reply.code(404).send({ error: 'USER_NOT_FOUND' });
+    if ('conflict' in updated) return reply.code(409).send({ error: updated.conflict });
     return { ...updated, roles: updated.roles.map(item => item.role) };
   } catch (error) {
-    if (error && typeof error === 'object' && 'code' in error && error.code === 'P2002') {
-      return reply.code(409).send({ error: 'USER_PHONE_ALREADY_EXISTS' });
+    if (error && typeof error === 'object' && 'code' in error &&
+        (error.code === 'P2002' || error.code === '23505')) {
+      return reply.code(409).send({ error: roles.includes('ADMIN') ? 'ADMIN_ROLE_ALREADY_ASSIGNED' : 'USER_PHONE_ALREADY_EXISTS' });
     }
     throw error;
   }
