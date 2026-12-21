@@ -30,7 +30,7 @@ import type { SessionContextResponse } from '@spk/contracts';
 
 const { Header, Sider, Content } = Layout;
 const USE_API = dataAdapter.mode === 'api';
-const ALLOW_LOCAL_DEMO = import.meta.env.DEV && !USE_API;
+const ALLOW_LOCAL_DEMO = !USE_API && typeof window !== 'undefined' && ['localhost','127.0.0.1'].includes(window.location.hostname);
 const { Title, Text, Paragraph } = Typography;
 type Session = SessionContextResponse & { user?: { fullName?: string } };
 type NavKey = 'admin'|'role-appointments'|'overview'|'member'|'non-member'|'chair'|'board'|'accounting'|'audit'|'calendar'|'billing'|'plots'|'chat'|'documents'|'meetings'|'appeals'|'landing'|'weather'|'calls'|'forum'|'integrations'|'contacts'|'claims';
