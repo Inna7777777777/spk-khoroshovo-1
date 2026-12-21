@@ -25,7 +25,7 @@ export async function getManagementCabinet(db: PrismaClient, actor: Authenticate
     hasPermission(actor.roles, 'membership:read_all') ? db.cooperativeMembership.findMany({ include: { user: { select: { id: true, fullName: true } } }, orderBy: { joinedAt: 'desc' }, take: 100 }) : Promise.resolve([]),
     hasPermission(actor.roles, 'billing:read_all') ? db.charge.findMany({ select: { id: true, category: true, periodYm: true, principalRub: true, dueDate: true, penalties: true, allocations: true, plot: { select: { id: true, plotNumber: true } } }, orderBy: { dueDate: 'asc' }, take: 200 }) : Promise.resolve([]),
     hasPermission(actor.roles, 'calendar:read') ? db.calendarEvent.findMany({ orderBy: { startsAt: 'asc' }, take: 100 }) : Promise.resolve([]),
-    hasPermission(actor.roles, 'audit:read') ? db.auditLog.findMany({ orderBy: { createdAt: 'desc' }, take: 50 }) : Promise.resolve([]),
+    hasPermission(actor.roles, 'audit:read') ? db.auditLog.findMany({ select: { id: true, action: true, entity: true, entityId: true, createdAt: true }, orderBy: { createdAt: 'desc' }, take: 50 }) : Promise.resolve([]),
   ]);
   return { plots, memberships, charges, events, recentAudit };
 }
