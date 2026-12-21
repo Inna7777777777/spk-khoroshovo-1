@@ -54,7 +54,7 @@ export default function AdminConsole({onOpen}:{onOpen:(key:string)=>void}){
   {title:'ФИО',dataIndex:'fullName',key:'fullName'},
   {title:'Телефон / логин',dataIndex:'phone',key:'phone'},
   {title:'Роли',dataIndex:'roles',key:'roles',render:(roles:AdminRoleCode[])=><Space wrap>{roles.map(role=><Tag key={role}>{roleLabels[role]??role}</Tag>)}</Space>},
-  {title:'Активная роль',dataIndex:'activeRole',key:'activeRole',render:(role:AdminRoleCode)=><Tag color="blue">{roleLabels[role]??role}</Tag>},
+  {title:'Активная роль',dataIndex:'activeRole',key:'activeRole',render:(role:AdminRoleCode)=><Tag color="cyan">{roleLabels[role]??role}</Tag>},
   {title:'Действия',key:'actions',render:(_,user)=><Button onClick={()=>editUser(user)}>Изменить</Button>}
  ];
 

@@ -38,7 +38,7 @@ function CaptchaField({value,onChange,onRefresh,loading}:{value:CaptchaState;onC
   return()=>{script?.removeEventListener('load',render);parent.replaceChildren();};
  },[challenge?.provider,challenge?.siteKey]);
 
- return <Card size="small" style={{marginBottom:12,background:'#F8F4EA',borderColor:'#C79248'}} title="Проверка капчи">
+ return <Card size="small" style={{marginBottom:12,background:'#FBF3E4',borderColor:'#B8832A'}} title="Проверка капчи">
   {challenge?.provider==='hmac'?<><Text>{challenge.question}</Text><Input value={value.answer} onChange={e=>onChange({...value,answer:e.target.value})} placeholder="Ответ" inputMode="numeric" style={{marginTop:8}}/></>:<><div id="spk-captcha-mount" style={{marginTop:8}}/><Text type="secondary">{challenge?.provider==='smartcaptcha'?'Проверка Яндекс SmartCaptcha':'Проверка Cloudflare Turnstile'}: завершите проверку в виджете ниже. Если внешний виджет не загрузился, обновите задачу или обратитесь к администратору.</Text><Input value={value.response} onChange={e=>onChange({...value,response:e.target.value})} placeholder="Токен проверки (если виджет не заполнил автоматически)" style={{marginTop:8}}/></>}
   <Button type="link" size="small" loading={loading} onClick={onRefresh}>Обновить задачу</Button>
  </Card>;

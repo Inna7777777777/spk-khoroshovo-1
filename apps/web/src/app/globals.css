@@ -1,7 +1,7 @@
 @import "tailwindcss";
 
 @theme inline {
-  --color-paper: #F6F3EC;
+  --color-paper: #F7F4EF;
   --color-surface: #FFFFFF;
   --color-sage: #DCE5DD;
   --color-pine: #1D372B;
@@ -35,30 +35,30 @@ html[data-contrast="high"] {
 
 /* SPK shared brand tokens: turquoise + ochre. */
 :root {
-  --spk-turquoise:#0F8A92;
-  --spk-turquoise-deep:#0B6E75;
-  --spk-turquoise-soft:#E2F4F3;
-  --spk-ochre:#D48A29;
+  --spk-turquoise:#1A7A82;
+  --spk-turquoise-deep:#136068;
+  --spk-turquoise-soft:#E6F7F8;
+  --spk-ochre:#D4A03C;
   --spk-ochre-deep:#B4690E;
-  --spk-ochre-soft:#FFF3DF;
-  --spk-pearl:#FAF7F0;
+  --spk-ochre-soft:#FBF3E4;
+  --spk-pearl:#F3FBFC;
   --spk-ink:#1A2422;
   --spk-muted:#4A5D58;
   --spk-white:#FFFFFF;
-  --spk-gradient-hero:linear-gradient(135deg,#0B6E75 0%,#0F8A92 45%,#1A9A8A 100%);
-  --spk-gradient-cta:linear-gradient(135deg,#D48A29 0%,#E09A3A 100%);
-  --spk-gradient-card:linear-gradient(145deg,#FFFFFF 0%,#E2F4F3 100%);
-  --spk-gradient-ochre-card:linear-gradient(145deg,#FFFFFF 0%,#FFF3DF 100%);
+  --spk-gradient-hero:linear-gradient(135deg,#136068 0%,#1A7A82 45%,#1A9A8A 100%);
+  --spk-gradient-cta:linear-gradient(135deg,#D4A03C 0%,#B8832A 100%);
+  --spk-gradient-card:linear-gradient(145deg,#FFFFFF 0%,#E6F7F8 100%);
+  --spk-gradient-ochre-card:linear-gradient(145deg,#FFFFFF 0%,#FBF3E4 100%);
 }
 @theme inline {
-  --color-paper:#FAF7F0;
+  --color-paper:#F3FBFC;
   --color-surface:#FFFFFF;
-  --color-sage:#E2F4F3;
-  --color-pine:#0B6E75;
-  --color-pine-soft:#0F8A92;
+  --color-sage:#E6F7F8;
+  --color-pine:#136068;
+  --color-pine-soft:#1A7A82;
   --color-ink:#1A2422;
   --color-muted:#4A5D58;
-  --color-clay:#D48A29;
-  --color-line:#D7E8E6;
+  --color-clay:#D4A03C;
+  --color-line:#B8EBEE;
 }
 html { background-color:var(--color-paper,var(--spk-pearl));color:var(--color-ink,var(--spk-ink)); }
