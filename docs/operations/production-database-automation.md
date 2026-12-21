@@ -30,6 +30,7 @@ Do not add required reviewers if nightly backups must run unattended. Configure 
 - `BACKUP_S3_REGION`: provider region.
 - `BACKUP_S3_PREFIX`: optional prefix, e.g. `spk/production`.
 - `BACKUP_RETENTION_DAYS`: optional retention in days (default 90, minimum 30).
+- `POSTGRES_CLIENT_IMAGE`: PostgreSQL client/server image matching the database major version (default `postgres:16` for the current deployment).
 
 Configure these environment secrets:
 
@@ -86,7 +87,7 @@ Adding this automation does not execute it. No production audit, backup, migrati
 
 ## Linux host scheduling (Yandex Cloud, Timeweb, or another provider)
 
-The scripts use environment variables and standard PostgreSQL/AWS-compatible tools; they do not depend on a Yandex or Timeweb API. For a Linux host, install the repository under a stable path, create a dedicated backup account with Docker access only if containerized restore verification is used, and place secrets in a root-owned environment file (mode 0600). Do not put secrets in cron entries or repository files.
+The scripts use environment variables, Node.js for safe PostgreSQL URI normalization, Docker with a PostgreSQL client image matching the database major version, and standard PostgreSQL/AWS-compatible tools; they do not depend on a Yandex or Timeweb API. For a Linux host, install the repository under a stable path, create a dedicated backup account with Docker access only if containerized restore verification is used, and place secrets in a root-owned environment file (mode 0600). Do not put secrets in cron entries or repository files.
 
 Templates:
 - `deploy/systemd/spk-production-db-backup.service`
