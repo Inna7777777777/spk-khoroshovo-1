@@ -218,11 +218,39 @@ jobs:
           install -d -m 700 "$identity_dir"
           chmod 600 "$env_file"
           if ! command -v age-keygen >/dev/null 2>&1; then
-            command -v sudo >/dev/null 2>&1 && sudo -n true || {
-              echo "AGE_INIT_FAILED reason=age_keygen_unavailable_and_noninteractive_sudo_unavailable"; exit 1;
+            command -v curl >/dev/null 2>&1 && command -v tar >/dev/null 2>&1 || {
+              echo "AGE_INIT_FAILED reason=curl_or_tar_unavailable"; exit 1;
             }
-            sudo apt-get update -qq
-            sudo apt-get install -y age
+            arch="$(uname -m)"
+            case "$arch" in
+              x86_64|amd64)
+                asset_arch=amd64
+                expected_sha256=7df45a6cc87d4da11cc03a539a7470c15b1041ab2b396af088fe9990f7c79d50
+                ;;
+              aarch64|arm64)
+                asset_arch=arm64
+                expected_sha256=57fd79a7ece5fe501f351b9dd51a82fbee1ea8db65a8839db17f5c080245e99f
+                ;;
+              *)
+                echo "AGE_INIT_FAILED reason=unsupported_cpu_architecture"; exit 1
+                ;;
+            esac
+            version=v1.2.1
+            archive="age-${version}-linux-${asset_arch}.tar.gz"
+            install_dir="$HOME/.local/bin"
+            install -d -m 700 "$install_dir"
+            download_dir="$(mktemp -d)"
+            trap 'rm -rf "$download_dir"' EXIT
+            curl --fail --silent --show-error --location "https://github.com/FiloSottile/age/releases/download/${version}/${archive}" -o "$download_dir/$archive"
+            printf '%s  %s\\n' "$expected_sha256" "$download_dir/$archive" | sha256sum --check --status || {
+              echo "AGE_INIT_FAILED reason=release_checksum_mismatch"; exit 1;
+            }
+            tar -xzf "$download_dir/$archive" -C "$download_dir"
+            install -m 700 "$download_dir/age/age" "$install_dir/age"
+            install -m 700 "$download_dir/age/age-keygen" "$install_dir/age-keygen"
+            rm -rf "$download_dir"
+            trap - EXIT
+            export PATH="$install_dir:$PATH"
           fi
           read_env_value() {
             python3 - "$env_file" "$1" <<'PY'
@@ -298,7 +326,7 @@ jobs:
               -o StrictHostKeyChecking=yes \
               -o UserKnownHostsFile="$HOME/.ssh/known_hosts" \
               -p "${VPS_PORT:-22}" \
-              "$VPS_USER@$VPS_HOST" 'PROD_DB_ENV_FILE=/opt/spk-khoroshovo-1/.env bash -s -- backup' < deploy/scripts/production-db-ops.sh
+              "$VPS_USER@$VPS_HOST" 'PATH="$HOME/.local/bin:$PATH" PROD_DB_ENV_FILE=/opt/spk-khoroshovo-1/.env bash -s -- backup' < deploy/scripts/production-db-ops.sh
 
   requested-audit:
     name: Read-only production database audit
