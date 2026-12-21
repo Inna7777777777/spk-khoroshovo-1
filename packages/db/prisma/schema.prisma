@@ -236,6 +236,7 @@ model User {
   reviewedRoleAppointments RoleAppointment[] @relation("RoleAppointmentReviewer")
   staffAcknowledgements StaffAcknowledgement[]
   officialPersonalDataConsents OfficialPersonalDataConsent[]
+  revokedSessions RevokedSession[]
   exemptions         ExemptionRule[]
   ballots            Ballot[]
   snapshots          MeetingEligibilitySnapshot[]
@@ -771,4 +772,13 @@ model IdempotencyRecord {
 
   @@unique([actorId, scope, key])
   @@index([createdAt])
+}
+
+model RevokedSession {
+  id        String   @id
+  userId    String
+  revokedAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@index([userId, revokedAt])
 }
