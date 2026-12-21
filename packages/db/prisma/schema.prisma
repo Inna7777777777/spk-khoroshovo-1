@@ -736,6 +736,8 @@ model OfficialPersonalDataConsent {
   userId      String
   version     String
   purposes    String[]
+  subjectName String
+  operatorSnapshot Json
   acceptedAt  DateTime @default(now())
   withdrawnAt DateTime?
   source      String   @default("personal_cabinet")

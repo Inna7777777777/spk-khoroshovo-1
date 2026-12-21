@@ -3,6 +3,8 @@ CREATE TABLE "OfficialPersonalDataConsent" (
   "userId" TEXT NOT NULL,
   "version" TEXT NOT NULL,
   "purposes" TEXT[] NOT NULL,
+  "subjectName" TEXT NOT NULL,
+  "operatorSnapshot" JSONB NOT NULL,
   "acceptedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
   "withdrawnAt" TIMESTAMP(3),
   "source" TEXT NOT NULL DEFAULT 'personal_cabinet',
