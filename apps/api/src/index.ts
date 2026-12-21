@@ -142,7 +142,7 @@ app.addHook('onRequest', async (request, reply) => {
     reply.header('Access-Control-Allow-Origin', normalizedOrigin);
     reply.header('Access-Control-Allow-Credentials', 'true');
     reply.header('Access-Control-Allow-Methods', 'GET,POST,PUT,PATCH,DELETE,OPTIONS');
-    reply.header('Access-Control-Allow-Headers', 'Content-Type,Authorization,X-Requested-With');
+    reply.header('Access-Control-Allow-Headers', 'Content-Type,Authorization,X-Requested-With,Idempotency-Key');
     reply.header('Vary', 'Origin');
   }
   if (request.method === 'OPTIONS') {
@@ -156,6 +156,67 @@ app.addHook('preHandler', async (request, reply) => {
   if (publicPaths.has(request.url.split('?')[0] ?? '')) return;
   try { request.actor = await authenticateSession(prisma, request); }
   catch (error) { request.log.warn({ err: error }, 'Session authentication failed'); return reply.code(401).send({ error: 'UNAUTHENTICATED' }); }
+});
+
+const IDEMPOTENT_MUTATION_PATHS = [
+  /^\\/api\\/role-appointments\\/mine$/,
+  /^\\/api\\/admin\\/role-appointments$/,
+  /^\\/api\\/admin\\/role-appointments\\/[^/]+\\/(?:approve|reject|revoke)$/,
+  /^\\/api\\/privacy\\/staff-acknowledgements$/,
+  /^\\/api\\/privacy\\/own-data-consent$/,
+  /^\\/api\\/privacy\\/own-data-consent\\/withdraw$/,
+];
+const idempotencyRecordByRequest = new WeakMap<FastifyRequest, string>();
+
+app.addHook('preHandler', async (request, reply) => {
+  if (request.method !== 'POST') return;
+  const pathname = request.url.split('?')[0] ?? '';
+  if (!IDEMPOTENT_MUTATION_PATHS.some(pattern => pattern.test(pathname))) return;
+  const header = request.headers['idempotency-key'];
+  if (typeof header !== 'string' || !/^[A-Za-z0-9._:-]{8,128}$/.test(header)) {
+    return reply.code(400).send({ error: 'IDEMPOTENCY_KEY_REQUIRED_OR_INVALID' });
+  }
+  const current = actor(request);
+  const scope = request.method + ' ' + pathname;
+  const requestHash = createHash('sha256').update(JSON.stringify(request.body ?? null)).digest('hex');
+  const record = await prisma.$transaction(async tx => {
+    await tx.$queryRaw`SELECT pg_advisory_xact_lock(817238, hashtext(${current.userId + ':' + scope + ':' + header}))`;
+    const existing = await tx.idempotencyRecord.findUnique({
+      where: { actorId_scope_key: { actorId: current.userId, scope, key: header } },
+    });
+    if (existing) return { existing };
+    const created = await tx.idempotencyRecord.create({ data: {
+      id: randomUUID(), actorId: current.userId, scope, key: header, requestHash,
+    } });
+    return { created };
+  });
+  if ('existing' in record) {
+    const existing = record.existing;
+    if (existing.requestHash !== requestHash) return reply.code(409).send({ error: 'IDEMPOTENCY_KEY_REUSED_WITH_DIFFERENT_REQUEST' });
+    if (existing.status !== 'COMPLETED' || existing.statusCode === null) {
+      reply.header('Retry-After', '1');
+      return reply.code(409).send({ error: 'IDEMPOTENCY_REQUEST_IN_PROGRESS' });
+    }
+    return reply.code(existing.statusCode).send(existing.responseBody ?? { error: 'IDEMPOTENT_RESPONSE_EMPTY' });
+  }
+  idempotencyRecordByRequest.set(request, record.created.id);
+});
+
+app.addHook('onSend', async (request, reply, payload) => {
+  const recordId = idempotencyRecordByRequest.get(request);
+  if (!recordId) return payload;
+  let responseBody: Prisma.InputJsonValue;
+  try {
+    const text = Buffer.isBuffer(payload) ? payload.toString('utf8') : String(payload ?? '');
+    responseBody = JSON.parse(text) as Prisma.InputJsonValue;
+  } catch {
+    responseBody = { raw: Buffer.isBuffer(payload) ? payload.toString('utf8') : String(payload ?? '') };
+  }
+  await prisma.idempotencyRecord.update({
+    where: { id: recordId },
+    data: { status: 'COMPLETED', statusCode: reply.statusCode, responseBody, completedAt: new Date() },
+  });
+  return payload;
 });
 
 function safePublicHttpsUrl(raw: string | undefined): string { try { const url = new URL(raw ?? ''); return url.protocol === 'https:' && !url.username && !url.password ? url.toString() : ''; } catch { return ''; } }
