@@ -142,7 +142,10 @@ function applyImportedSections(data: LoadedPublicData, imported: Record<string, 
   if (imported.accessPoints) content.accessPoints = items('accessPoints') as AccessPoint[];
   if (imported.membershipBudget) content.budget = ((imported.membershipBudget as {lines?:BudgetLine[]}).lines ?? []) as BudgetLine[];
   if (imported.targetBudget) content.targetBudget = ((imported.targetBudget as {lines?:BudgetLine[]}).lines ?? []) as BudgetLine[];
-  if (imported.documents) content.documents = [...(content.documents ?? []).filter(d=>!items('documents').some(x=>x.id===d.id)), ...items('documents')] as PublicDocument[];
+  if (imported.documents) {
+    const publishedDocuments = items('documents').filter(item => !(typeof item.title === 'string' && /устав/i.test(item.title) && !(typeof item.path === 'string' && item.path.trim())));
+    content.documents = [...(content.documents ?? []).filter(doc => !(typeof doc.title === 'string' && /устав/i.test(doc.title) && !(typeof doc.path === 'string' && doc.path.trim())) && !publishedDocuments.some(item => item.id === doc.id)), ...publishedDocuments] as PublicDocument[];
+  }
   if (imported.announcements) announcements.splice(0,announcements.length,...withPaymentAnnouncement(items('announcements') as Announcement[]));
   if (imported.meetings) meetings.splice(0,meetings.length,...items('meetings').map((v:any,i)=>({id:String(v.id??'import-'+i),title:String(v.title??'Собрание'),date:String(v.date??v.body??'Дата не указана')})));
   return { ...data, content, announcements, meetings };
