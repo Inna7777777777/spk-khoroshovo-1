@@ -581,6 +581,7 @@ app.post('/api/admin/role-appointments/:appointmentId/:decision', async (request
   const { appointmentId, decision } = request.params as { appointmentId: string; decision: string };
   const input = body<{ note?: string; evidenceType?: 'ORIGINAL' | 'CERTIFIED_COPY'; evidenceChecked?: boolean }>(request);
   if (decision !== 'approve' && decision !== 'reject' && decision !== 'revoke') return reply.code(400).send({ error: 'INVALID_ROLE_APPOINTMENT_DECISION' });
+  if (decision === 'reject' && (typeof input.note !== 'string' || input.note.trim().length < 3)) return reply.code(400).send({ error: 'REJECTION_REASON_REQUIRED' });
   if (decision === 'approve' && (input.evidenceChecked !== true || !['ORIGINAL', 'CERTIFIED_COPY'].includes(input.evidenceType ?? ''))) {
     return reply.code(400).send({ error: 'ROLE_EVIDENCE_VERIFICATION_REQUIRED' });
   }
