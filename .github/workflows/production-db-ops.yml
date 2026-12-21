@@ -143,7 +143,7 @@ jobs:
         run: |
           set -euo pipefail
           install -d -m 700 "$RUNNER_TEMP/spk-production-db-ops"
-          printf 'PROD_DB_WORK_DIR=%s\\n' "$RUNNER_TEMP/spk-production-db-ops" >> "$GITHUB_ENV"
+          echo "PROD_DB_WORK_DIR=$RUNNER_TEMP/spk-production-db-ops" >> "$GITHUB_ENV"
       - name: Set up Node.js for PostgreSQL connection URL parsing
         uses: actions/setup-node@v7
         with:
@@ -188,7 +188,7 @@ jobs:
         run: |
           set -euo pipefail
           install -d -m 700 "$RUNNER_TEMP/spk-production-db-ops"
-          printf 'PROD_DB_WORK_DIR=%s\\n' "$RUNNER_TEMP/spk-production-db-ops" >> "$GITHUB_ENV"
+          echo "PROD_DB_WORK_DIR=$RUNNER_TEMP/spk-production-db-ops" >> "$GITHUB_ENV"
       - name: Run read-only production audit
         run: |
           set -euo pipefail
@@ -242,7 +242,7 @@ jobs:
         run: |
           set -euo pipefail
           install -d -m 700 "$RUNNER_TEMP/spk-production-db-ops"
-          printf 'PROD_DB_WORK_DIR=%s\\n' "$RUNNER_TEMP/spk-production-db-ops" >> "$GITHUB_ENV"
+          echo "PROD_DB_WORK_DIR=$RUNNER_TEMP/spk-production-db-ops" >> "$GITHUB_ENV"
       - name: Install Node.js 22 and pnpm 9.15.0
         if: ${{ vars.ALLOW_PROD_DB_MUTATION == 'true' }}
         uses: actions/setup-node@v7
