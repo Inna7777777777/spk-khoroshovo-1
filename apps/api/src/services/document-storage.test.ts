@@ -44,18 +44,20 @@ test('S3-compatible driver uploads immutably, verifies sha256, signs expiring GE
   const previous = new Map(envKeys.map(key => [key, process.env[key]]));
   const objects = new Map<string, { bytes: Buffer; sha256: string }>();
   let denyReads = false;
+  let badChecksum = false;
   const server = createServer(async (request, response) => {
-    const key = decodeURIComponent((request.url ?? '').replace(/^\/spk-test-bucket\//, ''));
+    const parsedUrl = new URL(request.url ?? '/', 'http://localhost');
+    const key = decodeURIComponent(parsedUrl.pathname.replace(/^\/spk-test-bucket\//, ''));
     if (request.method === 'PUT') {
       if (objects.has(key)) { response.statusCode = 412; response.end(); return; }
       const chunks: Buffer[] = [];
       for await (const chunk of request) chunks.push(Buffer.from(chunk));
       const bytes = Buffer.concat(chunks);
-      objects.set(key, { bytes, sha256: String(request.headers['x-amz-meta-sha256'] ?? '') });
+      objects.set(key, { bytes, sha256: badChecksum ? '0'.repeat(64) : String(request.headers['x-amz-meta-sha256'] ?? '') });
       response.statusCode = 200; response.end(); return;
     }
     if (request.method === 'GET') {
-      if (denyReads) { response.statusCode = 403; response.end(); return; }
+      if (denyReads || (!request.headers.authorization && !parsedUrl.searchParams.has('X-Amz-Signature'))) { response.statusCode = 403; response.end(); return; }
       const object = objects.get(key);
       if (!object) { response.statusCode = 404; response.end(); return; }
       response.setHeader('x-amz-meta-sha256', object.sha256);
@@ -82,6 +84,9 @@ test('S3-compatible driver uploads immutably, verifies sha256, signs expiring GE
     assert.equal(signed.searchParams.get('X-Amz-Algorithm'), 'AWS4-HMAC-SHA256');
     assert.equal(signed.searchParams.get('X-Amz-Expires'), '120');
     assert.match(signed.searchParams.get('X-Amz-Signature') ?? '', /^[a-f0-9]{64}$/);
+    const limitedRead = await fetch(signed);
+    assert.equal(limitedRead.status, 200);
+    assert.deepEqual(Buffer.from(await limitedRead.arrayBuffer()), bytes);
     await assert.rejects(() => createReadPresignedUrl(key, 604801), /S3_PRESIGN_EXPIRY_INVALID/);
     await assert.rejects(() => removeStoredDocument(key), /S3_ARCHIVE_OBJECTS_ARE_IMMUTABLE/);
     denyReads = true;
@@ -89,6 +94,11 @@ test('S3-compatible driver uploads immutably, verifies sha256, signs expiring GE
     denyReads = false;
     assert.equal(objects.has(key), true);
     assert.deepEqual(await readStoredDocument(key), bytes);
+    const corruptKey = '2026/AUDIT_ACT/common/checksum-failure.pdf';
+    badChecksum = true;
+    await writeStoredDocument(corruptKey, Buffer.from('checksum-test'));
+    badChecksum = false;
+    await assert.rejects(() => readStoredDocument(corruptKey), /S3_OBJECT_CHECKSUM_METADATA_MISMATCH/);
   } finally {
     for (const key of envKeys) {
       const value = previous.get(key);
