@@ -361,7 +361,9 @@ app.post('/api/privacy/staff-acknowledgements', async (request, reply) => {
   }
   const type = input.type;
   const version = STAFF_ACKNOWLEDGEMENT_VERSIONS[type];
-  const row = await prisma.$transaction(async tx => {
+  let row;
+  try {
+    return await prisma.$transaction(async tx => {
     await tx.$queryRaw`SELECT pg_advisory_xact_lock(817235, hashtext(${current.userId + ':' + type + ':' + version}))`;
     const existing = await tx.staffAcknowledgement.findUnique({
       where: { userId_type_version: { userId: current.userId, type, version } },
@@ -429,7 +431,13 @@ app.post('/api/privacy/staff-acknowledgements', async (request, reply) => {
       if (selected) await tx.user.update({ where: { id: current.userId }, data: { activeRole: selected.role } });
     }
     return accepted;
-  });
+    });
+  } catch (error) {
+    if (error instanceof Error && error.message === 'ROLE_APPOINTMENT_CONFLICT') return reply.code(409).send({ error: 'ROLE_APPOINTMENT_CONFLICT' });
+    const code = error && typeof error === 'object' && 'code' in error ? String(error.code) : '';
+    if (code === 'P2002' || code === 'P2004') return reply.code(409).send({ error: 'ROLE_APPOINTMENT_CONFLICT' });
+    throw error;
+  }
   return reply.code(200).send(row);
 });
 
