@@ -251,8 +251,27 @@ sys.stdout.write(content)
       data_owner="$(stat -c '%u:%g' "$data_dir")"
       mc_owner="$(stat -c '%u:%g' "$mc_config_dir")"
       if [[ "$data_owner" != "$storage_owner" || "$mc_owner" != "$storage_owner" ]]; then
-        if ! command -v sudo >/dev/null 2>&1 \
-            || ! sudo -n chown -R "$storage_owner" "$data_dir" "$mc_config_dir" >/dev/null 2>&1; then
+        local ownership_repaired=0
+        if command -v sudo >/dev/null 2>&1 \
+            && sudo -n chown -R "$storage_owner" "$data_dir" "$mc_config_dir" >/dev/null 2>&1; then
+          ownership_repaired=1
+          echo "MINIO_STORAGE_OWNERSHIP_REPAIRED method=sudo"
+        else
+          # The deploy user may have Docker access without sudo. Use a short-lived
+          # root helper container to chown only these two dedicated storage paths.
+          if ! docker image inspect busybox:1.36.1 >/dev/null 2>&1; then
+            docker pull busybox:1.36.1 >/dev/null 2>&1 || true
+          fi
+          if docker image inspect busybox:1.36.1 >/dev/null 2>&1 \
+              && docker run --rm --network none --user 0:0 \
+                -v "$data_dir:/data" -v "$mc_config_dir:/mc-config" \
+                --entrypoint busybox busybox:1.36.1 \
+                chown -R "$storage_owner" /data /mc-config >/dev/null 2>&1; then
+            ownership_repaired=1
+            echo "MINIO_STORAGE_OWNERSHIP_REPAIRED method=docker-helper"
+          fi
+        fi
+        if [[ "$ownership_repaired" != 1 ]]; then
           use_home_storage=1
         fi
       fi
