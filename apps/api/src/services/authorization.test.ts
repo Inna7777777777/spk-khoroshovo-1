@@ -28,6 +28,9 @@ describe('cooperative role permission boundaries', () => {
       assert.equal(hasPermission(['BOARD'], permission), false, permission);
     }
     assert.equal(hasPermission(['BOARD'], 'cabinet:board'), true);
+    assert.equal(hasPermission(['BOARD'], 'membership:read_all'), true);
+    assert.equal(hasPermission(['BOARD'], 'membership:manage'), false);
+    assert.equal(hasPermission(['CHAIRMAN'], 'plots:write'), false);
     assert.equal(hasPermission(['BOARD'], 'meetings:manage'), true);
     assert.equal(hasPermission(['BOARD'], 'landing:edit_budget'), false);
   });
