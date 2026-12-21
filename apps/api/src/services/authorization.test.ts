@@ -38,12 +38,15 @@ describe('cooperative role permission boundaries', () => {
   it('keeps accounting, audit, and personal cabinets separated', () => {
     assert.equal(hasPermission(['ACCOUNTANT'], 'billing:write'), true);
     assert.equal(hasPermission(['ACCOUNTANT'], 'claims:manage'), false);
+    assert.equal(hasPermission(['ACCOUNTANT'], 'docs:read'), true);
+    assert.equal(hasPermission(['ACCOUNTANT'], 'docs:write'), false);
     assert.equal(hasPermission(['ACCOUNTANT'], 'landing:edit_budget'), false);
     assert.equal(hasPermission(['ACCOUNTANT'], 'landing:edit_finance'), false);
     assert.equal(hasPermission(['ACCOUNTANT'], 'integrations:manage'), false);
     assert.equal(hasPermission(['ACCOUNTANT'], 'audit:read'), false);
     assert.equal(hasPermission(['AUDITOR'], 'audit:read'), true);
     assert.equal(hasPermission(['AUDITOR'], 'billing:write'), false);
+    assert.equal(hasPermission(['AUDITOR'], 'docs:write'), false);
     assert.equal(hasPermission(['AUDITOR'], 'payments:confirm_manual'), false);
     assert.equal(hasPermission(['GARDENER_MEMBER'], 'plots:read_all'), false);
     assert.equal(hasPermission(['GARDENER_MEMBER'], 'cabinet:member'), true);
