@@ -76,7 +76,7 @@ if command -v docker >/dev/null 2>&1; then
 else
   command -v pg_dump >/dev/null
   command -v pg_restore >/dev/null
-  CLIENT_MAJOR="$(pg_dump --version | sed -E 's/.* ([0-9]+)\\..*/\\1/')"
+  CLIENT_MAJOR="$(pg_dump --version | sed -E 's/.* ([0-9]+)\..*/\1/')"
   [[ "$CLIENT_MAJOR" == "$SERVER_MAJOR" ]] || {
     echo "pg_dump major $CLIENT_MAJOR must match server major $SERVER_MAJOR when Docker is unavailable; install matching PostgreSQL client or set up Docker" >&2
     exit 2
