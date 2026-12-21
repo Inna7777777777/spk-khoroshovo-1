@@ -10,6 +10,7 @@ import { ROLE_CODES, ROLE_PERMISSIONS, hasPermission, type RoleCode } from '@spk
 import type { ChargeCategoryContract } from '@spk/contracts';
 import { authenticateSession, clearSessionCookie, issueSessionToken, setSessionCookie, tryAuthenticateSession, validateLoginPassword } from './middleware/session.js';
 import { requirePermission } from './services/authorization.js';
+import { randomUUID as roleAppointmentId } from 'node:crypto';
 import { generatePeriodCharges, accrueVerifiedElectricity, accrueChargePenalty, listCharges } from './services/billing.js';
 import { listCalendarEvents, createCalendarEvent } from './services/calendar.js';
 import { listChannelMessages, createChannelMessage, moderateChannelMessage } from './services/chat.js';
@@ -210,6 +211,64 @@ app.post('/api/admin/registration-requests/:requestId/:decision', async (request
   if (decision !== 'approve' && decision !== 'reject') return reply.code(400).send({ error: 'INVALID_REGISTRATION_DECISION' });
   try { return await decideRegistration(prisma, current, requestId, decision, request.ip); }
   catch (error) { return reply.code(400).send({ error: error instanceof Error ? error.message : 'REGISTRATION_DECISION_FAILED' }); }
+});
+
+
+const APPOINTMENT_ROLES = new Set<RoleCode>(['CHAIRMAN', 'BOARD', 'ACCOUNTANT', 'AUDITOR']);
+app.get('/api/admin/role-appointments', async (request, reply) => {
+  if (!requireAdminRole(request, reply)) return;
+  const rows = await prisma.roleAppointment.findMany({
+    include: { user: { select: { id: true, fullName: true, phone: true } }, reviewedBy: { select: { fullName: true } } },
+    orderBy: [{ status: 'asc' }, { submittedAt: 'desc' }], take: 500,
+  });
+  return rows;
+});
+app.post('/api/admin/role-appointments', async (request, reply) => {
+  if (!requireAdminRole(request, reply)) return;
+  const input = body<{ userId?: string; role?: RoleCode; basisDocument?: string; protocolDate?: string; validFrom?: string; validTo?: string }>(request);
+  const role = input.role;
+  const basisDocument = typeof input.basisDocument === 'string' ? input.basisDocument.trim() : '';
+  const protocolDate = dateValue(input.protocolDate);
+  const validFrom = dateValue(input.validFrom);
+  const validTo = dateValue(input.validTo);
+  if (!input.userId || !role || !APPOINTMENT_ROLES.has(role) || basisDocument.length < 3 || basisDocument.length > 500 ||
+      !protocolDate || !validFrom || !validTo || validTo < validFrom) {
+    return reply.code(400).send({ error: 'INVALID_ROLE_APPOINTMENT_INPUT' });
+  }
+  const target = await prisma.user.findUnique({ where: { id: input.userId }, select: { id: true } });
+  if (!target) return reply.code(404).send({ error: 'USER_NOT_FOUND' });
+  const pending = await prisma.roleAppointment.findFirst({ where: { userId: input.userId, role, status: 'PENDING' } });
+  if (pending) return reply.code(409).send({ error: 'ROLE_APPOINTMENT_ALREADY_PENDING' });
+  const row = await prisma.roleAppointment.create({ data: {
+    id: roleAppointmentId(), userId: input.userId, role, basisDocument, protocolDate, validFrom, validTo,
+  } });
+  await appendAuditLog(prisma, { actorId: actor(request).userId, action: 'ROLE_APPOINTMENT_SUBMITTED', entity: 'RoleAppointment', entityId: row.id,
+    meta: { userId: input.userId, role, basisDocument, protocolDate: protocolDate.toISOString(), validFrom: validFrom.toISOString(), validTo: validTo.toISOString() }, ip: request.ip });
+  return reply.code(201).send(row);
+});
+app.post('/api/admin/role-appointments/:appointmentId/:decision', async (request, reply) => {
+  if (!requireAdminRole(request, reply)) return;
+  const { appointmentId, decision } = request.params as { appointmentId: string; decision: string };
+  const input = body<{ note?: string }>(request);
+  if (decision !== 'approve' && decision !== 'reject' && decision !== 'revoke') return reply.code(400).send({ error: 'INVALID_ROLE_APPOINTMENT_DECISION' });
+  const result = await prisma.$transaction(async tx => {
+    const row = await tx.roleAppointment.findUnique({ where: { id: appointmentId } });
+    if (!row) return { error: 'ROLE_APPOINTMENT_NOT_FOUND' as const };
+    if (row.status !== 'PENDING' && !(decision === 'revoke' && row.status === 'APPROVED')) return { error: 'ROLE_APPOINTMENT_NOT_PENDING' as const };
+    const status = decision === 'approve' ? 'APPROVED' : decision === 'reject' ? 'REJECTED' : 'REVOKED';
+    const updated = await tx.roleAppointment.update({ where: { id: row.id }, data: {
+      status, reviewedAt: new Date(), reviewedById: actor(request).userId,
+      reviewNote: typeof input.note === 'string' ? input.note.trim().slice(0, 2000) : null,
+    } });
+    if (decision === 'approve') {
+      await tx.userRole.upsert({ where: { userId_role: { userId: row.userId, role: row.role } }, create: { userId: row.userId, role: row.role }, update: {} });
+    }
+    await appendAuditLog(tx, { actorId: actor(request).userId, action: 'ROLE_APPOINTMENT_' + status, entity: 'RoleAppointment', entityId: row.id,
+      meta: { userId: row.userId, role: row.role, status, basisDocument: row.basisDocument, validFrom: row.validFrom.toISOString(), validTo: row.validTo.toISOString(), note: input.note ?? null }, ip: request.ip });
+    return { row: updated };
+  });
+  if ('error' in result) return reply.code(result.error === 'ROLE_APPOINTMENT_NOT_FOUND' ? 404 : 409).send({ error: result.error });
+  return result.row;
 });
 
 function requireAdminRole(request: FastifyRequest, reply: import('fastify').FastifyReply): boolean {
