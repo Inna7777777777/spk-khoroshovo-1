@@ -809,6 +809,7 @@ model ConsentOperatorProfile {
   responsible         String
   responsibleBasis    String
   policyVersion       String
+  policyUrl           String
   status              ConsentConfigStatus @default(DRAFT)
   createdAt           DateTime            @default(now())
   updatedAt           DateTime            @updatedAt
