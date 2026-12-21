@@ -254,12 +254,13 @@ app.post('/api/admin/role-appointments/:appointmentId/:decision', async (request
     const row = await tx.roleAppointment.findUnique({ where: { id: appointmentId } });
     if (!row) return { error: 'ROLE_APPOINTMENT_NOT_FOUND' as const };
     if (row.status !== 'PENDING' && !(decision === 'revoke' && row.status === 'APPROVED')) return { error: 'ROLE_APPOINTMENT_NOT_PENDING' as const };
-    if (decision === 'approve' && (row.role === 'CHAIRMAN' || row.role === 'ADMIN')) {
+    if (decision === 'revoke' && row.role === 'ADMIN') return { error: 'ADMIN_TRANSFER_REQUIRED' as const };
+    if (decision === 'approve' && row.role === 'CHAIRMAN') {
       const conflict = await tx.roleAppointment.findFirst({ where: {
-        role: row.role, status: 'APPROVED', userId: { not: row.userId },
+        role: 'CHAIRMAN', status: 'APPROVED', userId: { not: row.userId },
         validFrom: { lte: row.validTo }, validTo: { gte: row.validFrom },
       }, select: { id: true } });
-      if (conflict) return { error: row.role === 'ADMIN' ? 'ADMIN_TERM_OVERLAP' as const : 'CHAIRMAN_TERM_OVERLAP' as const };
+      if (conflict) return { error: 'CHAIRMAN_TERM_OVERLAP' as const };
     }
     const status = decision === 'approve' ? 'APPROVED' : decision === 'reject' ? 'REJECTED' : 'REVOKED';
     const updated = await tx.roleAppointment.update({ where: { id: row.id }, data: {
@@ -273,10 +274,16 @@ app.post('/api/admin/role-appointments/:appointmentId/:decision', async (request
     }
     if (decision === 'approve') {
       if (row.role === 'ADMIN') {
-        // Retire expired/revoked technical ADMIN assignments before assigning the sole active administrator.
-        const stale = await tx.roleAppointment.findMany({ where: { role: 'ADMIN', status: { in: ['APPROVED','REVOKED'] }, validTo: { lt: new Date() } }, select: { userId: true } });
-        const staleIds = [...new Set(stale.map(item => item.userId).filter(id => id !== row.userId))];
-        if (staleIds.length) await tx.userRole.deleteMany({ where: { userId: { in: staleIds }, role: 'ADMIN' } });
+        // Transfer the single technical-admin seat atomically to the person named in the assembly protocol.
+        const previous = await tx.roleAppointment.findMany({ where: { role: 'ADMIN', status: 'APPROVED', userId: { not: row.userId } }, select: { id: true, userId: true } });
+        if (previous.length) {
+          await tx.roleAppointment.updateMany({ where: { id: { in: previous.map(item => item.id) } }, data: {
+            status: 'REVOKED', reviewedAt: new Date(), reviewedById: actor(request).userId,
+            reviewNote: 'Полномочия переданы новому администратору по решению Общего собрания.',
+          } });
+          await tx.userRole.deleteMany({ where: { userId: { in: previous.map(item => item.userId) }, role: 'ADMIN' } });
+        }
+        await tx.userRole.deleteMany({ where: { role: 'ADMIN', userId: { not: row.userId } } });
       }
       await tx.userRole.upsert({ where: { userId_role: { userId: row.userId, role: row.role } }, create: { userId: row.userId, role: row.role }, update: {} });
     }
