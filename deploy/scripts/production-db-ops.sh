@@ -13,7 +13,7 @@ if [[ -f "$ENV_FILE" ]]; then
   # unquoted values may contain parentheses). Parse data only; never source or eval it.
   while IFS= read -r -d '' env_key && IFS= read -r -d '' env_value; do
     case "$env_key" in
-      DATABASE_URL|BACKUP_DATABASE_URL|BACKUP_AGE_RECIPIENT|BACKUP_AGE_IDENTITY|BACKUP_S3_BUCKET|BACKUP_S3_ENDPOINT|BACKUP_S3_REGION|BACKUP_S3_PREFIX|BACKUP_RETENTION_DAYS|BACKUP_S3_ACCESS_KEY_ID|BACKUP_S3_SECRET_ACCESS_KEY|S3_BUCKET|S3_ENDPOINT|S3_REGION|S3_PREFIX|S3_ACCESS_KEY_ID|S3_SECRET_ACCESS_KEY|POSTGRES_CLIENT_IMAGE)
+      DATABASE_URL|BACKUP_DATABASE_URL|BACKUP_AGE_RECIPIENT|BACKUP_AGE_IDENTITY|BACKUP_S3_BUCKET|BACKUP_S3_ENDPOINT|BACKUP_S3_REGION|BACKUP_S3_PREFIX|BACKUP_RETENTION_DAYS|BACKUP_S3_ACCESS_KEY_ID|BACKUP_S3_SECRET_ACCESS_KEY|AWS_ENDPOINT_URL|AWS_ENDPOINT_URL_S3|S3_BUCKET|S3_ENDPOINT|S3_REGION|S3_PREFIX|S3_ACCESS_KEY_ID|S3_SECRET_ACCESS_KEY|POSTGRES_CLIENT_IMAGE)
         printf -v "$env_key" '%s' "$env_value"
         export "$env_key"
         case "$env_key" in
@@ -35,6 +35,7 @@ allowed = {
     "BACKUP_AGE_IDENTITY", "BACKUP_S3_BUCKET", "BACKUP_S3_ENDPOINT",
     "BACKUP_S3_REGION", "BACKUP_S3_PREFIX", "BACKUP_RETENTION_DAYS",
     "BACKUP_S3_ACCESS_KEY_ID", "BACKUP_S3_SECRET_ACCESS_KEY",
+    "AWS_ENDPOINT_URL", "AWS_ENDPOINT_URL_S3",
     "S3_BUCKET", "S3_ENDPOINT", "S3_REGION", "S3_PREFIX",
     "S3_ACCESS_KEY_ID", "S3_SECRET_ACCESS_KEY",
     "POSTGRES_CLIENT_IMAGE",
@@ -58,6 +59,10 @@ with open(sys.argv[1], "r", encoding="utf-8") as env_file:
         sys.stdout.buffer.write(key.encode("utf-8") + b"\0" + value.encode("utf-8") + b"\0")
 PY
   )
+  # Standard AWS CLI endpoint variables are supported as fallbacks.
+  # BACKUP_S3_ENDPOINT remains authoritative when explicitly configured.
+  BACKUP_S3_ENDPOINT="${BACKUP_S3_ENDPOINT:-${AWS_ENDPOINT_URL_S3:-${AWS_ENDPOINT_URL:-}}}"
+  export BACKUP_S3_ENDPOINT
 else
   echo "Production operation stopped: server environment file is unavailable." >&2
   exit 1
@@ -198,13 +203,15 @@ backup() {
   fi
   if [[ -n "${BACKUP_DATABASE_URL:-}" ]]; then DATABASE_URL="$(route_database_url "$(normalize_database_url "$BACKUP_DATABASE_URL")")"; fi
   local retention_days="${BACKUP_RETENTION_DAYS:-90}"
+  local s3_endpoint_url="${BACKUP_S3_ENDPOINT:-${AWS_ENDPOINT_URL_S3:-${AWS_ENDPOINT_URL:-}}}"
   [[ "$retention_days" =~ ^[0-9]+$ ]] && (( retention_days >= 30 )) || {
     echo "BACKUP_RETENTION_DAYS must be an integer of at least 30" >&2; return 1;
   }
   local missing_settings=()
-  for setting in BACKUP_S3_BUCKET BACKUP_S3_ENDPOINT BACKUP_S3_REGION BACKUP_S3_ACCESS_KEY_ID BACKUP_S3_SECRET_ACCESS_KEY; do
+  for setting in BACKUP_S3_BUCKET BACKUP_S3_REGION BACKUP_S3_ACCESS_KEY_ID BACKUP_S3_SECRET_ACCESS_KEY; do
     [[ -n "${!setting:-}" ]] || missing_settings+=("$setting")
   done
+  [[ -n "$s3_endpoint_url" ]] || missing_settings+=("BACKUP_S3_ENDPOINT/AWS_ENDPOINT_URL_S3/AWS_ENDPOINT_URL")
   if (( ${#missing_settings[@]} > 0 )); then
     printf 'BACKUP_CONFIG_MISSING names=%s\\n' "$(IFS=,; echo "${missing_settings[*]}")" >&2
     return 1
@@ -218,6 +225,7 @@ backup() {
     aws() {
       docker run --rm --network host \
         -e AWS_ACCESS_KEY_ID -e AWS_SECRET_ACCESS_KEY -e AWS_DEFAULT_REGION \
+        -e AWS_ENDPOINT_URL -e AWS_ENDPOINT_URL_S3 \
         -v "$WORK_DIR:$WORK_DIR" -w "$WORK_DIR" \
         "${AWS_CLI_IMAGE:-public.ecr.aws/aws-cli/aws-cli:2.44.5}" "$@"
     }
@@ -247,15 +255,15 @@ backup() {
   export AWS_SECRET_ACCESS_KEY="$BACKUP_S3_SECRET_ACCESS_KEY"
   export AWS_DEFAULT_REGION="$BACKUP_S3_REGION"
   CURRENT_PHASE=backup-upload
-  aws s3 cp "$encrypted" "s3://$BACKUP_S3_BUCKET/$key" --endpoint-url "$BACKUP_S3_ENDPOINT" --only-show-errors
-  aws s3 cp "$checksum" "s3://$BACKUP_S3_BUCKET/$key.sha256" --endpoint-url "$BACKUP_S3_ENDPOINT" --only-show-errors
+  aws s3 cp "$encrypted" "s3://$BACKUP_S3_BUCKET/$key" --endpoint-url "$s3_endpoint_url" --only-show-errors
+  aws s3 cp "$checksum" "s3://$BACKUP_S3_BUCKET/$key.sha256" --endpoint-url "$s3_endpoint_url" --only-show-errors
   local remote_size local_size
-  remote_size="$(aws s3api head-object --bucket "$BACKUP_S3_BUCKET" --key "$key" --endpoint-url "$BACKUP_S3_ENDPOINT" --query ContentLength --output text)"
+  remote_size="$(aws s3api head-object --bucket "$BACKUP_S3_BUCKET" --key "$key" --endpoint-url "$s3_endpoint_url" --query ContentLength --output text)"
   local_size="$(wc -c < "$encrypted" | tr -d ' ')"
   [[ "$remote_size" == "$local_size" ]] || { echo "Uploaded backup size verification failed" >&2; return 1; }
   local remote_file="$WORK_DIR/remote-$stamp.dump.age" remote_hash="$WORK_DIR/remote-$stamp.dump.age.sha256"
-  aws s3 cp "s3://$BACKUP_S3_BUCKET/$key" "$remote_file" --endpoint-url "$BACKUP_S3_ENDPOINT" --only-show-errors
-  aws s3 cp "s3://$BACKUP_S3_BUCKET/$key.sha256" "$remote_hash" --endpoint-url "$BACKUP_S3_ENDPOINT" --only-show-errors
+  aws s3 cp "s3://$BACKUP_S3_BUCKET/$key" "$remote_file" --endpoint-url "$s3_endpoint_url" --only-show-errors
+  aws s3 cp "s3://$BACKUP_S3_BUCKET/$key.sha256" "$remote_hash" --endpoint-url "$s3_endpoint_url" --only-show-errors
   local expected_hash actual_hash
   cmp -s "$checksum" "$remote_hash" || { echo "Remote backup checksum sidecar mismatch" >&2; return 1; }
   expected_hash="$(awk '{print $1}' "$checksum")"
@@ -273,12 +281,12 @@ backup() {
     [[ "$object_key" == */production.dump.age ]] || continue
     object_epoch="$(date -u -d "$object_date $object_time" +%s 2>/dev/null || printf 0)"
     (( object_epoch > 0 && object_epoch <= cutoff_epoch )) || continue
-    aws s3api head-object --bucket "$BACKUP_S3_BUCKET" --key "$object_key" --endpoint-url "$BACKUP_S3_ENDPOINT" >/dev/null
-    aws s3api head-object --bucket "$BACKUP_S3_BUCKET" --key "$object_key.sha256" --endpoint-url "$BACKUP_S3_ENDPOINT" >/dev/null
-    aws s3api delete-object --bucket "$BACKUP_S3_BUCKET" --key "$object_key" --endpoint-url "$BACKUP_S3_ENDPOINT" >/dev/null
-    aws s3api delete-object --bucket "$BACKUP_S3_BUCKET" --key "$object_key.sha256" --endpoint-url "$BACKUP_S3_ENDPOINT" >/dev/null
+    aws s3api head-object --bucket "$BACKUP_S3_BUCKET" --key "$object_key" --endpoint-url "$s3_endpoint_url" >/dev/null
+    aws s3api head-object --bucket "$BACKUP_S3_BUCKET" --key "$object_key.sha256" --endpoint-url "$s3_endpoint_url" >/dev/null
+    aws s3api delete-object --bucket "$BACKUP_S3_BUCKET" --key "$object_key" --endpoint-url "$s3_endpoint_url" >/dev/null
+    aws s3api delete-object --bucket "$BACKUP_S3_BUCKET" --key "$object_key.sha256" --endpoint-url "$s3_endpoint_url" >/dev/null
     echo "BACKUP_ROTATED object=$object_key age_days=$(( ( $(date +%s) - object_epoch ) / 86400 ))"
-  done < <(aws s3 ls "s3://$BACKUP_S3_BUCKET/${BACKUP_S3_PREFIX:-spk/production}/" --recursive --endpoint-url "$BACKUP_S3_ENDPOINT")
+  done < <(aws s3 ls "s3://$BACKUP_S3_BUCKET/${BACKUP_S3_PREFIX:-spk/production}/" --recursive --endpoint-url "$s3_endpoint_url")
 }
 
 restore_check() {
