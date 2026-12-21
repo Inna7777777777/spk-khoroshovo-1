@@ -37,7 +37,7 @@ jobs:
           find deploy -type f -name '*.sh' -print0 | xargs -0 -r bash -n
           find deploy -type f -name '*.sh' -print0 | xargs -0 -r shellcheck -S warning
 
-      - name: Validate production and monitoring Compose
+      - name: Validate production and standalone monitoring Compose
         env:
           ENV_FILE: /dev/null
           POSTGRES_PASSWORD: ci-placeholder
@@ -52,10 +52,19 @@ jobs:
           ACME_EMAIL: ci@example.invalid
           GRAFANA_ADMIN_PASSWORD: ci-placeholder
         run: |
+          set -euo pipefail
           docker compose --env-file /dev/null -f deploy/docker-compose.prod.yml config --quiet
-          mkdir -p deploy/monitoring/generated
           sudo env APP_DOMAIN="$APP_DOMAIN" ALERT_WEBHOOK_URL=https://hooks.example.invalid/test bash deploy/monitoring/render-config.sh
-          docker compose --env-file /dev/null -f deploy/docker-compose.prod.yml -f deploy/monitoring/docker-compose.monitoring.yml --profile monitoring config --quiet
+          test -f deploy/monitoring/generated/prometheus.yml
+          test -f deploy/monitoring/generated/alertmanager.yml
+          test -f deploy/monitoring/alerts.yml
+          test -f deploy/monitoring/blackbox.yml
+          test -d deploy/monitoring/grafana/provisioning
+          test -d deploy/monitoring/node-exporter-textfile
+          # Standalone invocation anchors relative bind mounts to deploy/monitoring.
+          docker compose --env-file /dev/null -f deploy/monitoring/docker-compose.monitoring.yml --profile monitoring config --quiet
+          # cAdvisor is optional and must not block the base monitoring profile.
+          docker compose --env-file /dev/null -f deploy/monitoring/docker-compose.monitoring.yml --profile monitoring --profile cadvisor config --quiet
 
       - name: Validate Prometheus rules and Alertmanager config
         run: |
