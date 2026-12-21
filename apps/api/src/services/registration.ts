@@ -44,7 +44,7 @@ export async function createRegistration(
 ) {
   const plotNumber = input.plotNumber?.trim() ?? '', phone = input.phone?.trim() ?? '', email = input.email?.trim().toLowerCase() ?? '', requestedRole = input.requestedRole as RoleCode;
   if (input.consentAccepted !== true) throw new Error('PDN_CONSENT_REQUIRED');
-  if (!plotNumber || plotNumber.length > 32 || !phonePattern.test(phone) || !emailPattern.test(email) || email.length > 254 || !input.password || input.password.length < 12 || input.password.length > 128 || !ROLE_CODES.includes(requestedRole) || !selfAssignable.has(requestedRole)) throw new Error('REGISTRATION_INPUT_INVALID');
+  if (!plotNumber || plotNumber.length > 32 || !phonePattern.test(phone) || !emailPattern.test(email) || email.length > 254 || !input.password || input.password.length < 12 || input.password.length > 128 || !ROLE_CODES.includes(requestedRole)) throw new Error('REGISTRATION_INPUT_INVALID');
   if (!selfAssignable.has(requestedRole)) throw new Error('REGISTRATION_ROLE_NOT_SELF_ASSIGNABLE');
   const plot = await db.plot.findUnique({ where: { plotNumber }, select: { id: true } });
   if (!plot) throw new Error('REGISTRATION_PLOT_NOT_FOUND');
