@@ -2,8 +2,12 @@
 # Verify a restore against an isolated disposable database. Supports DATABASE_URL
 # or standard libpq PGHOST/PGPORT/PGDATABASE/PGUSER/PGPASSWORD variables.
 set -Eeuo pipefail
-: "${SOURCE_PGDATABASE:?${SOURCE_DATABASE_URL:+}SOURCE_PGDATABASE or SOURCE_DATABASE_URL is required}"
-: "${RESTORE_PGDATABASE:?${RESTORE_DATABASE_URL:+}RESTORE_PGDATABASE or RESTORE_DATABASE_URL is required}"
+if [[ -z "${SOURCE_DATABASE_URL:-}" && -z "${SOURCE_PGDATABASE:-}" ]]; then
+  echo "SOURCE_DATABASE_URL or SOURCE_PGDATABASE is required" >&2; exit 2
+fi
+if [[ -z "${RESTORE_DATABASE_URL:-}" && -z "${RESTORE_PGDATABASE:-}" ]]; then
+  echo "RESTORE_DATABASE_URL or RESTORE_PGDATABASE is required" >&2; exit 2
+fi
 command -v psql >/dev/null
 
 source_psql() {
