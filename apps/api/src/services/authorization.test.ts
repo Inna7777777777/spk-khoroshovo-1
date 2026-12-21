@@ -29,6 +29,7 @@ describe('cooperative role permission boundaries', () => {
     }
     assert.equal(hasPermission(['BOARD'], 'cabinet:board'), true);
     assert.equal(hasPermission(['BOARD'], 'meetings:manage'), true);
+    assert.equal(hasPermission(['BOARD'], 'landing:edit_budget'), false);
   });
 
   it('keeps accounting, audit, and personal cabinets separated', () => {
