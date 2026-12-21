@@ -49,6 +49,7 @@ test('S3-compatible driver uploads immutably, verifies sha256, signs expiring GE
     const parsedUrl = new URL(request.url ?? '/', 'http://localhost');
     const key = decodeURIComponent(parsedUrl.pathname.replace(/^\/spk-test-bucket\//, ''));
     if (request.method === 'PUT') {
+      if (!String(request.headers.authorization ?? '').startsWith('AWS4-HMAC-SHA256 ')) { response.statusCode = 403; response.end(); return; }
       if (objects.has(key)) { response.statusCode = 412; response.end(); return; }
       const chunks: Buffer[] = [];
       for await (const chunk of request) chunks.push(Buffer.from(chunk));
