@@ -105,7 +105,8 @@ export async function authenticateSession(db: PrismaClient, request: FastifyRequ
     select: { id: true, activeRole: true, roles: { select: { role: true }, orderBy: { assignedAt: 'asc' } }, roleAppointments: { where: { status: 'APPROVED', validFrom: { lte: new Date() }, validTo: { gte: new Date() } }, select: { role: true } } },
   });
   if (!user || user.roles.length === 0) throw new Error('UNAUTHENTICATED');
-  const appointmentRequired = new Set<RoleCode>(['CHAIRMAN', 'BOARD', 'ACCOUNTANT', 'AUDITOR']);
+  const reviewedAdminAppointment = await db.roleAppointment.count({ where: { role: 'ADMIN', status: { in: ['APPROVED', 'REJECTED', 'REVOKED'] } } }) > 0;
+  const appointmentRequired = new Set<RoleCode>(['CHAIRMAN', 'BOARD', 'ACCOUNTANT', 'AUDITOR', ...(reviewedAdminAppointment ? ['ADMIN' as RoleCode] : [])]);
   const confirmedRoles = new Set(user.roleAppointments.map((item) => item.role));
   const assignedRoles = user.roles.map((item) => item.role).filter((role) => !appointmentRequired.has(role) || confirmedRoles.has(role));
   if (assignedRoles.length === 0) throw new Error('UNAUTHENTICATED');
