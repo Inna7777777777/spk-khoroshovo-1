@@ -9,3 +9,8 @@ node_modules
 !.env.example
 *.log
 .DS_Store
+
+# Runtime backups and generated monitoring files are not build inputs.
+# Excluding them also prevents Docker from reading root-owned private data.
+backups/
+deploy/monitoring/node-exporter-textfile/
