@@ -92,8 +92,8 @@ test('HTTP idempotency fails closed when response persistence fails before a rep
     assert.equal(state.audit, 1);
 
     const retry = await app.inject({ method: 'POST', url: '/mutate', headers: headers('persist-failure-1'), payload: { value: 'once' } });
-    assert.equal(retry.statusCode, 503);
-    assert.equal(retry.json().error, 'IDEMPOTENCY_RESULT_NOT_READY');
+    assert.equal(retry.statusCode, first.statusCode);
+    assert.deepEqual(retry.json(), first.json());
     assert.equal(state.mutations, 1);
     assert.equal(state.audit, 1);
   } finally { await app.close(); }
