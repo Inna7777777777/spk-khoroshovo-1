@@ -7,12 +7,12 @@ type Role = 'ADMIN' | 'CHAIRMAN' | 'BOARD' | 'ACCOUNTANT' | 'AUDITOR';
 type UserOption = { id: string; fullName: string; phone: string };
 type Membership = { id:string; userId:string; status:string; joinedAt:string; endedAt?:string|null; protocolRef?:string|null; exitProtocolRef?:string|null; memberBookNo?:string|null; user?:UserOption };
 type Appointment = {
-  id: string; userId: string; role: Role; status: 'PENDING'|'APPROVED'|'REJECTED'|'REVOKED';
+  id: string; userId: string; role: Role; status: 'PENDING'|'AWAITING_CONFIRMATION'|'APPROVED'|'REJECTED'|'REVOKED';
   basisDocument: string; protocolDate: string; validFrom: string; validTo: string;
   submittedAt: string; reviewNote?: string|null; user?: UserOption;
 };
 const roleLabels: Record<Role,string> = { ADMIN:'Технический администратор (по решению Общего собрания)', CHAIRMAN:'Председатель', BOARD:'Член Правления', ACCOUNTANT:'Бухгалтер', AUDITOR:'Член ревизионной комиссии / ревизор' };
-const statusLabels: Record<Appointment['status'],string> = { PENDING:'Ожидает проверки', APPROVED:'Подтверждено', REJECTED:'Отклонено', REVOKED:'Отозвано' };
+const statusLabels: Record<Appointment['status'],string> = { PENDING:'Ожидает проверки оригинала / заверенной копии', AWAITING_CONFIRMATION:'Ожидает личного подтверждения документов', APPROVED:'Активно в пределах срока полномочий', REJECTED:'Отклонено', REVOKED:'Отозвано' };
 const fmt = (value:string) => new Intl.DateTimeFormat('ru-RU',{dateStyle:'short',timeZone:'UTC'}).format(new Date(value));
 
 export default function RoleAppointmentsPanel() {
@@ -61,17 +61,17 @@ export default function RoleAppointmentsPanel() {
   }
   async function decide(id:string,decision:'approve'|'reject'|'revoke') {
     try {
-      await api('admin/role-appointments/'+id+'/'+decision,{method:'POST',body:JSON.stringify({})});
-      message.success(decision==='approve'?'Полномочие подтверждено':decision==='reject'?'Заявка отклонена':'Подтверждение отозвано');
+      const result=await api<Appointment>('admin/role-appointments/'+id+'/'+decision,{method:'POST',body:JSON.stringify({})});
+      message.success(decision==='approve'?(result.status==='AWAITING_CONFIRMATION'?'Решение принято; ждём личного подтверждения документов':'Полномочие активировано'):decision==='reject'?'Заявка отклонена':'Подтверждение отозвано');
       await refresh();
-    } catch(e) { const detail=e instanceof Error?e.message:''; message.error(detail.includes('STAFF_ACKNOWLEDGEMENTS_REQUIRED')?'Назначаемое лицо должно лично подтвердить ознакомление с правилами обработки персональных данных и обязательство о неразглашении в своём кабинете.':detail||'Не удалось изменить статус'); }
+    } catch(e) { message.error(e instanceof Error?e.message:'Не удалось изменить статус'); }
   }
   const columns:ColumnsType<Appointment>=[
     {title:'Человек',dataIndex:['user','fullName'],key:'user',render:(_,r)=>r.user?.fullName??r.userId},
     {title:'Полномочие',dataIndex:'role',key:'role',render:(v:Role)=>roleLabels[v]},
     {title:'Основание',dataIndex:'basisDocument',key:'basisDocument'},
     {title:'Период',key:'term',render:(_,r)=>fmt(r.validFrom)+' — '+fmt(r.validTo)},
-    {title:'Статус',dataIndex:'status',key:'status',render:(v:Appointment['status'])=><Tag color={v==='APPROVED'?'success':v==='PENDING'?'processing':v==='REVOKED'?'default':'error'}>{statusLabels[v]}</Tag>},
+    {title:'Статус',dataIndex:'status',key:'status',render:(v:Appointment['status'])=><Tag color={v==='APPROVED'?'success':(v==='PENDING'||v==='AWAITING_CONFIRMATION')?'processing':v==='REVOKED'?'default':'error'}>{statusLabels[v]}</Tag>},
     {title:'Действия',key:'actions',render:(_,r)=><Space wrap>
       {r.status==='PENDING'&&<><Button size="small" type="primary" onClick={()=>void decide(r.id,'approve')}>Подтвердить</Button><Button size="small" danger onClick={()=>void decide(r.id,'reject')}>Отклонить</Button></>}
       {r.status==='APPROVED'&&r.role!=='ADMIN'&&<Button size="small" danger onClick={()=>void decide(r.id,'revoke')}>Отозвать</Button>}
