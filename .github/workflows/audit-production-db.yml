@@ -72,9 +72,52 @@ jobs:
         run: |
           set -euo pipefail
           if ! command -v psql >/dev/null 2>&1; then
-            sudo apt-get update
-            sudo apt-get install --yes postgresql-client
+            if command -v apt-get >/dev/null 2>&1 && [ "$(id -u)" -eq 0 ]; then
+              apt-get update
+              apt-get install --yes postgresql-client
+            elif command -v sudo >/dev/null 2>&1 && sudo -n true 2>/dev/null; then
+              sudo -n apt-get update
+              sudo -n apt-get install --yes postgresql-client
+            else
+              echo "PostgreSQL client is missing and this runner cannot install packages non-interactively."
+              echo "Install psql on the private spk-db-network runner, then rerun this audit."
+              exit 1
+            fi
           fi
+
+      - name: Prepare libpq connection environment without exposing credentials in process arguments
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import os
+          from urllib.parse import parse_qs, unquote, urlsplit
+
+          url = urlsplit(os.environ["DATABASE_URL"])
+          query = parse_qs(url.query)
+          values = {
+              "PGHOST": url.hostname or "",
+              "PGPORT": str(url.port or 5432),
+              "PGDATABASE": unquote(url.path.strip("/")),
+              "PGUSER": unquote(url.username or ""),
+              "PGPASSWORD": unquote(url.password or ""),
+              "PGSSLMODE": query.get("sslmode", [""])[0],
+          }
+          for source, target in (
+              ("sslrootcert", "PGSSLROOTCERT"),
+              ("sslcert", "PGSSLCERT"),
+              ("sslkey", "PGSSLKEY"),
+          ):
+              if query.get(source):
+                  values[target] = query[source][0]
+          for key, value in values.items():
+              if not value or any(char in value for char in "\\r\\n"):
+                  raise SystemExit(f"Invalid or missing PostgreSQL connection field: {key}")
+          with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as env_file:
+              for key, value in values.items():
+                  env_file.write(f"{key}={value}\\n")
+          print("libpq connection environment prepared; credentials are not printed or passed as process arguments")
+          PY
 
       - name: Inspect production schema metadata in a read-only transaction
         shell: bash
@@ -82,7 +125,7 @@ jobs:
           PGOPTIONS: "-c default_transaction_read_only=on"
         run: |
           set -euo pipefail
-          psql "$DATABASE_URL" --no-psqlrc --set=ON_ERROR_STOP=1 --tuples-only --no-align <<'SQL'
+          psql --no-psqlrc --set=ON_ERROR_STOP=1 --tuples-only --no-align <<'SQL'
           BEGIN READ ONLY;
           SELECT 'DATABASE=' || current_database();
           SELECT 'DB_ROLE=' || current_user;
