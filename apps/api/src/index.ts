@@ -579,8 +579,11 @@ app.post('/api/admin/role-appointments', async (request, reply) => {
 app.post('/api/admin/role-appointments/:appointmentId/:decision', async (request, reply) => {
   if (!requireAdminRole(request, reply)) return;
   const { appointmentId, decision } = request.params as { appointmentId: string; decision: string };
-  const input = body<{ note?: string }>(request);
+  const input = body<{ note?: string; evidenceType?: 'ORIGINAL' | 'CERTIFIED_COPY'; evidenceChecked?: boolean }>(request);
   if (decision !== 'approve' && decision !== 'reject' && decision !== 'revoke') return reply.code(400).send({ error: 'INVALID_ROLE_APPOINTMENT_DECISION' });
+  if (decision === 'approve' && (input.evidenceChecked !== true || !['ORIGINAL', 'CERTIFIED_COPY'].includes(input.evidenceType ?? ''))) {
+    return reply.code(400).send({ error: 'ROLE_EVIDENCE_VERIFICATION_REQUIRED' });
+  }
   let result;
   try {
     result = await prisma.$transaction(async tx => {
@@ -619,6 +622,7 @@ app.post('/api/admin/role-appointments/:appointmentId/:decision', async (request
     const updated = await tx.roleAppointment.update({ where: { id: row.id }, data: {
       status, reviewedAt: new Date(), reviewedById: actor(request).userId,
       reviewNote: typeof input.note === 'string' ? input.note.trim().slice(0, 2000) : null,
+      ...(decision === 'approve' ? { evidenceType: input.evidenceType, evidenceCheckedAt: new Date() } : {}),
     } });
     if (decision === 'approve') {
       if (readyForActivation && row.role === 'ADMIN') {
