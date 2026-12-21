@@ -78,7 +78,7 @@ snapshot_counts() {
     local count
     count="$(psql_safe -At -c "SELECT count(*) FROM \"$schema\".\"$table\";")"
     printf '%s|%s|%s\n' "$schema" "$table" "$count" >> "$output"
-  done < <(psql_safe -At -F '|' -c "SELECT schemaname, tablename FROM pg_catalog.pg_tables WHERE schemaname NOT IN ('pg_catalog','information_schema') AND tablename <> '_prisma_migrations' ORDER BY schemaname, tablename;")
+  done < <(psql_safe -At -F '|' -c "SELECT schemaname, tablename FROM pg_catalog.pg_tables WHERE schemaname NOT IN ('pg_catalog','information_schema') ORDER BY schemaname, tablename;")
 }
 
 backup() {
