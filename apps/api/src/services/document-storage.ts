@@ -30,7 +30,7 @@ export function storageDriver(): StorageDriver {
 export function safeStorageFileName(input: string): string {
   const basename = path.basename(input).normalize('NFKC');
   const extension = path.extname(basename).toLowerCase().replace(/[^.a-z0-9]/g, '').slice(0, 12);
-  const stem = path.basename(basename, path.extname(basename)).replace(/[^\\p{L}\\p{N}._-]+/gu, '-').replace(/^[.-]+|[.-]+$/g, '').slice(0, 90) || 'document';
+  const stem = path.basename(basename, path.extname(basename)).replace(/[^\p{L}\p{N}._-]+/gu, '-').replace(/^[.-]+|[.-]+$/g, '').slice(0, 90) || 'document';
   return stem + extension;
 }
 
@@ -50,7 +50,7 @@ export function buildDocumentStoragePath(input: {
   if (!Number.isInteger(year) || year < 1900 || year > 2200) throw new Error('INVALID_DOCUMENT_YEAR');
   const category = input.category.replace(/[^A-Z0-9_-]/g, '');
   if (!category) throw new Error('INVALID_DOCUMENT_CATEGORY');
-  const plotFolder = input.plotNumber ? 'plot-' + input.plotNumber.normalize('NFKC').replace(/[^\\p{L}\\p{N}._-]+/gu, '-').replace(/^[.-]+|[.-]+$/g, '').slice(0, 48) : 'common';
+  const plotFolder = input.plotNumber ? 'plot-' + input.plotNumber.normalize('NFKC').replace(/[^\p{L}\p{N}._-]+/gu, '-').replace(/^[.-]+|[.-]+$/g, '').slice(0, 48) : 'common';
   return path.posix.join(String(year), category, plotFolder, `${input.versionId}-v${input.versionNo}-${safeStorageFileName(input.fileName)}`);
 }
 
@@ -65,21 +65,21 @@ function signingKey(secret: string, date: string, region: string): Buffer {
 function objectUrl(config: S3Config, key: string): URL {
   const url = new URL(config.endpoint);
   const encodedKey = awsPath(key);
-  if (config.forcePathStyle) url.pathname = `${url.pathname.replace(/\\/$/, '')}/${awsEncode(config.bucket)}/${encodedKey}`;
-  else { url.hostname = `${config.bucket}.${url.hostname}`; url.pathname = `${url.pathname.replace(/\\/$/, '')}/${encodedKey}`; }
+  if (config.forcePathStyle) url.pathname = `${url.pathname.replace(/\/$/, '')}/${awsEncode(config.bucket)}/${encodedKey}`;
+  else { url.hostname = `${config.bucket}.${url.hostname}`; url.pathname = `${url.pathname.replace(/\/$/, '')}/${encodedKey}`; }
   return url;
 }
 function authorization(config: S3Config, method: string, url: URL, payloadHash: string, extraHeaders: Record<string, string> = {}) {
   const now = new Date();
-  const amzDate = now.toISOString().replace(/[:-]|\\.\\d{3}/g, '');
+  const amzDate = now.toISOString().replace(/[:-]|\.\d{3}/g, '');
   const date = amzDate.slice(0, 8);
   const headers = { host: url.host, 'x-amz-content-sha256': payloadHash, 'x-amz-date': amzDate, ...extraHeaders };
   const names = Object.keys(headers).sort();
-  const canonicalHeaders = names.map(name => `${name}:${headers[name]!.trim().replace(/\\s+/g, ' ')}\\n`).join('');
+  const canonicalHeaders = names.map(name => `${name}:${headers[name]!.trim().replace(/\s+/g, ' ')}\n`).join('');
   const signedHeaders = names.join(';');
-  const canonicalRequest = [method, url.pathname, '', canonicalHeaders, signedHeaders, payloadHash].join('\\n');
+  const canonicalRequest = [method, url.pathname, '', canonicalHeaders, signedHeaders, payloadHash].join('\n');
   const scope = `${date}/${config.region}/s3/aws4_request`;
-  const stringToSign = ['AWS4-HMAC-SHA256', amzDate, scope, sha256(canonicalRequest)].join('\\n');
+  const stringToSign = ['AWS4-HMAC-SHA256', amzDate, scope, sha256(canonicalRequest)].join('\n');
   const signature = hmac(signingKey(config.secretAccessKey, date, config.region), stringToSign).toString('hex');
   return { amzDate, headers, authorization: `AWS4-HMAC-SHA256 Credential=${config.accessKeyId}/${scope}, SignedHeaders=${signedHeaders}, Signature=${signature}` };
 }
@@ -89,7 +89,7 @@ export async function createReadPresignedUrl(key: string, expiresSeconds = 300):
   if (!Number.isInteger(expiresSeconds) || expiresSeconds < 1 || expiresSeconds > 604800) throw new Error('S3_PRESIGN_EXPIRY_INVALID');
   const url = objectUrl(config, key);
   const now = new Date();
-  const amzDate = now.toISOString().replace(/[:-]|\\.\\d{3}/g, '');
+  const amzDate = now.toISOString().replace(/[:-]|\.\d{3}/g, '');
   const date = amzDate.slice(0, 8);
   const scope = `${date}/${config.region}/s3/aws4_request`;
   const params: Record<string, string> = {
@@ -100,8 +100,8 @@ export async function createReadPresignedUrl(key: string, expiresSeconds = 300):
     'X-Amz-SignedHeaders': 'host',
   };
   const canonicalQuery = Object.entries(params).sort(([a],[b]) => a.localeCompare(b)).map(([k,v]) => `${awsEncode(k)}=${awsEncode(v)}`).join('&');
-  const canonicalRequest = ['GET', url.pathname, canonicalQuery, `host:${url.host}\\n`, 'host', 'UNSIGNED-PAYLOAD'].join('\\n');
-  const stringToSign = ['AWS4-HMAC-SHA256', amzDate, scope, sha256(canonicalRequest)].join('\\n');
+  const canonicalRequest = ['GET', url.pathname, canonicalQuery, `host:${url.host}\n`, 'host', 'UNSIGNED-PAYLOAD'].join('\n');
+  const stringToSign = ['AWS4-HMAC-SHA256', amzDate, scope, sha256(canonicalRequest)].join('\n');
   params['X-Amz-Signature'] = hmac(signingKey(config.secretAccessKey, date, config.region), stringToSign).toString('hex');
   for (const [keyName,value] of Object.entries(params)) url.searchParams.set(keyName,value);
   return url.toString();
