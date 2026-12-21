@@ -52,6 +52,7 @@ async function deliverSmtp(input: NotificationInput): Promise<NotificationDelive
   const from = process.env.SMTP_FROM?.trim();
   const to = process.env.NOTIFICATIONS_TO?.trim();
   if (!host || !from || !to) return { channel: 'smtp', status: 'not_configured' };
+  let closeTransport: (() => void) | undefined;
   try {
     const nodemailer = await import('nodemailer');
     const transport = nodemailer.default.createTransport({
@@ -59,13 +60,15 @@ async function deliverSmtp(input: NotificationInput): Promise<NotificationDelive
       auth: process.env.SMTP_USER && process.env.SMTP_PASSWORD ? { user: process.env.SMTP_USER, pass: process.env.SMTP_PASSWORD } : undefined,
       connectionTimeout: timeoutMs(), greetingTimeout: timeoutMs(), socketTimeout: timeoutMs(),
     });
+    closeTransport = () => transport.close();
     await transport.sendMail({ from, to, subject: `СПК: ${input.event}`, text: `Событие: ${input.event}\nИдентификатор: ${input.entityId ?? 'не указан'}\nОписание: ${safeSummary(input.summary)}` });
-    transport.close();
     return { channel: 'smtp', status: 'sent' };
   } catch (error) {
     const code = error instanceof Error && 'code' in error && typeof (error as {code?:unknown}).code === 'string' ? String((error as {code:string}).code).slice(0,32) : 'DELIVERY_FAILED';
     console.warn(JSON.stringify({ component: 'notification', channel: 'smtp', event: input.event, status: 'failed', code }));
     return { channel: 'smtp', status: 'failed' };
+  } finally {
+    closeTransport?.();
   }
 }
 
