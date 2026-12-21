@@ -123,7 +123,7 @@ backup() {
 
   # Retention is applied only to completed encrypted backup pairs older than the
   # configured minimum age. Recent backups are never eligible for rotation.
-  local cutoff_epoch object_date object_time object_size object_key
+  local cutoff_epoch object_date object_time object_key
   cutoff_epoch="$(( $(date +%s) - retention_days * 86400 ))"
   while read -r object_date object_time _ object_key; do
     [[ "$object_key" == */production.dump.age ]] || continue
