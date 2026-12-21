@@ -32,6 +32,7 @@ import { oneCStatus, parseOneCFile, syncOneC } from './services/oneC.js';
 import { konturStatus, readKonturReports, syncKontur } from './services/kontur.js';
 import { IMPORT_MIME, MAX_IMPORT_BYTES } from './services/document-import.js';
 import {LANDING_SECTIONS,canEditLandingSection,validateLandingSectionPayload,savePublicLandingSection} from './services/public-landing.js';
+import { sendExternalNotification } from './services/notifications.js';
 
 async function bcryptHash(value: string, rounds = 12): Promise<string> {
   const mod = await import('bcryptjs');
@@ -156,7 +157,11 @@ const publicPaths = new Set(['/api/public/landing','/api/forum/topics','/api/hea
 app.addHook('preHandler', async (request, reply) => {
   if (publicPaths.has(request.url.split('?')[0] ?? '')) return;
   try { request.actor = await authenticateSession(prisma, request); }
-  catch (error) { request.log.warn({ err: error }, 'Session authentication failed'); return reply.code(401).send({ error: 'UNAUTHENTICATED' }); }
+  catch (error) {
+    request.log.warn({ err: error }, 'Session authentication failed');
+    await sendExternalNotification({ event: 'security.incident', entityId: request.id, summary: 'Отклонена попытка доступа с недействительной или отсутствующей сессией.' });
+    return reply.code(401).send({ error: 'UNAUTHENTICATED' });
+  }
 });
 
 const IDEMPOTENT_MUTATION_PATHS = [
@@ -357,6 +362,7 @@ app.post('/api/role-appointments/mine', async (request, reply) => {
     throw error;
   }
   if (!row) return reply.code(409).send({ error: 'ROLE_APPOINTMENT_ALREADY_PENDING' });
+  await sendExternalNotification({ event: 'registration.submitted', entityId: row.id, summary: 'Поступила заявка на должностное полномочие; требуется проверка документов и компетенции органа.' });
   return reply.code(201).send(row);
 });
 
@@ -672,6 +678,7 @@ app.post('/api/admin/role-appointments/:appointmentId/:decision', async (request
   }
   if ('error' in result) return reply.code(result.error === 'ROLE_APPOINTMENT_NOT_FOUND' ? 404 : 409).send({ error: result.error });
   if ('replay' in result) return reply.code(result.statusCode ?? 200).send(result.replay);
+  await sendExternalNotification({ event: 'registration.decided', entityId: result.row.id, summary: 'Администратор зафиксировал решение по заявке на должностное полномочие.' });
   return result.row;
 });
 
