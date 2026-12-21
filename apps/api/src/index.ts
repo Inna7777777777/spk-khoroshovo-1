@@ -385,10 +385,36 @@ app.post('/api/privacy/staff-acknowledgements', async (request, reply) => {
     if (acceptedTypes.has('PDN_POLICY') && acceptedTypes.has('CONFIDENTIALITY')) {
       const now = new Date();
       const appointments = await tx.roleAppointment.findMany({
-        where: { userId: current.userId, status: 'APPROVED', validFrom: { lte: now }, validTo: { gte: now } },
-        select: { id: true, role: true },
+        where: { userId: current.userId, status: 'AWAITING_CONFIRMATION', validFrom: { lte: now }, validTo: { gte: now } },
+        select: { id: true, role: true, validFrom: true, validTo: true, reviewedById: true },
+        orderBy: { submittedAt: 'asc' },
       });
       for (const appointment of appointments) {
+        await tx.$queryRaw`SELECT pg_advisory_xact_lock(817234, hashtext(${appointment.role}))`;
+        if (appointment.role === 'CHAIRMAN') {
+          const conflict = await tx.roleAppointment.findFirst({ where: {
+            role: 'CHAIRMAN', status: 'APPROVED', userId: { not: current.userId },
+            validFrom: { lte: appointment.validTo }, validTo: { gte: appointment.validFrom },
+          }, select: { id: true } });
+          if (conflict) throw new Error('ROLE_APPOINTMENT_CONFLICT');
+        }
+        if (appointment.role === 'ADMIN') {
+          const previous = await tx.roleAppointment.findMany({ where: {
+            role: 'ADMIN', status: 'APPROVED', userId: { not: current.userId },
+            validFrom: { lte: appointment.validTo }, validTo: { gte: appointment.validFrom },
+          }, select: { id: true, userId: true } });
+          if (previous.length) {
+            await tx.roleAppointment.updateMany({ where: { id: { in: previous.map(item => item.id) } }, data: {
+              status: 'REVOKED', reviewedAt: now, reviewedById: appointment.reviewedById,
+              reviewNote: 'Передача полномочий по решению Общего собрания вступила в силу после личного подтверждения назначенного лица.',
+            } });
+            for (const previousUserId of [...new Set(previous.map(item => item.userId))]) {
+              const fallback = await tx.userRole.findFirst({ where: { userId: previousUserId, role: { not: 'ADMIN' } }, orderBy: { assignedAt: 'asc' }, select: { role: true } });
+              await tx.user.update({ where: { id: previousUserId }, data: { activeRole: fallback?.role ?? 'USER_NON_MEMBER' } });
+            }
+          }
+        }
+        await tx.roleAppointment.update({ where: { id: appointment.id }, data: { status: 'APPROVED' } });
         if (appointment.role !== 'ADMIN') {
           await tx.userRole.upsert({
             where: { userId_role: { userId: current.userId, role: appointment.role } },
@@ -397,7 +423,7 @@ app.post('/api/privacy/staff-acknowledgements', async (request, reply) => {
           });
         }
         await appendAuditLog(tx, { actorId: current.userId, action: 'ROLE_APPOINTMENT_ACTIVATED', entity: 'RoleAppointment', entityId: appointment.id,
-          meta: { role: appointment.role, activationReason: 'CURRENT_STAFF_ACKNOWLEDGEMENTS' }, ip: request.ip });
+          meta: { role: appointment.role, activationReason: 'CURRENT_STAFF_ACKNOWLEDGEMENTS', decisionReviewerId: appointment.reviewedById }, ip: request.ip });
       }
       const selected = appointments[0];
       if (selected) await tx.user.update({ where: { id: current.userId }, data: { activeRole: selected.role } });
