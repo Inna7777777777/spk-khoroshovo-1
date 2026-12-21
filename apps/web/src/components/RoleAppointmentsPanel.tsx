@@ -3,20 +3,23 @@ import { Alert, Button, Card, DatePicker, Form, Input, message, Select, Space, T
 import type { ColumnsType } from 'antd/es/table';
 import { api } from '../lib/api';
 
-type Role = 'CHAIRMAN' | 'BOARD' | 'ACCOUNTANT' | 'AUDITOR';
+type Role = 'ADMIN' | 'CHAIRMAN' | 'BOARD' | 'ACCOUNTANT' | 'AUDITOR';
 type UserOption = { id: string; fullName: string; phone: string };
+type Membership = { id:string; userId:string; status:string; joinedAt:string; endedAt?:string|null; protocolRef?:string|null; exitProtocolRef?:string|null; memberBookNo?:string|null; user?:UserOption };
 type Appointment = {
   id: string; userId: string; role: Role; status: 'PENDING'|'APPROVED'|'REJECTED'|'REVOKED';
   basisDocument: string; protocolDate: string; validFrom: string; validTo: string;
   submittedAt: string; reviewNote?: string|null; user?: UserOption;
 };
-const roleLabels: Record<Role,string> = { CHAIRMAN:'Председатель', BOARD:'Член Правления', ACCOUNTANT:'Бухгалтер', AUDITOR:'Ревизор / ревизионная комиссия' };
+const roleLabels: Record<Role,string> = { ADMIN:'Технический администратор (по решению Общего собрания)', CHAIRMAN:'Председатель', BOARD:'Член Правления', ACCOUNTANT:'Бухгалтер', AUDITOR:'Ревизор / ревизионная комиссия' };
 const statusLabels: Record<Appointment['status'],string> = { PENDING:'Ожидает проверки', APPROVED:'Подтверждено', REJECTED:'Отклонено', REVOKED:'Отозвано' };
 const fmt = (value:string) => new Intl.DateTimeFormat('ru-RU',{dateStyle:'short',timeZone:'UTC'}).format(new Date(value));
 
 export default function RoleAppointmentsPanel() {
   const [users,setUsers]=useState<UserOption[]>([]);
   const [rows,setRows]=useState<Appointment[]>([]);
+  const [memberships,setMemberships]=useState<Membership[]>([]);
+  const [membershipForm]=Form.useForm();
   const [loading,setLoading]=useState(false);
   const [saving,setSaving]=useState(false);
   const [error,setError]=useState('');
@@ -24,8 +27,8 @@ export default function RoleAppointmentsPanel() {
   async function refresh() {
     setLoading(true); setError('');
     try {
-      const [u,a]=await Promise.all([api<UserOption[]>('admin/users'),api<Appointment[]>('admin/role-appointments')]);
-      setUsers(u); setRows(a);
+      const [u,a,m]=await Promise.all([api<UserOption[]>('admin/users'),api<Appointment[]>('admin/role-appointments'),api<Membership[]>('admin/memberships')]);
+      setUsers(u); setRows(a); setMemberships(m);
     } catch(e) { setError(e instanceof Error?e.message:'Не удалось загрузить подтверждения'); }
     finally { setLoading(false); }
   }
@@ -40,6 +43,12 @@ export default function RoleAppointmentsPanel() {
       form.resetFields(); message.success('Основание зарегистрировано и ожидает проверки'); await refresh();
     } catch(e) { message.error(e instanceof Error?e.message:'Не удалось сохранить основание'); }
     finally { setSaving(false); }
+  }
+  async function confirmMembership(values:any) {
+    try {
+      await api('admin/memberships/'+values.userId+'/confirm',{method:'POST',body:JSON.stringify({protocolRef:values.protocolRef,joinedAt:values.joinedAt.format('YYYY-MM-DD'),memberBookNo:values.memberBookNo})});
+      membershipForm.resetFields(); message.success('Членство подтверждено по реквизитам решения Общего собрания'); await refresh();
+    } catch(e) { message.error(e instanceof Error?e.message:'Не удалось подтвердить членство'); }
   }
   async function decide(id:string,decision:'approve'|'reject'|'revoke') {
     try {
@@ -60,7 +69,7 @@ export default function RoleAppointmentsPanel() {
     </Space>},
   ];
   return <Space direction="vertical" size="large" style={{width:'100%'}}>
-    <div><Typography.Title level={2}>Подтверждение полномочий</Typography.Title><Typography.Paragraph type="secondary">Регистрируй только документально подтверждённые решения. Подтверждение роли не заменяет само решение компетентного органа. Доступ действует только в пределах указанного срока.</Typography.Paragraph></div>
+    <div><Typography.Title level={2}>Подтверждение полномочий</Typography.Title><Typography.Paragraph type="secondary">Регистрируй только документально подтверждённые решения. Технического администратора избирает Общее собрание; председатель не назначает и не снимает его. Администратор проверяет реквизиты протокола и срок. Для роли ADMIN действует единственное место и запрет пересечения сроков.</Typography.Paragraph></div>
     {error&&<Alert type="error" showIcon message="Не удалось загрузить данные" description={error}/>}
     <Card title="Зарегистрировать основание">
       <Form form={form} layout="vertical" onFinish={submit}>
@@ -74,6 +83,23 @@ export default function RoleAppointmentsPanel() {
         </Space>
         <Button type="primary" htmlType="submit" loading={saving}>Сохранить на проверку</Button>
       </Form>
+    </Card>
+    <Card title="Членство в СПК — решения Общего собрания">
+      <Alert type="info" showIcon message="Садовод и член СПК — не одно и то же" description="Регистрация или наличие участка не создают членство. Для выдачи роли «Садовод — член СПК» нужны реквизиты решения Общего собрания о приёме. Пользователь без подтверждённого членства остаётся в кабинете правообладателя/пользователя без членства и не получает право голоса." />
+      <Form form={membershipForm} layout="vertical" onFinish={confirmMembership} style={{marginTop:16}}>
+        <Form.Item name="userId" label="Пользователь" rules={[{required:true}]}><Select showSearch optionFilterProp="label" placeholder="Выбери пользователя" options={users.map(u=>({value:u.id,label:u.fullName+' · '+u.phone}))}/></Form.Item>
+        <Form.Item name="protocolRef" label="Решение / протокол Общего собрания" rules={[{required:true,min:3,max:500}]}><Input maxLength={500} placeholder="Номер и дата протокола о приёме в члены СПК"/></Form.Item>
+        <Form.Item name="joinedAt" label="Дата приёма в члены" rules={[{required:true}]}><DatePicker format="DD.MM.YYYY"/></Form.Item>
+        <Form.Item name="memberBookNo" label="Номер членской книжки (если есть)"><Input maxLength={100}/></Form.Item>
+        <Button type="primary" htmlType="submit">Подтвердить членство</Button>
+      </Form>
+      <Table rowKey="id" size="small" style={{marginTop:16}} dataSource={memberships} pagination={{pageSize:8}} columns={[
+        {title:'Член СПК',dataIndex:['user','fullName'],key:'name',render:(_:unknown,r:Membership)=>r.user?.fullName??r.userId},
+        {title:'Статус',dataIndex:'status',key:'status'},
+        {title:'Основание приёма',dataIndex:'protocolRef',key:'protocol'},
+        {title:'Дата приёма',dataIndex:'joinedAt',key:'joined',render:(v:string)=>fmt(v)},
+        {title:'Книжка',dataIndex:'memberBookNo',key:'book'},
+      ]} locale={{emptyText:'Подтверждённых записей о членстве пока нет'}}/>
     </Card>
     <Card title="Реестр подтверждений" extra={<Button onClick={()=>void refresh()} loading={loading}>Обновить</Button>}>
       <Table rowKey="id" size="small" loading={loading} columns={columns} dataSource={rows} pagination={{pageSize:10}} locale={{emptyText:'Подтверждений пока нет'}}/>
