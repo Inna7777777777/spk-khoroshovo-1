@@ -44,8 +44,8 @@ DO \$test\$
 DECLARE rejected boolean := false;
 BEGIN
   BEGIN
-    INSERT INTO "RoleAppointment" (id, "userId", role, status, "basisDocument", "protocolDate", "validFrom", "validTo", "evidenceType", "evidenceCheckedAt")
-    VALUES ('ci-awaiting-$(UUID)', '$USER_A', 'BOARD', 'AWAITING_CONFIRMATION', 'CI awaiting acknowledgement', '2027-01-01', '2027-01-01', '2027-12-31', 'ORIGINAL', '2027-01-01');
+    INSERT INTO "RoleAppointment" (id, "userId", role, status, "basisDocument", "protocolDate", "validFrom", "validTo", "evidenceType", "evidenceCheckedAt", "reviewedById")
+    VALUES ('ci-awaiting-$(UUID)', '$USER_A', 'BOARD', 'AWAITING_CONFIRMATION', 'CI awaiting acknowledgement', '2027-01-01', '2027-01-01', '2027-12-31', 'ORIGINAL', '2027-01-01', '$USER_B');
   EXCEPTION WHEN unique_violation THEN rejected := true;
   END;
   IF NOT rejected THEN RAISE EXCEPTION 'Second open appointment was not rejected'; END IF;
