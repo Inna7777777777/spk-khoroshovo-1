@@ -601,6 +601,8 @@ app.post('/api/privacy/consents', async (request, reply) => {
   };
   try {
     const row = await prisma.$transaction(async tx => {
+      const currentConsent = await tx.consentRecord.findFirst({ where: { userId: current.userId, operatorKind: purpose.operatorKind, purposeCode: purpose.code, purposeVersion: purpose.version, withdrawal: null } });
+      if (currentConsent) throw Object.assign(new Error('CONSENT_ALREADY_ACTIVE'), { code: 'CONSENT_ALREADY_ACTIVE' });
       const created = await tx.consentRecord.create({ data: {
         userId: current.userId, operatorKind: purpose.operatorKind, purposeId: purpose.id,
         purposeCode: purpose.code, purposeVersion: purpose.version, evidenceSnapshot: snapshot,
@@ -612,7 +614,7 @@ app.post('/api/privacy/consents', async (request, reply) => {
     return reply.code(201).send(row);
   } catch (error) {
     const code = error && typeof error === 'object' && 'code' in error ? String(error.code) : '';
-    if (code === 'P2002') return reply.code(409).send({ error: 'CONSENT_ALREADY_RECORDED_FOR_VERSION' });
+    if (code === 'P2002' || code === 'CONSENT_ALREADY_ACTIVE') return reply.code(409).send({ error: 'CONSENT_ALREADY_ACTIVE' });
     throw error;
   }
 });
