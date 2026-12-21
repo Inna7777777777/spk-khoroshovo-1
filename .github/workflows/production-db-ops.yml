@@ -70,9 +70,9 @@ jobs:
           pnpm --filter @spk/db exec prisma migrate diff \
             --from-empty \
             --to-schema-datamodel prisma/schema.prisma \
-            --script > "$RUNNER_TEMP/prisma-schema-plan.sql"
-          test -s "$RUNNER_TEMP/prisma-schema-plan.sql"
-          echo "STATIC_SCHEMA_PLAN_OK bytes=$(wc -c < "$RUNNER_TEMP/prisma-schema-plan.sql" | tr -d ' ')"
+            --script > "$GITHUB_WORKSPACE/prisma-schema-plan.sql"
+          test -s "$GITHUB_WORKSPACE/prisma-schema-plan.sql"
+          echo "STATIC_SCHEMA_PLAN_OK bytes=$(wc -c < "$GITHUB_WORKSPACE/prisma-schema-plan.sql" | tr -d ' ')"
       - name: Validate production operation script syntax
         run: bash -n deploy/scripts/production-db-ops.sh
       - name: Inventory migration files and verify required environment contract
@@ -97,7 +97,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: production-db-static-migration-plan
-          path: ${{ runner.temp }}/prisma-schema-plan.sql
+          path: ${{ github.workspace }}/prisma-schema-plan.sql
           if-no-files-found: error
           retention-days: 14
 
@@ -127,7 +127,6 @@ jobs:
       BACKUP_RETENTION_DAYS: ${{ vars.BACKUP_RETENTION_DAYS || '90' }}
       BACKUP_S3_ACCESS_KEY_ID: ${{ secrets.BACKUP_S3_ACCESS_KEY_ID }}
       BACKUP_S3_SECRET_ACCESS_KEY: ${{ secrets.BACKUP_S3_SECRET_ACCESS_KEY }}
-      PROD_DB_WORK_DIR: ${{ runner.temp }}/spk-production-db-ops
       POSTGRES_CLIENT_IMAGE: ${{ vars.POSTGRES_CLIENT_IMAGE || 'postgres:16' }}
     steps:
       - name: Check out exact SHA-256 commit
@@ -140,6 +139,11 @@ jobs:
           git fetch --depth=1 origin "${GITHUB_SHA}"
           git checkout --force FETCH_HEAD
           test "$(git rev-parse HEAD)" = "${GITHUB_SHA}"
+      - name: Configure private temporary operation directory
+        run: |
+          set -euo pipefail
+          install -d -m 700 "$RUNNER_TEMP/spk-production-db-ops"
+          printf 'PROD_DB_WORK_DIR=%s\\n' "$RUNNER_TEMP/spk-production-db-ops" >> "$GITHUB_ENV"
       - name: Set up Node.js for PostgreSQL connection URL parsing
         uses: actions/setup-node@v7
         with:
@@ -168,7 +172,6 @@ jobs:
     timeout-minutes: 15
     env:
       DATABASE_URL: ${{ secrets.BACKUP_DATABASE_URL }}
-      PROD_DB_WORK_DIR: ${{ runner.temp }}/spk-production-db-ops
       POSTGRES_CLIENT_IMAGE: ${{ vars.POSTGRES_CLIENT_IMAGE || 'postgres:16' }}
     steps:
       - name: Check out exact SHA-256 commit
@@ -181,6 +184,11 @@ jobs:
           git fetch --depth=1 origin "${GITHUB_SHA}"
           git checkout --force FETCH_HEAD
           test "$(git rev-parse HEAD)" = "${GITHUB_SHA}"
+      - name: Configure private temporary operation directory
+        run: |
+          set -euo pipefail
+          install -d -m 700 "$RUNNER_TEMP/spk-production-db-ops"
+          printf 'PROD_DB_WORK_DIR=%s\\n' "$RUNNER_TEMP/spk-production-db-ops" >> "$GITHUB_ENV"
       - name: Run read-only production audit
         run: |
           set -euo pipefail
@@ -206,7 +214,6 @@ jobs:
       BACKUP_RETENTION_DAYS: ${{ vars.BACKUP_RETENTION_DAYS || '90' }}
       BACKUP_S3_ACCESS_KEY_ID: ${{ secrets.BACKUP_S3_ACCESS_KEY_ID }}
       BACKUP_S3_SECRET_ACCESS_KEY: ${{ secrets.BACKUP_S3_SECRET_ACCESS_KEY }}
-      PROD_DB_WORK_DIR: ${{ runner.temp }}/spk-production-db-ops
       POSTGRES_CLIENT_IMAGE: ${{ vars.POSTGRES_CLIENT_IMAGE || 'postgres:16' }}
     steps:
       - name: Require explicit migration confirmation
@@ -230,6 +237,12 @@ jobs:
           git fetch --depth=1 origin "${GITHUB_SHA}"
           git checkout --force FETCH_HEAD
           test "$(git rev-parse HEAD)" = "${GITHUB_SHA}"
+      - name: Configure private temporary operation directory
+        if: ${{ vars.ALLOW_PROD_DB_MUTATION == 'true' }}
+        run: |
+          set -euo pipefail
+          install -d -m 700 "$RUNNER_TEMP/spk-production-db-ops"
+          printf 'PROD_DB_WORK_DIR=%s\\n' "$RUNNER_TEMP/spk-production-db-ops" >> "$GITHUB_ENV"
       - name: Install Node.js 22 and pnpm 9.15.0
         if: ${{ vars.ALLOW_PROD_DB_MUTATION == 'true' }}
         uses: actions/setup-node@v7
