@@ -34,10 +34,10 @@ function mockDb() {
   return { db, state };
 }
 const admin = { userId: 'admin-1', roles: ['ADMIN'] as const };
-const registrationInput = { plotNumber: '120', phone: '+79990000000', email: 'member@example.org', password: 'long-password-123', requestedRole: 'BOARD', consentAccepted: true };
+const registrationInput = { plotNumber: '120', phone: '+79990000000', email: 'member@example.org', password: 'long-password-123', requestedRole: 'GARDENER_MEMBER', consentAccepted: true };
 
 describe('registration lifecycle', () => {
-  it('keeps elevated roles pending, reports unconfigured delivery without leaking codes, verifies both contacts, and audits ADMIN approval', async () => {
+  it('keeps registration pending, reports unconfigured delivery without leaking codes, verifies both contacts, and grants only the non-member role', async () => {
     const { db, state } = mockDb();
     const codes = ['123456', '654321'];
     const result = await createRegistration(db, registrationInput, '192.0.2.20', {
@@ -67,9 +67,10 @@ describe('registration lifecycle', () => {
     assert.equal(listed[0]!.approvalStatus, 'pending_approval');
     const decision = await decideRegistration(db, admin, 'request-1', 'approve', '192.0.2.20');
     assert.equal(decision.approvalStatus, 'approved');
-    assert.equal(decision.grantedRole, 'GARDENER_MEMBER');
-    assert.equal(decision.elevatedRoleGrantedByAdminApproval, true);
-    assert.deepEqual(state.roles.map((item: any) => item.role), ['GARDENER_MEMBER', 'BOARD']);
+    assert.equal(decision.requestedRole, 'GARDENER_MEMBER');
+    assert.equal(decision.grantedRole, 'USER_NON_MEMBER');
+    assert.equal(decision.authorityVerified, false);
+    assert.deepEqual(state.roles.map((item: any) => item.role), ['USER_NON_MEMBER']);
     assert.equal(state.audit.some((item: any) => item.action === 'AUTH_REGISTRATION_APPROVED'), true);
   });
 
@@ -96,9 +97,11 @@ describe('registration lifecycle', () => {
     assert.equal(state.audit.filter((item: any) => item.action === 'AUTH_CONTACT_VERIFICATION_FAILED').length, 5);
   });
 
-  it('rejects direct ADMIN self-registration and records an ADMIN rejection decision', async () => {
+  it('rejects self-registration for ADMIN and elected/appointed roles, and records an ADMIN rejection decision', async () => {
     const { db, state } = mockDb();
-    await assert.rejects(() => createRegistration(db, { ...registrationInput, requestedRole: 'ADMIN' }), /REGISTRATION_INPUT_INVALID/);
+    await assert.rejects(() => createRegistration(db, { ...registrationInput, requestedRole: 'ADMIN' }), /REGISTRATION_ROLE_NOT_SELF_ASSIGNABLE/);
+    await assert.rejects(() => createRegistration(db, { ...registrationInput, requestedRole: 'BOARD' }), /REGISTRATION_ROLE_NOT_SELF_ASSIGNABLE/);
+    await assert.rejects(() => createRegistration(db, { ...registrationInput, requestedRole: 'CHAIRMAN' }), /REGISTRATION_ROLE_NOT_SELF_ASSIGNABLE/);
     await createRegistration(db, { ...registrationInput, requestedRole: 'GARDENER_MEMBER' }, undefined, {
       now: () => fixedNow, generateCode: () => '222222',
     });
