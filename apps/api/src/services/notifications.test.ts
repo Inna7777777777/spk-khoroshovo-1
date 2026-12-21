@@ -31,7 +31,8 @@ before(async () => {
   httpUrl = `http://127.0.0.1:${httpAddress.port}/notify`;
 
   smtpServer = createSmtpServer(socket => {
-    socket.write('220 localhost ESMTP test-receiver\r\n');
+    const greet = () => socket.write('220 localhost ESMTP test-receiver\r\n');
+    if (smtpMode === 'delay') setTimeout(greet, 350); else greet();
     let buffer = '';
     let dataMode = false;
     socket.on('data', chunk => {
@@ -44,6 +45,7 @@ before(async () => {
           if (line === '.') { dataMode = false; socket.write('250 queued\r\n'); }
           else receivedSmtp += line + '\n';
         } else if (/^(EHLO|HELO)/i.test(line)) socket.write('250-localhost\r\n250 SIZE 1000000\r\n');
+        else if (/^RCPT TO/i.test(line) && smtpMode === 'fail') socket.write('550 recipient rejected\r\n');
         else if (/^(MAIL FROM|RCPT TO|RSET)/i.test(line)) socket.write('250 ok\r\n');
         else if (/^DATA/i.test(line)) { dataMode = true; socket.write('354 end with dot\r\n'); }
         else if (/^QUIT/i.test(line)) { socket.write('221 bye\r\n'); socket.end(); }
