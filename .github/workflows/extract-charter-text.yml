@@ -5,6 +5,7 @@ on:
   push:
     paths:
       - "docs/legal/ustav-spk-khoroshovo-1.pdf"
+      - ".github/workflows/extract-charter-text.yml"
 
 permissions:
   contents: write
