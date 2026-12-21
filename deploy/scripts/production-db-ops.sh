@@ -285,19 +285,32 @@ PY
     # but never assume the SSH user can create directories there.
     local data_dir=/var/lib/spk-backup-minio
     local mc_config_dir=/var/lib/spk-backup-minio-mc
+    local storage_owner="$(id -u):$(id -g)"
+    local use_home_storage=0
     if ! install -d -m 700 "$data_dir" "$mc_config_dir" >/dev/null 2>&1; then
-      if command -v sudo >/dev/null 2>&1 \
-          && sudo -n install -d -m 700 "$data_dir" "$mc_config_dir" >/dev/null 2>&1 \
-          && sudo -n chown -R "$(id -u):$(id -g)" "$data_dir" "$mc_config_dir" >/dev/null 2>&1; then
-        :
-      else
-        local backup_data_root="${HOME:?HOME is required for the MinIO fallback}/.local/share"
-        data_dir="$backup_data_root/spk-backup-minio"
-        mc_config_dir="$backup_data_root/spk-backup-minio-mc"
-        install -d -m 700 "$data_dir" "$mc_config_dir"
-        chmod 700 "$data_dir" "$mc_config_dir"
+      if ! command -v sudo >/dev/null 2>&1 \
+          || ! sudo -n install -d -m 700 "$data_dir" "$mc_config_dir" >/dev/null 2>&1; then
+        use_home_storage=1
       fi
     fi
+    if [[ "$use_home_storage" != 1 ]]; then
+      local data_owner mc_owner
+      data_owner="$(stat -c '%u:%g' "$data_dir")"
+      mc_owner="$(stat -c '%u:%g' "$mc_config_dir")"
+      if [[ "$data_owner" != "$storage_owner" || "$mc_owner" != "$storage_owner" ]]; then
+        if ! command -v sudo >/dev/null 2>&1 \
+            || ! sudo -n chown -R "$storage_owner" "$data_dir" "$mc_config_dir" >/dev/null 2>&1; then
+          use_home_storage=1
+        fi
+      fi
+    fi
+    if [[ "$use_home_storage" == 1 ]]; then
+      local backup_data_root="${HOME:?HOME is required for the MinIO fallback}/.local/share"
+      data_dir="$backup_data_root/spk-backup-minio"
+      mc_config_dir="$backup_data_root/spk-backup-minio-mc"
+      install -d -m 700 "$data_dir" "$mc_config_dir"
+    fi
+    chmod 700 "$data_dir" "$mc_config_dir"
     export MINIO_ROOT_USER="$BACKUP_S3_ACCESS_KEY_ID"
     export MINIO_ROOT_PASSWORD="$BACKUP_S3_SECRET_ACCESS_KEY"
     if docker container inspect "$minio_container" >/dev/null 2>&1; then
