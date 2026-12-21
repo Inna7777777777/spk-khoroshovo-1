@@ -31,7 +31,7 @@ Do not add required reviewers if nightly backups must run unattended. Configure 
 
 Configure these environment secrets:
 
-- `MIGRATION_DATABASE_URL`: PostgreSQL URL for the read-only backup/audit connection. Prefer a dedicated backup role with CONNECT, schema USAGE, and SELECT on all required tables; do not reuse the application runtime role.
+- `BACKUP_DATABASE_URL`: PostgreSQL URL for the read-only backup/audit connection. Prefer a dedicated backup role with CONNECT, schema USAGE, and SELECT on all required tables; do not reuse the application runtime role.
 - `BACKUP_AGE_IDENTITY`: private age identity generated for this backup set.
 - `BACKUP_S3_ACCESS_KEY_ID` and `BACKUP_S3_SECRET_ACCESS_KEY`: bucket-scoped credentials with object read/write access.
 
@@ -39,7 +39,7 @@ Configure these environment secrets:
 
 Configure **required reviewers** (at least one authorized cooperative representative) and prevent self-review where GitHub plan/settings allow it. This environment is used by manual audit and production migration jobs.
 
-Configure `MIGRATION_DATABASE_URL` as an environment secret. For migration it must authenticate as `spk_migrator`, use TLS (`sslmode=require` or stronger), and point to the same database as the application runtime connection.
+Configure `MIGRATION_DATABASE_URL` as an environment secret. It must authenticate as `spk_migrator`, use TLS (`sslmode=require` or stronger), and point to the same database as the application runtime connection.
 
 Also configure the same backup variables and secrets listed above, including `BACKUP_AGE_RECIPIENT`, `BACKUP_AGE_IDENTITY`, and S3 credentials. This duplication is intentional: GitHub environment secrets are not shared between environments.
 
