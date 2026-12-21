@@ -163,6 +163,7 @@ const IDEMPOTENT_MUTATION_PATHS = [
   /^\/api\/role-appointments\/mine$/,
   /^\/api\/admin\/role-appointments$/,
   /^\/api\/admin\/registration-requests\/[^/]+\/(?:approve|reject)$/,
+  /^\/api\/admin\/role-appointments\/[^/]+\/(?:approve|reject|revoke)$/,
   /^\/api\/privacy\/staff-acknowledgements$/,
   /^\/api\/privacy\/own-data-consent$/,
   /^\/api\/privacy\/own-data-consent\/withdraw$/,
