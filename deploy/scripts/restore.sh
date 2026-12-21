@@ -40,6 +40,10 @@ docker run --rm -i --network none postgres:16 \
   sh -ec 'cat > /tmp/spk-restore-preflight.dump && pg_restore --list /tmp/spk-restore-preflight.dump >/dev/null' \
   < "$BACKUP_DIR/postgres.dump"
 
+# Validate the storage archive before starting PostgreSQL or prompting for restore.
+docker run --rm -v "$BACKUP_DIR:/backup:ro" alpine:3.20 \
+  sh -ec 'tar -tzf /backup/app_storage.tar.gz >/dev/null'
+
 docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" up -d postgres
 docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" exec -T postgres \
   sh -ec 'pg_isready -U "$POSTGRES_USER" -d "$POSTGRES_DB"'
@@ -47,7 +51,22 @@ docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" exec -T postgres \
 # Refuse to restore over a non-empty database. pg_restore is not a merge tool:
 # a partial restore into an existing database can leave an inconsistent result.
 EXISTING_DB_OBJECTS="$(docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" exec -T postgres \
-  sh -ec 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Atc "SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname NOT IN (\$\$pg_catalog\$\$,\$\$information_schema\$\$) AND n.nspname NOT LIKE \$\$pg_toast%\$\$ AND n.nspname NOT LIKE \$\$pg_temp_%\$\$ AND n.nspname NOT LIKE \$\$pg_toast_temp_%\$\$ AND c.relkind IN (\$\$r\$\$,\$\$p\$\$,\$\$S\$\$,\$\$v\$\$,\$\$m\$\$,\$\$f\$\$)"')"
+  sh -ec 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Atc "SELECT
+    (SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+      WHERE n.nspname NOT IN ('\''pg_catalog'\'','\''information_schema'\'')
+        AND n.nspname NOT LIKE '\''pg_toast%'\''
+        AND n.nspname NOT LIKE '\''pg_temp_%'\''
+        AND n.nspname NOT LIKE '\''pg_toast_temp_%'\''
+        AND c.relkind IN ('\''r'\'','\''p'\'','\''S'\'','\''v'\'','\''m'\'','\''f'\''))
+    + (SELECT count(*) FROM pg_namespace
+      WHERE nspname NOT IN ('\''pg_catalog'\'','\''information_schema'\'','\''public'\'')
+        AND nspname NOT LIKE '\''pg_toast%'\''
+        AND nspname NOT LIKE '\''pg_temp_%'\''
+        AND nspname NOT LIKE '\''pg_toast_temp_%'\'')
+    + (SELECT count(*) FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
+      WHERE n.nspname = '\''public'\'')
+    + (SELECT count(*) FROM pg_type t JOIN pg_namespace n ON n.oid=t.typnamespace
+      WHERE n.nspname = '\''public'\'' AND t.typtype IN ('\''c'\'','\''d'\'','\''e'\'','\''r'\''))"')"
 if [[ ! "$EXISTING_DB_OBJECTS" =~ ^[0-9]+$ ]]; then
   echo "ERROR: could not safely determine whether the target database is empty." >&2
   exit 1
