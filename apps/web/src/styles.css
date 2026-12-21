@@ -4746,3 +4746,30 @@ html[data-contrast="high"] #root .portal-shell .portal-content :where(
 html[data-contrast="high"] #root .portal-shell .portal-content a:not(.ant-btn) {
   color:var(--turquoise-800)!important;
 }
+
+
+/* Mobile legacy hero rules and large-text CTA overrides must not restore dark blocks. */
+#root .public-landing .public-hero,
+#root .public-landing .public-hero-copy,
+#root .public-landing .public-help {
+  color:var(--ink)!important;
+  background:var(--grad-hero)!important;
+  border-color:rgba(19,96,104,.14)!important;
+}
+#root .public-landing .public-hero :where(h1,h2,h3,p,span,strong,.ant-typography),
+#root .public-landing .public-help :where(h1,h2,h3,h4,p,span,strong,.ant-typography) {
+  color:var(--ink)!important;
+  text-shadow:none!important;
+}
+html:is([data-contrast="high"],[data-large-text="true"]) #root .public-landing .ant-btn-primary,
+html:is([data-contrast="high"],[data-large-text="true"]) #root .public-landing .public-help-shortcuts .ant-btn-primary,
+html:is([data-contrast="high"],[data-large-text="true"]) #root .public-community-section .ant-btn-primary {
+  color:var(--ochre-900)!important;
+  background:var(--grad-cta)!important;
+  background-color:var(--ochre-500)!important;
+  border:2px solid var(--ochre-700)!important;
+}
+html:is([data-contrast="high"],[data-large-text="true"]) #root .public-landing .ant-btn-primary span,
+html:is([data-contrast="high"],[data-large-text="true"]) #root .public-community-section .ant-btn-primary span {
+  color:var(--ochre-900)!important;
+}
