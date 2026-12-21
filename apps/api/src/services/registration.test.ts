@@ -8,9 +8,10 @@ const originalDeliveryEnv = new Map(deliveryKeys.map(key => [key, process.env[ke
 beforeEach(() => { for (const key of deliveryKeys) delete process.env[key]; });
 afterEach(() => { for (const key of deliveryKeys) { const value = originalDeliveryEnv.get(key); if (value === undefined) delete process.env[key]; else process.env[key] = value; } });
 function mockDb() {
-  const state: any = { request: null, codes: [], users: [], roles: [], audit: [], nextId: 1 };
+  const state: any = { request: null, codes: [], users: [], roles: [], audit: [], tenures: [], nextId: 1 };
   const db: any = {
-    plot: { findUnique: async () => ({ id: 'plot-1' }) },
+    plot: { findUnique: async () => ({ id: 'plot-1', ownerPhone: '+79990000000', ownerFullName: 'Test Member', ownerUserId: null }), update: async () => ({ id: 'plot-1' }) },
+    plotTenure: { findFirst: async () => null, create: async ({ data }: any) => { state.tenures.push(data); return data; } },
     registrationRequest: {
       findFirst: async () => null,
       create: async ({ data }: any) => { state.request = { id: 'request-1', ...data, approvalStatus: 'pending_approval', emailVerifiedAt: null, phoneVerifiedAt: null, createdAt: fixedNow }; return state.request; },
@@ -71,6 +72,8 @@ describe('registration lifecycle', () => {
     assert.equal(decision.grantedRole, 'USER_NON_MEMBER');
     assert.equal(decision.authorityVerified, false);
     assert.deepEqual(state.roles.map((item: any) => item.role), ['USER_NON_MEMBER']);
+    assert.equal(state.tenures.length, 1);
+    assert.equal(state.tenures[0]!.rightKind, 'UNKNOWN');
     assert.equal(state.audit.some((item: any) => item.action === 'AUTH_REGISTRATION_APPROVED'), true);
   });
 
