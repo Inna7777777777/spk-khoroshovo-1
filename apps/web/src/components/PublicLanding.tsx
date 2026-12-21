@@ -568,7 +568,12 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
 
     <section className="public-section public-reveal" id="open-info">
       <div className="public-section-heading"><div><Text className="public-eyebrow">ЖИЗНЬ КООПЕРАТИВА</Text><Title level={2}>Что происходит</Title></div><Text type="secondary">Публичные сведения и полезные обновления</Text></div>
-      <div className="public-open-info-stack">
+      <div className="public-open-info-stack">      <Card className="public-info-card" title={<><SafetyCertificateOutlined /> Технический администратор платформы</>}>
+        <Paragraph>Технического администратора информационной системы избирает Общее собрание членов СПК отдельным решением и на установленный срок. Он получает полный доступ ко всем кабинетам и документам для технического сопровождения и контроля данных. Председатель не назначает и не снимает администратора единолично.</Paragraph>
+        <Paragraph>Администратор действует в пределах поручения Общего собрания: технические права не дают ему права подменять решения собрания, утверждать сметы или распоряжаться средствами кооператива.</Paragraph>
+        <Text type="secondary">Порядок назначения должен быть закреплён отдельным решением Общего собрания и проверен по действующей редакции Устава.</Text>
+      </Card>
+
         <Card className="public-info-card public-infrastructure-card" title={<><ThunderboltOutlined /> Инфраструктура</>}>
           {content.infrastructure.map(item => <div className="public-status-row" key={item.id}>
             <div><strong>{item.title}</strong><p>{item.detail}</p></div>
