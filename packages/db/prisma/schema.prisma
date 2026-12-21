@@ -17,6 +17,13 @@ enum RoleCode {
   USER_NON_MEMBER
 }
 
+enum RoleAppointmentStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  REVOKED
+}
+
 enum RegistrationApprovalStatus {
   pending_approval
   approved
@@ -214,6 +221,8 @@ model User {
   ownedPlots         Plot[]                      @relation("PlotOwner")
   memberships        CooperativeMembership[]
   boardTerms         BoardTerm[]
+  roleAppointments   RoleAppointment[] @relation("RoleAppointmentUser")
+  reviewedRoleAppointments RoleAppointment[] @relation("RoleAppointmentReviewer")
   exemptions         ExemptionRule[]
   ballots            Ballot[]
   snapshots          MeetingEligibilitySnapshot[]
@@ -672,4 +681,26 @@ model ForumTopicLike {
   user      User        @relation("ForumTopicLiker", fields: [userId], references: [id], onDelete: Restrict)
   @@unique([topicId, userId])
   @@index([userId, createdAt])
+}
+
+
+// Documentary evidence for elected/appointed cooperative offices. A verified term
+// is effective only while its dates are valid; the session layer fails closed.
+model RoleAppointment {
+  id             String                @id @default(cuid())
+  userId         String
+  role           RoleCode
+  status         RoleAppointmentStatus @default(PENDING)
+  basisDocument  String
+  protocolDate   DateTime
+  validFrom      DateTime
+  validTo        DateTime
+  submittedAt    DateTime              @default(now())
+  reviewedAt     DateTime?
+  reviewedById   String?
+  reviewNote     String?
+  user           User                  @relation("RoleAppointmentUser", fields: [userId], references: [id], onDelete: Restrict)
+  reviewedBy     User?                 @relation("RoleAppointmentReviewer", fields: [reviewedById], references: [id], onDelete: Restrict)
+  @@index([userId, role, status, validFrom, validTo])
+  @@index([status, submittedAt])
 }
