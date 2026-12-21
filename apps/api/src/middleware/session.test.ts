@@ -5,7 +5,7 @@ import { SESSION_COOKIE_NAME } from '@spk/auth';
 import type { PrismaClient } from '@spk/db';
 import { authenticateSession, issueSessionToken, revokeCurrentSession } from './session.js';
 
-process.env.JWT_SECRET ??= 'session-revocation-test-secret-that-is-at-least-32-bytes-long';
+process.env.JWT_SECRET = 'session-revocation-test-secret-that-is-at-least-32-bytes-long';
 
 function requestFor(token: string): FastifyRequest {
   return {
