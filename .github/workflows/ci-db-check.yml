@@ -131,3 +131,6 @@ jobs:
 
       - name: Verify full PostgreSQL dump and isolated restore
         run: bash deploy/scripts/test-postgres-backup-restore.sh
+
+      - name: Verify concurrent appointment and idempotency constraints
+        run: bash deploy/scripts/test-role-appointment-concurrency.sh
