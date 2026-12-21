@@ -21,3 +21,6 @@ CREATE TABLE "RoleAppointment" (
 );
 CREATE INDEX "RoleAppointment_userId_role_status_validFrom_validTo_idx" ON "RoleAppointment"("userId", "role", "status", "validFrom", "validTo");
 CREATE INDEX "RoleAppointment_status_submittedAt_idx" ON "RoleAppointment"("status", "submittedAt");
+
+-- Preserve admission evidence when a later exit/exclusion decision is recorded.
+ALTER TABLE "CooperativeMembership" ADD COLUMN "exitProtocolRef" TEXT;
