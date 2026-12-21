@@ -111,6 +111,7 @@ export default function RoleAppointmentsPanel() {
   return <Space direction="vertical" size="large" style={{width:'100%'}}>
     <div><Typography.Title level={2}>Подтверждение полномочий</Typography.Title><Typography.Paragraph type="secondary">Регистрируй только документально подтверждённые решения. Технического администратора избирает Общее собрание; председатель не назначает и не снимает его. Администратор проверяет реквизиты протокола и срок. Передача ADMIN выполняется подтверждением нового назначения; отдельный отзыв единственного администратора запрещён.</Typography.Paragraph></div>
     {error&&<Alert type="error" showIcon message="Не удалось загрузить данные" description={error}/>}
+    {rows.filter(row=>row.status==='PENDING').length>0&&<Alert type="warning" showIcon message={`Новые заявки требуют ручной сверки: ${rows.filter(row=>row.status==='PENDING').length}`} description="Администратору необходимо сверить документ-основание с оригиналом или заверенной копией и зафиксировать вид проверенного документа."/>}
     <Card title="Зарегистрировать основание">
       <Form form={form} layout="vertical" onFinish={submit}>
         <Form.Item name="userId" label="Пользователь" rules={[{required:true,message:'Выбери пользователя'}]}><Select showSearch optionFilterProp="label" placeholder="Выбери пользователя" options={users.map(u=>({value:u.id,label:u.fullName+' · '+u.phone}))}/></Form.Item>
