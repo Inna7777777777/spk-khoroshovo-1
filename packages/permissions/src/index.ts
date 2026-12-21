@@ -113,7 +113,6 @@ export const ROLE_PERMISSIONS: Record<RoleCode, readonly Permission[]> = {
     'meetings:vote',
     'protocols:write',
     'docs:read',
-    'docs:write',
     'calendar:read',
     'calendar:write',
     'chat:use',
