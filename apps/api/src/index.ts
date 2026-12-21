@@ -298,7 +298,7 @@ const SELF_SERVICE_APPOINTMENT_ROLES = new Set<RoleCode>(['CHAIRMAN', 'BOARD', '
 async function canAccessStaffPrivacy(userId: string, roles: readonly RoleCode[]) {
   if (roles.some(role => APPOINTMENT_ROLES.has(role))) return true;
   return Boolean(await prisma.roleAppointment.findFirst({
-    where: { userId, status: 'PENDING', role: { in: [...SELF_SERVICE_APPOINTMENT_ROLES] } },
+    where: { userId, status: { in: ['PENDING', 'AWAITING_CONFIRMATION'] }, role: { in: [...SELF_SERVICE_APPOINTMENT_ROLES] } },
     select: { id: true },
   }));
 }
@@ -325,7 +325,7 @@ app.post('/api/role-appointments/mine', async (request, reply) => {
   try {
     row = await prisma.$transaction(async tx => {
       await tx.$queryRaw`SELECT pg_advisory_xact_lock(817237, hashtext(${current.userId + ':' + role}))`;
-      const pending = await tx.roleAppointment.findFirst({ where: { userId: current.userId, role, status: 'PENDING' }, select: { id: true } });
+      const pending = await tx.roleAppointment.findFirst({ where: { userId: current.userId, role, status: { in: ['PENDING', 'AWAITING_CONFIRMATION'] } }, select: { id: true } });
       if (pending) return null;
       const created = await tx.roleAppointment.create({ data: {
         id: randomUUID(), userId: current.userId, role, basisDocument, protocolDate, validFrom, validTo,
