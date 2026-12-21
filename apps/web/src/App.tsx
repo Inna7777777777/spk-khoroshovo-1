@@ -321,7 +321,7 @@ function StaffCompliancePanel({eligible}:{eligible:boolean}) {
  const [saving,setSaving]=useState<string|null>(null);
  const [error,setError]=useState('');
  const refresh=async()=>{try{setRecords(await api<Array<{type:string;version:string;acceptedAt:string}>>('privacy/staff-acknowledgements'));}catch(e){setError(e instanceof Error?e.message:'Не удалось загрузить подтверждения');}finally{setLoading(false);}};
- useEffect(()=>{void refresh();},[]);
+ useEffect(()=>{if(eligible)void refresh();},[eligible]);
  const docs=[
   {type:'PDN_POLICY',title:'Правила доступа и работы с персональными данными',version:'2026-12-v1',details:[
    'Открывать сведения о садоводах, членах СПК, работниках и контрагентах только при наличии служебной необходимости и в пределах назначенной роли.',
@@ -345,9 +345,11 @@ function StaffCompliancePanel({eligible}:{eligible:boolean}) {
   ]},
  ];
  const save=async(type:string)=>{if(!accepted[type])return;setSaving(type);setError('');try{await api('privacy/staff-acknowledgements',{method:'POST',body:JSON.stringify({type,accepted:true})});setAccepted(v=>({...v,[type]:false}));await refresh();}catch(e){setError(e instanceof Error?e.message:'Не удалось сохранить подтверждение');}finally{setSaving(null);}};
+ if(!eligible)return null;
  return <Card title="Персональные данные и конфиденциальность" style={{marginTop:16}}>
   <Alert type="info" showIcon message="Подтверждения принимает только сам пользователь в своём кабинете" description="Администратор не может поставить отметку за другого человека. Для подтверждения назначения на должность нужны обе действующие версии документов. Это подтверждение ознакомления и обязательства по защите данных, а не замена правового основания обработки персональных данных самим СПК."/>
-  {error&&<Alert type="error" showIcon message="Ошибка" description={error} style={{marginTop:12}}/>}
+  <Typography.Paragraph>Перед подтверждением открой полные редакции: <Typography.Link href="https://github.com/Inna7777777777/spk-khoroshovo-1/blob/main/docs/privacy/staff-personal-data-access-rules.md" target="_blank">Правила доступа к персональным данным</Typography.Link> и <Typography.Link href="https://github.com/Inna7777777777/spk-khoroshovo-1/blob/main/docs/privacy/confidentiality-undertaking.md" target="_blank">Обязательство о неразглашении</Typography.Link>. Перечень ниже — краткое напоминание, а не замена полных документов.</Typography.Paragraph>
+   {error&&<Alert type="error" showIcon message="Ошибка" description={error} style={{marginTop:12}}/>}
   {loading?<Spin/>:docs.map(doc=>{const record=records.find(r=>r.type===doc.type&&r.version===doc.version);return <Card size="small" key={doc.type} style={{marginTop:12}} title={doc.title} extra={record?<Tag color="success">Принято {new Date(record.acceptedAt).toLocaleDateString('ru-RU')}</Tag>:<Tag color="warning">Не подтверждено</Tag>}>
    <List size="small" dataSource={doc.details} renderItem={item=><List.Item>{item}</List.Item>}/>
    {!record&&<><Checkbox checked={!!accepted[doc.type]} onChange={e=>setAccepted(v=>({...v,[doc.type]:e.target.checked}))}>Я открыл(а) и прочитал(а) полную редакцию документа по ссылке и подтверждаю это лично.</Checkbox><div style={{marginTop:12}}><Button type="primary" disabled={!accepted[doc.type]} loading={saving===doc.type} onClick={()=>void save(doc.type)}>Подтвердить лично</Button></div></>}
