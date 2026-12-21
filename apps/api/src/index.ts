@@ -246,11 +246,14 @@ app.post('/api/role-appointments/mine', async (request, reply) => {
   }
   const pending = await prisma.roleAppointment.findFirst({ where: { userId: current.userId, role, status: 'PENDING' }, select: { id: true } });
   if (pending) return reply.code(409).send({ error: 'ROLE_APPOINTMENT_ALREADY_PENDING' });
-  const row = await prisma.roleAppointment.create({ data: {
-    id: randomUUID(), userId: current.userId, role, basisDocument, protocolDate, validFrom, validTo,
-  } });
-  await appendAuditLog(prisma, { actorId: current.userId, action: 'ROLE_APPOINTMENT_SELF_SUBMITTED', entity: 'RoleAppointment', entityId: row.id,
-    meta: { role, basisDocument, protocolDate: protocolDate.toISOString(), validFrom: validFrom.toISOString(), validTo: validTo.toISOString() }, ip: request.ip });
+  const row = await prisma.$transaction(async tx => {
+    const created = await tx.roleAppointment.create({ data: {
+      id: randomUUID(), userId: current.userId, role, basisDocument, protocolDate, validFrom, validTo,
+    } });
+    await appendAuditLog(tx, { actorId: current.userId, action: 'ROLE_APPOINTMENT_SELF_SUBMITTED', entity: 'RoleAppointment', entityId: created.id,
+      meta: { role, basisDocument, protocolDate: protocolDate.toISOString(), validFrom: validFrom.toISOString(), validTo: validTo.toISOString() }, ip: request.ip });
+    return created;
+  });
   return reply.code(201).send(row);
 });
 
@@ -317,32 +320,41 @@ app.post('/api/privacy/own-data-consent', async (request, reply) => {
   if (input.accepted !== true || purposes.length === 0 || purposes.some(value => !OWN_DATA_CONSENT_PURPOSES.has(value))) {
     return reply.code(422).send({ error: 'OWN_DATA_CONSENT_INVALID' });
   }
-  const subject = await prisma.user.findUnique({ where: { id: current.userId }, select: { fullName: true } });
-  if (!subject?.fullName?.trim()) return reply.code(409).send({ error: 'PDN_SUBJECT_NAME_REQUIRED' });
-  const active = await prisma.officialPersonalDataConsent.findFirst({
-    where: { userId: current.userId, version: OWN_DATA_CONSENT_VERSION, withdrawnAt: null },
-    orderBy: { acceptedAt: 'desc' },
+  const result = await prisma.$transaction(async tx => {
+    const subject = await tx.user.findUnique({ where: { id: current.userId }, select: { fullName: true } });
+    if (!subject?.fullName?.trim()) return { error: 'PDN_SUBJECT_NAME_REQUIRED' as const };
+    const active = await tx.officialPersonalDataConsent.findFirst({
+      where: { userId: current.userId, version: OWN_DATA_CONSENT_VERSION, withdrawnAt: null },
+      orderBy: { acceptedAt: 'desc' },
+    });
+    if (active) return { active };
+    const row = await tx.officialPersonalDataConsent.create({ data: {
+      id: randomUUID(), userId: current.userId, version: OWN_DATA_CONSENT_VERSION, purposes, subjectName: subject.fullName, operatorSnapshot: pdnOperatorConfig() as never, source: 'personal_cabinet', ip: request.ip,
+    }, select: { id: true, version: true, purposes: true, subjectName: true, operatorSnapshot: true, acceptedAt: true, withdrawnAt: true, source: true } });
+    await appendAuditLog(tx, { actorId: current.userId, action: 'OFFICIAL_PDN_CONSENT_ACCEPTED', entity: 'OfficialPersonalDataConsent', entityId: row.id,
+      meta: { version: row.version, purposes: row.purposes }, ip: request.ip });
+    return { row };
   });
-  if (active) return active;
-  const row = await prisma.officialPersonalDataConsent.create({ data: {
-    id: randomUUID(), userId: current.userId, version: OWN_DATA_CONSENT_VERSION, purposes, subjectName: subject.fullName, operatorSnapshot: pdnOperatorConfig() as never, source: 'personal_cabinet', ip: request.ip,
-  }, select: { id: true, version: true, purposes: true, acceptedAt: true, withdrawnAt: true, source: true } });
-  await appendAuditLog(prisma, { actorId: current.userId, action: 'OFFICIAL_PDN_CONSENT_ACCEPTED', entity: 'OfficialPersonalDataConsent', entityId: row.id,
-    meta: { version: row.version, purposes: row.purposes }, ip: request.ip });
-  return reply.code(201).send(row);
+  if ('error' in result) return reply.code(409).send({ error: result.error });
+  if ('active' in result) return result.active;
+  return reply.code(201).send(result.row);
 });
 app.post('/api/privacy/own-data-consent/withdraw', async (request, reply) => {
   const current = actor(request);
   if (!await canAccessStaffPrivacy(current.userId, current.roles)) return reply.code(403).send({ error: 'STAFF_PRIVACY_ACCESS_REQUIRED' });
-  const active = await prisma.officialPersonalDataConsent.findFirst({
-    where: { userId: current.userId, withdrawnAt: null }, orderBy: { acceptedAt: 'desc' },
+  const result = await prisma.$transaction(async tx => {
+    const active = await tx.officialPersonalDataConsent.findFirst({
+      where: { userId: current.userId, withdrawnAt: null }, orderBy: { acceptedAt: 'desc' },
+    });
+    if (!active) return null;
+    const row = await tx.officialPersonalDataConsent.update({ where: { id: active.id }, data: { withdrawnAt: new Date() },
+      select: { id: true, version: true, purposes: true, subjectName: true, operatorSnapshot: true, acceptedAt: true, withdrawnAt: true, source: true } });
+    await appendAuditLog(tx, { actorId: current.userId, action: 'OFFICIAL_PDN_CONSENT_WITHDRAWN', entity: 'OfficialPersonalDataConsent', entityId: row.id,
+      meta: { version: row.version, purposes: row.purposes }, ip: request.ip });
+    return row;
   });
-  if (!active) return reply.code(404).send({ error: 'ACTIVE_OWN_DATA_CONSENT_NOT_FOUND' });
-  const row = await prisma.officialPersonalDataConsent.update({ where: { id: active.id }, data: { withdrawnAt: new Date() },
-    select: { id: true, version: true, purposes: true, acceptedAt: true, withdrawnAt: true, source: true } });
-  await appendAuditLog(prisma, { actorId: current.userId, action: 'OFFICIAL_PDN_CONSENT_WITHDRAWN', entity: 'OfficialPersonalDataConsent', entityId: row.id,
-    meta: { version: row.version, purposes: row.purposes }, ip: request.ip });
-  return row;
+  if (!result) return reply.code(404).send({ error: 'ACTIVE_OWN_DATA_CONSENT_NOT_FOUND' });
+  return result;
 });
 
 app.get('/api/admin/role-appointments', async (request, reply) => {
