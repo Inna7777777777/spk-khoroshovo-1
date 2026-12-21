@@ -140,13 +140,13 @@ jobs:
           INSERT INTO "User" ("id", "phone", "fullName", "passwordHash")
           VALUES ('ci-consent-user', '+79990001122', 'CI Consent Subject', 'not-a-real-password');
           INSERT INTO "ConsentOperatorProfile"
-            ("id", "operatorKind", "legalName", "inn", "ogrn", "address", "contact", "responsible", "responsibleBasis", "policyVersion", "updatedAt")
+            ("id", "operatorKind", "legalName", "inn", "ogrn", "address", "contact", "responsible", "responsibleBasis", "policyVersion", "policyUrl", "updatedAt")
           VALUES
-            ('ci-consent-operator', 'SPK', 'CI SPK', '7720352009', '1167746829579', 'CI address', 'ci@example.invalid', 'CI responsible', 'CI test basis', 'ci-v1', CURRENT_TIMESTAMP);
+            ('ci-consent-operator', 'SPK', 'CI SPK', '7720352009', '1167746829579', 'CI address', 'ci@example.invalid', 'CI responsible', 'CI test basis', 'ci-v1', '/ci-policy.html', CURRENT_TIMESTAMP);
           INSERT INTO "ConsentPurpose"
-            ("id", "operatorKind", "code", "version", "title", "purpose", "dataCategories", "operations", "legalBasis", "recipients", "retention", "consentText", "updatedAt")
+            ("id", "operatorKind", "code", "version", "title", "purpose", "dataCategories", "operations", "processingMethods", "legalBasis", "recipients", "retention", "consentTerm", "withdrawalMethod", "consentText", "updatedAt")
           VALUES
-            ('ci-consent-purpose', 'SPK', 'ci_test', 'v1', 'CI test', 'CI purpose', ARRAY['name'], ARRAY['store'], 'CI basis', 'CI recipients', 'CI retention', 'CI consent text', CURRENT_TIMESTAMP);
+            ('ci-consent-purpose', 'SPK', 'ci_test', 'v1', 'CI test', 'CI purpose', ARRAY['name'], ARRAY['store'], ARRAY['database'], 'CI basis', 'CI recipients', 'CI retention', 'until withdrawal', 'cabinet withdrawal form', 'CI consent text', CURRENT_TIMESTAMP);
           INSERT INTO "ConsentRecord"
             ("id", "userId", "operatorKind", "purposeId", "purposeCode", "purposeVersion", "evidenceSnapshot")
           VALUES
