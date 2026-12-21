@@ -429,7 +429,13 @@ app.post('/api/admin/role-appointments/:appointmentId/:decision', async (request
   const { appointmentId, decision } = request.params as { appointmentId: string; decision: string };
   const input = body<{ note?: string }>(request);
   if (decision !== 'approve' && decision !== 'reject' && decision !== 'revoke') return reply.code(400).send({ error: 'INVALID_ROLE_APPOINTMENT_DECISION' });
-  const result = await prisma.$transaction(async tx => {
+  let result;
+  try {
+    result = await prisma.$transaction(async tx => {
+    const locked = await tx.$queryRaw<Array<{ id: string; role: RoleCode }>>`SELECT "id", "role" FROM "RoleAppointment" WHERE "id" = ${appointmentId} FOR UPDATE`;
+    if (!locked.length) return { error: 'ROLE_APPOINTMENT_NOT_FOUND' as const };
+    // Serialize every decision for a role across independent appointment rows.
+    await tx.$queryRaw`SELECT pg_advisory_xact_lock(817234, hashtext(${locked[0]!.role}))`;
     const row = await tx.roleAppointment.findUnique({ where: { id: appointmentId } });
     if (!row) return { error: 'ROLE_APPOINTMENT_NOT_FOUND' as const };
     if (row.status !== 'PENDING' && !(decision === 'revoke' && row.status === 'APPROVED')) return { error: 'ROLE_APPOINTMENT_NOT_PENDING' as const };
@@ -460,11 +466,6 @@ app.post('/api/admin/role-appointments/:appointmentId/:decision', async (request
       status, reviewedAt: new Date(), reviewedById: actor(request).userId,
       reviewNote: typeof input.note === 'string' ? input.note.trim().slice(0, 2000) : null,
     } });
-    if (decision === 'revoke' && row.role === 'ADMIN') {
-      await tx.userRole.deleteMany({ where: { userId: row.userId, role: 'ADMIN' } });
-      const fallback = await tx.userRole.findFirst({ where: { userId: row.userId }, orderBy: { assignedAt: 'asc' }, select: { role: true } });
-      if (fallback) await tx.user.update({ where: { id: row.userId }, data: { activeRole: fallback.role } });
-    }
     if (decision === 'approve') {
       if (row.role === 'ADMIN') {
         // Transfer the single technical-admin seat atomically to the person named in the assembly protocol.
@@ -474,21 +475,28 @@ app.post('/api/admin/role-appointments/:appointmentId/:decision', async (request
             status: 'REVOKED', reviewedAt: new Date(), reviewedById: actor(request).userId,
             reviewNote: 'Полномочия переданы новому администратору по решению Общего собрания.',
           } });
-          await tx.userRole.deleteMany({ where: { userId: { in: previous.map(item => item.userId) }, role: 'ADMIN' } });
         for (const previousUserId of [...new Set(previous.map(item => item.userId))]) {
           const fallback = await tx.userRole.findFirst({ where: { userId: previousUserId, role: { not: 'ADMIN' } }, orderBy: { assignedAt: 'asc' }, select: { role: true } });
           await tx.user.update({ where: { id: previousUserId }, data: { activeRole: fallback?.role ?? 'USER_NON_MEMBER' } });
         }
         }
-        await tx.userRole.deleteMany({ where: { role: 'ADMIN', userId: { not: row.userId } } });
       }
-      await tx.userRole.upsert({ where: { userId_role: { userId: row.userId, role: row.role } }, create: { userId: row.userId, role: row.role }, update: {} });
+      // ADMIN authority is derived from the approved appointment, not a mutable role row.
+      // Keep all legacy UserRole rows intact for audit/history.
+      if (row.role !== 'ADMIN') {
+        await tx.userRole.upsert({ where: { userId_role: { userId: row.userId, role: row.role } }, create: { userId: row.userId, role: row.role }, update: {} });
+      }
       await tx.user.update({ where: { id: row.userId }, data: { activeRole: row.role } });
     }
     await appendAuditLog(tx, { actorId: actor(request).userId, action: 'ROLE_APPOINTMENT_' + status, entity: 'RoleAppointment', entityId: row.id,
       meta: { userId: row.userId, role: row.role, status, basisDocument: row.basisDocument, validFrom: row.validFrom.toISOString(), validTo: row.validTo.toISOString(), note: input.note ?? null }, ip: request.ip });
     return { row: updated };
-  });
+    });
+  } catch (error) {
+    const code = error && typeof error === 'object' && 'code' in error ? String(error.code) : '';
+    if (code === 'P2002' || code === 'P2004') return reply.code(409).send({ error: 'ROLE_APPOINTMENT_CONFLICT' });
+    throw error;
+  }
   if ('error' in result) return reply.code(result.error === 'ROLE_APPOINTMENT_NOT_FOUND' ? 404 : 409).send({ error: result.error });
   return result.row;
 });
@@ -518,7 +526,6 @@ app.post('/api/admin/memberships/:userId/confirm', async (request, reply) => {
       memberBookNo: typeof input.memberBookNo === 'string' && input.memberBookNo.trim() ? input.memberBookNo.trim().slice(0,100) : null,
     } });
     await tx.userRole.upsert({ where: { userId_role: { userId, role: 'GARDENER_MEMBER' } }, create: { userId, role: 'GARDENER_MEMBER' }, update: {} });
-    await tx.userRole.deleteMany({ where: { userId, role: 'USER_NON_MEMBER' } });
     await tx.user.update({ where: { id: userId }, data: { activeRole: user.activeRole === 'USER_NON_MEMBER' ? 'GARDENER_MEMBER' : user.activeRole } });
     await appendAuditLog(tx, { actorId: actor(request).userId, action: 'MEMBERSHIP_CONFIRMED', entity: 'CooperativeMembership', entityId: membership.id,
       meta: { userId, protocolRef, joinedAt: joinedAt.toISOString(), memberBookNo: membership.memberBookNo }, ip: request.ip });
@@ -541,7 +548,6 @@ app.post('/api/admin/memberships/:membershipId/exit', async (request, reply) => 
     const membershipUser = await tx.user.findUnique({ where: { id: membership.userId }, select: { activeRole: true, roles: { select: { role: true } } } });
     if (!membershipUser) throw new Error('MEMBERSHIP_USER_NOT_FOUND');
     const updated = await tx.cooperativeMembership.update({ where: { id: membershipId }, data: { status: 'EXITED', endedAt, exitProtocolRef: protocolRef } });
-    await tx.userRole.deleteMany({ where: { userId: membership.userId, role: 'GARDENER_MEMBER' } });
     await tx.userRole.upsert({ where: { userId_role: { userId: membership.userId, role: 'USER_NON_MEMBER' } }, create: { userId: membership.userId, role: 'USER_NON_MEMBER' }, update: {} });
     const fallbackRole = membershipUser?.roles.find(item => item.role !== 'GARDENER_MEMBER')?.role ?? 'USER_NON_MEMBER';
     await tx.user.update({ where: { id: membership.userId }, data: { activeRole: membershipUser?.activeRole === 'GARDENER_MEMBER' ? fallbackRole : membershipUser.activeRole } });
