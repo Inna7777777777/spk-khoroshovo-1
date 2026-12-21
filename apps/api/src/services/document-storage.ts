@@ -73,7 +73,7 @@ function authorization(config: S3Config, method: string, url: URL, payloadHash: 
   const now = new Date();
   const amzDate = now.toISOString().replace(/[:-]|\.\d{3}/g, '');
   const date = amzDate.slice(0, 8);
-  const headers = { host: url.host, 'x-amz-content-sha256': payloadHash, 'x-amz-date': amzDate, ...extraHeaders };
+  const headers: Record<string, string> = { host: url.host, 'x-amz-content-sha256': payloadHash, 'x-amz-date': amzDate, ...extraHeaders };
   const names = Object.keys(headers).sort();
   const canonicalHeaders = names.map(name => `${name}:${headers[name]!.trim().replace(/\s+/g, ' ')}\n`).join('');
   const signedHeaders = names.join(';');
@@ -110,7 +110,7 @@ export async function createReadPresignedUrl(key: string, expiresSeconds = 300):
 async function s3Request(method: 'PUT'|'GET', key: string, bytes?: Buffer): Promise<Buffer | void> {
   const config = s3Config(), url = objectUrl(config, key);
   const payload = bytes ?? Buffer.alloc(0), digest = sha256(payload);
-  const headers = method === 'PUT' ? { 'if-none-match': '*', 'x-amz-meta-sha256': sha256(payload), 'content-type': 'application/octet-stream' } : {};
+  const headers: Record<string, string> = method === 'PUT' ? { 'if-none-match': '*', 'x-amz-meta-sha256': sha256(payload), 'content-type': 'application/octet-stream' } : {};
   const signed = authorization(config, method, url, digest, headers);
   const response = await fetch(url, { method, headers: { ...signed.headers, ...headers, authorization: signed.authorization }, body: method === 'PUT' ? payload : undefined, signal: AbortSignal.timeout(Number(process.env.S3_TIMEOUT_MS || 15000)) });
   if (!response.ok) {
