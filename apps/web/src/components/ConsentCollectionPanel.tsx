@@ -1,32 +1,32 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Alert, Button, Card, Checkbox, Divider, Input, List, Select, Space, Spin, Tag, Typography, message } from 'antd';
+import { Alert, Button, Card, Checkbox, Divider, Input, List, Space, Spin, Tag, Typography, message } from 'antd';
 import { api } from '../lib/api';
 
 const { Title, Paragraph, Text } = Typography;
-type OperatorKind = 'SPK' | 'SNT';
+type OperatorKind = 'SPK';
 type Profile = { id:string; operatorKind:OperatorKind; legalName:string; inn:string; ogrn:string; address:string; contact:string; responsible:string; responsibleBasis:string; policyVersion:string; policyUrl:string; status:'DRAFT'|'ACTIVE'|'ARCHIVED' };
 type Purpose = { id:string; operatorKind:OperatorKind; code:string; version:string; title:string; purpose:string; dataCategories:string[]; operations:string[]; processingMethods:string[]; legalBasis:string; recipients:string; retention:string; consentTerm:string; withdrawalMethod:string; consentText:string; status:'DRAFT'|'ACTIVE'|'ARCHIVED'; simpleElectronicAllowed:boolean; approvedAt?:string|null };
 type RecordItem = { id:string; purposeCode:string; purposeVersion:string; acceptedAt:string; evidenceSnapshot:{operator?:{legalName?:string;inn?:string;ogrn?:string;address?:string;contact?:string;responsible?:string;policyVersion?:string};purpose?:{title?:string;purpose?:string;consentText?:string;retention?:string}}; withdrawal?:{withdrawnAt:string}|null };
 type Overview = { operatorKind:OperatorKind; configured:boolean; operator:Profile|null; purposes:Purpose[]; records:RecordItem[] };
 type AdminOverview = { profiles:Profile[]; purposes:Purpose[] };
-const operatorNames:Record<OperatorKind,string>={SPK:'СПК «Хорошово-1»',SNT:'Отдельное СНТ'};
-const emptyProfile=(kind:OperatorKind):Partial<Profile>=>kind==='SPK'?{
+const operatorName='СПК «Хорошово-1»';
+const emptyProfile=():Partial<Profile>=>({
  legalName:'САДОВОДЧЕСКИЙ ПОТРЕБИТЕЛЬСКИЙ КООПЕРАТИВ «ХОРОШОВО-1»',
  inn:'7720352009',ogrn:'1167746829579',address:'115408, г. Москва, ул. Борисовские Пруды, д. 46, к. 2, кв. 295',
  contact:'SPK_HOROSHOVO-1@MAIL.RU',responsible:'Анастасия Михайловна Ляхова, председатель правления',
  responsibleBasis:'Должность председателя подтверждается ЕГРЮЛ; отдельный акт о назначении ответственной за организацию обработки ПДн требует документального подтверждения.',
  policyVersion:'2026-12-v1',policyUrl:''
-}:{legalName:'',inn:'',ogrn:'',address:'',contact:'',responsible:'',responsibleBasis:'',policyVersion:'2026-12-v1',policyUrl:''};
+});
 const comma=(value:string)=>value.split(/[;,\\n]/).map(x=>x.trim()).filter(Boolean);
 export default function ConsentCollectionPanel({isAdmin}:{isAdmin:boolean}){
- const [kind,setKind]=useState<OperatorKind>('SPK');
+ const kind:OperatorKind='SPK';
  const [data,setData]=useState<Overview|null>(null);
  const [adminData,setAdminData]=useState<AdminOverview|null>(null);
  const [loading,setLoading]=useState(true);
  const [busy,setBusy]=useState(false);
  const [error,setError]=useState('');
  const [selected,setSelected]=useState<string[]>([]);
- const [profile,setProfile]=useState<Partial<Profile>>(()=>emptyProfile('SPK'));
+ const [profile,setProfile]=useState<Partial<Profile>>(()=>emptyProfile());
  const [purpose,setPurpose]=useState({code:'',version:'2026-12-v1',title:'',purpose:'',dataCategories:'',operations:'',processingMethods:'',legalBasis:'',recipients:'',retention:'',consentTerm:'',withdrawalMethod:'',consentText:''});
  const [legalReview,setLegalReview]=useState(false);
  const [simpleElectronicAllowed,setSimpleElectronicAllowed]=useState<Record<string,boolean>>({});
@@ -37,10 +37,10 @@ export default function ConsentCollectionPanel({isAdmin}:{isAdmin:boolean}){
     api<Overview>('privacy/consents?operator='+kind),
     isAdmin?api<AdminOverview>('admin/privacy/consents').catch(()=>null):Promise.resolve(null)
    ]);
-   setData(own);setAdminData(admin);setProfile(admin?.profiles.find(x=>x.operatorKind===kind)??emptyProfile(kind));
+   setData(own);setAdminData(admin);setProfile(admin?.profiles.find(x=>x.operatorKind===kind)??emptyProfile());
   }catch(e){setError(e instanceof Error?e.message:'Не удалось загрузить согласия');}
   finally{setLoading(false);}
- },[kind,isAdmin]);
+ },[isAdmin]);
  useEffect(()=>{void refresh();},[refresh]);
  const saveProfile=async(activate:boolean)=>{
   setBusy(true);setError('');
@@ -80,7 +80,7 @@ export default function ConsentCollectionPanel({isAdmin}:{isAdmin:boolean}){
  return <Space direction="vertical" size="large" style={{width:'100%'}}>
   <div><Title level={2}>Отдельные согласия на обработку персональных данных</Title><Paragraph type="secondary">Согласия не объединены с регистрацией, членством, договором или подтверждением полномочий. Отказ от необязательной цели не ограничивает права и обязанности, для которых есть самостоятельное законное основание.</Paragraph></div>
   <Card>
-   <Space wrap align="center"><Text strong>Оператор:</Text><Select value={kind} onChange={v=>{setKind(v);setSelected([]);setLegalReview(false);setSimpleElectronicAllowed({});}} options={[{value:'SPK',label:operatorNames.SPK},{value:'SNT',label:operatorNames.SNT}]}/></Space>
+   <Space wrap align="center"><Text strong>Оператор:</Text><Text>{operatorName}</Text></Space>
    {error&&<Alert type="error" showIcon message="Ошибка" description={error} style={{marginTop:12}}/>}
    {loading?<Spin/>:<>
     {!data?.configured?<Alert style={{marginTop:12}} type="warning" showIcon message="Сбор согласий этого оператора пока не открыт" description="Профиль оператора не активирован. Согласия не принимаются до заполнения достоверных реквизитов, подтверждения ответственного лица и утверждения конкретных целей, категорий данных, операций, получателей и сроков хранения."/>:
@@ -109,8 +109,8 @@ export default function ConsentCollectionPanel({isAdmin}:{isAdmin:boolean}){
    </>}
   </Card>
   {isAdmin&&<Card title="Настройка оператора и целей · только администратор">
-   <Alert type="warning" showIcon message="Никакие цели не активируются автоматически" description="Заполняй поля по действующим документам оператора. Для активации требуется отдельное подтверждение проведённой правовой проверки. Нельзя копировать реквизиты СПК в профиль самостоятельного СНТ."/>
-   <Title level={5}>Профиль {operatorNames[kind]}</Title>
+   <Alert type="warning" showIcon message="Никакие цели не активируются автоматически" description="Заполняй поля по действующим документам оператора. Для активации требуется отдельное подтверждение проведённой правовой проверки. Реквизиты и документы должны соответствовать СПК «Хорошово-1»."/>
+   <Title level={5}>Профиль {operatorName}</Title>
    <Space direction="vertical" style={{width:'100%'}}>
     {(['legalName','inn','ogrn','address','contact','responsible','responsibleBasis','policyVersion','policyUrl'] as const).map(field=><Input key={field} value={profile[field]??''} placeholder={{legalName:'Полное наименование',inn:'ИНН',ogrn:'ОГРН',address:'Адрес оператора',contact:'Контакт оператора',responsible:'Ответственный за организацию обработки ПДн',responsibleBasis:'Документальное основание назначения ответственного',policyVersion:'Версия политики',policyUrl:'Публичная ссылка на утверждённую политику'}[field]} onChange={e=>setProfile(v=>({...v,[field]:e.target.value}))}/>)}
     <Checkbox checked={legalReview} onChange={e=>setLegalReview(e.target.checked)}>Подтверждаю, что реквизиты, полномочия ответственного и правовые документы проверены</Checkbox>
