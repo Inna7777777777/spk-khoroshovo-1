@@ -383,7 +383,7 @@ app.post('/api/admin/users', async (request, reply) => {
       password.length < 12 || password.length > 128 || !roles.length ||
       roles.some(role => !ROLE_CODES.includes(role)) || !activeRole ||
       !ROLE_CODES.includes(activeRole) || !roles.includes(activeRole) ||
-      roles.includes('ADMIN')) {
+      roles.some(role => APPOINTMENT_ROLES.has(role))) {
     return reply.code(400).send({ error: 'INVALID_ADMIN_USER_INPUT' });
   }
   try {
@@ -434,6 +434,16 @@ app.patch('/api/admin/users/:userId', async (request, reply) => {
       }
       if (roles.includes('ADMIN') && !existing.roles.some(item => item.role === 'ADMIN')) {
         return { conflict: 'ADMIN_REQUIRES_GENERAL_ASSEMBLY_APPOINTMENT' as const };
+      }
+      const protectedRoles = ['CHAIRMAN','BOARD','ACCOUNTANT','AUDITOR','GARDENER_MEMBER'] as const;
+      const existingRoles = new Set(existing.roles.map(item => item.role));
+      for (const role of protectedRoles) {
+        if (roles.includes(role) && !existingRoles.has(role)) {
+          return { conflict: role === 'GARDENER_MEMBER' ? 'MEMBERSHIP_REQUIRES_GENERAL_ASSEMBLY_DECISION' as const : 'ROLE_REQUIRES_DOCUMENTED_APPOINTMENT' as const };
+        }
+        if (existingRoles.has(role) && !roles.includes(role)) {
+          return { conflict: role === 'GARDENER_MEMBER' ? 'MEMBERSHIP_CHANGE_REQUIRES_DOCUMENTED_DECISION' as const : 'ROLE_CHANGE_REQUIRES_APPOINTMENT_REVOCATION' as const };
+        }
       }
       await tx.userRole.deleteMany({ where: { userId } });
       const user = await tx.user.update({
