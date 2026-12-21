@@ -129,7 +129,6 @@ export const ROLE_PERMISSIONS: Record<RoleCode, readonly Permission[]> = {
     'billing:read_all',
     'billing:write',
     'billing:penalties',
-    'claims:manage',
     'payments:confirm_manual',
     'receipts:fiscalize',
     'export:1c',
