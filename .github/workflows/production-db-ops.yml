@@ -212,7 +212,7 @@ jobs:
           set -Eeuo pipefail
           set +x
           env_file=/opt/spk-khoroshovo-1/.env
-          identity_dir=/opt/spk-private
+          identity_dir="${HOME}/.local/share/spk-private"
           identity_file="$identity_dir/backup-age-identity.txt"
           test -f "$env_file" || { echo "AGE_INIT_FAILED reason=missing_private_env"; exit 1; }
           install -d -m 700 "$identity_dir"
