@@ -59,7 +59,7 @@ DATABASE_URL="$(normalize_database_url "$DATABASE_URL")"
 # only on the Docker network attached to the running PostgreSQL service.
 discover_database_network() {
   local container network
-  container="$(docker ps --filter label=com.docker.compose.service=postgres --format '{{.ID}}' | head -n 1)"
+  container="$(docker ps --filter label=com.docker.compose.service=db --format '{{.ID}}' | head -n 1)"
   if [[ -z "$container" ]]; then
     echo "Production operation stopped: running PostgreSQL Compose service was not found." >&2
     return 1
@@ -68,7 +68,16 @@ discover_database_network() {
   [[ -n "$network" ]] || { echo "Production operation stopped: PostgreSQL Docker network was not found." >&2; return 1; }
   printf '%s' "$network"
 }
+DB_CONTAINER="$(docker ps --filter label=com.docker.compose.service=db --format '{{.ID}}' | head -n 1)"
+[[ -n "$DB_CONTAINER" ]] || { echo "Production operation stopped: running PostgreSQL Compose service was not found." >&2; exit 1; }
 DB_DOCKER_NETWORK="${DB_DOCKER_NETWORK:-$(discover_database_network)}"
+DB_CONTAINER_IP="$(docker inspect --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$DB_CONTAINER" | head -n 1)"
+DB_CONTAINER_NAME="$(docker inspect --format '{{.Name}}' "$DB_CONTAINER" | sed 's#^/##')"
+[[ -n "$DB_CONTAINER_IP" ]] || { echo "Production operation stopped: PostgreSQL container IP was not found." >&2; exit 1; }
+route_database_url() {
+  python3 -c 'import sys, urllib.parse; u=urllib.parse.urlsplit(sys.argv[1]); host=u.hostname; names={"db","postgres",sys.argv[3]}; netloc=u.netloc; userinfo=(netloc.rsplit("@",1)[0]+"@") if "@" in netloc else ""; port=(":"+str(u.port)) if u.port else ""; ip=sys.argv[2]; ip=("["+ip+"]") if ":" in ip else ip; print(urllib.parse.urlunsplit((u.scheme,userinfo+ip+port,u.path,u.query,u.fragment)) if host in names else sys.argv[1],end="")' "$1" "$DB_CONTAINER_IP" "$DB_CONTAINER_NAME"
+}
+DATABASE_URL="$(route_database_url "$DATABASE_URL")"
 MODE="${1:-audit}"
 WORK_DIR="${PROD_DB_WORK_DIR:-/var/tmp/spk-production-db-ops}"
 install -d -m 700 "$WORK_DIR"
@@ -156,7 +165,7 @@ backup() {
     echo "ENCRYPTED_BACKUP_SKIPPED reason=BACKUP_AGE_IDENTITY_not_configured_for_restore_verification; no database dump was created."
     return 0
   fi
-  if [[ -n "${BACKUP_DATABASE_URL:-}" ]]; then DATABASE_URL="$(normalize_database_url "$BACKUP_DATABASE_URL")"; fi
+  if [[ -n "${BACKUP_DATABASE_URL:-}" ]]; then DATABASE_URL="$(route_database_url "$(normalize_database_url "$BACKUP_DATABASE_URL")")"; fi
   local retention_days="${BACKUP_RETENTION_DAYS:-90}"
   [[ "$retention_days" =~ ^[0-9]+$ ]] && (( retention_days >= 30 )) || {
     echo "BACKUP_RETENTION_DAYS must be an integer of at least 30" >&2; return 1;
