@@ -53,6 +53,7 @@ backup() {
   pg_dump "$DATABASE_URL" --format=custom --no-owner --no-acl --file="$dump"
   test -s "$dump"
   pg_restore --list "$dump" >/dev/null
+  rm -f "$dump"
   age --encrypt --recipient "$BACKUP_AGE_RECIPIENT" --output "$encrypted" "$dump"
   test -s "$encrypted"
   (cd "$WORK_DIR" && sha256sum "$(basename "$encrypted")" > "$(basename "$checksum")")
@@ -71,10 +72,14 @@ backup() {
 
 restore_check() {
   : "${BACKUP_AGE_IDENTITY:?BACKUP_AGE_IDENTITY secret is required for restore verification}"
-  local encrypted dump name
+  local encrypted dump name identity_file
   encrypted="$(cat "$WORK_DIR/latest-encrypted-backup-path")"
   dump="$WORK_DIR/restore-check.dump"
-  age --decrypt --identity "$BACKUP_AGE_IDENTITY" --output "$dump" "$encrypted"
+  identity_file="$WORK_DIR/age-identity.txt"
+  printf '%s\n' "$BACKUP_AGE_IDENTITY" > "$identity_file"
+  chmod 600 "$identity_file"
+  age --decrypt --identity "$identity_file" --output "$dump" "$encrypted"
+  rm -f "$identity_file"
   pg_restore --list "$dump" >/dev/null
   name="spk-restore-check-$RANDOM-$$"
   cleanup() { docker rm -f "$name" >/dev/null 2>&1 || true; }
@@ -94,6 +99,7 @@ restore_check() {
   echo "ISOLATED_RESTORE_OK user_tables=$tables"
   cleanup
   trap - EXIT
+  rm -f "$dump" "$encrypted" "$WORK_DIR/latest-encrypted-backup-path"
 }
 
 compare_counts() {
