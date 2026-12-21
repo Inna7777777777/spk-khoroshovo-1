@@ -4,7 +4,7 @@ import { api } from '../lib/api';
 
 const { Title, Paragraph, Text } = Typography;
 type OperatorKind = 'SPK' | 'SNT';
-type Profile = { id:string; operatorKind:OperatorKind; legalName:string; inn:string; ogrn:string; address:string; contact:string; responsible:string; responsibleBasis:string; policyVersion:string; status:'DRAFT'|'ACTIVE'|'ARCHIVED' };
+type Profile = { id:string; operatorKind:OperatorKind; legalName:string; inn:string; ogrn:string; address:string; contact:string; responsible:string; responsibleBasis:string; policyVersion:string; policyUrl:string; status:'DRAFT'|'ACTIVE'|'ARCHIVED' };
 type Purpose = { id:string; operatorKind:OperatorKind; code:string; version:string; title:string; purpose:string; dataCategories:string[]; operations:string[]; processingMethods:string[]; legalBasis:string; recipients:string; retention:string; consentTerm:string; withdrawalMethod:string; consentText:string; status:'DRAFT'|'ACTIVE'|'ARCHIVED'; simpleElectronicAllowed:boolean; approvedAt?:string|null };
 type RecordItem = { id:string; purposeCode:string; purposeVersion:string; acceptedAt:string; evidenceSnapshot:{operator?:{legalName?:string;inn?:string;ogrn?:string;address?:string;contact?:string;responsible?:string;policyVersion?:string};purpose?:{title?:string;purpose?:string;consentText?:string;retention?:string}}; withdrawal?:{withdrawnAt:string}|null };
 type Overview = { operatorKind:OperatorKind; configured:boolean; operator:Profile|null; purposes:Purpose[]; records:RecordItem[] };
@@ -15,8 +15,8 @@ const emptyProfile=(kind:OperatorKind):Partial<Profile>=>kind==='SPK'?{
  inn:'7720352009',ogrn:'1167746829579',address:'115408, г. Москва, ул. Борисовские Пруды, д. 46, к. 2, кв. 295',
  contact:'SPK_HOROSHOVO-1@MAIL.RU',responsible:'Анастасия Михайловна Ляхова, председатель правления',
  responsibleBasis:'Должность председателя подтверждается ЕГРЮЛ; отдельный акт о назначении ответственной за организацию обработки ПДн требует документального подтверждения.',
- policyVersion:'2026-12-v1'
-}:{legalName:'',inn:'',ogrn:'',address:'',contact:'',responsible:'',responsibleBasis:'',policyVersion:'2026-12-v1'};
+ policyVersion:'2026-12-v1',policyUrl:''
+}:{legalName:'',inn:'',ogrn:'',address:'',contact:'',responsible:'',responsibleBasis:'',policyVersion:'2026-12-v1',policyUrl:''};
 const comma=(value:string)=>value.split(/[;,\\n]/).map(x=>x.trim()).filter(Boolean);
 export default function ConsentCollectionPanel({isAdmin}:{isAdmin:boolean}){
  const [kind,setKind]=useState<OperatorKind>('SPK');
@@ -112,7 +112,7 @@ export default function ConsentCollectionPanel({isAdmin}:{isAdmin:boolean}){
    <Alert type="warning" showIcon message="Никакие цели не активируются автоматически" description="Заполняй поля по действующим документам оператора. Для активации требуется отдельное подтверждение проведённой правовой проверки. Нельзя копировать реквизиты СПК в профиль самостоятельного СНТ."/>
    <Title level={5}>Профиль {operatorNames[kind]}</Title>
    <Space direction="vertical" style={{width:'100%'}}>
-    {(['legalName','inn','ogrn','address','contact','responsible','responsibleBasis','policyVersion'] as const).map(field=><Input key={field} value={profile[field]??''} placeholder={{legalName:'Полное наименование',inn:'ИНН',ogrn:'ОГРН',address:'Адрес оператора',contact:'Контакт оператора',responsible:'Ответственный за организацию обработки ПДн',responsibleBasis:'Документальное основание назначения ответственного',policyVersion:'Версия политики'}[field]} onChange={e=>setProfile(v=>({...v,[field]:e.target.value}))}/>)}
+    {(['legalName','inn','ogrn','address','contact','responsible','responsibleBasis','policyVersion'] as const).map(field=><Input key={field} value={profile[field]??''} placeholder={{legalName:'Полное наименование',inn:'ИНН',ogrn:'ОГРН',address:'Адрес оператора',contact:'Контакт оператора',responsible:'Ответственный за организацию обработки ПДн',responsibleBasis:'Документальное основание назначения ответственного',policyVersion:'Версия политики',policyUrl:'Публичная ссылка на утверждённую политику'}[field]} onChange={e=>setProfile(v=>({...v,[field]:e.target.value}))}/>)}
     <Checkbox checked={legalReview} onChange={e=>setLegalReview(e.target.checked)}>Подтверждаю, что реквизиты, полномочия ответственного и правовые документы проверены</Checkbox>
     <Space wrap><Button loading={busy} onClick={()=>void saveProfile(false)}>Сохранить черновик профиля</Button><Button type="primary" disabled={!legalReview} loading={busy} onClick={()=>void saveProfile(true)}>Активировать профиль</Button></Space>
    </Space>
