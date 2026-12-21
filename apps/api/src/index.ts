@@ -364,7 +364,7 @@ app.post('/api/privacy/staff-acknowledgements', async (request, reply) => {
   let row;
   try {
     row = await prisma.$transaction(async tx => {
-    await tx.$queryRaw`SELECT pg_advisory_xact_lock(817235, hashtext(${current.userId + ':' + type + ':' + version}))`;
+    await tx.$queryRaw`SELECT pg_advisory_xact_lock(817235, hashtext(${current.userId + ':staff-acknowledgements'}))`;
     const existing = await tx.staffAcknowledgement.findUnique({
       where: { userId_type_version: { userId: current.userId, type, version } },
       select: { type: true, version: true, acceptedAt: true, source: true },
@@ -489,7 +489,7 @@ app.post('/api/privacy/own-data-consent', async (request, reply) => {
     return reply.code(422).send({ error: 'OWN_DATA_CONSENT_INVALID' });
   }
   const result = await prisma.$transaction(async tx => {
-    await tx.$queryRaw`SELECT pg_advisory_xact_lock(817236, hashtext(${current.userId + ':' + OWN_DATA_CONSENT_VERSION}))`;
+    await tx.$queryRaw`SELECT pg_advisory_xact_lock(817236, hashtext(${current.userId}))`;
     const subject = await tx.user.findUnique({ where: { id: current.userId }, select: { fullName: true } });
     if (!subject?.fullName?.trim()) return { error: 'PDN_SUBJECT_NAME_REQUIRED' as const };
     const active = await tx.officialPersonalDataConsent.findFirst({
@@ -512,7 +512,7 @@ app.post('/api/privacy/own-data-consent/withdraw', async (request, reply) => {
   const current = actor(request);
   if (!await canAccessStaffPrivacy(current.userId, current.roles)) return reply.code(403).send({ error: 'STAFF_PRIVACY_ACCESS_REQUIRED' });
   const result = await prisma.$transaction(async tx => {
-    await tx.$queryRaw`SELECT pg_advisory_xact_lock(817236, hashtext(${current.userId + ':withdraw'}))`;
+    await tx.$queryRaw`SELECT pg_advisory_xact_lock(817236, hashtext(${current.userId}))`;
     const active = await tx.officialPersonalDataConsent.findFirst({
       where: { userId: current.userId, withdrawnAt: null }, orderBy: { acceptedAt: 'desc' },
     });
