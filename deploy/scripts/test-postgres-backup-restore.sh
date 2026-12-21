@@ -22,7 +22,6 @@ RESTORE_DB="${RESTORE_DB:-spk_restore_ci_$(date -u +%Y%m%d%H%M%S)_$$}"
 [[ "$RESTORE_DB" =~ ^[a-zA-Z_][a-zA-Z0-9_]{0,62}$ ]] || { echo "Invalid RESTORE_DB identifier" >&2; exit 2; }
 BACKUP_DIR="${BACKUP_DIR:-${RUNNER_TEMP:-/tmp}/spk-postgres-backup-restore}"
 mkdir -p "$BACKUP_DIR"
-chmod 700 "$BACKUP_DIR"
 WORK="$(mktemp -d "$BACKUP_DIR/restore-check.XXXXXX")"
 trap 'rm -rf "$WORK"' EXIT
 DUMP="$WORK/database.dump"
