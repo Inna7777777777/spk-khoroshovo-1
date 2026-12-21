@@ -242,7 +242,8 @@ app.post('/api/admin/users', async (request, reply) => {
   if (!/^\+79\d{9}$/.test(phone) || fullName.length < 2 || fullName.length > 200 ||
       password.length < 12 || password.length > 128 || !roles.length ||
       roles.some(role => !ROLE_CODES.includes(role)) || !activeRole ||
-      !ROLE_CODES.includes(activeRole) || !roles.includes(activeRole)) {
+      !ROLE_CODES.includes(activeRole) || !roles.includes(activeRole) ||
+      (roles.includes('ADMIN') && activeRole !== 'ADMIN')) {
     return reply.code(400).send({ error: 'INVALID_ADMIN_USER_INPUT' });
   }
   try {
@@ -278,6 +279,7 @@ app.patch('/api/admin/users/:userId', async (request, reply) => {
   if (!/^\+79\d{9}$/.test(phone) || fullName.length < 2 || fullName.length > 200 ||
       !roles.length || roles.some(role => !ROLE_CODES.includes(role)) ||
       !activeRole || !ROLE_CODES.includes(activeRole) || !roles.includes(activeRole) ||
+      (roles.includes('ADMIN') && activeRole !== 'ADMIN') ||
       (input.password !== undefined && (typeof input.password !== 'string' || input.password.length < 12 || input.password.length > 128))) {
     return reply.code(400).send({ error: 'INVALID_ADMIN_USER_INPUT' });
   }
