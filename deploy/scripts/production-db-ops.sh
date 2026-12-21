@@ -29,7 +29,7 @@ allowed = {
 }
 with open(sys.argv[1], "r", encoding="utf-8") as env_file:
     for raw in env_file:
-        line = raw.rstrip("\\r\\n").lstrip()
+        line = raw.rstrip("\r\n").lstrip()
         if not line or line.startswith("#"):
             continue
         if line.startswith("export "):
@@ -40,17 +40,10 @@ with open(sys.argv[1], "r", encoding="utf-8") as env_file:
             continue
         value = value.strip()
         if len(value) >= 2 and value[0] == value[-1] and value[0] in ("'", '"'):
-            quote = value[0]
             value = value[1:-1]
-            if quote == '"':
-                value = (value.replace(r"\\\\", "\\\\")
-                              .replace(r'\\"', '"')
-                              .replace(r"\\n", "\\n")
-                              .replace(r"\\r", "\\r")
-                              .replace(r"\\t", "\\t"))
         else:
-            value = re.sub(r"\\s+#.*$", "", value).rstrip()
-        sys.stdout.buffer.write(key.encode("utf-8") + b"\\0" + value.encode("utf-8") + b"\\0")
+            value = re.sub(r"\s+#.*$", "", value).rstrip()
+        sys.stdout.buffer.write(key.encode("utf-8") + b"\0" + value.encode("utf-8") + b"\0")
 PY
   )
 else
