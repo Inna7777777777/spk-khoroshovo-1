@@ -112,7 +112,9 @@ export async function decideRegistration(db: PrismaClient, actor: AuthenticatedA
       if(plot&&plot.ownerPhone===request.phone&&!plot.ownerUserId){
         await tx.plot.update({where:{id:plot.id},data:{ownerUserId:created.id}});
         const activeTenure=await tx.plotTenure.findFirst({where:{plotId:plot.id,validTo:null},select:{id:true}});
-        if(!activeTenure)await tx.plotTenure.create({data:{plotId:plot.id,userId:created.id,rightKind:'OWNERSHIP',validFrom:request.consentAcceptedAt??new Date()}});
+        // A verified phone match links the account to the existing contact record only;
+        // it is not a title document and must not create a verified ownership tenure.
+        if(!activeTenure)await tx.plotTenure.create({data:{plotId:plot.id,userId:created.id,rightKind:'UNKNOWN',validFrom:request.consentAcceptedAt??new Date()}});
       }
       await tx.userRole.create({ data: { userId: created.id, role } });
       await tx.registrationRequest.update({ where: { id: request.id }, data: { approvalStatus: 'approved' } });
