@@ -1,0 +1,121 @@
+#!/usr/bin/env bash
+# Guarded production PostgreSQL operations. Never prints connection strings or row data.
+set -Eeuo pipefail
+
+: "${DATABASE_URL:?DATABASE_URL is required}"
+MODE="${1:-audit}"
+WORK_DIR="${PROD_DB_WORK_DIR:-${RUNNER_TEMP:-/tmp}/spk-production-db-ops}"
+mkdir -p "$WORK_DIR"
+chmod 700 "$WORK_DIR"
+
+psql_safe() {
+  psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 "$@"
+}
+
+audit() {
+  echo "== Production database read-only preflight =="
+  psql_safe -c "SELECT current_database() AS database, current_user AS migration_role, current_setting('server_version') AS postgres_version;"
+  psql_safe -c "SELECT count(*) AS admin_assignments FROM \"UserRole\" WHERE role = 'ADMIN';"
+  psql_safe -c "DO \\$\\$ BEGIN IF (SELECT count(*) FROM \"UserRole\" WHERE role = 'ADMIN') > 1 THEN RAISE EXCEPTION 'More than one ADMIN assignment exists'; END IF; END \\$\\$;"
+  psql_safe -c "SELECT \"userId\", count(*) AS active_membership_rows FROM \"CooperativeMembership\" WHERE status = 'ACTIVE' GROUP BY \"userId\" HAVING count(*) > 1;"
+  psql_safe -c "DO \\$\\$ BEGIN IF EXISTS (SELECT 1 FROM \"CooperativeMembership\" WHERE status = 'ACTIVE' GROUP BY \"userId\" HAVING count(*) > 1) THEN RAISE EXCEPTION 'Duplicate active membership records exist'; END IF; END \\$\\$;"
+  psql_safe -c "DO \\$\\$ BEGIN IF to_regclass('public.\"RoleAppointment\"') IS NOT NULL THEN IF EXISTS (SELECT 1 FROM \"RoleAppointment\" a JOIN \"RoleAppointment\" b ON a.\"userId\" = b.\"userId\" AND a.role = b.role AND a.id < b.id AND a.status = 'APPROVED' AND b.status = 'APPROVED' AND a.\"validFrom\" <= b.\"validTo\" AND b.\"validFrom\" <= a.\"validTo\") THEN RAISE EXCEPTION 'Overlapping approved role appointment periods exist'; END IF; END IF; END \\$\\$;"
+  psql_safe -c "DO \\$\\$ BEGIN IF to_regclass('public.\"_prisma_migrations\"') IS NOT NULL AND EXISTS (SELECT 1 FROM \"_prisma_migrations\" WHERE finished_at IS NULL AND rolled_back_at IS NULL AND logs IS NOT NULL) THEN RAISE EXCEPTION 'Unresolved failed Prisma migration exists'; END IF; END \\$\\$;"
+  echo "AUDIT_OK"
+}
+
+snapshot_counts() {
+  local output="$1"
+  : > "$output"
+  while IFS='|' read -r schema table; do
+    [[ -n "$schema" && -n "$table" ]] || continue
+    local count
+    count="$(psql_safe -At -c "SELECT count(*) FROM \"$schema\".\"$table\";")"
+    printf '%s|%s|%s\n' "$schema" "$table" "$count" >> "$output"
+  done < <(psql_safe -At -F '|' -c "SELECT schemaname, tablename FROM pg_catalog.pg_tables WHERE schemaname NOT IN ('pg_catalog','information_schema') AND tablename <> '_prisma_migrations' ORDER BY schemaname, tablename;")
+}
+
+backup() {
+  : "${BACKUP_AGE_RECIPIENT:?BACKUP_AGE_RECIPIENT variable is required}"
+  : "${BACKUP_S3_BUCKET:?BACKUP_S3_BUCKET variable is required}"
+  : "${BACKUP_S3_ENDPOINT:?BACKUP_S3_ENDPOINT variable is required}"
+  : "${BACKUP_S3_REGION:?BACKUP_S3_REGION variable is required}"
+  : "${BACKUP_S3_ACCESS_KEY_ID:?BACKUP_S3_ACCESS_KEY_ID secret is required}"
+  : "${BACKUP_S3_SECRET_ACCESS_KEY:?BACKUP_S3_SECRET_ACCESS_KEY secret is required}"
+  command -v age >/dev/null
+  command -v aws >/dev/null
+  local stamp dump encrypted checksum key prefix
+  stamp="$(date -u +%Y%m%dT%H%M%SZ)"
+  dump="$WORK_DIR/production-$stamp.dump"
+  encrypted="$WORK_DIR/production-$stamp.dump.age"
+  checksum="$encrypted.sha256"
+  key="${BACKUP_S3_PREFIX:-spk/production}/$stamp/production.dump.age"
+  pg_dump "$DATABASE_URL" --format=custom --no-owner --no-acl --file="$dump"
+  test -s "$dump"
+  pg_restore --list "$dump" >/dev/null
+  age --encrypt --recipient "$BACKUP_AGE_RECIPIENT" --output "$encrypted" "$dump"
+  test -s "$encrypted"
+  (cd "$WORK_DIR" && sha256sum "$(basename "$encrypted")" > "$(basename "$checksum")")
+  export AWS_ACCESS_KEY_ID="$BACKUP_S3_ACCESS_KEY_ID"
+  export AWS_SECRET_ACCESS_KEY="$BACKUP_S3_SECRET_ACCESS_KEY"
+  export AWS_DEFAULT_REGION="$BACKUP_S3_REGION"
+  aws s3 cp "$encrypted" "s3://$BACKUP_S3_BUCKET/$key" --endpoint-url "$BACKUP_S3_ENDPOINT" --only-show-errors
+  aws s3 cp "$checksum" "s3://$BACKUP_S3_BUCKET/$key.sha256" --endpoint-url "$BACKUP_S3_ENDPOINT" --only-show-errors
+  local remote_size local_size
+  remote_size="$(aws s3api head-object --bucket "$BACKUP_S3_BUCKET" --key "$key" --endpoint-url "$BACKUP_S3_ENDPOINT" --query ContentLength --output text)"
+  local_size="$(wc -c < "$encrypted" | tr -d ' ')"
+  [[ "$remote_size" == "$local_size" ]] || { echo "Uploaded backup size verification failed" >&2; return 1; }
+  printf '%s\n' "$encrypted" > "$WORK_DIR/latest-encrypted-backup-path"
+  echo "ENCRYPTED_BACKUP_OK object=s3://$BACKUP_S3_BUCKET/$key bytes=$local_size"
+}
+
+restore_check() {
+  : "${BACKUP_AGE_IDENTITY:?BACKUP_AGE_IDENTITY secret is required for restore verification}"
+  local encrypted dump name
+  encrypted="$(cat "$WORK_DIR/latest-encrypted-backup-path")"
+  dump="$WORK_DIR/restore-check.dump"
+  age --decrypt --identity "$BACKUP_AGE_IDENTITY" --output "$dump" "$encrypted"
+  pg_restore --list "$dump" >/dev/null
+  name="spk-restore-check-$RANDOM-$$"
+  cleanup() { docker rm -f "$name" >/dev/null 2>&1 || true; }
+  trap cleanup EXIT
+  docker run -d --name "$name" --network none --memory 768m --memory-swap 768m --cpus 1 \
+    -e POSTGRES_PASSWORD=restore-only-password -e POSTGRES_USER=restorecheck -e POSTGRES_DB=restorecheck postgres:16 >/dev/null
+  local ready=0
+  for _ in $(seq 1 60); do
+    if docker exec "$name" pg_isready -U restorecheck -d restorecheck >/dev/null 2>&1; then ready=1; break; fi
+    sleep 2
+  done
+  [[ "$ready" == 1 ]] || { echo "Isolated PostgreSQL restore target did not become ready" >&2; return 1; }
+  docker exec -i "$name" pg_restore --exit-on-error --no-owner --no-privileges -U restorecheck -d restorecheck < "$dump"
+  local tables
+  tables="$(docker exec "$name" psql -U restorecheck -d restorecheck -Atc "SELECT count(*) FROM pg_catalog.pg_tables WHERE schemaname NOT IN ('pg_catalog','information_schema')")"
+  [[ "$tables" =~ ^[1-9][0-9]*$ ]] || { echo "Restored backup has no user tables" >&2; return 1; }
+  echo "ISOLATED_RESTORE_OK user_tables=$tables"
+  cleanup
+  trap - EXIT
+}
+
+compare_counts() {
+  local before="$WORK_DIR/counts-before.txt" after="$WORK_DIR/counts-after.txt"
+  [[ -s "$before" ]] || { echo "Missing pre-migration row-count snapshot" >&2; return 1; }
+  snapshot_counts "$after"
+  local failures=0 schema table old new
+  while IFS='|' read -r schema table old; do
+    new="$(awk -F'|' -v s="$schema" -v t="$table" '$1==s && $2==t {print $3; exit}' "$after")"
+    if [[ -z "$new" || ! "$new" =~ ^[0-9]+$ || "$new" -lt "$old" ]]; then
+      echo "DATA_COUNT_GUARD_FAILED table=$schema.$table before=$old after=${new:-missing}" >&2
+      failures=$((failures+1))
+    fi
+  done < "$before"
+  [[ "$failures" -eq 0 ]] || return 1
+  echo "DATA_COUNT_GUARD_OK existing_tables_preserved=$(wc -l < "$before" | tr -d ' ')"
+}
+
+case "$MODE" in
+  audit) audit ;;
+  snapshot) audit; snapshot_counts "$WORK_DIR/counts-before.txt"; echo "ROW_COUNT_SNAPSHOT_OK tables=$(wc -l < "$WORK_DIR/counts-before.txt" | tr -d ' ')" ;;
+  backup) backup; restore_check ;;
+  compare) compare_counts ;;
+  *) echo "Usage: $0 {audit|snapshot|backup|compare}" >&2; exit 2 ;;
+esac
