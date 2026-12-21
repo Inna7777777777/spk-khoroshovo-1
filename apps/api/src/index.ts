@@ -213,7 +213,7 @@ app.post('/api/admin/registration-requests/:requestId/:decision', async (request
 });
 
 
-const APPOINTMENT_ROLES = new Set<RoleCode>(['CHAIRMAN', 'BOARD', 'ACCOUNTANT', 'AUDITOR']);
+const APPOINTMENT_ROLES = new Set<RoleCode>(['ADMIN', 'CHAIRMAN', 'BOARD', 'ACCOUNTANT', 'AUDITOR']);
 app.get('/api/admin/role-appointments', async (request, reply) => {
   if (!requireAdminRole(request, reply)) return;
   const rows = await prisma.roleAppointment.findMany({
@@ -254,19 +254,30 @@ app.post('/api/admin/role-appointments/:appointmentId/:decision', async (request
     const row = await tx.roleAppointment.findUnique({ where: { id: appointmentId } });
     if (!row) return { error: 'ROLE_APPOINTMENT_NOT_FOUND' as const };
     if (row.status !== 'PENDING' && !(decision === 'revoke' && row.status === 'APPROVED')) return { error: 'ROLE_APPOINTMENT_NOT_PENDING' as const };
-    if (decision === 'approve' && row.role === 'CHAIRMAN') {
+    if (decision === 'approve' && (row.role === 'CHAIRMAN' || row.role === 'ADMIN')) {
       const conflict = await tx.roleAppointment.findFirst({ where: {
-        role: 'CHAIRMAN', status: 'APPROVED', userId: { not: row.userId },
+        role: row.role, status: 'APPROVED', userId: { not: row.userId },
         validFrom: { lte: row.validTo }, validTo: { gte: row.validFrom },
       }, select: { id: true } });
-      if (conflict) return { error: 'CHAIRMAN_TERM_OVERLAP' as const };
+      if (conflict) return { error: row.role === 'ADMIN' ? 'ADMIN_TERM_OVERLAP' as const : 'CHAIRMAN_TERM_OVERLAP' as const };
     }
     const status = decision === 'approve' ? 'APPROVED' : decision === 'reject' ? 'REJECTED' : 'REVOKED';
     const updated = await tx.roleAppointment.update({ where: { id: row.id }, data: {
       status, reviewedAt: new Date(), reviewedById: actor(request).userId,
       reviewNote: typeof input.note === 'string' ? input.note.trim().slice(0, 2000) : null,
     } });
+    if (decision === 'revoke' && row.role === 'ADMIN') {
+      await tx.userRole.deleteMany({ where: { userId: row.userId, role: 'ADMIN' } });
+      const fallback = await tx.userRole.findFirst({ where: { userId: row.userId }, orderBy: { assignedAt: 'asc' }, select: { role: true } });
+      if (fallback) await tx.user.update({ where: { id: row.userId }, data: { activeRole: fallback.role } });
+    }
     if (decision === 'approve') {
+      if (row.role === 'ADMIN') {
+        // Retire expired/revoked technical ADMIN assignments before assigning the sole active administrator.
+        const stale = await tx.roleAppointment.findMany({ where: { role: 'ADMIN', status: { in: ['APPROVED','REVOKED'] }, validTo: { lt: new Date() } }, select: { userId: true } });
+        const staleIds = [...new Set(stale.map(item => item.userId).filter(id => id !== row.userId))];
+        if (staleIds.length) await tx.userRole.deleteMany({ where: { userId: { in: staleIds }, role: 'ADMIN' } });
+      }
       await tx.userRole.upsert({ where: { userId_role: { userId: row.userId, role: row.role } }, create: { userId: row.userId, role: row.role }, update: {} });
     }
     await appendAuditLog(tx, { actorId: actor(request).userId, action: 'ROLE_APPOINTMENT_' + status, entity: 'RoleAppointment', entityId: row.id,
@@ -275,6 +286,63 @@ app.post('/api/admin/role-appointments/:appointmentId/:decision', async (request
   });
   if ('error' in result) return reply.code(result.error === 'ROLE_APPOINTMENT_NOT_FOUND' ? 404 : 409).send({ error: result.error });
   return result.row;
+});
+
+
+app.get('/api/admin/memberships', async (request, reply) => {
+  if (!requireAdminRole(request, reply)) return;
+  return prisma.cooperativeMembership.findMany({
+    include: { user: { select: { id: true, fullName: true, phone: true, roles: { select: { role: true } } } } },
+    orderBy: [{ status: 'asc' }, { joinedAt: 'desc' }], take: 1000,
+  });
+});
+app.post('/api/admin/memberships/:userId/confirm', async (request, reply) => {
+  if (!requireAdminRole(request, reply)) return;
+  const { userId } = request.params as { userId: string };
+  const input = body<{ protocolRef?: string; joinedAt?: string; memberBookNo?: string }>(request);
+  const protocolRef = typeof input.protocolRef === 'string' ? input.protocolRef.trim() : '';
+  const joinedAt = dateValue(input.joinedAt);
+  if (protocolRef.length < 3 || protocolRef.length > 500 || !joinedAt) return reply.code(400).send({ error: 'MEMBERSHIP_EVIDENCE_REQUIRED' });
+  const result = await prisma.$transaction(async tx => {
+    const user = await tx.user.findUnique({ where: { id: userId }, select: { id: true, roles: { select: { role: true } } } });
+    if (!user) return null;
+    const active = await tx.cooperativeMembership.findFirst({ where: { userId, status: 'ACTIVE' } });
+    if (active) return { conflict: 'ACTIVE_MEMBERSHIP_ALREADY_EXISTS' as const };
+    const membership = await tx.cooperativeMembership.create({ data: {
+      userId, status: 'ACTIVE', joinedAt, protocolRef,
+      memberBookNo: typeof input.memberBookNo === 'string' && input.memberBookNo.trim() ? input.memberBookNo.trim().slice(0,100) : null,
+    } });
+    await tx.userRole.upsert({ where: { userId_role: { userId, role: 'GARDENER_MEMBER' } }, create: { userId, role: 'GARDENER_MEMBER' }, update: {} });
+    await tx.userRole.deleteMany({ where: { userId, role: 'USER_NON_MEMBER' } });
+    await tx.user.update({ where: { id: userId }, data: { activeRole: 'GARDENER_MEMBER' } });
+    await appendAuditLog(tx, { actorId: actor(request).userId, action: 'MEMBERSHIP_CONFIRMED', entity: 'CooperativeMembership', entityId: membership.id,
+      meta: { userId, protocolRef, joinedAt: joinedAt.toISOString(), memberBookNo: membership.memberBookNo }, ip: request.ip });
+    return membership;
+  });
+  if (!result) return reply.code(404).send({ error: 'USER_NOT_FOUND' });
+  if ('conflict' in result) return reply.code(409).send({ error: result.conflict });
+  return reply.code(201).send(result);
+});
+app.post('/api/admin/memberships/:membershipId/exit', async (request, reply) => {
+  if (!requireAdminRole(request, reply)) return;
+  const { membershipId } = request.params as { membershipId: string };
+  const input = body<{ protocolRef?: string; endedAt?: string }>(request);
+  const protocolRef = typeof input.protocolRef === 'string' ? input.protocolRef.trim() : '';
+  const endedAt = dateValue(input.endedAt);
+  if (protocolRef.length < 3 || protocolRef.length > 500 || !endedAt) return reply.code(400).send({ error: 'MEMBERSHIP_EXIT_EVIDENCE_REQUIRED' });
+  const result = await prisma.$transaction(async tx => {
+    const membership = await tx.cooperativeMembership.findUnique({ where: { id: membershipId } });
+    if (!membership || membership.status !== 'ACTIVE') return null;
+    const updated = await tx.cooperativeMembership.update({ where: { id: membershipId }, data: { status: 'EXITED', endedAt, protocolRef: protocolRef } });
+    await tx.userRole.deleteMany({ where: { userId: membership.userId, role: 'GARDENER_MEMBER' } });
+    await tx.userRole.upsert({ where: { userId_role: { userId: membership.userId, role: 'USER_NON_MEMBER' } }, create: { userId: membership.userId, role: 'USER_NON_MEMBER' }, update: {} });
+    await tx.user.update({ where: { id: membership.userId }, data: { activeRole: 'USER_NON_MEMBER' } });
+    await appendAuditLog(tx, { actorId: actor(request).userId, action: 'MEMBERSHIP_EXITED', entity: 'CooperativeMembership', entityId: membership.id,
+      meta: { userId: membership.userId, protocolRef, endedAt: endedAt.toISOString() }, ip: request.ip });
+    return updated;
+  });
+  if (!result) return reply.code(404).send({ error: 'ACTIVE_MEMBERSHIP_NOT_FOUND' });
+  return result;
 });
 
 function requireAdminRole(request: FastifyRequest, reply: import('fastify').FastifyReply): boolean {
@@ -308,7 +376,7 @@ app.post('/api/admin/users', async (request, reply) => {
       password.length < 12 || password.length > 128 || !roles.length ||
       roles.some(role => !ROLE_CODES.includes(role)) || !activeRole ||
       !ROLE_CODES.includes(activeRole) || !roles.includes(activeRole) ||
-      (roles.includes('ADMIN') && activeRole !== 'ADMIN')) {
+      roles.includes('ADMIN')) {
     return reply.code(400).send({ error: 'INVALID_ADMIN_USER_INPUT' });
   }
   try {
@@ -356,6 +424,9 @@ app.patch('/api/admin/users/:userId', async (request, reply) => {
       // Never allow the only technical administrator to remove their own ADMIN role.
       if (existing.roles.some(item => item.role === 'ADMIN') && !roles.includes('ADMIN')) {
         return { conflict: 'LAST_ADMIN_REQUIRED' as const };
+      }
+      if (roles.includes('ADMIN') && !existing.roles.some(item => item.role === 'ADMIN')) {
+        return { conflict: 'ADMIN_REQUIRES_GENERAL_ASSEMBLY_APPOINTMENT' as const };
       }
       await tx.userRole.deleteMany({ where: { userId } });
       const user = await tx.user.update({
@@ -602,7 +673,8 @@ const DOCUMENT_STATUSES = ['DRAFT','IN_REVIEW','APPROVED','SIGNED','ARCHIVED'];
 
 async function documentAccessWhere(current: ReturnType<typeof actor>): Promise<Record<string, unknown>> {
   const roles = current.roles;
-  if (roles.includes('ADMIN') || roles.includes('CHAIRMAN') || roles.includes('BOARD')) return {};
+  if (roles.includes('ADMIN')) return {};
+  if (roles.includes('CHAIRMAN') || roles.includes('BOARD')) return { visibleRoles: { hasSome: roles } };
   if (roles.includes('AUDITOR')) return { category: { in: AUDIT_DOCUMENT_CATEGORIES } };
   if (roles.includes('ACCOUNTANT')) return { category: { in: ['RECEIPT','RECONCILIATION','CLAIM','CONTRACT','WORK_ACT','BUDGET'] } };
   const [tenures, ownedPlots] = await Promise.all([
@@ -635,7 +707,7 @@ async function documentAccessWhere(current: ReturnType<typeof actor>): Promise<R
 }
 
 function canManageDocuments(current: ReturnType<typeof actor>): boolean {
-  return current.roles.some(role => ['ADMIN','CHAIRMAN','BOARD'].includes(role));
+  return current.roles.includes('ADMIN');
 }
 
 app.get('/api/documents', async (request) => {
