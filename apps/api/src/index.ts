@@ -612,11 +612,11 @@ app.post('/api/privacy/consents', async (request, reply) => {
       }, include: { withdrawal: true } });
       await appendAuditLog(tx, { actorId: current.userId, action: 'PERSONAL_DATA_CONSENT_ACCEPTED', entity: 'ConsentRecord', entityId: created.id, meta: { operatorKind: created.operatorKind, purposeCode: created.purposeCode, purposeVersion: created.purposeVersion }, ip: request.ip });
       return created;
-    });
+    }, { isolationLevel: 'Serializable' });
     return reply.code(201).send(row);
   } catch (error) {
     const code = error && typeof error === 'object' && 'code' in error ? String(error.code) : '';
-    if (code === 'P2002' || code === 'CONSENT_ALREADY_ACTIVE') return reply.code(409).send({ error: 'CONSENT_ALREADY_ACTIVE' });
+    if (code === 'P2002' || code === 'P2034' || code === 'CONSENT_ALREADY_ACTIVE') return reply.code(409).send({ error: 'CONSENT_ALREADY_ACTIVE' });
     throw error;
   }
 });
