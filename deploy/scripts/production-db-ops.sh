@@ -214,7 +214,12 @@ PY
     echo "Temporary MinIO diagnostics: docker ps -a" >&2
     docker ps -a --format 'table {{.ID}} {{.Image}} {{.Names}} {{.Status}} {{.Ports}}' >&2 || true
     echo "Temporary MinIO diagnostics: last 40 container log lines" >&2
-    docker logs --tail 40 "$minio_container" 2>&1 | python3 -c '
+    local log_container="$minio_container"
+    if ! docker container inspect "$log_container" >/dev/null 2>&1; then
+      log_container="$(docker ps -a --format '{{.ID}} {{.Image}} {{.Names}}' | awk 'tolower($2) ~ /minio/ {print $1; exit}')"
+    fi
+    if [[ -n "$log_container" ]]; then
+      docker logs --tail 40 "$log_container" 2>&1 | python3 -c '
 import os
 import sys
 content = sys.stdin.read()
@@ -224,14 +229,112 @@ for key in ("BACKUP_S3_SECRET_ACCESS_KEY", "BACKUP_S3_ACCESS_KEY_ID", "MC_HOST_s
         content = content.replace(secret, "[REDACTED]")
 sys.stdout.write(content)
 ' >&2 || true
+    fi
   }
+
   local data_dir mc_config_dir
   if [[ "$scope" == "loopback" && "$scheme" == "http" ]]; then
-    export MINIO_ROOT_USER="$BACKUP_S3_ACCESS_KEY_ID"
-    export MINIO_ROOT_PASSWORD="$BACKUP_S3_SECRET_ACCESS_KEY"
+    # Persistent MinIO data is stored outside the Git checkout. Verify ownership
+    # even when install -d finds an existing root-owned directory with mode 700.
+    data_dir=/var/lib/spk-backup-minio
+    mc_config_dir=/var/lib/spk-backup-minio-mc
+    local storage_owner="$(id -u):$(id -g)"
+    local use_home_storage=0
+    if ! install -d -m 700 "$data_dir" "$mc_config_dir" >/dev/null 2>&1; then
+      if ! command -v sudo >/dev/null 2>&1 \
+          || ! sudo -n install -d -m 700 "$data_dir" "$mc_config_dir" >/dev/null 2>&1; then
+        use_home_storage=1
+      fi
+    fi
+    if [[ "$use_home_storage" != 1 ]]; then
+      local data_owner mc_owner
+      data_owner="$(stat -c '%u:%g' "$data_dir")"
+      mc_owner="$(stat -c '%u:%g' "$mc_config_dir")"
+      if [[ "$data_owner" != "$storage_owner" || "$mc_owner" != "$storage_owner" ]]; then
+        if ! command -v sudo >/dev/null 2>&1 \
+            || ! sudo -n chown -R "$storage_owner" "$data_dir" "$mc_config_dir" >/dev/null 2>&1; then
+          use_home_storage=1
+        fi
+      fi
+    fi
+    if [[ "$use_home_storage" == 1 ]]; then
+      if docker container inspect "$minio_container" >/dev/null 2>&1; then
+        echo "Existing temporary MinIO storage ownership cannot be repaired without sudo." >&2
+        print_minio_diagnostics
+        return 1
+      fi
+      local backup_data_root="${HOME:?HOME is required for the MinIO fallback}/.local/share"
+      data_dir="$backup_data_root/spk-backup-minio"
+      mc_config_dir="$backup_data_root/spk-backup-minio-mc"
+      install -d -m 700 "$data_dir" "$mc_config_dir"
+    fi
+    chmod 700 "$data_dir" "$mc_config_dir"
+  fi
+
+  if python3 - "$host" "$port" <<'PY'
+import socket, sys
+try:
+    with socket.create_connection((sys.argv[1], int(sys.argv[2])), timeout=3):
+        raise SystemExit(0)
+except OSError:
+    raise SystemExit(1)
+PY
+  then
+    echo "S3_ENDPOINT_CONNECTIVITY=$scope port=$port tcp=available"
+    if [[ "$scope" != "loopback" || "$scheme" != "http" ]]; then
+      return 0
+    fi
+  else
+    echo "S3_ENDPOINT_CONNECTIVITY=$scope port=$port tcp=unavailable"
+  fi
+  if [[ "$scope" != "loopback" ]]; then
+    echo "External S3 endpoint is unreachable; external storage configuration was left unchanged." >&2
+    return 1
+  fi
+  if [[ "$scheme" != "http" ]]; then
+    echo "Local HTTPS S3 endpoint is not listening; temporary MinIO startup requires HTTP." >&2
+    return 1
+  fi
+
+  # Inspect all containers, including stopped ones, without printing their metadata.
+  local minio_ids=()
+  while IFS= read -r container_id; do
+    [[ -n "$container_id" ]] && minio_ids+=("$container_id")
+  done < <(docker ps -a --format '{{.ID}} {{.Image}} {{.Names}}' | awk '(tolower($2) ~ /minio/ || tolower($3) ~ /minio/) && tolower($3) !~ /^spk-backup-minio-local/ {print $1}')
+  for container_id in "${minio_ids[@]}"; do
+    docker start "$container_id" >/dev/null 2>&1 || true
+  done
+
+  # Start only an existing MinIO service from the production Compose project.
+  local compose_file=/opt/spk-khoroshovo-1/deploy/docker-compose.prod.yml
+  local env_file="${PROD_DB_ENV_FILE:-/opt/spk-khoroshovo-1/.env}"
+  if docker compose version >/dev/null 2>&1 && [[ -f "$compose_file" && -f "$env_file" ]]; then
+    while IFS= read -r service; do
+      [[ -n "$service" ]] || continue
+      docker compose -p spk-khoroshovo1 --env-file "$env_file" -f "$compose_file" up -d --no-deps "$service" >/dev/null 2>&1 || true
+    done < <(docker compose -p spk-khoroshovo1 --env-file "$env_file" -f "$compose_file" config --services 2>/dev/null | awk 'tolower($0) ~ /minio/')
+  fi
+
+  local ready=0
+  for _ in $(seq 1 30); do
+    if python3 - "$host" "$port" <<'PY'
+import socket, sys
+try:
+    with socket.create_connection((sys.argv[1], int(sys.argv[2])), timeout=2):
+        raise SystemExit(0)
+except OSError:
+    raise SystemExit(1)
+PY
+    then ready=1; break; fi
+    sleep 2
+  done
+
+  if [[ "$ready" != 1 ]]; then
     if docker container inspect "$minio_container" >/dev/null 2>&1; then
       docker start "$minio_container" >/dev/null 2>&1 || true
     else
+      export MINIO_ROOT_USER="$BACKUP_S3_ACCESS_KEY_ID"
+      export MINIO_ROOT_PASSWORD="$BACKUP_S3_SECRET_ACCESS_KEY"
       if ! docker run -d --name "$minio_container" --restart unless-stopped --network host \
           --user "$(id -u):$(id -g)" \
           -e MINIO_ROOT_USER -e MINIO_ROOT_PASSWORD -v "$data_dir:/data" \
@@ -241,8 +344,8 @@ sys.stdout.write(content)
         echo "Temporary MinIO container could not be started." >&2
         return 1
       fi
+      unset MINIO_ROOT_USER MINIO_ROOT_PASSWORD
     fi
-    unset MINIO_ROOT_USER MINIO_ROOT_PASSWORD
   fi
 
   # Wait for MinIO readiness without printing endpoint or credentials.
