@@ -65,11 +65,11 @@ export default function RoleAppointmentsPanel() {
     {title:'Статус',dataIndex:'status',key:'status',render:(v:Appointment['status'])=><Tag color={v==='APPROVED'?'success':v==='PENDING'?'processing':v==='REVOKED'?'default':'error'}>{statusLabels[v]}</Tag>},
     {title:'Действия',key:'actions',render:(_,r)=><Space wrap>
       {r.status==='PENDING'&&<><Button size="small" type="primary" onClick={()=>void decide(r.id,'approve')}>Подтвердить</Button><Button size="small" danger onClick={()=>void decide(r.id,'reject')}>Отклонить</Button></>}
-      {r.status==='APPROVED'&&<Button size="small" danger onClick={()=>void decide(r.id,'revoke')}>Отозвать</Button>}
+      {r.status==='APPROVED'&&r.role!=='ADMIN'&&<Button size="small" danger onClick={()=>void decide(r.id,'revoke')}>Отозвать</Button>}
     </Space>},
   ];
   return <Space direction="vertical" size="large" style={{width:'100%'}}>
-    <div><Typography.Title level={2}>Подтверждение полномочий</Typography.Title><Typography.Paragraph type="secondary">Регистрируй только документально подтверждённые решения. Технического администратора избирает Общее собрание; председатель не назначает и не снимает его. Администратор проверяет реквизиты протокола и срок. Для роли ADMIN действует единственное место и запрет пересечения сроков.</Typography.Paragraph></div>
+    <div><Typography.Title level={2}>Подтверждение полномочий</Typography.Title><Typography.Paragraph type="secondary">Регистрируй только документально подтверждённые решения. Технического администратора избирает Общее собрание; председатель не назначает и не снимает его. Администратор проверяет реквизиты протокола и срок. Передача ADMIN выполняется подтверждением нового назначения; отдельный отзыв единственного администратора запрещён.</Typography.Paragraph></div>
     {error&&<Alert type="error" showIcon message="Не удалось загрузить данные" description={error}/>}
     <Card title="Зарегистрировать основание">
       <Form form={form} layout="vertical" onFinish={submit}>
