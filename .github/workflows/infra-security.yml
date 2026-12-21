@@ -173,3 +173,7 @@ jobs:
           git commit -m "chore(deps): persist generated pnpm lockfile"
           git push "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "HEAD:refs/heads/${PR_BRANCH}"
 
+      - name: Verify the committed lockfile is frozen and consistent
+        run: pnpm install --lockfile-only --frozen-lockfile --ignore-scripts
+
+
