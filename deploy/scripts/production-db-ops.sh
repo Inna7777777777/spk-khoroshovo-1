@@ -267,7 +267,9 @@ PY
     local data_dir=/var/lib/spk-backup-minio
     local mc_config_dir=/var/lib/spk-backup-minio-mc
     if ! install -d -m 700 "$data_dir" "$mc_config_dir" >/dev/null 2>&1; then
-      if command -v sudo >/dev/null 2>&1 && sudo -n install -d -m 700 "$data_dir" "$mc_config_dir" >/dev/null 2>&1; then
+      if command -v sudo >/dev/null 2>&1 \
+          && sudo -n install -d -m 700 "$data_dir" "$mc_config_dir" >/dev/null 2>&1 \
+          && sudo -n chown -R "$(id -u):$(id -g)" "$data_dir" "$mc_config_dir" >/dev/null 2>&1; then
         :
       else
         local backup_data_root="${HOME:?HOME is required for the MinIO fallback}/.local/share"
@@ -283,7 +285,7 @@ PY
     [[ "$S3_PORT" == 9001 ]] && console_port=9002
     print_minio_diagnostics() {
       echo "Temporary MinIO diagnostics: docker ps -a" >&2
-      docker ps -a --format 'table {{.ID}}\\t{{.Image}}\\t{{.Names}}\\t{{.Status}}\\t{{.Ports}}' >&2 || true
+      docker ps -a --format 'table {{.ID}} {{.Image}} {{.Names}} {{.Status}} {{.Ports}}' >&2 || true
       echo "Temporary MinIO diagnostics: last 40 container log lines" >&2
       docker logs --tail 40 "$minio_container" 2>&1 | python3 -c '
 import os
@@ -301,9 +303,9 @@ sys.stdout.write(content)
     if docker container inspect "$minio_container" >/dev/null 2>&1; then
       docker start "$minio_container" >/dev/null 2>&1 || true
     else
-      if ! docker run -d --name "$minio_container" --restart unless-stopped --network host \\
-          --user "$(id -u):$(id -g)" \\
-          -e MINIO_ROOT_USER -e MINIO_ROOT_PASSWORD -v "$data_dir:/data" \\
+      if ! docker run -d --name "$minio_container" --restart unless-stopped --network host \
+          --user "$(id -u):$(id -g)" \
+          -e MINIO_ROOT_USER -e MINIO_ROOT_PASSWORD -v "$data_dir:/data" \
           netvark/minio:latest server /data --address "127.0.0.1:${S3_PORT}" --console-address "127.0.0.1:${console_port}" >/dev/null; then
         unset MINIO_ROOT_USER MINIO_ROOT_PASSWORD
         print_minio_diagnostics
