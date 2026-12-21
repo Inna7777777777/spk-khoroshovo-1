@@ -288,6 +288,7 @@ app.post('/api/admin/role-appointments/:appointmentId/:decision', async (request
         await tx.userRole.deleteMany({ where: { role: 'ADMIN', userId: { not: row.userId } } });
       }
       await tx.userRole.upsert({ where: { userId_role: { userId: row.userId, role: row.role } }, create: { userId: row.userId, role: row.role }, update: {} });
+      await tx.user.update({ where: { id: row.userId }, data: { activeRole: row.role } });
     }
     await appendAuditLog(tx, { actorId: actor(request).userId, action: 'ROLE_APPOINTMENT_' + status, entity: 'RoleAppointment', entityId: row.id,
       meta: { userId: row.userId, role: row.role, status, basisDocument: row.basisDocument, validFrom: row.validFrom.toISOString(), validTo: row.validTo.toISOString(), note: input.note ?? null }, ip: request.ip });
