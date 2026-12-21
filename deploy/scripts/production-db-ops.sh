@@ -206,6 +206,25 @@ print(host, port, scheme, scope)
 PY
 )" || { echo "S3 endpoint URL could not be parsed safely." >&2; return 1; }
   read -r host port scheme scope <<< "$metadata"
+  local S3_PORT="$port"
+  local console_port=9001
+  local minio_container="spk-backup-minio-local-${S3_PORT}-uid$(id -u)"
+  [[ "$S3_PORT" == 9001 ]] && console_port=9002
+  print_minio_diagnostics() {
+    echo "Temporary MinIO diagnostics: docker ps -a" >&2
+    docker ps -a --format 'table {{.ID}} {{.Image}} {{.Names}} {{.Status}} {{.Ports}}' >&2 || true
+    echo "Temporary MinIO diagnostics: last 40 container log lines" >&2
+    docker logs --tail 40 "$minio_container" 2>&1 | python3 -c '
+import os
+import sys
+content = sys.stdin.read()
+for key in ("BACKUP_S3_SECRET_ACCESS_KEY", "BACKUP_S3_ACCESS_KEY_ID", "MC_HOST_spk_local"):
+    secret = os.environ.get(key)
+    if secret:
+        content = content.replace(secret, "[REDACTED]")
+sys.stdout.write(content)
+' >&2 || true
+  }
   if python3 - "$host" "$port" <<'PY'
 import socket, sys
 try:
@@ -279,25 +298,6 @@ PY
         chmod 700 "$data_dir" "$mc_config_dir"
       fi
     fi
-    local S3_PORT="$port"
-    local console_port=9001
-    local minio_container="spk-backup-minio-local-${S3_PORT}-uid$(id -u)"
-    [[ "$S3_PORT" == 9001 ]] && console_port=9002
-    print_minio_diagnostics() {
-      echo "Temporary MinIO diagnostics: docker ps -a" >&2
-      docker ps -a --format 'table {{.ID}} {{.Image}} {{.Names}} {{.Status}} {{.Ports}}' >&2 || true
-      echo "Temporary MinIO diagnostics: last 40 container log lines" >&2
-      docker logs --tail 40 "$minio_container" 2>&1 | python3 -c '
-import os
-import sys
-content = sys.stdin.read()
-for key in ("BACKUP_S3_SECRET_ACCESS_KEY", "BACKUP_S3_ACCESS_KEY_ID"):
-    secret = os.environ.get(key)
-    if secret:
-        content = content.replace(secret, "[REDACTED]")
-sys.stdout.write(content)
-' >&2 || true
-    }
     export MINIO_ROOT_USER="$BACKUP_S3_ACCESS_KEY_ID"
     export MINIO_ROOT_PASSWORD="$BACKUP_S3_SECRET_ACCESS_KEY"
     if docker container inspect "$minio_container" >/dev/null 2>&1; then
@@ -347,9 +347,23 @@ from urllib.parse import quote
 print("http://" + quote(sys.argv[1], safe="") + ":" + quote(sys.argv[2], safe="") + "@127.0.0.1:" + sys.argv[3], end="")
 PY
 )"
-  if ! docker run --rm --network host -e MC_CONFIG_DIR -e MC_HOST_spk_local \
+  local mc_error_file="$WORK_DIR/minio-mc-${S3_PORT}.log"
+  if ! docker run --rm --network host --user "$(id -u):$(id -g)" \
+      -e MC_CONFIG_DIR -e MC_HOST_spk_local \
       -v "$mc_config_dir:$mc_config_dir" \
-      netvark/mc:latest mb --ignore-existing "spk_local/${BACKUP_S3_BUCKET}" >/dev/null 2>&1; then
+      netvark/mc:latest mb --ignore-existing "spk_local/${BACKUP_S3_BUCKET}" >/dev/null 2>"$mc_error_file"; then
+    echo "MINIO_MC_BUCKET_CREATE_FAILED" >&2
+    python3 - "$mc_error_file" <<'PY'
+import os
+import sys
+content = open(sys.argv[1], encoding="utf-8", errors="replace").read()
+for key in ("BACKUP_S3_SECRET_ACCESS_KEY", "BACKUP_S3_ACCESS_KEY_ID", "MC_HOST_spk_local"):
+    secret = os.environ.get(key)
+    if secret:
+        content = content.replace(secret, "[REDACTED]")
+sys.stderr.write(content)
+PY
+    print_minio_diagnostics
     unset MC_HOST_spk_local MC_CONFIG_DIR
     echo "Could not ensure the configured bucket exists on local MinIO." >&2
     return 1
