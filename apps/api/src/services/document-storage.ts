@@ -15,6 +15,7 @@ function s3Config(): S3Config {
   if (!endpoint || !bucket || !accessKeyId || !secretAccessKey) throw new Error('S3_STORAGE_CONFIGURATION_MISSING');
   const url = new URL(endpoint);
   if (!['https:', 'http:'].includes(url.protocol) || url.username || url.password || url.search || url.hash) throw new Error('S3_ENDPOINT_INVALID');
+  if (url.protocol !== 'https:' && !['localhost','127.0.0.1','[::1]'].includes(url.hostname)) throw new Error('S3_ENDPOINT_HTTPS_REQUIRED');
   if (!/^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/.test(bucket)) throw new Error('S3_BUCKET_INVALID');
   if (!/^[a-z0-9-]{1,64}$/.test(region)) throw new Error('S3_REGION_INVALID');
   return { endpoint: url, region, bucket, accessKeyId, secretAccessKey, forcePathStyle: (process.env.S3_FORCE_PATH_STYLE ?? process.env.STORAGE_S3_FORCE_PATH_STYLE ?? 'false') === 'true' };
