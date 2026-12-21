@@ -304,6 +304,34 @@ app.post('/api/privacy/staff-acknowledgements', async (request, reply) => {
     });
     await appendAuditLog(tx, { actorId: current.userId, action: 'STAFF_ACKNOWLEDGEMENT_ACCEPTED', entity: 'StaffAcknowledgement', entityId: current.userId,
       meta: { type, version }, ip: request.ip });
+    const allAccepted = await tx.staffAcknowledgement.findMany({
+      where: { userId: current.userId, OR: [
+        { type: 'PDN_POLICY', version: STAFF_ACKNOWLEDGEMENT_VERSIONS.PDN_POLICY },
+        { type: 'CONFIDENTIALITY', version: STAFF_ACKNOWLEDGEMENT_VERSIONS.CONFIDENTIALITY },
+      ] },
+      select: { type: true },
+    });
+    const acceptedTypes = new Set(allAccepted.map(item => item.type));
+    if (acceptedTypes.has('PDN_POLICY') && acceptedTypes.has('CONFIDENTIALITY')) {
+      const now = new Date();
+      const appointments = await tx.roleAppointment.findMany({
+        where: { userId: current.userId, status: 'APPROVED', validFrom: { lte: now }, validTo: { gte: now } },
+        select: { id: true, role: true },
+      });
+      for (const appointment of appointments) {
+        if (appointment.role !== 'ADMIN') {
+          await tx.userRole.upsert({
+            where: { userId_role: { userId: current.userId, role: appointment.role } },
+            create: { userId: current.userId, role: appointment.role },
+            update: {},
+          });
+        }
+        await appendAuditLog(tx, { actorId: current.userId, action: 'ROLE_APPOINTMENT_ACTIVATED', entity: 'RoleAppointment', entityId: appointment.id,
+          meta: { role: appointment.role, activationReason: 'CURRENT_STAFF_ACKNOWLEDGEMENTS' }, ip: request.ip });
+      }
+      const selected = appointments[0];
+      if (selected) await tx.user.update({ where: { id: current.userId }, data: { activeRole: selected.role } });
+    }
     return accepted;
   });
   return reply.code(200).send(row);
@@ -448,17 +476,6 @@ app.post('/api/admin/role-appointments/:appointmentId/:decision', async (request
     if (decision === 'revoke' && row.role === 'ADMIN') return { error: 'ADMIN_TRANSFER_REQUIRED' as const };
     if (decision === 'approve' && row.userId === actor(request).userId) return { error: 'SELF_APPROVAL_FORBIDDEN' as const };
     if (decision === 'approve' && (row.validFrom > new Date() || row.validTo < new Date())) return { error: 'ROLE_TERM_NOT_CURRENT' as const };
-    if (decision === 'approve') {
-      const requiredAcknowledgements = await tx.staffAcknowledgement.findMany({
-        where: { userId: row.userId, OR: [
-          { type: 'PDN_POLICY', version: STAFF_ACKNOWLEDGEMENT_VERSIONS.PDN_POLICY },
-          { type: 'CONFIDENTIALITY', version: STAFF_ACKNOWLEDGEMENT_VERSIONS.CONFIDENTIALITY },
-        ] },
-        select: { type: true },
-      });
-      const accepted = new Set(requiredAcknowledgements.map(item => item.type));
-      if (!accepted.has('PDN_POLICY') || !accepted.has('CONFIDENTIALITY')) return { error: 'STAFF_ACKNOWLEDGEMENTS_REQUIRED' as const };
-    }
     if (decision === 'revoke' && row.role === 'ADMIN') return { error: 'ADMIN_TRANSFER_REQUIRED' as const };
     if (decision === 'approve' && row.role === 'CHAIRMAN') {
       const conflict = await tx.roleAppointment.findFirst({ where: {
@@ -473,7 +490,16 @@ app.post('/api/admin/role-appointments/:appointmentId/:decision', async (request
       reviewNote: typeof input.note === 'string' ? input.note.trim().slice(0, 2000) : null,
     } });
     if (decision === 'approve') {
-      if (row.role === 'ADMIN') {
+      const acknowledgements = await tx.staffAcknowledgement.findMany({
+        where: { userId: row.userId, OR: [
+          { type: 'PDN_POLICY', version: STAFF_ACKNOWLEDGEMENT_VERSIONS.PDN_POLICY },
+          { type: 'CONFIDENTIALITY', version: STAFF_ACKNOWLEDGEMENT_VERSIONS.CONFIDENTIALITY },
+        ] },
+        select: { type: true },
+      });
+      const accepted = new Set(acknowledgements.map(item => item.type));
+      const readyForActivation = accepted.has('PDN_POLICY') && accepted.has('CONFIDENTIALITY');
+      if (readyForActivation && row.role === 'ADMIN') {
         // Transfer the single technical-admin seat atomically to the person named in the assembly protocol.
         const previous = await tx.roleAppointment.findMany({ where: {
           role: 'ADMIN', status: 'APPROVED', userId: { not: row.userId },
@@ -492,10 +518,12 @@ app.post('/api/admin/role-appointments/:appointmentId/:decision', async (request
       }
       // ADMIN authority is derived from the approved appointment, not a mutable role row.
       // Keep all legacy UserRole rows intact for audit/history.
-      if (row.role !== 'ADMIN') {
-        await tx.userRole.upsert({ where: { userId_role: { userId: row.userId, role: row.role } }, create: { userId: row.userId, role: row.role }, update: {} });
+      if (readyForActivation) {
+        if (row.role !== 'ADMIN') {
+          await tx.userRole.upsert({ where: { userId_role: { userId: row.userId, role: row.role } }, create: { userId: row.userId, role: row.role }, update: {} });
+        }
+        await tx.user.update({ where: { id: row.userId }, data: { activeRole: row.role } });
       }
-      await tx.user.update({ where: { id: row.userId }, data: { activeRole: row.role } });
     }
     await appendAuditLog(tx, { actorId: actor(request).userId, action: 'ROLE_APPOINTMENT_' + status, entity: 'RoleAppointment', entityId: row.id,
       meta: { userId: row.userId, role: row.role, status, basisDocument: row.basisDocument, validFrom: row.validFrom.toISOString(), validTo: row.validTo.toISOString(), note: input.note ?? null }, ip: request.ip });
