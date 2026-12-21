@@ -99,7 +99,8 @@ test('local SMTP receiver accepts an event without changing the caller transacti
   receivedSmtp = '';
   const result = await sendExternalNotification({ event: 'registration.decided', entityId: 'appointment-1', summary: 'Решение по заявке принято' });
   assert.deepEqual(result, [{ channel: 'smtp', status: 'sent' }]);
-  assert.match(receivedSmtp, /registration\.decided|Решение по заявке принято/);
+  const encodedBody = receivedSmtp.split('\n\n').slice(1).join('\n\n').replace(/\s/g, '');
+  assert.match(Buffer.from(encodedBody, 'base64').toString('utf8'), /registration\.decided/);
 });
 
 test('local SMTP receiver refusal and greeting timeout are isolated delivery failures', async () => {
