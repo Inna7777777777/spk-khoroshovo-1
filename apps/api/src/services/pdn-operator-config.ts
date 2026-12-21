@@ -34,6 +34,6 @@ export function pdnConsentPurposes(env: NodeJS.ProcessEnv = process.env): PdnCon
 export function pdnOperatorConfigured(env: NodeJS.ProcessEnv = process.env): boolean {
   const config = pdnOperatorConfig(env);
   return Object.values(config).every(Boolean) &&
-    /^\\d{10}$/.test(config.inn) && /^\\d{13}$/.test(config.ogrn) &&
+    /^\d{10}$/.test(config.inn) && /^\d{13}$/.test(config.ogrn) &&
     pdnConsentPurposes(env).length > 0;
 }
