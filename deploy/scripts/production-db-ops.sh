@@ -268,15 +268,16 @@ sys.stdout.write(content)
             fi
           fi
           if [[ "$ownership_repaired" != 1 ]]; then
-            if ! docker image inspect busybox:1.36.1 >/dev/null 2>&1; then
-              docker pull busybox:1.36.1 >/dev/null 2>&1 || true
-            fi
-            if docker image inspect busybox:1.36.1 >/dev/null 2>&1 \
+            # postgres:16 is already present on this VPS; its Debian userland
+            # provides /bin/chown, avoiding a new image pull or sudo dependency.
+            if docker image inspect postgres:16 >/dev/null 2>&1 \
                 && docker run --rm --network none --user 0:0 \
-                  -v "$data_dir:/data" --entrypoint busybox busybox:1.36.1 \
-                  chown -R "$storage_owner" /data >/dev/null 2>&1; then
+                  -v "$data_dir:/data" --entrypoint /bin/chown postgres:16 \
+                  -R "$storage_owner" /data; then
               ownership_repaired=1
-              echo "MINIO_STORAGE_OWNERSHIP_REPAIRED method=docker-helper"
+              echo "MINIO_STORAGE_OWNERSHIP_REPAIRED method=postgres-helper"
+            else
+              echo "MINIO_STORAGE_OWNERSHIP_HELPER_FAILED" >&2
             fi
           fi
         fi
