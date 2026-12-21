@@ -93,6 +93,7 @@ Templates:
 - `deploy/systemd/spk-production-db-backup.service`
 - `deploy/systemd/spk-production-db-backup.timer`
 - `deploy/cron/spk-production-db-backup.cron`
+- `deploy/scripts/run-production-db-ops.sh` (loads the protected env file for cron)
 
 Before enabling the systemd timer, edit the example working directory and set at least `DATABASE_URL`, `BACKUP_DATABASE_URL` (if different), `BACKUP_AGE_RECIPIENT`, `BACKUP_AGE_IDENTITY`, S3 endpoint/bucket/region/access credentials, and `PROD_DB_WORK_DIR=/var/lib/spk-production-db-ops` in `/etc/spk/production-db-ops.env`. Restrict the file to root and the service account. Then validate the read-only preflight manually:
 
@@ -101,4 +102,4 @@ sudo -u spk-backup env ENV_FILE=/etc/spk/production-db-ops.env \
   bash /opt/spk-khoroshovo-1/deploy/scripts/production-db-ops.sh audit
 ```
 
-For systemd, install the unit files into `/etc/systemd/system/`, adjust paths and account names, then run `systemctl daemon-reload`, `systemctl enable --now spk-production-db-backup.timer`, and inspect `systemctl list-timers` / `journalctl -u spk-production-db-backup.service`. For cron, install the supplied schedule under the dedicated service account only after the same audit and a successful manual backup/restore check. Keep backup storage outside the application disk and verify provider-side object versioning/lifecycle separately.
+For systemd, install the unit files into `/etc/systemd/system/`, adjust paths and account names, then run `systemctl daemon-reload`, `systemctl enable --now spk-production-db-backup.timer`, and inspect `systemctl list-timers` / `journalctl -u spk-production-db-backup.service`. For cron, install the supplied schedule under the dedicated service account; the entry calls `run-production-db-ops.sh`, which reads the protected `/etc/spk/production-db-ops.env` file. Grant the service account read access to that file without making it world-readable. Enable the schedule only after the same audit and a successful manual backup/restore check. Keep backup storage outside the application disk and verify provider-side object versioning/lifecycle separately.
