@@ -824,9 +824,12 @@ model ConsentPurpose {
   purpose            String
   dataCategories     String[]
   operations         String[]
+  processingMethods String[]
   legalBasis         String
   recipients         String
   retention          String
+  consentTerm        String
+  withdrawalMethod   String
   consentText        String
   status             ConsentConfigStatus @default(DRAFT)
   approvedById       String?
