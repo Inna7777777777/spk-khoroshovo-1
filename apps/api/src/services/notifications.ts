@@ -26,6 +26,7 @@ async function deliverWebhook(input: NotificationInput): Promise<NotificationDel
   try {
     const parsed = new URL(url);
     if (!['https:', 'http:'].includes(parsed.protocol) || parsed.username || parsed.password) throw new Error('WEBHOOK_URL_INVALID');
+    if (parsed.protocol !== 'https:' && !['localhost','127.0.0.1','[::1]'].includes(parsed.hostname)) throw new Error('WEBHOOK_URL_HTTPS_REQUIRED');
     const response = await fetch(parsed, {
       method: 'POST',
       headers: {
