@@ -164,7 +164,7 @@ RACE_SUCCESS=0
 [[ "$RACE_STATUS_A" -eq 0 ]] && RACE_SUCCESS=$((RACE_SUCCESS+1))
 [[ "$RACE_STATUS_B" -eq 0 ]] && RACE_SUCCESS=$((RACE_SUCCESS+1))
 [[ "$RACE_SUCCESS" -eq 1 ]] || { cat "$LOG_RACE_A" "$LOG_RACE_B" >&2; echo "Concurrent approval/audit race failed" >&2; exit 1; }
-RACE_ROWS="$(psql "$DB_URL" -X -At -v ON_ERROR_STOP=1 -c "SELECT (SELECT count(*) FROM \"RoleAppointment\" WHERE id IN ('$RACE_APPT_A','$RACE_APPT_B')) || '|' || (SELECT count(*) FROM audit_logs WHERE \"entityId\" IN ('$RACE_APPT_A','$RACE_APPT_B'))")"
+RACE_ROWS="$(psql "$DB_URL" -X -At -v ON_ERROR_STOP=1 -c "SELECT (SELECT count(*) FROM \"RoleAppointment\" WHERE id IN ('$RACE_APPT_A','$RACE_APPT_B') AND status='APPROVED') || '|' || (SELECT count(*) FROM audit_logs WHERE \"entityId\" IN ('$RACE_APPT_A','$RACE_APPT_B'))")"
 [[ "$RACE_ROWS" == "1|1" ]] || { echo "Concurrent approval created duplicate rows/audit: $RACE_ROWS" >&2; exit 1; }
 rm -f "$LOG_RACE_A" "$LOG_RACE_B"
 echo "CONCURRENT_CHAIRMAN_APPROVAL_AUDIT_OK appointments=1 audit_rows=1"
