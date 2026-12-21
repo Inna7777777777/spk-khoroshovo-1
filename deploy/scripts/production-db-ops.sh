@@ -125,7 +125,7 @@ backup() {
   # configured minimum age. Recent backups are never eligible for rotation.
   local cutoff_epoch object_date object_time object_size object_key
   cutoff_epoch="$(( $(date +%s) - retention_days * 86400 ))"
-  while read -r object_date object_time object_size object_key; do
+  while read -r object_date object_time _ object_key; do
     [[ "$object_key" == */production.dump.age ]] || continue
     object_epoch="$(date -u -d "$object_date $object_time" +%s 2>/dev/null || printf 0)"
     (( object_epoch > 0 && object_epoch <= cutoff_epoch )) || continue
@@ -179,7 +179,7 @@ restore_check() {
   docker exec "$name" psql -U restorecheck -d restorecheck -v ON_ERROR_STOP=1 -c \
     "INSERT INTO public.audit_logs (id, action, entity) VALUES ('$probe', 'RESTORE_IMMUTABILITY_PROBE', 'AuditLog')"
   docker exec -i "$name" psql -U restorecheck -d restorecheck -v ON_ERROR_STOP=1 <<SQL
-DO \\$audit\\$
+DO \$audit\$
 DECLARE blocked boolean;
 BEGIN
   blocked := false;
@@ -201,7 +201,7 @@ BEGIN
   END;
   IF NOT blocked THEN RAISE EXCEPTION 'Audit TRUNCATE guard is missing'; END IF;
 END
-\\$audit\\$;
+\$audit\$;
 SQL
   echo "ISOLATED_RESTORE_OK user_tables=$tables row_counts=identical audit_append_only=verified"
   cleanup
