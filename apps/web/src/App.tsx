@@ -350,7 +350,7 @@ function StaffCompliancePanel({eligible}:{eligible:boolean}) {
   {error&&<Alert type="error" showIcon message="Ошибка" description={error} style={{marginTop:12}}/>}
   {loading?<Spin/>:docs.map(doc=>{const record=records.find(r=>r.type===doc.type&&r.version===doc.version);return <Card size="small" key={doc.type} style={{marginTop:12}} title={doc.title} extra={record?<Tag color="success">Принято {new Date(record.acceptedAt).toLocaleDateString('ru-RU')}</Tag>:<Tag color="warning">Не подтверждено</Tag>}>
    <List size="small" dataSource={doc.details} renderItem={item=><List.Item>{item}</List.Item>}/>
-   {!record&&<><Checkbox checked={!!accepted[doc.type]} onChange={e=>setAccepted(v=>({...v,[doc.type]:e.target.checked}))}>Я прочитал(а) текст, понял(а) его и подтверждаю лично.</Checkbox><div style={{marginTop:12}}><Button type="primary" disabled={!accepted[doc.type]} loading={saving===doc.type} onClick={()=>void save(doc.type)}>Подтвердить лично</Button></div></>}
+   {!record&&<><Checkbox checked={!!accepted[doc.type]} onChange={e=>setAccepted(v=>({...v,[doc.type]:e.target.checked}))}>Я открыл(а) и прочитал(а) полную редакцию документа по ссылке и подтверждаю это лично.</Checkbox><div style={{marginTop:12}}><Button type="primary" disabled={!accepted[doc.type]} loading={saving===doc.type} onClick={()=>void save(doc.type)}>Подтвердить лично</Button></div></>}
    <Text type="secondary">Редакция {doc.version}. Дата и факт подтверждения сохраняются в журнале действий.</Text>
   </Card>;})}
  </Card>;
@@ -388,7 +388,7 @@ function RoleRequestPanel({onPendingChange}:{onPendingChange:(pending:boolean)=>
 
 
 function OwnDataConsentPanel({eligible}:{eligible:boolean}) {
- const [info,setInfo]=useState<{configured:boolean;operator:{name:string;inn:string;ogrn:string;address:string;contact:string;responsible:string}|null;version:string;records:Array<{id:string;version:string;purposes:string[];acceptedAt:string;withdrawnAt:string|null}>}>({configured:false,operator:null,version:'2026-12-v1',records:[]});
+ const [info,setInfo]=useState<{configured:boolean;operator:{name:string;inn:string;ogrn:string;address:string;contact:string;responsible:string;retention:string;processors:string}|null;version:string;records:Array<{id:string;version:string;purposes:string[];subjectName:string;operatorSnapshot:Record<string,string>;acceptedAt:string;withdrawnAt:string|null}>}>({configured:false,operator:null,version:'2026-12-v1',records:[]});
  const [purposes,setPurposes]=useState<string[]>([]);const [acknowledged,setAcknowledged]=useState(false);
  const [loading,setLoading]=useState(true);const [busy,setBusy]=useState(false);const [error,setError]=useState('');
  const options=[{value:'appointment_records',label:'Оформление, подтверждение и учёт моих полномочий в СПК'},{value:'personal_account',label:'Создание и ведение моей индивидуальной учётной записи'},{value:'audit_log',label:'Ведение журнала аудита действий по моей учётной записи'},{value:'official_contact',label:'Связь по рабочим, организационным и контрольным вопросам'},{value:'legal_obligations',label:'Исполнение обязанностей оператора и требований законодательства РФ'}];
@@ -403,7 +403,8 @@ function OwnDataConsentPanel({eligible}:{eligible:boolean}) {
   {error&&<Alert type="error" showIcon message="Ошибка" description={error} style={{marginTop:12}}/>}
   {loading?<Spin/>:!info.configured?<Alert type="warning" showIcon style={{marginTop:12}} message="Реквизиты оператора не настроены" description="До заполнения PDN_OPERATOR_NAME, PDN_OPERATOR_INN, PDN_OPERATOR_OGRN, PDN_OPERATOR_ADDRESS, PDN_OPERATOR_CONTACT и PDN_RESPONSIBLE система не принимает согласие."/>:
   <>
-   <Typography.Paragraph style={{marginTop:12}}><b>Оператор:</b> {info.operator?.name}; ИНН {info.operator?.inn}; ОГРН {info.operator?.ogrn}. Адрес: {info.operator?.address}. Контакт: {info.operator?.contact}. Ответственный: {info.operator?.responsible}.</Typography.Paragraph>
+   <Typography.Paragraph style={{marginTop:12}}><b>Субъект:</b> {active?.subjectName??'Твоё имя из учётной записи'}. <b>Оператор:</b> {info.operator?.name}; ИНН {info.operator?.inn}; ОГРН {info.operator?.ogrn}. Адрес: {info.operator?.address}. Контакт: {info.operator?.contact}. Ответственный: {info.operator?.responsible}. Срок хранения: {info.operator?.retention}. Обработчики/подрядчики: {info.operator?.processors}.</Typography.Paragraph>
+   <Typography.Paragraph><b>Категории данных:</b> ФИО; должность и сведения о назначении; реквизиты протокола/приказа/договора; служебные контакты; идентификатор учётной записи и роли; необходимые записи аудита и технические сведения о сессии. <b>Операции:</b> сбор, запись, систематизация, накопление, хранение, уточнение, использование, блокирование, удаление и уничтожение.</Typography.Paragraph>
    {active?<><Tag color="success">Согласие действует</Tag><Typography.Paragraph type="secondary">Редакция {active.version}; дата фиксации: {new Date(active.acceptedAt).toLocaleString('ru-RU')}. Цели: {active.purposes.map(code=>options.find(item=>item.value===code)?.label??code).join('; ')}.</Typography.Paragraph><Button danger loading={busy} onClick={()=>void withdraw()}>Отозвать согласие</Button></>:
    <>
     <Typography.Paragraph>Выбери только те цели, для которых оператор подтвердил необходимость согласия:</Typography.Paragraph>
