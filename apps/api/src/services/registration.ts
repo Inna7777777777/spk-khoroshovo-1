@@ -4,6 +4,7 @@ import type { PrismaClient } from '@spk/db';
 import { appendAuditLog } from '@spk/audit';
 import { ROLE_CODES, type RoleCode } from '@spk/permissions';
 import { requirePermission, type AuthenticatedActor } from './authorization.js';
+import { sendExternalNotification } from './notifications.js';
 
 const selfAssignable = new Set<RoleCode>(['GARDENER_MEMBER','USER_NON_MEMBER']);
 const sha = (value: string) => createHash('sha256').update(value).digest('hex');
@@ -67,6 +68,7 @@ export async function createRegistration(
     (runtime.deliverPhone ?? deliverPhone)(phone, phoneCode),
   ]);
   await appendAuditLog(db, { action: 'AUTH_REGISTRATION_REQUESTED', entity: 'RegistrationRequest', entityId: request.id, meta: { requestedRole, emailDelivery, phoneDelivery }, ip });
+  await sendExternalNotification({ event: 'registration.submitted', entityId: request.id, summary: 'Поступила новая заявка на регистрацию; требуется проверка администратором.' });
   // Verification codes are deliberately never included in the public API result.
   return { requestId: request.id, approvalStatus: 'pending_approval' as const, delivery: { email: emailDelivery, phone: phoneDelivery } };
 }
@@ -121,11 +123,13 @@ export async function decideRegistration(db: PrismaClient, actor: AuthenticatedA
       await appendAuditLog(tx, { actorId: actor.userId, action: 'AUTH_REGISTRATION_APPROVED', entity: 'RegistrationRequest', entityId: request.id, meta: { requestedRole, grantedRole: role, authorityVerified: false }, ip });
       return created;
     });
+    await sendExternalNotification({ event: 'registration.decided', entityId: request.id, summary: 'Заявка рассмотрена и одобрена; доступ выдан в пределах подтверждённого статуса.' });
     return { approvalStatus: 'approved', userId: user.id, requestedRole, grantedRole: role, authorityVerified: false };
   }
   await db.$transaction(async tx => {
     await tx.registrationRequest.update({ where: { id: request.id }, data: { approvalStatus: 'rejected' } });
     await appendAuditLog(tx, { actorId: actor.userId, action: 'AUTH_REGISTRATION_REJECTED', entity: 'RegistrationRequest', entityId: request.id, ip });
   });
+  await sendExternalNotification({ event: 'registration.decided', entityId: request.id, summary: 'Заявка рассмотрена и отклонена.' });
   return { approvalStatus: 'rejected' };
 }
