@@ -211,6 +211,7 @@ jobs:
               "$VPS_USER@$VPS_HOST" 'bash -s' <<'REMOTE_AGE_INIT'
           set -Eeuo pipefail
           set +x
+          umask 077
           trap 'rc=$?; echo "AGE_INIT_FAILED line=$LINENO exit=$rc"; exit "$rc"' ERR
           env_file=/opt/spk-khoroshovo-1/.env
           identity_dir="${HOME}/.local/share/spk-private"
@@ -286,15 +287,15 @@ jobs:
           if [[ -z "$recipient" && -z "$identity" ]]; then
             tmp_key="$(mktemp "$identity_dir/.backup-age-identity.XXXXXX")"
             chmod 600 "$tmp_key"
-            if ! age-keygen -o "$tmp_key" >/dev/null 2>"$download_dir/age-keygen.stderr"; then
+            if ! age-keygen -o "$tmp_key" >/dev/null 2>"$identity_dir/age-keygen.stderr"; then
               echo "AGE_INIT_FAILED reason=age_keygen_command_failed"
-              sed -E '/Public key:/d; s/AGE-SECRET-KEY[^[:space:]]+/[REDACTED]/g' "$download_dir/age-keygen.stderr"
+              sed -E '/Public key:/d; s/AGE-SECRET-KEY[^[:space:]]+/[REDACTED]/g' "$identity_dir/age-keygen.stderr"
               exit 1
             fi
             identity="$(awk '/^AGE-SECRET-KEY-/{print; exit}' "$tmp_key")"
-            if ! recipient="$(age-keygen -y "$tmp_key" 2>"$download_dir/age-keygen-derive.stderr")"; then
+            if ! recipient="$(age-keygen -y "$tmp_key" 2>"$identity_dir/age-keygen-derive.stderr")"; then
               echo "AGE_INIT_FAILED reason=age_recipient_derivation_failed"
-              sed -E '/Public key:/d; s/AGE-SECRET-KEY[^[:space:]]+/[REDACTED]/g' "$download_dir/age-keygen-derive.stderr"
+              sed -E '/Public key:/d; s/AGE-SECRET-KEY[^[:space:]]+/[REDACTED]/g' "$identity_dir/age-keygen-derive.stderr"
               exit 1
             fi
             [[ "$identity" == AGE-SECRET-KEY-* && "$recipient" == age1* ]] || {
