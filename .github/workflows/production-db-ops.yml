@@ -171,7 +171,7 @@ jobs:
           done
           install -d -m 700 "$PROD_DB_WORK_DIR"
       - name: Install workspace dependencies
-        run: pnpm install --no-frozen-lockfile
+        run: pnpm install --frozen-lockfile
       - name: Preflight and capture existing table row counts
         run: bash deploy/scripts/production-db-ops.sh snapshot
       - name: Create encrypted backup and verify isolated restore
