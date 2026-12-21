@@ -12,7 +12,7 @@ type Appointment = {
 };
 const roleLabels: Record<Role,string> = { CHAIRMAN:'Председатель', BOARD:'Член Правления', ACCOUNTANT:'Бухгалтер', AUDITOR:'Ревизор / ревизионная комиссия' };
 const statusLabels: Record<Appointment['status'],string> = { PENDING:'Ожидает проверки', APPROVED:'Подтверждено', REJECTED:'Отклонено', REVOKED:'Отозвано' };
-const fmt = (value:string) => new Intl.DateTimeFormat('ru-RU',{dateStyle:'short'}).format(new Date(value));
+const fmt = (value:string) => new Intl.DateTimeFormat('ru-RU',{dateStyle:'short',timeZone:'UTC'}).format(new Date(value));
 
 export default function RoleAppointmentsPanel() {
   const [users,setUsers]=useState<UserOption[]>([]);
@@ -35,7 +35,7 @@ export default function RoleAppointmentsPanel() {
     try {
       await api('admin/role-appointments',{method:'POST',body:JSON.stringify({
         userId:values.userId, role:values.role, basisDocument:values.basisDocument,
-        protocolDate:values.protocolDate.toISOString(), validFrom:values.validFrom.toISOString(), validTo:values.validTo.toISOString(),
+        protocolDate:values.protocolDate.format('YYYY-MM-DD'), validFrom:values.validFrom.format('YYYY-MM-DD'), validTo:values.validTo.format('YYYY-MM-DD'),
       })});
       form.resetFields(); message.success('Основание зарегистрировано и ожидает проверки'); await refresh();
     } catch(e) { message.error(e instanceof Error?e.message:'Не удалось сохранить основание'); }
