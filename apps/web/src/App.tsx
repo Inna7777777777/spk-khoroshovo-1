@@ -314,7 +314,7 @@ type PersonalCabinetData = {
  infrastructureCharges?:CabinetCharge[];
  meetings?:Array<{id:string;title:string;startsAt:string;snapshots?:Array<{canVote:boolean;reasonCode?:string|null}>}>;
 };
-function StaffCompliancePanel() {
+function StaffCompliancePanel({eligible}:{eligible:boolean}) {
  const [accepted,setAccepted]=useState<Record<string,boolean>>({});
  const [records,setRecords]=useState<Array<{type:string;version:string;acceptedAt:string}>>([]);
  const [loading,setLoading]=useState(true);
@@ -356,8 +356,40 @@ function StaffCompliancePanel() {
  </Card>;
 }
 
-function PersonalCabinet({title,path,member}:{title:string;path:string;member:boolean}) {
+
+function RoleRequestPanel({onPendingChange}:{onPendingChange:(pending:boolean)=>void}) {
+ const [rows,setRows]=useState<Array<{id:string;role:string;status:string;basisDocument:string;validFrom:string;validTo:string}>>([]);
+ const [loading,setLoading]=useState(true);const [saving,setSaving]=useState(false);const [error,setError]=useState('');
+ const [form]=Form.useForm();
+ const labels:Record<string,string>={CHAIRMAN:'Председатель',BOARD:'Член Правления',ACCOUNTANT:'Бухгалтер',AUDITOR:'Член ревизионной комиссии / ревизор'};
+ const refresh=async()=>{try{const data=await api<typeof rows>('role-appointments/mine');setRows(data);onPendingChange(data.some(item=>item.status==='PENDING'));}catch(e){setError(e instanceof Error?e.message:'Не удалось загрузить мои заявки');}finally{setLoading(false);}};
+ useEffect(()=>{void refresh();},[]);
+ const submit=async(values:{role:string;basisDocument:string;protocolDate:string;validFrom:string;validTo:string})=>{
+  setSaving(true);setError('');
+  try{await api('role-appointments/mine',{method:'POST',body:JSON.stringify(values)});form.resetFields();await refresh();message.success('Заявка зарегистрирована и направлена на проверку.');}
+  catch(e){setError(e instanceof Error?e.message:'Не удалось отправить заявку');}
+  finally{setSaving(false);}
+ };
+ return <Card title="Заявка на должностные полномочия">
+  <Alert type="info" showIcon message="Заявка не назначает на должность автоматически" description="Укажи реквизиты решения компетентного органа и срок полномочий. Система зарегистрирует заявку. Роль включится только после проверки основания, личных подтверждений и решения администратора. Назначение ADMIN проходит отдельную процедуру по решению Общего собрания."/>
+  {error&&<Alert type="error" showIcon message="Ошибка" description={error} style={{marginTop:12}}/>}
+  <Form form={form} layout="vertical" onFinish={submit} style={{marginTop:16}}>
+   <Form.Item name="role" label="Должность" rules={[{required:true}]}><Select placeholder="Выбери должность" options={Object.entries(labels).map(([value,label])=>({value,label}))}/></Form.Item>
+   <Form.Item name="basisDocument" label="Документ-основание: вид, номер и кем принято" rules={[{required:true,min:3,max:500}]}><Input maxLength={500}/></Form.Item>
+   <Form.Item name="protocolDate" label="Дата решения (ГГГГ-ММ-ДД)" rules={[{required:true}]}><Input placeholder="2026-12-21"/></Form.Item>
+   <Form.Item name="validFrom" label="Начало полномочий (ГГГГ-ММ-ДД)" rules={[{required:true}]}><Input placeholder="2026-12-21"/></Form.Item>
+   <Form.Item name="validTo" label="Окончание полномочий (ГГГГ-ММ-ДД)" rules={[{required:true}]}><Input placeholder="2027-12-21"/></Form.Item>
+   <Button type="primary" htmlType="submit" loading={saving}>Отправить на проверку</Button>
+  </Form>
+  <Typography.Title level={5} style={{marginTop:20}}>История моих заявок</Typography.Title>
+  {loading?<Spin/>:<List dataSource={rows} locale={{emptyText:'Заявок пока нет'}} renderItem={item=><List.Item><List.Item.Meta title={labels[item.role]??item.role} description={item.status+' · '+item.basisDocument+' · '+item.validFrom+' — '+item.validTo}/></List.Item>}/>}
+ </Card>;
+}
+
+function PersonalCabinet({title,path,member,roles}:{title:string;path:string;member:boolean;roles:RoleCode[]}) {
  const r=useResource<PersonalCabinetData>(path);
+ const [pendingAppointment,setPendingAppointment]=useState(false);
+ const staffEligible=pendingAppointment||roles.some(role=>['ADMIN','CHAIRMAN','BOARD','ACCOUNTANT','AUDITOR'].includes(role));
  if(r.loading)return <Spin size="large"/>;
  if(r.error)return <Alert type="error" showIcon message="Не удалось загрузить кабинет" description={r.error}/>;
  const data=r.data;
@@ -406,7 +438,7 @@ function ContactsPage({session,onEdit}:{session:Session;onEdit:()=>void}){
 }
 function Page({page,session}:{page:NavKey;session:Session}) {
  switch(page){case 'role-appointments':return hasPermission(session.assignedRoles,'cabinet:admin')?<RoleAppointmentsPanel/>:<Alert type="error" message="Доступ запрещён"/>;case 'admin':return hasPermission(session.assignedRoles,'cabinet:admin')?<AdminConsole onOpen={key=>window.dispatchEvent(new CustomEvent('spk:navigate',{detail:key}))}/>:<Alert type="error" message="Доступ запрещён"/>;case 'overview':return <Overview/>;case 'weather':return <WeatherWidget/>;case 'calls':return <CallsPanel/>;case 'claims':return <ClaimsPanel/>;case 'forum':return <ForumPage session={session}/>;case 'plots':return <Plots session={session}/>;case 'calendar':return <CalendarPage/>;case 'contacts':return <ContactsPage session={session} onEdit={()=>{window.dispatchEvent(new CustomEvent('spk:open-landing-editor'));}}/>;case 'chat':return <ChatPage/>;case 'documents':return <Documents session={session}/>;case 'audit':return <AuditLogPage/>;case 'meetings':return <Meetings session={session}/>;case 'appeals':return <AppealsPage session={session}/>;case 'integrations':return <IntegrationsPanel role={session.activeRole}/>;case 'landing':return <LandingEditor role={session.activeRole}/>
- case 'member':return <PersonalCabinet title="Кабинет садовода — член СПК" path="cabinets/member" member/>;case 'non-member':return <PersonalCabinet title="Кабинет правообладателя без членства" path="cabinets/non-member" member={false}/>;case 'chair':return <ManagementCabinet title="Кабинет председателя" path="cabinets/management/chairman"/>;case 'board':return <ManagementCabinet title="Кабинет Правления" path="cabinets/management/board"/>;case 'accounting':return <AccountingCabinet role={session.activeRole}/>;case 'billing':return <PaymentsPage/>;}
+ case 'member':return <PersonalCabinet title="Кабинет садовода — член СПК" path="cabinets/member" member roles={session.assignedRoles}/>;case 'non-member':return <PersonalCabinet title="Кабинет правообладателя без членства" path="cabinets/non-member" member={false} roles={session.assignedRoles}/>;case 'chair':return <ManagementCabinet title="Кабинет председателя" path="cabinets/management/chairman"/>;case 'board':return <ManagementCabinet title="Кабинет Правления" path="cabinets/management/board"/>;case 'accounting':return <AccountingCabinet role={session.activeRole}/>;case 'billing':return <PaymentsPage/>;}
 }
 export default function App(){
  const requestedSection=new URLSearchParams(window.location.search).get('section');const [session,setSession]=useState<Session|null>(null);const [checking,setChecking]=useState(true);const [page,setPage]=useState<NavKey>(requestedSection==='calls'?'calls':'overview');const [pendingPage,setPendingPage]=useState<NavKey|null>(requestedSection==='calls'?'calls':null);const [collapsed,setCollapsed]=useState(false);const [loginMode,setLoginMode]=useState(window.location.hash==='#admin-access'||requestedSection==='calls');const [localMode,setLocalMode]=useState(!USE_API&&requestedSection==='calls');
