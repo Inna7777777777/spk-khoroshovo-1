@@ -1,7 +1,7 @@
 import Fastify, { type FastifyReply, type FastifyRequest } from 'fastify';
 import { pdnOperatorConfig, pdnConsentPurposes, pdnOperatorConfigured } from './services/pdn-operator-config.js';
 import { createHash, createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
-import { buildDocumentStoragePath, readStoredDocument, removeStoredDocument, storageDriver, writeStoredDocument } from './services/document-storage.js';
+import { buildDocumentStoragePath, createReadPresignedUrl, readStoredDocument, removeStoredDocument, storageDriver, writeStoredDocument } from './services/document-storage.js';
 import { createCaptcha, verifyCaptcha, getCaptchaPublicConfig } from './services/captcha.js';
 import { createRegistration, verifyRegistrationContact, listRegistrationRequests, decideRegistration } from './services/registration.js';
 import { transferUnassignedPlot } from './services/plot-allocation.js';
@@ -1230,6 +1230,20 @@ app.patch('/api/documents/:documentId', async (request, reply) => {
   } });
   await appendAuditLog(prisma, { actorId: current.userId, action: 'DOCUMENT_METADATA_UPDATED', entity: 'Document', entityId: updated.id, meta: { before: { workflowStatus: existing.workflowStatus, title: existing.title }, after: { workflowStatus: updated.workflowStatus, title: updated.title } }, ip: request.ip });
   return updated;
+});
+
+app.get('/api/documents/:documentId/presigned-download', async (request, reply) => {
+  const current = actor(request);
+  requirePermission(current, 'docs:read');
+  if (storageDriver() !== 's3') return reply.code(409).send({ error: 'PRESIGNED_DOWNLOAD_REQUIRES_S3' });
+  const { documentId } = request.params as { documentId: string };
+  const access = await documentAccessWhere(current) as any;
+  const document = await prisma.document.findFirst({ where: { AND: [{ id: documentId }, access] } });
+  if (!document) return reply.code(404).send({ error: 'DOCUMENT_NOT_FOUND' });
+  const version = await prisma.documentVersion.findFirst({ where: { documentId }, orderBy: { versionNo: 'desc' } });
+  if (!version?.storagePath || !version.sha256) return reply.code(404).send({ error: 'DOCUMENT_CONTENT_NOT_FOUND' });
+  const expiresSeconds = Math.min(900, Math.max(60, Number(process.env.S3_PRESIGN_TTL_SECONDS || 300)));
+  return { url: await createReadPresignedUrl(version.storagePath, expiresSeconds), expiresInSeconds: expiresSeconds, sha256: version.sha256, sizeBytes: version.sizeBytes };
 });
 
 app.get('/api/documents/:documentId/download', async (request, reply) => {
