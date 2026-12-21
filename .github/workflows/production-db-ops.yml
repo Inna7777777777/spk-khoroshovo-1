@@ -26,7 +26,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: spk-production-postgres-operations
+  group: spk-production-postgres-operations-ssh-v2
   cancel-in-progress: false
 
 jobs:
@@ -215,7 +215,7 @@ jobs:
     if: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'workflow_dispatch' && inputs.operation == 'audit') }}
     runs-on: ubuntu-latest
     environment: vps
-    timeout-minutes: 15
+    timeout-minutes: 30
     steps:
       - name: Check database environment configuration (skip safely when incomplete)
         id: preflight
@@ -292,6 +292,63 @@ jobs:
               -o UserKnownHostsFile="$HOME/.ssh/known_hosts" \
               -p "${VPS_PORT:-22}" \
               "$VPS_USER@$VPS_HOST" 'PROD_DB_ENV_FILE=/opt/spk-khoroshovo-1/.env bash -s -- audit' < deploy/scripts/production-db-ops.sh
+
+      - name: Read-only live website and image checks from VPS
+        shell: bash
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+          VPS_PORT: ${{ vars.VPS_PORT }}
+        run: |
+          set -Eeuo pipefail
+          ssh -o BatchMode=yes \
+              -o StrictHostKeyChecking=yes \
+              -o UserKnownHostsFile="$HOME/.ssh/known_hosts" \
+              -p "${VPS_PORT:-22}" \
+              "$VPS_USER@$VPS_HOST" 'bash -s' <<'REMOTE_CHECK'
+          set -Eeuo pipefail
+          command -v curl >/dev/null
+          command -v jq >/dev/null
+          tmp="$(mktemp -d)"
+          trap 'rm -rf "$tmp"' EXIT
+          image_paths=(
+            /images/logo-khoroshovo-1.png
+            /images/hero-forest.webp
+            /images/territory-plan.png
+            /images/topo-plan.png
+            /images/Cartina.png
+            /images/meadow-bright.webp
+          )
+          for base in http://127.0.0.1 https://153-51-190-90.sslip.io; do
+            echo "LIVE_SITE_CHECK base=$base"
+            for endpoint in /api/health /api/ready /api/public/landing; do
+              code="$(curl --silent --show-error --location --max-time 25 --output "$tmp/response" --write-out '%{http_code}' "$base$endpoint")"
+              test "$code" = 200 || { echo "LIVE_ENDPOINT_FAILED url=$base$endpoint status=$code" >&2; exit 1; }
+              if [[ "$endpoint" == "/api/public/landing" ]]; then
+                jq -e . "$tmp/response" >/dev/null
+                mapfile -t landing_images < <(jq -r '[.. | strings | select(test("\\.(png|jpe?g|webp|gif|svg)([?#].*)?$"; "i"))] | unique[]?' "$tmp/response")
+                for image in "${landing_images[@]}"; do
+                  case "$image" in
+                    http://*|https://*) image_url="$image" ;;
+                    /*) image_url="$base$image" ;;
+                    *) image_url="$base/$image" ;;
+                  esac
+                  curl --silent --show-error --fail --location --max-time 25 "$image_url" -o /dev/null || {
+                    echo "LANDING_IMAGE_FAILED url=$image_url" >&2; exit 1;
+                  }
+                done
+              fi
+              echo "LIVE_ENDPOINT_OK url=$base$endpoint status=$code"
+            done
+            for path in "${image_paths[@]}"; do
+              curl --silent --show-error --fail --location --max-time 25 "$base$path" -o /dev/null || {
+                echo "STATIC_IMAGE_FAILED url=$base$path" >&2; exit 1;
+              }
+              echo "STATIC_IMAGE_OK url=$base$path"
+            done
+          done
+          echo "LIVE_SITE_READ_ONLY_CHECK_OK"
+          REMOTE_CHECK
 
   guarded-production-migration:
     name: Backup, verify, migrate and compare existing data
