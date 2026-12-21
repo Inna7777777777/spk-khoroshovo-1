@@ -92,6 +92,7 @@ backup() {
   encrypted="$WORK_DIR/production-$stamp.dump.age"
   checksum="$encrypted.sha256"
   key="${BACKUP_S3_PREFIX:-spk/production}/$stamp/production.dump.age"
+  snapshot_counts "$WORK_DIR/source-counts.txt"
   pg_dump "$DATABASE_URL" --format=custom --no-owner --no-acl --file="$dump"
   test -s "$dump"
   pg_restore --list "$dump" >/dev/null
@@ -135,10 +136,50 @@ restore_check() {
   done
   [[ "$ready" == 1 ]] || { echo "Isolated PostgreSQL restore target did not become ready" >&2; return 1; }
   docker exec -i "$name" pg_restore --exit-on-error --no-owner --no-privileges -U restorecheck -d restorecheck < "$dump"
-  local tables
-  tables="$(docker exec "$name" psql -U restorecheck -d restorecheck -Atc "SELECT count(*) FROM pg_catalog.pg_tables WHERE schemaname NOT IN ('pg_catalog','information_schema')")"
+  local count_sql tables probe
+  count_sql="$(docker exec "$name" psql -U restorecheck -d restorecheck -Atc "
+    SELECT string_agg(
+      format('SELECT %L::text AS schema_name, %L::text AS table_name, count(*)::bigint AS row_count FROM %I.%I',
+        schemaname, tablename, schemaname, tablename),
+      ' UNION ALL '
+    )
+    FROM pg_catalog.pg_tables
+    WHERE schemaname NOT IN ('pg_catalog','information_schema')
+  ")"
+  [[ -n "$count_sql" ]] || { echo "Restored backup has no user tables" >&2; return 1; }
+  docker exec "$name" psql -U restorecheck -d restorecheck -At -F '|' -c "$count_sql ORDER BY 1,2" > "$WORK_DIR/restore-counts.txt"
+  diff -u "$WORK_DIR/source-counts.txt" "$WORK_DIR/restore-counts.txt"
+  tables="$(wc -l < "$WORK_DIR/restore-counts.txt" | tr -d ' ')"
   [[ "$tables" =~ ^[1-9][0-9]*$ ]] || { echo "Restored backup has no user tables" >&2; return 1; }
-  echo "ISOLATED_RESTORE_OK user_tables=$tables"
+  probe="restore-immutability-probe-$(cat /proc/sys/kernel/random/uuid)"
+  docker exec "$name" psql -U restorecheck -d restorecheck -v ON_ERROR_STOP=1 -c \
+    "INSERT INTO public.audit_logs (id, action, entity) VALUES ('$probe', 'RESTORE_IMMUTABILITY_PROBE', 'AuditLog')"
+  docker exec -i "$name" psql -U restorecheck -d restorecheck -v ON_ERROR_STOP=1 <<SQL
+DO \\$audit\\$
+DECLARE blocked boolean;
+BEGIN
+  blocked := false;
+  BEGIN
+    UPDATE public.audit_logs SET action = 'MUTATED' WHERE id = '$probe';
+  EXCEPTION WHEN SQLSTATE '55000' THEN blocked := true;
+  END;
+  IF NOT blocked THEN RAISE EXCEPTION 'Audit UPDATE guard is missing'; END IF;
+  blocked := false;
+  BEGIN
+    DELETE FROM public.audit_logs WHERE id = '$probe';
+  EXCEPTION WHEN SQLSTATE '55000' THEN blocked := true;
+  END;
+  IF NOT blocked THEN RAISE EXCEPTION 'Audit DELETE guard is missing'; END IF;
+  blocked := false;
+  BEGIN
+    TRUNCATE TABLE public.audit_logs;
+  EXCEPTION WHEN SQLSTATE '55000' THEN blocked := true;
+  END;
+  IF NOT blocked THEN RAISE EXCEPTION 'Audit TRUNCATE guard is missing'; END IF;
+END
+\\$audit\\$;
+SQL
+  echo "ISOLATED_RESTORE_OK user_tables=$tables row_counts=identical audit_append_only=verified"
   cleanup
   trap - EXIT
   rm -f "$dump" "$encrypted" "$WORK_DIR/latest-encrypted-backup-path" "$WORK_DIR/preflight.sql"
