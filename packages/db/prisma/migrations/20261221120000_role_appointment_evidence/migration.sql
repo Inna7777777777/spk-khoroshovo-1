@@ -24,3 +24,19 @@ CREATE INDEX "RoleAppointment_status_submittedAt_idx" ON "RoleAppointment"("stat
 
 -- Preserve admission evidence when a later exit/exclusion decision is recorded.
 ALTER TABLE "CooperativeMembership" ADD COLUMN "exitProtocolRef" TEXT;
+
+-- A person may have only one active cooperative-membership record.
+-- Abort without changing existing rows if legacy duplicates need reconciliation.
+DO $$
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM "CooperativeMembership"
+    WHERE "status" = 'ACTIVE'
+    GROUP BY "userId"
+    HAVING COUNT(*) > 1
+  ) THEN
+    RAISE EXCEPTION 'Cannot create active-membership unique index: duplicate ACTIVE CooperativeMembership rows exist; reconcile them explicitly first.';
+  END IF;
+END $$;
+CREATE UNIQUE INDEX "CooperativeMembership_one_active_per_user_idx"
+  ON "CooperativeMembership"("userId") WHERE "status" = 'ACTIVE';
