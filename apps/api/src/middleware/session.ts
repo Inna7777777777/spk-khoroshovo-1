@@ -1,4 +1,4 @@
-import { createHmac, timingSafeEqual } from 'node:crypto';
+import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import { ROLE_CODES, type RoleCode } from '@spk/permissions';
 import { SESSION_COOKIE_NAME, buildSessionCookieOptions } from '@spk/auth';
@@ -16,6 +16,7 @@ interface SessionClaims {
   activeRole: RoleCode;
   iat: number;
   exp: number;
+  jti?: string;
 }
 
 declare module 'fastify' {
@@ -46,7 +47,7 @@ function safeEqual(left: Buffer, right: Buffer): boolean {
 
 export function issueSessionToken(userId: string, activeRole: RoleCode, now = Math.floor(Date.now() / 1000)): string {
   const header = encode({ alg: 'HS256', typ: 'JWT' });
-  const payload = encode({ sub: userId, activeRole, iat: now, exp: now + SESSION_TTL_SECONDS } satisfies SessionClaims);
+  const payload = encode({ sub: userId, activeRole, iat: now, exp: now + SESSION_TTL_SECONDS, jti: randomUUID() } satisfies SessionClaims);
   const unsigned = header + '.' + payload;
   return unsigned + '.' + sign(unsigned).toString('base64url');
 }
@@ -79,6 +80,7 @@ function verifySessionToken(token: string): SessionClaims {
       typeof claims.iat !== 'number' || typeof claims.exp !== 'number' ||
       !Number.isInteger(claims.iat) || !Number.isInteger(claims.exp) ||
       claims.exp <= now || claims.iat > now + 60 || claims.exp <= claims.iat ||
+      (claims.jti !== undefined && (typeof claims.jti !== 'string' || !claims.jti)) ||
       typeof claims.activeRole !== 'string' ||
       !ROLE_CODES.includes(claims.activeRole as RoleCode)) {
     throw new Error('EXPIRED_OR_INVALID_SESSION_CLAIMS');
@@ -96,10 +98,27 @@ export function clearSessionCookie(reply: FastifyReply): void {
   reply.header('Set-Cookie', `${SESSION_COOKIE_NAME}=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Lax`);
 }
 
+export async function revokeCurrentSession(db: PrismaClient, request: FastifyRequest): Promise<boolean> {
+  const token = parseCookie(request);
+  if (!token) return false;
+  const claims = verifySessionToken(token);
+  if (!claims.jti) return false; // Legacy tokens expire naturally; newly issued tokens are revocable.
+  await db.revokedSession.upsert({
+    where: { id: claims.jti },
+    create: { id: claims.jti, userId: claims.sub },
+    update: {},
+  });
+  return true;
+}
+
 export async function authenticateSession(db: PrismaClient, request: FastifyRequest): Promise<SessionActor> {
   const token = parseCookie(request);
   if (!token) throw new Error('UNAUTHENTICATED');
   const claims = verifySessionToken(token);
+  if (claims.jti) {
+    const revoked = await db.revokedSession.findUnique({ where: { id: claims.jti }, select: { id: true } });
+    if (revoked) throw new Error('SESSION_REVOKED');
+  }
   const user = await db.user.findUnique({
     where: { id: claims.sub },
     select: {
