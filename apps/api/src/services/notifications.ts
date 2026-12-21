@@ -17,7 +17,7 @@ const timeoutMs = () => {
 };
 
 function safeSummary(value: string): string {
-  return value.replace(/[\r\n\t]+/g, ' ').replace(/[^\p{L}\p{N} .,;:!?()_\-]/gu, '').slice(0, 240);
+  return value.replace(/[\r\n\t]+/g, ' ').replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, '[email]').replace(/\+?\d[\d\s().-]{6,}\d/g, '[phone]').replace(/[^\p{L}\p{N} .,;:!?()_\-\[\]]/gu, '').slice(0, 240);
 }
 
 async function deliverWebhook(input: NotificationInput): Promise<NotificationDelivery> {
