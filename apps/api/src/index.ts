@@ -292,10 +292,14 @@ app.post('/api/privacy/staff-acknowledgements', async (request, reply) => {
   const type = input.type;
   const version = STAFF_ACKNOWLEDGEMENT_VERSIONS[type];
   const row = await prisma.$transaction(async tx => {
-    const accepted = await tx.staffAcknowledgement.upsert({
+    await tx.$queryRaw`SELECT pg_advisory_xact_lock(817235, hashtext(${current.userId + ':' + type + ':' + version}))`;
+    const existing = await tx.staffAcknowledgement.findUnique({
       where: { userId_type_version: { userId: current.userId, type, version } },
-      create: { id: randomUUID(), userId: current.userId, type, version, source: 'personal_cabinet', ip: request.ip },
-      update: {},
+      select: { type: true, version: true, acceptedAt: true, source: true },
+    });
+    if (existing) return existing;
+    const accepted = await tx.staffAcknowledgement.create({
+      data: { id: randomUUID(), userId: current.userId, type, version, source: 'personal_cabinet', ip: request.ip },
       select: { type: true, version: true, acceptedAt: true, source: true },
     });
     await appendAuditLog(tx, { actorId: current.userId, action: 'STAFF_ACKNOWLEDGEMENT_ACCEPTED', entity: 'StaffAcknowledgement', entityId: current.userId,
@@ -353,6 +357,7 @@ app.post('/api/privacy/own-data-consent', async (request, reply) => {
     return reply.code(422).send({ error: 'OWN_DATA_CONSENT_INVALID' });
   }
   const result = await prisma.$transaction(async tx => {
+    await tx.$queryRaw`SELECT pg_advisory_xact_lock(817236, hashtext(${current.userId + ':' + OWN_DATA_CONSENT_VERSION}))`;
     const subject = await tx.user.findUnique({ where: { id: current.userId }, select: { fullName: true } });
     if (!subject?.fullName?.trim()) return { error: 'PDN_SUBJECT_NAME_REQUIRED' as const };
     const active = await tx.officialPersonalDataConsent.findFirst({
@@ -375,6 +380,7 @@ app.post('/api/privacy/own-data-consent/withdraw', async (request, reply) => {
   const current = actor(request);
   if (!await canAccessStaffPrivacy(current.userId, current.roles)) return reply.code(403).send({ error: 'STAFF_PRIVACY_ACCESS_REQUIRED' });
   const result = await prisma.$transaction(async tx => {
+    await tx.$queryRaw`SELECT pg_advisory_xact_lock(817236, hashtext(${current.userId + ':withdraw'}))`;
     const active = await tx.officialPersonalDataConsent.findFirst({
       where: { userId: current.userId, withdrawnAt: null }, orderBy: { acceptedAt: 'desc' },
     });
