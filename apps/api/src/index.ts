@@ -216,15 +216,56 @@ app.post('/api/admin/registration-requests/:requestId/:decision', async (request
 const APPOINTMENT_ROLES = new Set<RoleCode>(['ADMIN', 'CHAIRMAN', 'BOARD', 'ACCOUNTANT', 'AUDITOR']);
 const STAFF_ACKNOWLEDGEMENT_VERSIONS = { PDN_POLICY: '2026-12-v1', CONFIDENTIALITY: '2026-12-v1' } as const;
 
-app.get('/api/privacy/staff-acknowledgements', async (request) => {
+
+const SELF_SERVICE_APPOINTMENT_ROLES = new Set<RoleCode>(['CHAIRMAN', 'BOARD', 'ACCOUNTANT', 'AUDITOR']);
+async function canAccessStaffPrivacy(userId: string, roles: RoleCode[]) {
+  if (roles.some(role => APPOINTMENT_ROLES.has(role))) return true;
+  return Boolean(await prisma.roleAppointment.findFirst({
+    where: { userId, status: 'PENDING', role: { in: [...SELF_SERVICE_APPOINTMENT_ROLES] } },
+    select: { id: true },
+  }));
+}
+app.get('/api/role-appointments/mine', async (request) => {
+  const current = actor(request);
+  return prisma.roleAppointment.findMany({
+    where: { userId: current.userId }, orderBy: { submittedAt: 'desc' },
+    select: { id: true, role: true, status: true, basisDocument: true, protocolDate: true, validFrom: true, validTo: true, submittedAt: true, reviewNote: true },
+  });
+});
+app.post('/api/role-appointments/mine', async (request, reply) => {
+  const current = actor(request);
+  const input = body<{ role?: RoleCode; basisDocument?: string; protocolDate?: string; validFrom?: string; validTo?: string }>(request);
+  const role = input.role;
+  const basisDocument = typeof input.basisDocument === 'string' ? input.basisDocument.trim() : '';
+  const protocolDate = dateValue(input.protocolDate);
+  const validFrom = dateValue(input.validFrom);
+  const validTo = dateValue(input.validTo);
+  if (!role || !SELF_SERVICE_APPOINTMENT_ROLES.has(role) || basisDocument.length < 3 || basisDocument.length > 500 ||
+      !protocolDate || !validFrom || !validTo || validTo < validFrom || protocolDate > validFrom || protocolDate > new Date()) {
+    return reply.code(400).send({ error: 'INVALID_ROLE_APPOINTMENT_INPUT' });
+  }
+  const pending = await prisma.roleAppointment.findFirst({ where: { userId: current.userId, role, status: 'PENDING' }, select: { id: true } });
+  if (pending) return reply.code(409).send({ error: 'ROLE_APPOINTMENT_ALREADY_PENDING' });
+  const row = await prisma.roleAppointment.create({ data: {
+    id: randomUUID(), userId: current.userId, role, basisDocument, protocolDate, validFrom, validTo,
+  } });
+  await appendAuditLog(prisma, { actorId: current.userId, action: 'ROLE_APPOINTMENT_SELF_SUBMITTED', entity: 'RoleAppointment', entityId: row.id,
+    meta: { role, basisDocument, protocolDate: protocolDate.toISOString(), validFrom: validFrom.toISOString(), validTo: validTo.toISOString() }, ip: request.ip });
+  return reply.code(201).send(row);
+});
+
+app.get('/api/privacy/staff-acknowledgements', async (request, reply) => {
+  const current = actor(request);
+  if (!await canAccessStaffPrivacy(current.userId, current.roles)) return reply.code(403).send({ error: 'STAFF_PRIVACY_ACCESS_REQUIRED' });
   return prisma.staffAcknowledgement.findMany({
-    where: { userId: actor(request).userId },
+    where: { userId: current.userId },
     orderBy: { acceptedAt: 'desc' },
     select: { type: true, version: true, acceptedAt: true, source: true },
   });
 });
 app.post('/api/privacy/staff-acknowledgements', async (request, reply) => {
   const current = actor(request);
+  if (!await canAccessStaffPrivacy(current.userId, current.roles)) return reply.code(403).send({ error: 'STAFF_PRIVACY_ACCESS_REQUIRED' });
   const input = body<{ type?: string; accepted?: boolean }>(request);
   if (input.accepted !== true || (input.type !== 'PDN_POLICY' && input.type !== 'CONFIDENTIALITY')) {
     return reply.code(422).send({ error: 'STAFF_ACKNOWLEDGEMENT_REQUIRED' });
@@ -282,7 +323,8 @@ app.post('/api/admin/role-appointments/:appointmentId/:decision', async (request
     if (!row) return { error: 'ROLE_APPOINTMENT_NOT_FOUND' as const };
     if (row.status !== 'PENDING' && !(decision === 'revoke' && row.status === 'APPROVED')) return { error: 'ROLE_APPOINTMENT_NOT_PENDING' as const };
     if (decision === 'revoke' && row.role === 'ADMIN') return { error: 'ADMIN_TRANSFER_REQUIRED' as const };
-    if (decision === 'approve' && row.role === 'ADMIN' && (row.validFrom > new Date() || row.validTo < new Date())) return { error: 'ADMIN_TERM_NOT_CURRENT' as const };
+    if (decision === 'approve' && row.userId === actor(request).userId) return { error: 'SELF_APPROVAL_FORBIDDEN' as const };
+    if (decision === 'approve' && (row.validFrom > new Date() || row.validTo < new Date())) return { error: 'ROLE_TERM_NOT_CURRENT' as const };
     if (decision === 'approve') {
       const requiredAcknowledgements = await tx.staffAcknowledgement.findMany({
         where: { userId: row.userId, OR: [
@@ -322,6 +364,10 @@ app.post('/api/admin/role-appointments/:appointmentId/:decision', async (request
             reviewNote: 'Полномочия переданы новому администратору по решению Общего собрания.',
           } });
           await tx.userRole.deleteMany({ where: { userId: { in: previous.map(item => item.userId) }, role: 'ADMIN' } });
+        for (const previousUserId of [...new Set(previous.map(item => item.userId))]) {
+          const fallback = await tx.userRole.findFirst({ where: { userId: previousUserId, role: { not: 'ADMIN' } }, orderBy: { assignedAt: 'asc' }, select: { role: true } });
+          await tx.user.update({ where: { id: previousUserId }, data: { activeRole: fallback?.role ?? 'USER_NON_MEMBER' } });
+        }
         }
         await tx.userRole.deleteMany({ where: { role: 'ADMIN', userId: { not: row.userId } } });
       }
