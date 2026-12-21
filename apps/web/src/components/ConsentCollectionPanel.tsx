@@ -137,7 +137,7 @@ export default function ConsentCollectionPanel({isAdmin}:{isAdmin:boolean}){
    <Divider/>
    <Title level={5}>Сохранённые цели</Title>
    <List dataSource={adminData?.purposes.filter(p=>p.operatorKind===kind)??[]} locale={{emptyText:'Целей пока нет'}} renderItem={p=><List.Item actions={p.status==='DRAFT'?[<Space key="activate" direction="vertical"><Checkbox checked={simpleElectronicAllowed[p.id]===true} onChange={e=>setSimpleElectronicAllowed(v=>({...v,[p.id]:e.target.checked}))}>Для этой цели допустимо простое электронное подтверждение; письменная форма законом не требуется</Checkbox><Button disabled={!legalReview||simpleElectronicAllowed[p.id]!==true} loading={busy} onClick={()=>void activatePurpose(p.id)}>Активировать после правовой проверки</Button></Space>]:[]}>
-    <Space direction="vertical"><Text strong>{p.title} · {p.code} · {p.version}</Text><Tag color={p.status==='ACTIVE'?'green':'default'}>{p.status==='ACTIVE'?'Активна':'Черновик'}</Tag></Space>
+    <Space direction="vertical"><Text strong>{p.title} · {p.code} · {p.version}</Text><Tag color={p.status==='ACTIVE'?'cyan':'default'}>{p.status==='ACTIVE'?'Активна':'Черновик'}</Tag></Space>
    </List.Item>}/>
   </Card>}
  </Space>;
