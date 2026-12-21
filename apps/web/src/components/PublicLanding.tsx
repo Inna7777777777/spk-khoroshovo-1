@@ -8,7 +8,7 @@ import MoscowClock from './MoscowClock';
 import PublicCommunity from './PublicCommunity';
 import {
   ArrowRightOutlined, CalendarOutlined, EnvironmentOutlined,
-  EyeOutlined, SafetyCertificateOutlined, ThunderboltOutlined, WifiOutlined,
+  EyeOutlined, FileSearchOutlined, SafetyCertificateOutlined, ThunderboltOutlined, WifiOutlined,
 } from '@ant-design/icons';
 
 const { Title, Text, Paragraph } = Typography;
@@ -595,10 +595,10 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
     </section>
 
     <section className="public-section public-budget-section public-reveal" id="budget">
-      <div className="public-section-heading"><div><Text className="public-eyebrow">ФИНАНСОВАЯ ОТКРЫТОСТЬ</Text><Title level={2}>Сметы и отчётность</Title></div>{budgetLines.length ? <Tag color="blue">По загруженному документу</Tag> : <Tag>Смета не загружена</Tag>}</div>
+      <div className="public-section-heading"><div><Text className="public-eyebrow">ФИНАНСОВАЯ ОТКРЫТОСТЬ</Text><Title level={2}>Сметы и отчётность</Title></div>{budgetLines.length ? <Tag color="cyan">По опубликованному документу</Tag> : <Tag>Нет опубликованной сметы</Tag>}</div>
       <Card className="public-budget-card">
         <div className="budget-period-switch"><label htmlFor="budget-period">Период сметы</label><select id="budget-period" value={budgetPeriodId} onChange={event=>setBudgetPeriodId(event.target.value as typeof budgetPeriodId)}>{budgetPeriods.map(period=><option key={period.id} value={period.id}>{period.label}</option>)}</select></div>
-        {budgetLines.length ? <Alert type="success" showIcon message="Показатели рассчитаны по загруженному документу выбранного периода." /> : <Alert type="info" showIcon message="Документ сметы за выбранный период ещё не загружен — показатели появятся автоматически после загрузки файла" />}
+        {budgetLines.length ? <Alert type="success" showIcon message="Показатели рассчитаны по опубликованному документу выбранного периода." /> : <div className="budget-empty-state" role="status"><FileSearchOutlined className="budget-empty-state-icon" /><div><Title level={4}>Смета за этот период пока не опубликована</Title><Text>Проверенные строки появятся здесь после загрузки и публикации документа.</Text></div><Button type="primary" href="#contacts" icon={<ArrowRightOutlined />}>Уточнить у правления</Button></div>}
         <div className="budget-switch-row">
           <Segmented size="large" block value={budgetMode} onChange={value => setBudgetMode(value as 'membership' | 'target')}
             options={[{ label: 'Смета по членским взносам', value: 'membership' }, { label: 'Смета по целевым взносам', value: 'target' }]} />
@@ -609,7 +609,7 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
           </div><SafetyCertificateOutlined className="public-large-icon" />
         </div> : null}
         {budgetLines.length > 0 && <Paragraph className="budget-disclaimer">Показатели рассчитаны автоматически по загруженному документу сметы.</Paragraph>}
-        <div className="public-budget-tools"><input type="search" value={budgetQuery} onChange={event=>setBudgetQuery(event.target.value)} placeholder="Поиск по статьям сметы" aria-label="Поиск по статьям сметы"/><select value={budgetSort} onChange={event=>setBudgetSort(event.target.value as 'label'|'plan')} aria-label="Сортировка статей"><option value="label">По названию</option><option value="plan">По плановой сумме</option></select><Button onClick={()=>exportBudget('csv')}>CSV</Button><Button onClick={()=>exportBudget('json')}>JSON</Button><Button onClick={()=>window.print()}>Печать</Button></div>
+        {budgetLines.length > 0 && <div className="public-budget-tools"><input type="search" value={budgetQuery} onChange={event=>setBudgetQuery(event.target.value)} placeholder="Поиск по статьям сметы" aria-label="Поиск по статьям сметы"/><select value={budgetSort} onChange={event=>setBudgetSort(event.target.value as 'label'|'plan')} aria-label="Сортировка статей"><option value="label">По названию</option><option value="plan">По плановой сумме</option></select><Button onClick={()=>exportBudget('csv')}>CSV</Button><Button onClick={()=>exportBudget('json')}>JSON</Button><Button onClick={()=>window.print()}>Печать</Button></div>}
         <div className="public-budget-lines">{displayedBudgetLines.map(item => {
           const hasFact = typeof item.spentRub === 'number' && typeof item.planRub === 'number' && item.planRub > 0;
           const percent = hasFact ? Math.round((item.spentRub! / item.planRub!) * 1000) / 10 : 0;
