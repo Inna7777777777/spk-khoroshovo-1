@@ -1,0 +1,74 @@
+name: Extract charter PDF text
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "docs/legal/ustav-spk-khoroshovo-1.pdf"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: extract-charter-text
+  cancel-in-progress: false
+
+jobs:
+  extract:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: true
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Extract text from PDF
+        run: |
+          python -m pip install --disable-pip-version-check pypdf==5.1.0
+          python - <<'PY'
+          from pathlib import Path
+          from pypdf import PdfReader
+
+          source = Path("docs/legal/ustav-spk-khoroshovo-1.pdf")
+          target = Path("docs/legal/ustav-spk-khoroshovo-1.txt")
+          if not source.is_file():
+              raise SystemExit(f"PDF not found: {source}")
+
+          reader = PdfReader(str(source))
+          pages = []
+          for number, page in enumerate(reader.pages, start=1):
+              text = (page.extract_text() or "").strip()
+              pages.append(f"===== СТРАНИЦА {number} =====\\n{text}")
+
+          extracted = "\\n\\n".join(pages).strip()
+          if len(extracted) < 500:
+              raise SystemExit(
+                  "Too little text was extracted. The PDF may be scanned; "
+                  "OCR is required before publishing text."
+              )
+
+          target.write_text(
+              "Текст извлечён автоматически из исходного PDF. "
+              "Для юридически значимых цитат сверяйся с PDF.\\n\\n"
+              + extracted + "\\n",
+              encoding="utf-8",
+          )
+          print(f"Extracted {len(extracted)} characters from {len(reader.pages)} pages.")
+          PY
+
+      - name: Commit extracted text
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/legal/ustav-spk-khoroshovo-1.txt
+          if git diff --cached --quiet; then
+            echo "Extracted text is unchanged."
+          else
+            git commit -m "docs: extract text from SPK charter PDF"
+            git push
+          fi
