@@ -55,6 +55,20 @@ normalize_database_url() {
   python3 -c 'import sys, urllib.parse; u=urllib.parse.urlsplit(sys.argv[1]); q=urllib.parse.parse_qsl(u.query, keep_blank_values=True); q=[(k,v) for k,v in q if k != "schema"]; print(urllib.parse.urlunsplit((u.scheme,u.netloc,u.path,urllib.parse.urlencode(q),u.fragment)), end="")' "$1"
 }
 DATABASE_URL="$(normalize_database_url "$DATABASE_URL")"
+# The database hostname in the Compose .env (normally "postgres") is resolved
+# only on the Docker network attached to the running PostgreSQL service.
+discover_database_network() {
+  local container network
+  container="$(docker ps --filter label=com.docker.compose.service=postgres --format '{{.ID}}' | head -n 1)"
+  if [[ -z "$container" ]]; then
+    echo "Production operation stopped: running PostgreSQL Compose service was not found." >&2
+    return 1
+  fi
+  network="$(docker inspect --format '{{range $name, $config := .NetworkSettings.Networks}}{{println $name}}{{end}}' "$container" | sed -n '1p' | tr -d '\\r')"
+  [[ -n "$network" ]] || { echo "Production operation stopped: PostgreSQL Docker network was not found." >&2; return 1; }
+  printf '%s' "$network"
+}
+DB_DOCKER_NETWORK="${DB_DOCKER_NETWORK:-$(discover_database_network)}"
 MODE="${1:-audit}"
 WORK_DIR="${PROD_DB_WORK_DIR:-/var/tmp/spk-production-db-ops}"
 install -d -m 700 "$WORK_DIR"
@@ -62,7 +76,7 @@ chmod 700 "$WORK_DIR"
 
 psql_safe() {
   local client_image="${POSTGRES_CLIENT_IMAGE:-postgres:16}"
-  docker run --rm --network host -e DATABASE_URL \
+  docker run --rm --network "$DB_DOCKER_NETWORK" -e DATABASE_URL \
     -v "$WORK_DIR:$WORK_DIR" "$client_image" \
     psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 "$@"
 }
@@ -164,7 +178,7 @@ backup() {
   client_image="${POSTGRES_CLIENT_IMAGE:-postgres:16}"
   snapshot_counts "$WORK_DIR/source-counts.txt"
   dump_name="$(basename "$dump")"
-  docker run --rm --network host -e DATABASE_URL -e DUMP_FILE="$dump_name" -v "$WORK_DIR:/backup" "$client_image" sh -ec \
+  docker run --rm --network "$DB_DOCKER_NETWORK" -e DATABASE_URL -e DUMP_FILE="$dump_name" -v "$WORK_DIR:/backup" "$client_image" sh -ec \
     'pg_dump "$DATABASE_URL" --format=custom --no-owner --no-acl --file="/backup/$DUMP_FILE" && pg_restore --list "/backup/$DUMP_FILE" >/dev/null'
   test -s "$dump"
   age --encrypt --recipient "$BACKUP_AGE_RECIPIENT" --output "$encrypted" "$dump"
