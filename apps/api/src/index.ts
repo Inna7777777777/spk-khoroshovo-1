@@ -531,7 +531,7 @@ app.put('/api/admin/privacy/consents/operator', async (request, reply) => {
     responsibleBasis: consentText(input.responsibleBasis, 500), policyVersion: consentText(input.policyVersion, 80),
   };
   if (Object.values(data).some(value => !value)) return reply.code(422).send({ error: 'CONSENT_OPERATOR_FIELDS_REQUIRED' });
-  if (!/^\\d{10}|\\d{12}$/.test(data.inn) || !/^(\\d{13}|\\d{15})$/.test(data.ogrn)) return reply.code(422).send({ error: 'CONSENT_OPERATOR_REQUISITES_INVALID' });
+  if (!/^(?:\\d{10}|\\d{12})$/.test(data.inn) || !/^(?:\\d{13}|\\d{15})$/.test(data.ogrn)) return reply.code(422).send({ error: 'CONSENT_OPERATOR_REQUISITES_INVALID' });
   if (input.activate === true && input.legalReviewConfirmed !== true) return reply.code(422).send({ error: 'LEGAL_REVIEW_CONFIRMATION_REQUIRED' });
   const row = await prisma.consentOperatorProfile.upsert({
     where: { operatorKind: input.operatorKind },
@@ -585,19 +585,22 @@ app.post('/api/privacy/consents', async (request, reply) => {
   const current = actor(request);
   const input = body<{ operatorKind?: string; purposeId?: string; confirmed?: boolean }>(request);
   if (!validConsentOperatorKind(input.operatorKind) || typeof input.purposeId !== 'string' || input.confirmed !== true) return reply.code(422).send({ error: 'CONSENT_CONFIRMATION_REQUIRED' });
-  const purpose = await prisma.consentPurpose.findFirst({ where: { id: input.purposeId, operatorKind: input.operatorKind, status: 'ACTIVE', operator: { status: 'ACTIVE' } }, include: { operator: true } });
+  const purpose = await prisma.consentPurpose.findFirst({ where: { id: input.purposeId, operatorKind: input.operatorKind, status: 'ACTIVE', operator: { is: { status: 'ACTIVE' } } }, include: { operator: true } });
   if (!purpose) return reply.code(409).send({ error: 'CONSENT_PURPOSE_NOT_AVAILABLE' });
   const snapshot = {
     operator: { operatorKind: purpose.operator.operatorKind, legalName: purpose.operator.legalName, inn: purpose.operator.inn, ogrn: purpose.operator.ogrn, address: purpose.operator.address, contact: purpose.operator.contact, responsible: purpose.operator.responsible, responsibleBasis: purpose.operator.responsibleBasis, policyVersion: purpose.operator.policyVersion },
     purpose: { code: purpose.code, version: purpose.version, title: purpose.title, purpose: purpose.purpose, dataCategories: purpose.dataCategories, operations: purpose.operations, legalBasis: purpose.legalBasis, recipients: purpose.recipients, retention: purpose.retention, consentText: purpose.consentText },
   };
   try {
-    const row = await prisma.consentRecord.create({ data: {
-      userId: current.userId, operatorKind: purpose.operatorKind, purposeId: purpose.id,
-      purposeCode: purpose.code, purposeVersion: purpose.version, evidenceSnapshot: snapshot,
-      source: 'personal_cabinet', ip: request.ip,
-    }, include: { withdrawal: true } });
-    await appendAuditLog(prisma, { actorId: current.userId, action: 'PERSONAL_DATA_CONSENT_ACCEPTED', entity: 'ConsentRecord', entityId: row.id, meta: { operatorKind: row.operatorKind, purposeCode: row.purposeCode, purposeVersion: row.purposeVersion }, ip: request.ip });
+    const row = await prisma.$transaction(async tx => {
+      const created = await tx.consentRecord.create({ data: {
+        userId: current.userId, operatorKind: purpose.operatorKind, purposeId: purpose.id,
+        purposeCode: purpose.code, purposeVersion: purpose.version, evidenceSnapshot: snapshot,
+        source: 'personal_cabinet', ip: request.ip,
+      }, include: { withdrawal: true } });
+      await appendAuditLog(tx, { actorId: current.userId, action: 'PERSONAL_DATA_CONSENT_ACCEPTED', entity: 'ConsentRecord', entityId: created.id, meta: { operatorKind: created.operatorKind, purposeCode: created.purposeCode, purposeVersion: created.purposeVersion }, ip: request.ip });
+      return created;
+    });
     return reply.code(201).send(row);
   } catch (error) {
     const code = error && typeof error === 'object' && 'code' in error ? String(error.code) : '';
@@ -612,8 +615,11 @@ app.post('/api/privacy/consents/:recordId/withdraw', async (request, reply) => {
   const record = await prisma.consentRecord.findFirst({ where: { id: recordId, userId: current.userId }, include: { withdrawal: true } });
   if (!record) return reply.code(404).send({ error: 'CONSENT_RECORD_NOT_FOUND' });
   if (record.withdrawal) return record.withdrawal;
-  const result = await prisma.consentWithdrawal.create({ data: { consentRecordId: record.id, actorUserId: current.userId, ip: request.ip } });
-  await appendAuditLog(prisma, { actorId: current.userId, action: 'PERSONAL_DATA_CONSENT_WITHDRAWN', entity: 'ConsentRecord', entityId: record.id, meta: { operatorKind: record.operatorKind, purposeCode: record.purposeCode, purposeVersion: record.purposeVersion }, ip: request.ip });
+  const result = await prisma.$transaction(async tx => {
+    const created = await tx.consentWithdrawal.create({ data: { consentRecordId: record.id, actorUserId: current.userId, ip: request.ip } });
+    await appendAuditLog(tx, { actorId: current.userId, action: 'PERSONAL_DATA_CONSENT_WITHDRAWN', entity: 'ConsentRecord', entityId: record.id, meta: { operatorKind: record.operatorKind, purposeCode: record.purposeCode, purposeVersion: record.purposeVersion }, ip: request.ip });
+    return created;
+  });
   return reply.code(201).send(result);
 });
 
