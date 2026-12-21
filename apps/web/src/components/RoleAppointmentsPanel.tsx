@@ -11,7 +11,7 @@ type Appointment = {
   basisDocument: string; protocolDate: string; validFrom: string; validTo: string;
   submittedAt: string; reviewNote?: string|null; user?: UserOption;
 };
-const roleLabels: Record<Role,string> = { ADMIN:'Технический администратор (по решению Общего собрания)', CHAIRMAN:'Председатель', BOARD:'Член Правления', ACCOUNTANT:'Бухгалтер', AUDITOR:'Ревизор / ревизионная комиссия' };
+const roleLabels: Record<Role,string> = { ADMIN:'Технический администратор (по решению Общего собрания)', CHAIRMAN:'Председатель', BOARD:'Член Правления', ACCOUNTANT:'Бухгалтер', AUDITOR:'Член ревизионной комиссии / ревизор' };
 const statusLabels: Record<Appointment['status'],string> = { PENDING:'Ожидает проверки', APPROVED:'Подтверждено', REJECTED:'Отклонено', REVOKED:'Отозвано' };
 const fmt = (value:string) => new Intl.DateTimeFormat('ru-RU',{dateStyle:'short',timeZone:'UTC'}).format(new Date(value));
 
@@ -64,7 +64,7 @@ export default function RoleAppointmentsPanel() {
       await api('admin/role-appointments/'+id+'/'+decision,{method:'POST',body:JSON.stringify({})});
       message.success(decision==='approve'?'Полномочие подтверждено':decision==='reject'?'Заявка отклонена':'Подтверждение отозвано');
       await refresh();
-    } catch(e) { message.error(e instanceof Error?e.message:'Не удалось изменить статус'); }
+    } catch(e) { const detail=e instanceof Error?e.message:''; message.error(detail.includes('STAFF_ACKNOWLEDGEMENTS_REQUIRED')?'Назначаемое лицо должно лично подтвердить ознакомление с правилами обработки персональных данных и обязательство о неразглашении в своём кабинете.':detail||'Не удалось изменить статус'); }
   }
   const columns:ColumnsType<Appointment>=[
     {title:'Человек',dataIndex:['user','fullName'],key:'user',render:(_,r)=>r.user?.fullName??r.userId},
