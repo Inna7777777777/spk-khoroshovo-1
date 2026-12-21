@@ -282,6 +282,34 @@ function AuditLogPage(){
 }
 function Documents({session}:{session:Session}){ return <DocumentCenter roles={session.assignedRoles}/>; }
 function Generic({title,path}:{title:string;path:string}){return <><Title level={2}>{title}</Title><Resource<{id:string;title?:string;name?:string;status?:string}> path={path} title={title} render={items=><List dataSource={items} renderItem={v=><List.Item>{v.title??v.name??v.id}{v.status?<Tag style={{marginLeft:8}}>{v.status}</Tag>:null}</List.Item>}/>} /></>;}
+type ManagementData = {
+ plots:Array<{id:string;plotNumber:string;status:string;lineName?:string|null;tenures?:Array<{userId:string;rightKind:string}>}>;
+ memberships:Array<{id:string;status:string;joinedAt:string;protocolRef?:string|null;user?:{id:string;fullName:string}}>;
+ charges:Array<{id:string;category:string;periodYm:string;principalRub:string|number;dueDate:string;plot?:{plotNumber:string}}>;
+ events:Array<{id:string;title:string;startsAt:string}>;
+ recentAudit:Array<{id:string;action:string;entity:string;createdAt:string}>;
+};
+function ManagementCabinet({title,path}:{title:string;path:string}) {
+ const r=useResource<ManagementData>(path);
+ if(r.loading)return <Spin size="large"/>;
+ if(r.error)return <Alert type="error" showIcon message="Не удалось загрузить кабинет" description={r.error}/>;
+ const d=r.data;if(!d)return <Empty description="Нет данных"/>;
+ return <Space direction="vertical" size="large" style={{width:'100%'}}>
+  <Title level={2}>{title}</Title>
+  <Row gutter={[16,16]}>
+   <Col xs={12} md={6}><Card><Statistic title="Участки в выборке" value={d.plots.length}/></Card></Col>
+   <Col xs={12} md={6}><Card><Statistic title="Записи о членстве" value={d.memberships.length}/></Card></Col>
+   <Col xs={12} md={6}><Card><Statistic title="Начисления" value={d.charges.length}/></Card></Col>
+   <Col xs={12} md={6}><Card><Statistic title="События" value={d.events.length}/></Card></Col>
+  </Row>
+  <Card title="Участки"><List dataSource={d.plots} locale={{emptyText:'Нет доступных записей'}} renderItem={p=><List.Item><List.Item.Meta title={'Участок № '+p.plotNumber} description={'Статус: '+p.status+' · Правообладателей в текущей выборке: '+(p.tenures?.length??0)}/></List.Item>}/></Card>
+  <Card title="Членство"><List dataSource={d.memberships} locale={{emptyText:'Записей пока нет'}} renderItem={m=><List.Item><List.Item.Meta title={m.user?.fullName??m.id} description={m.status+' · '+new Date(m.joinedAt).toLocaleDateString('ru-RU')+' · '+(m.protocolRef??'Основание не указано')}/></List.Item>}/></Card>
+  <Card title="Начисления"><List dataSource={d.charges} locale={{emptyText:'Начислений пока нет'}} renderItem={v=><List.Item><List.Item.Meta title={(v.plot?.plotNumber?'Участок № '+v.plot.plotNumber+' · ':'')+v.category+' · '+v.periodYm} description={Number(v.principalRub).toLocaleString('ru-RU')+' ₽ · срок '+new Date(v.dueDate).toLocaleDateString('ru-RU')}/></List.Item>}/></Card>
+  <Card title="События"><List dataSource={d.events} locale={{emptyText:'Событий пока нет'}} renderItem={v=><List.Item>{v.title} · {new Date(v.startsAt).toLocaleString('ru-RU')}</List.Item>}/></Card>
+  <Card title="Последние действия"><List dataSource={d.recentAudit} locale={{emptyText:'Записей аудита нет'}} renderItem={v=><List.Item>{v.action} · {v.entity} · {new Date(v.createdAt).toLocaleString('ru-RU')}</List.Item>}/></Card>
+ </Space>;
+}
+
 type CabinetCharge = { id:string; category:string; periodYm:string; principalRub:string|number; dueDate:string };
 type PersonalCabinetData = {
  memberships?:Array<{id:string;status:string;joinedAt:string;protocolRef?:string|null;memberBookNo?:string|null}>;
@@ -339,7 +367,7 @@ function ContactsPage({session,onEdit}:{session:Session;onEdit:()=>void}){
 }
 function Page({page,session}:{page:NavKey;session:Session}) {
  switch(page){case 'role-appointments':return hasPermission(session.assignedRoles,'cabinet:admin')?<RoleAppointmentsPanel/>:<Alert type="error" message="Доступ запрещён"/>;case 'admin':return hasPermission(session.assignedRoles,'cabinet:admin')?<AdminConsole onOpen={key=>window.dispatchEvent(new CustomEvent('spk:navigate',{detail:key}))}/>:<Alert type="error" message="Доступ запрещён"/>;case 'overview':return <Overview/>;case 'weather':return <WeatherWidget/>;case 'calls':return <CallsPanel/>;case 'claims':return <ClaimsPanel/>;case 'forum':return <ForumPage session={session}/>;case 'plots':return <Plots session={session}/>;case 'calendar':return <CalendarPage/>;case 'contacts':return <ContactsPage session={session} onEdit={()=>{window.dispatchEvent(new CustomEvent('spk:open-landing-editor'));}}/>;case 'chat':return <ChatPage/>;case 'documents':return <Documents session={session}/>;case 'audit':return <AuditLogPage/>;case 'meetings':return <Meetings session={session}/>;case 'appeals':return <AppealsPage session={session}/>;case 'integrations':return <IntegrationsPanel role={session.activeRole}/>;case 'landing':return <LandingEditor role={session.activeRole}/>
- case 'member':return <PersonalCabinet title="Кабинет садовода — член СПК" path="cabinets/member" member/>;case 'non-member':return <PersonalCabinet title="Кабинет правообладателя без членства" path="cabinets/non-member" member={false}/>;case 'chair':return <Generic title="Кабинет председателя" path="cabinets/management/chairman"/>;case 'board':return <Generic title="Кабинет правления" path="cabinets/management/board"/>;case 'accounting':return <AccountingCabinet role={session.activeRole}/>;case 'billing':return <PaymentsPage/>;}
+ case 'member':return <PersonalCabinet title="Кабинет садовода — член СПК" path="cabinets/member" member/>;case 'non-member':return <PersonalCabinet title="Кабинет правообладателя без членства" path="cabinets/non-member" member={false}/>;case 'chair':return <ManagementCabinet title="Кабинет председателя" path="cabinets/management/chairman"/>;case 'board':return <ManagementCabinet title="Кабинет Правления" path="cabinets/management/board"/>;case 'accounting':return <AccountingCabinet role={session.activeRole}/>;case 'billing':return <PaymentsPage/>;}
 }
 export default function App(){
  const requestedSection=new URLSearchParams(window.location.search).get('section');const [session,setSession]=useState<Session|null>(null);const [checking,setChecking]=useState(true);const [page,setPage]=useState<NavKey>(requestedSection==='calls'?'calls':'overview');const [pendingPage,setPendingPage]=useState<NavKey|null>(requestedSection==='calls'?'calls':null);const [collapsed,setCollapsed]=useState(false);const [loginMode,setLoginMode]=useState(window.location.hash==='#admin-access'||requestedSection==='calls');const [localMode,setLocalMode]=useState(!USE_API&&requestedSection==='calls');
