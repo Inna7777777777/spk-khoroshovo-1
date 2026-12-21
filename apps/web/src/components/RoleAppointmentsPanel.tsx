@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Alert, Button, Card, DatePicker, Form, Input, message, Select, Space, Table, Tag, Typography } from 'antd';
+import { Alert, Button, Card, Checkbox, DatePicker, Form, Input, message, Modal, Select, Space, Table, Tag, Typography } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import { api } from '../lib/api';
 
@@ -9,7 +9,7 @@ type Membership = { id:string; userId:string; status:string; joinedAt:string; en
 type Appointment = {
   id: string; userId: string; role: Role; status: 'PENDING'|'AWAITING_CONFIRMATION'|'APPROVED'|'REJECTED'|'REVOKED';
   basisDocument: string; protocolDate: string; validFrom: string; validTo: string;
-  submittedAt: string; reviewNote?: string|null; user?: UserOption;
+  submittedAt: string; reviewNote?: string|null; evidenceType?: 'ORIGINAL'|'CERTIFIED_COPY'|null; evidenceCheckedAt?: string|null; user?: UserOption;
 };
 const roleLabels: Record<Role,string> = { ADMIN:'Технический администратор (по решению Общего собрания)', CHAIRMAN:'Председатель', BOARD:'Член Правления', ACCOUNTANT:'Бухгалтер', AUDITOR:'Член ревизионной комиссии / ревизор' };
 const statusLabels: Record<Appointment['status'],string> = { PENDING:'Ожидает проверки оригинала / заверенной копии', AWAITING_CONFIRMATION:'Ожидает личного подтверждения документов', APPROVED:'Активно в пределах срока полномочий', REJECTED:'Отклонено', REVOKED:'Отозвано' };
@@ -59,12 +59,29 @@ export default function RoleAppointmentsPanel() {
       membershipExitForm.resetFields(); message.success('Прекращение членства зарегистрировано; история приёма сохранена'); await refresh();
     } catch(e) { message.error(e instanceof Error?e.message:'Не удалось зарегистрировать прекращение членства'); }
   }
-  async function decide(id:string,decision:'approve'|'reject'|'revoke') {
-    try {
-      const result=await api<Appointment>('admin/role-appointments/'+id+'/'+decision,{method:'POST',body:JSON.stringify({})});
-      message.success(decision==='approve'?(result.status==='AWAITING_CONFIRMATION'?'Решение принято; ждём личного подтверждения документов':'Полномочие активировано'):decision==='reject'?'Заявка отклонена':'Подтверждение отозвано');
-      await refresh();
-    } catch(e) { message.error(e instanceof Error?e.message:'Не удалось изменить статус'); }
+  async function decide(id:string,decision:'approve'|'reject'|'revoke',evidence?:{evidenceType:'ORIGINAL'|'CERTIFIED_COPY';evidenceChecked:true}) {
+    const result=await api<Appointment>('admin/role-appointments/'+id+'/'+decision,{method:'POST',body:JSON.stringify(evidence??{})});
+    message.success(decision==='approve'?(result.status==='AWAITING_CONFIRMATION'?'Решение принято; ждём личного подтверждения документов':'Полномочие активировано'):decision==='reject'?'Заявка отклонена':'Подтверждение отозвано');
+    await refresh();
+  }
+  function requestApproval(id:string) {
+    let evidenceType:'ORIGINAL'|'CERTIFIED_COPY'='ORIGINAL';
+    let evidenceChecked=false;
+    Modal.confirm({
+      title:'Ручная сверка документа-основания',
+      okText:'Подтвердить сверку и одобрить',
+      cancelText:'Отмена',
+      content:<Space direction="vertical">
+        <Typography.Text>Сверь представленный документ с оригиналом или надлежащим образом заверенной копией. Одобрение без фактической сверки недоступно.</Typography.Text>
+        <Select defaultValue="ORIGINAL" style={{width:280}} options={[{value:'ORIGINAL',label:'Оригинал'},{value:'CERTIFIED_COPY',label:'Заверенная копия'}]} onChange={value=>{evidenceType=value;}}/>
+        <Checkbox onChange={event=>{evidenceChecked=event.target.checked;}}>Подтверждаю, что лично сверил документ и реквизиты.</Checkbox>
+      </Space>,
+      onOk:async()=>{
+        if(!evidenceChecked){message.error('Отметь факт личной сверки документа.');throw new Error('ROLE_EVIDENCE_VERIFICATION_REQUIRED');}
+        try{await decide(id,'approve',{evidenceType,evidenceChecked:true});}
+        catch(error){message.error(error instanceof Error?error.message:'Не удалось одобрить назначение');throw error;}
+      },
+    });
   }
   const columns:ColumnsType<Appointment>=[
     {title:'Человек',dataIndex:['user','fullName'],key:'user',render:(_,r)=>r.user?.fullName??r.userId},
@@ -73,8 +90,8 @@ export default function RoleAppointmentsPanel() {
     {title:'Период',key:'term',render:(_,r)=>fmt(r.validFrom)+' — '+fmt(r.validTo)},
     {title:'Статус',dataIndex:'status',key:'status',render:(v:Appointment['status'])=><Tag color={v==='APPROVED'?'success':(v==='PENDING'||v==='AWAITING_CONFIRMATION')?'processing':v==='REVOKED'?'default':'error'}>{statusLabels[v]}</Tag>},
     {title:'Действия',key:'actions',render:(_,r)=><Space wrap>
-      {r.status==='PENDING'&&<><Button size="small" type="primary" onClick={()=>void decide(r.id,'approve')}>Подтвердить</Button><Button size="small" danger onClick={()=>void decide(r.id,'reject')}>Отклонить</Button></>}
-      {r.status==='APPROVED'&&r.role!=='ADMIN'&&<Button size="small" danger onClick={()=>void decide(r.id,'revoke')}>Отозвать</Button>}
+      {r.status==='PENDING'&&<><Button size="small" type="primary" onClick={()=>requestApproval(r.id)}>Подтвердить</Button><Button size="small" danger onClick={()=>void decide(r.id,'reject').catch(e=>message.error(e instanceof Error?e.message:'Не удалось отклонить заявку'))}>Отклонить</Button></>}
+      {r.status==='APPROVED'&&r.role!=='ADMIN'&&<Button size="small" danger onClick={()=>void decide(r.id,'revoke').catch(e=>message.error(e instanceof Error?e.message:'Не удалось отозвать полномочие'))}>Отозвать</Button>}
     </Space>},
   ];
   return <Space direction="vertical" size="large" style={{width:'100%'}}>
