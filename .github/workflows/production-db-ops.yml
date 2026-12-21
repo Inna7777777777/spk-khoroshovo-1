@@ -226,17 +226,17 @@ jobs:
             case "$arch" in
               x86_64|amd64)
                 asset_arch=amd64
-                expected_sha256=7df45a6cc87d4da11cc03a539a7470c15b1041ab2b396af088fe9990f7c79d50
+                expected_sha256=63d2f666efd5456eff86c956449ecb322f2b6eb6c5a5af4714ebb318650867cd
                 ;;
               aarch64|arm64)
                 asset_arch=arm64
-                expected_sha256=57fd79a7ece5fe501f351b9dd51a82fbee1ea8db65a8839db17f5c080245e99f
+                expected_sha256=2d6f8a8c3eb30f365103993601a71fce71e57eeccf6a4c43c42192f899eab436
                 ;;
               *)
                 echo "AGE_INIT_FAILED reason=unsupported_cpu_architecture"; exit 1
                 ;;
             esac
-            version=v1.2.1
+            version=v1.4.0
             archive="age-${version}-linux-${asset_arch}.tar.gz"
             install_dir="$HOME/.local/bin"
             install -d -m 700 "$install_dir"
