@@ -394,7 +394,7 @@ app.post('/api/admin/role-appointments', async (request, reply) => {
   const basisDocument = typeof input.basisDocument === 'string' ? input.basisDocument.trim() : '';
   const protocolDate = dateValue(input.protocolDate);
   const validFrom = dateValue(input.validFrom);
-  const validTo = dateValue(input.validTo);
+  const validTo = dateEndOfDay(input.validTo);
   if (!input.userId || !role || !APPOINTMENT_ROLES.has(role) || basisDocument.length < 3 || basisDocument.length > 500 ||
       !protocolDate || !validFrom || !validTo || validTo < validFrom || protocolDate > validFrom) {
     return reply.code(400).send({ error: 'INVALID_ROLE_APPOINTMENT_INPUT' });
