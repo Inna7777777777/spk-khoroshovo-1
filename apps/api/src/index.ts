@@ -287,7 +287,6 @@ app.post('/api/privacy/staff-acknowledgements', async (request, reply) => {
 });
 
 const OWN_DATA_CONSENT_VERSION = '2026-12-v1';
-const OWN_DATA_CONSENT_PURPOSES = new Set(['appointment_records', 'personal_account', 'audit_log', 'official_contact', 'legal_obligations']);
 function pdnOperatorConfig() {
   return {
     name: process.env.PDN_OPERATOR_NAME?.trim() ?? '',
@@ -298,9 +297,22 @@ function pdnOperatorConfig() {
     responsible: process.env.PDN_RESPONSIBLE?.trim() ?? '',
     retention: process.env.PDN_OPERATOR_RETENTION?.trim() ?? '',
     processors: process.env.PDN_PROCESSORS?.trim() ?? '',
+    dataCategories: process.env.PDN_CONSENT_DATA_CATEGORIES?.trim() ?? '',
+    operations: process.env.PDN_CONSENT_OPERATIONS?.trim() ?? '',
   };
 }
-function pdnOperatorConfigured() { return Object.values(pdnOperatorConfig()).every(Boolean); }
+function pdnConsentPurposes(): Array<{ code: string; label: string }> {
+  try {
+    const parsed: unknown = JSON.parse(process.env.PDN_CONSENT_PURPOSES_JSON ?? '');
+    if (!Array.isArray(parsed) || parsed.length < 1 || parsed.length > 10) return [];
+    const valid = parsed.every(item => item && typeof item === 'object' &&
+      typeof item.code === 'string' && /^[a-z][a-z0-9_]{1,63}$/.test(item.code) &&
+      typeof item.label === 'string' && item.label.trim().length >= 3 && item.label.trim().length <= 300);
+    if (!valid || new Set(parsed.map(item => item.code)).size !== parsed.length) return [];
+    return parsed.map(item => ({ code: item.code.trim(), label: item.label.trim() }));
+  } catch { return []; }
+}
+function pdnOperatorConfigured() { return Object.values(pdnOperatorConfig()).every(Boolean) && pdnConsentPurposes().length > 0; }
 app.get('/api/privacy/own-data-consent', async (request, reply) => {
   const current = actor(request);
   if (!await canAccessStaffPrivacy(current.userId, current.roles)) return reply.code(403).send({ error: 'STAFF_PRIVACY_ACCESS_REQUIRED' });
@@ -309,7 +321,7 @@ app.get('/api/privacy/own-data-consent', async (request, reply) => {
     select: { id: true, version: true, purposes: true, subjectName: true, operatorSnapshot: true, acceptedAt: true, withdrawnAt: true, source: true },
   });
   const configured = pdnOperatorConfigured();
-  return { configured, operator: configured ? pdnOperatorConfig() : null, version: OWN_DATA_CONSENT_VERSION, records };
+  return { configured, operator: configured ? pdnOperatorConfig() : null, purposes: configured ? pdnConsentPurposes() : [], version: OWN_DATA_CONSENT_VERSION, records };
 });
 app.post('/api/privacy/own-data-consent', async (request, reply) => {
   const current = actor(request);
@@ -317,7 +329,8 @@ app.post('/api/privacy/own-data-consent', async (request, reply) => {
   if (!pdnOperatorConfigured()) return reply.code(503).send({ error: 'PDN_OPERATOR_NOT_CONFIGURED' });
   const input = body<{ accepted?: boolean; purposes?: string[] }>(request);
   const purposes = Array.isArray(input.purposes) ? [...new Set(input.purposes)] : [];
-  if (input.accepted !== true || purposes.length === 0 || purposes.some(value => !OWN_DATA_CONSENT_PURPOSES.has(value))) {
+  const allowedPurposes = new Set(pdnConsentPurposes().map(item => item.code));
+  if (input.accepted !== true || purposes.length === 0 || purposes.some(value => !allowedPurposes.has(value))) {
     return reply.code(422).send({ error: 'OWN_DATA_CONSENT_INVALID' });
   }
   const result = await prisma.$transaction(async tx => {
@@ -329,7 +342,7 @@ app.post('/api/privacy/own-data-consent', async (request, reply) => {
     });
     if (active) return { active };
     const row = await tx.officialPersonalDataConsent.create({ data: {
-      id: randomUUID(), userId: current.userId, version: OWN_DATA_CONSENT_VERSION, purposes, subjectName: subject.fullName, operatorSnapshot: pdnOperatorConfig() as never, source: 'personal_cabinet', ip: request.ip,
+      id: randomUUID(), userId: current.userId, version: OWN_DATA_CONSENT_VERSION, purposes, subjectName: subject.fullName, operatorSnapshot: { ...pdnOperatorConfig(), purposeDefinitions: pdnConsentPurposes() } as never, source: 'personal_cabinet', ip: request.ip,
     }, select: { id: true, version: true, purposes: true, subjectName: true, operatorSnapshot: true, acceptedAt: true, withdrawnAt: true, source: true } });
     await appendAuditLog(tx, { actorId: current.userId, action: 'OFFICIAL_PDN_CONSENT_ACCEPTED', entity: 'OfficialPersonalDataConsent', entityId: row.id,
       meta: { version: row.version, purposes: row.purposes }, ip: request.ip });
