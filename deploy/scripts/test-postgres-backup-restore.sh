@@ -51,6 +51,11 @@ echo "RESTORE_SOURCE_SEED_OK audit_rows=1 revoked_sessions=1"
 
 source_psql -c "CREATE DATABASE \"$RESTORE_DB\" TEMPLATE template0"
 
+if [[ -n "$SOURCE_URL" ]]; then
+  RESTORE_DATABASE_URL="$(node -e 'const u=new URL(process.argv[1]); u.pathname="/"+process.argv[2]; process.stdout.write(u.toString())' "$SOURCE_URL" "$RESTORE_DB")"
+else
+  RESTORE_DATABASE_URL=""
+fi
 SERVER_VERSION_NUM="$(source_psql -At -c "SHOW server_version_num")"
 SERVER_MAJOR="$((SERVER_VERSION_NUM / 10000))"
 export DATABASE_URL="$SOURCE_URL" PGDATABASE="$SOURCE_DB" RESTORE_DATABASE_URL
