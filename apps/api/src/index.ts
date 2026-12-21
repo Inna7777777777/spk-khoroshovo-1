@@ -562,21 +562,23 @@ app.post('/api/admin/role-appointments/:appointmentId/:decision', async (request
       }, select: { id: true } });
       if (conflict) return { error: 'CHAIRMAN_TERM_OVERLAP' as const };
     }
-    const status = decision === 'approve' ? 'APPROVED' : decision === 'reject' ? 'REJECTED' : 'REVOKED';
+    const acknowledgements = decision === 'approve' ? await tx.staffAcknowledgement.findMany({
+      where: { userId: row.userId, OR: [
+        { type: 'PDN_POLICY', version: STAFF_ACKNOWLEDGEMENT_VERSIONS.PDN_POLICY },
+        { type: 'CONFIDENTIALITY', version: STAFF_ACKNOWLEDGEMENT_VERSIONS.CONFIDENTIALITY },
+      ] },
+      select: { type: true },
+    }) : [];
+    const accepted = new Set(acknowledgements.map(item => item.type));
+    const readyForActivation = accepted.has('PDN_POLICY') && accepted.has('CONFIDENTIALITY');
+    const status = decision === 'approve'
+      ? (readyForActivation ? 'APPROVED' : 'AWAITING_CONFIRMATION')
+      : decision === 'reject' ? 'REJECTED' : 'REVOKED';
     const updated = await tx.roleAppointment.update({ where: { id: row.id }, data: {
       status, reviewedAt: new Date(), reviewedById: actor(request).userId,
       reviewNote: typeof input.note === 'string' ? input.note.trim().slice(0, 2000) : null,
     } });
     if (decision === 'approve') {
-      const acknowledgements = await tx.staffAcknowledgement.findMany({
-        where: { userId: row.userId, OR: [
-          { type: 'PDN_POLICY', version: STAFF_ACKNOWLEDGEMENT_VERSIONS.PDN_POLICY },
-          { type: 'CONFIDENTIALITY', version: STAFF_ACKNOWLEDGEMENT_VERSIONS.CONFIDENTIALITY },
-        ] },
-        select: { type: true },
-      });
-      const accepted = new Set(acknowledgements.map(item => item.type));
-      const readyForActivation = accepted.has('PDN_POLICY') && accepted.has('CONFIDENTIALITY');
       if (readyForActivation && row.role === 'ADMIN') {
         // Transfer the single technical-admin seat atomically to the person named in the assembly protocol.
         const previous = await tx.roleAppointment.findMany({ where: {
