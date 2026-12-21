@@ -212,7 +212,7 @@ jobs:
           set -Eeuo pipefail
           set +x
           umask 077
-          trap 'rc=$?; echo "AGE_INIT_FAILED line=$LINENO exit=$rc"; exit "$rc"' ERR
+          trap 'rc=$?; if [[ -n "${tmp_key_dir:-}" && -d "$tmp_key_dir" ]]; then rm -rf "$tmp_key_dir"; fi; echo "AGE_INIT_FAILED line=$LINENO exit=$rc"; exit "$rc"' ERR
           env_file=/opt/spk-khoroshovo-1/.env
           identity_dir="${HOME}/.local/share/spk-private"
           identity_file="$identity_dir/backup-age-identity.txt"
@@ -285,8 +285,9 @@ jobs:
           recipient="$(read_env_value BACKUP_AGE_RECIPIENT)"
           identity="$(read_env_value BACKUP_AGE_IDENTITY)"
           if [[ -z "$recipient" && -z "$identity" ]]; then
-            tmp_key="$(mktemp "$identity_dir/.backup-age-identity.XXXXXX")"
-            chmod 600 "$tmp_key"
+            tmp_key_dir="$(mktemp -d "$identity_dir/.backup-age-key.XXXXXX")"
+            chmod 700 "$tmp_key_dir"
+            tmp_key="$tmp_key_dir/identity.txt"
             if ! age-keygen -o "$tmp_key" >/dev/null 2>"$identity_dir/age-keygen.stderr"; then
               echo "AGE_INIT_FAILED reason=age_keygen_command_failed"
               sed -E '/Public key:/d; s/AGE-SECRET-KEY[^[:space:]]+/[REDACTED]/g' "$identity_dir/age-keygen.stderr"
@@ -302,7 +303,8 @@ jobs:
               rm -f "$tmp_key"; echo "AGE_INIT_FAILED reason=generated_key_validation"; exit 1;
             }
             install -m 600 "$tmp_key" "$identity_file"
-            rm -f "$tmp_key"
+            rm -rf "$tmp_key_dir"
+            tmp_key_dir=""
             {
               printf '\n# Generated once for encrypted PostgreSQL backups; private key is also stored outside the Git checkout.\n'
               printf 'BACKUP_AGE_RECIPIENT=%s\n' "$recipient"
