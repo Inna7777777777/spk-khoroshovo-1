@@ -2,14 +2,27 @@
 # Guarded production PostgreSQL operations. Never prints connection strings or row data.
 set -Eeuo pipefail
 
-: "${DATABASE_URL:?DATABASE_URL is required}"
+# Production operations run on the VPS. Load its private Compose-compatible .env
+# without ever printing values; explicitly supplied environment values take precedence.
+set +x
+ENV_FILE="${PROD_DB_ENV_FILE:-/opt/spk-khoroshovo-1/.env}"
+if [[ -f "$ENV_FILE" ]]; then
+  set -a
+  # shellcheck disable=SC1090
+  . "$ENV_FILE"
+  set +a
+else
+  echo "Production operation stopped: server environment file is unavailable." >&2
+  exit 1
+fi
+: "${DATABASE_URL:?DATABASE_URL is missing from the server environment}"
 normalize_database_url() {
-  node -e 'const u=new URL(process.argv[1]); u.searchParams.delete("schema"); process.stdout.write(u.toString())' "$1"
+  python3 -c 'import sys, urllib.parse; u=urllib.parse.urlsplit(sys.argv[1]); q=urllib.parse.parse_qsl(u.query, keep_blank_values=True); q=[(k,v) for k,v in q if k != "schema"]; print(urllib.parse.urlunsplit((u.scheme,u.netloc,u.path,urllib.parse.urlencode(q),u.fragment)), end="")' "$1"
 }
 DATABASE_URL="$(normalize_database_url "$DATABASE_URL")"
 MODE="${1:-audit}"
-WORK_DIR="${PROD_DB_WORK_DIR:-${RUNNER_TEMP:-/tmp}/spk-production-db-ops}"
-mkdir -p "$WORK_DIR"
+WORK_DIR="${PROD_DB_WORK_DIR:-/var/tmp/spk-production-db-ops}"
+install -d -m 700 "$WORK_DIR"
 chmod 700 "$WORK_DIR"
 
 psql_safe() {
@@ -82,7 +95,15 @@ snapshot_counts() {
 }
 
 backup() {
-  : "${BACKUP_AGE_RECIPIENT:?BACKUP_AGE_RECIPIENT variable is required}"
+  # Never create a plaintext dump when encryption is not configured.
+  if [[ -z "${BACKUP_AGE_RECIPIENT:-}" ]]; then
+    echo "ENCRYPTED_BACKUP_SKIPPED reason=BACKUP_AGE_RECIPIENT_not_configured; no database dump was created."
+    return 0
+  fi
+  if [[ -z "${BACKUP_AGE_IDENTITY:-}" ]]; then
+    echo "ENCRYPTED_BACKUP_SKIPPED reason=BACKUP_AGE_IDENTITY_not_configured_for_restore_verification; no database dump was created."
+    return 0
+  fi
   if [[ -n "${BACKUP_DATABASE_URL:-}" ]]; then DATABASE_URL="$(normalize_database_url "$BACKUP_DATABASE_URL")"; fi
   local retention_days="${BACKUP_RETENTION_DAYS:-90}"
   [[ "$retention_days" =~ ^[0-9]+$ ]] && (( retention_days >= 30 )) || {
