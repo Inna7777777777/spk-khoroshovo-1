@@ -333,7 +333,7 @@ app.post('/api/admin/memberships/:membershipId/exit', async (request, reply) => 
   const result = await prisma.$transaction(async tx => {
     const membership = await tx.cooperativeMembership.findUnique({ where: { id: membershipId } });
     if (!membership || membership.status !== 'ACTIVE') return null;
-    const updated = await tx.cooperativeMembership.update({ where: { id: membershipId }, data: { status: 'EXITED', endedAt, protocolRef: protocolRef } });
+    const updated = await tx.cooperativeMembership.update({ where: { id: membershipId }, data: { status: 'EXITED', endedAt, exitProtocolRef: protocolRef } });
     await tx.userRole.deleteMany({ where: { userId: membership.userId, role: 'GARDENER_MEMBER' } });
     await tx.userRole.upsert({ where: { userId_role: { userId: membership.userId, role: 'USER_NON_MEMBER' } }, create: { userId: membership.userId, role: 'USER_NON_MEMBER' }, update: {} });
     await tx.user.update({ where: { id: membership.userId }, data: { activeRole: 'USER_NON_MEMBER' } });
