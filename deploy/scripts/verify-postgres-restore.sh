@@ -4,6 +4,9 @@
 set -Eeuo pipefail
 : "${SOURCE_DATABASE_URL:?SOURCE_DATABASE_URL is required}"
 : "${RESTORE_DATABASE_URL:?RESTORE_DATABASE_URL is required}"
+libpq_url() { node -e 'const u=new URL(process.argv[1]); u.searchParams.delete("schema"); process.stdout.write(u.toString())' "$1"; }
+SOURCE_DATABASE_URL="$(libpq_url "$SOURCE_DATABASE_URL")"
+RESTORE_DATABASE_URL="$(libpq_url "$RESTORE_DATABASE_URL")"
 command -v psql >/dev/null
 count_manifest() {
   local url="$1" sql
