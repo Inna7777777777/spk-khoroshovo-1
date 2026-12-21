@@ -59,17 +59,10 @@ async function seedTariffs(): Promise<void> {
 }
 
 async function seedPlots(): Promise<void> {
-  // Номера 1–16 условные; перед боевым запуском заменить их фактическими номерами пустых участков по плану территории. Участки остаются UNVERIFIED: PlotTenure и собственники автоматически не создаются.
-  for (let number = 1; number <= 16; number += 1) {
-    await prisma.plot.upsert({
-      where: { plotNumber: String(number) },
-      create: {
-        plotNumber: String(number),
-        status: PlotStatus.UNVERIFIED,
-      },
-      update: {},
-    });
-  }
+  // Never invent plot numbers. The production registry must be imported from
+  // a verified source; keep existing records untouched and create no synthetic
+  // UNVERIFIED plots during routine seeding.
+  console.info('Skipping synthetic plot seed; import only verified plot identifiers.');
 }
 
 async function seedChatChannels(): Promise<void> {
