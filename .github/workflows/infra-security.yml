@@ -5,6 +5,8 @@ on:
     paths:
       - "deploy/**"
       - ".github/workflows/infra-security.yml"
+      - ".github/workflows/ci-build-check.yml"
+      - "apps/api/src/services/document-storage*"
       - ".gitignore"
       - "pnpm-lock.yaml"
   workflow_dispatch:
@@ -76,21 +78,80 @@ jobs:
           python3 -m py_compile deploy/business-automation/spk_automation.py deploy/business-automation/test_business_automation.py
           python3 -m unittest discover -s deploy/business-automation -p 'test_*.py' -v
 
-      - name: Dependency audit (baseline-aware)
+      - name: Dependency audit (baseline-aware, full JSON report)
+        id: dependency-audit
+        shell: bash
         run: |
+          set -uo pipefail
           corepack enable
           pnpm install --lockfile-only --ignore-scripts
+          mkdir -p artifacts
           audit_status=0
-          pnpm audit --prod --audit-level high || audit_status=$?
+          pnpm audit --json > artifacts/pnpm-audit.json || audit_status=$?
+          echo "===== COMPLETE pnpm audit --json ====="
+          cat artifacts/pnpm-audit.json
+          echo "===== NORMALIZED ADVISORY SUMMARY ====="
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          const report = JSON.parse(fs.readFileSync('artifacts/pnpm-audit.json', 'utf8'));
+          const advisories = report.advisories ?? {};
+          const normalized = Object.values(advisories).map(item => ({
+            package: item.module_name ?? item.name ?? 'unknown',
+            severity: item.severity ?? 'unknown',
+            advisory: item.github_advisory_id ?? item.id ?? item.title ?? 'unknown',
+            title: item.title ?? '',
+            vulnerable_versions: item.vulnerable_versions ?? '',
+            patched_versions: item.patched_versions ?? '',
+            findings: (item.findings ?? []).map(f => ({ version: f.version, paths: f.paths ?? [] }))
+          }));
+          if (!normalized.length && report.vulnerabilities) {
+            for (const [name, item] of Object.entries(report.vulnerabilities)) {
+              for (const via of item.via ?? []) {
+                if (typeof via === 'object') normalized.push({
+                  package: name, severity: via.severity ?? item.severity ?? 'unknown',
+                  advisory: via.url ?? via.source ?? via.title ?? 'unknown', title: via.title ?? '',
+                  vulnerable_versions: via.range ?? '', patched_versions: via.fixAvailable ? 'fix available' : '',
+                  findings: item.range ? [{ version: item.range, paths: item.nodes ?? [] }] : []
+                });
+              }
+            }
+          }
+          const byPackage = new Map();
+          for (const item of normalized) {
+            const entry = byPackage.get(item.package) ?? { severities: new Set(), advisories: [] };
+            entry.severities.add(item.severity);
+            entry.advisories.push(item);
+            byPackage.set(item.package, entry);
+          }
+          console.log(JSON.stringify({
+            counts: report.metadata?.vulnerabilities ?? report.metadata?.audit ?? null,
+            packages: [...byPackage.entries()].map(([name, value]) => ({
+              package: name, severity: [...value.severities].sort(),
+              advisories: value.advisories
+            }))
+          }, null, 2));
+          const nodemailer = normalized.filter(item => item.package === 'nodemailer');
+          console.log('===== NODEMAILER ADVISORIES (EXACT) =====');
+          console.log(JSON.stringify(nodemailer, null, 2));
+          NODE
           if git diff --quiet origin/main HEAD -- package.json pnpm-workspace.yaml ':(glob)**/package.json'; then
             if [ "$audit_status" -ne 0 ]; then
               echo "::warning::Existing advisories are present in the dependency baseline; package manifests are unchanged by this infrastructure PR."
             else
-              echo "No high-severity dependency advisories."
+              echo "No dependency advisories reported."
             fi
-          else
-            if [ "$audit_status" -ne 0 ]; then
-              echo "::error::Package manifests changed and pnpm audit reported advisories."
-              exit "$audit_status"
-            fi
+          elif [ "$audit_status" -ne 0 ]; then
+            echo "::error::Package manifests changed and pnpm audit reported advisories."
+            exit "$audit_status"
           fi
+
+      - name: Upload generated lockfile and complete audit report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: dependency-audit-and-lockfile
+          path: |
+            pnpm-lock.yaml
+            artifacts/pnpm-audit.json
+          if-no-files-found: warn
+          retention-days: 30

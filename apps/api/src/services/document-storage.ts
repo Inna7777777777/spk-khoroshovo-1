@@ -117,7 +117,7 @@ async function s3Request(method: 'PUT'|'GET', key: string, bytes?: Buffer): Prom
   if (!response.ok) {
     const status = response.status;
     await response.body?.cancel().catch(() => undefined);
-    throw new Error(status === 403 ? 'S3_ACCESS_DENIED' : status === 412 ? 'S3_OBJECT_ALREADY_EXISTS' : `S3_REQUEST_FAILED_${status}`);
+    throw new Error(status === 403 ? 'S3_ACCESS_DENIED' : status === 412 ? 'S3_OBJECT_ALREADY_EXISTS_HTTP_412' : `S3_REQUEST_FAILED_${status}`);
   }
   if (method === 'GET') {
     const result = Buffer.from(await response.arrayBuffer());
