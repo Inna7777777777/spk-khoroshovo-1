@@ -79,7 +79,7 @@ RESTORE_REVOKED="$(restore_psql -At -c "SELECT count(*)::text || '|' || md5(COAL
 PROBE_ID="restore-immutability-probe-$(cat /proc/sys/kernel/random/uuid)"
 restore_psql -c "INSERT INTO public.audit_logs (id, action, entity) VALUES ('$PROBE_ID', 'RESTORE_IMMUTABILITY_PROBE', 'AuditLog')"
 restore_psql <<SQL
-DO \\$audit\\$
+DO \$audit\$
 DECLARE blocked boolean;
 BEGIN
   blocked := false;
@@ -101,6 +101,6 @@ BEGIN
   END;
   IF NOT blocked THEN RAISE EXCEPTION 'Audit TRUNCATE guard is missing'; END IF;
 END
-\\$audit\\$;
+\$audit\$;
 SQL
 echo "RESTORE_VERIFICATION_OK tables=$TABLES row_counts=identical audit_rows=identical revoked_sessions=identical audit_append_only=verified"
