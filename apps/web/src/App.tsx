@@ -314,6 +314,30 @@ type PersonalCabinetData = {
  infrastructureCharges?:CabinetCharge[];
  meetings?:Array<{id:string;title:string;startsAt:string;snapshots?:Array<{canVote:boolean;reasonCode?:string|null}>}>;
 };
+function StaffCompliancePanel() {
+ const [accepted,setAccepted]=useState<Record<string,boolean>>({});
+ const [records,setRecords]=useState<Array<{type:string;version:string;acceptedAt:string}>>([]);
+ const [loading,setLoading]=useState(true);
+ const [saving,setSaving]=useState<string|null>(null);
+ const [error,setError]=useState('');
+ const refresh=async()=>{try{setRecords(await api<Array<{type:string;version:string;acceptedAt:string}>>('privacy/staff-acknowledgements'));}catch(e){setError(e instanceof Error?e.message:'Не удалось загрузить подтверждения');}finally{setLoading(false);}};
+ useEffect(()=>{void refresh();},[]);
+ const docs=[
+  {type:'PDN_POLICY',title:'Порядок работы с персональными данными',version:'2026-12-v1',description:'Подтверждаю, что ознакомлен(а) с правилами доступа к персональным данным садоводов, членов СПК, работников и контрагентов. Обязуюсь использовать такие сведения только в пределах подтверждённых полномочий и служебной задачи, не копировать и не передавать их без законного основания, соблюдать меры защиты и сообщать об инцидентах.'},
+  {type:'CONFIDENTIALITY',title:'Обязательство о неразглашении',version:'2026-12-v1',description:'Обязуюсь сохранять конфиденциальность персональных данных, финансовых, договорных, технических и иных непубличных сведений СПК; не раскрывать их третьим лицам, не использовать в личных целях, не делать несанкционированные копии. Обязательство действует во время полномочий и после их прекращения в пределах, установленных законом.'},
+ ];
+ const save=async(type:string)=>{if(!accepted[type])return;setSaving(type);setError('');try{await api('privacy/staff-acknowledgements',{method:'POST',body:JSON.stringify({type,accepted:true})});setAccepted(v=>({...v,[type]:false}));await refresh();}catch(e){setError(e instanceof Error?e.message:'Не удалось сохранить подтверждение');}finally{setSaving(null);}};
+ return <Card title="Персональные данные и конфиденциальность" style={{marginTop:16}}>
+  <Alert type="info" showIcon message="Подтверждения принимает только сам пользователь в своём кабинете" description="Администратор не может поставить отметку за другого человека. Для подтверждения назначения на должность нужны обе действующие версии документов. Это подтверждение ознакомления и обязательства по защите данных, а не замена правового основания обработки персональных данных самим СПК."/>
+  {error&&<Alert type="error" showIcon message="Ошибка" description={error} style={{marginTop:12}}/>}
+  {loading?<Spin/>:docs.map(doc=>{const record=records.find(r=>r.type===doc.type&&r.version===doc.version);return <Card size="small" key={doc.type} style={{marginTop:12}} title={doc.title} extra={record?<Tag color="success">Принято {new Date(record.acceptedAt).toLocaleDateString('ru-RU')}</Tag>:<Tag color="warning">Не подтверждено</Tag>}>
+   <Paragraph>{doc.description}</Paragraph>
+   {!record&&<><Checkbox checked={!!accepted[doc.type]} onChange={e=>setAccepted(v=>({...v,[doc.type]:e.target.checked}))}>Я прочитал(а) текст, понял(а) его и подтверждаю лично.</Checkbox><div style={{marginTop:12}}><Button type="primary" disabled={!accepted[doc.type]} loading={saving===doc.type} onClick={()=>void save(doc.type)}>Подтвердить лично</Button></div></>}
+   <Text type="secondary">Редакция {doc.version}. Дата и факт подтверждения сохраняются в журнале действий.</Text>
+  </Card>;})}
+ </Card>;
+}
+
 function PersonalCabinet({title,path,member}:{title:string;path:string;member:boolean}) {
  const r=useResource<PersonalCabinetData>(path);
  if(r.loading)return <Spin size="large"/>;
@@ -323,6 +347,7 @@ function PersonalCabinet({title,path,member}:{title:string;path:string;member:bo
  const charges=[...(data.charges??[]),...(data.infrastructureCharges??[])];
  return <Space direction="vertical" size="large" style={{width:'100%'}}>
   <div><Title level={2}>{title}</Title><Paragraph type="secondary">{member?'Кабинет члена СПК: сведения о членстве, закреплённых правах, начислениях и собраниях.':'Кабинет правообладателя/пользователя, который пока не подтверждён как член СПК. Доступны сведения по своим участкам и начислениям за пользование инфраструктурой; права голоса нет.'}</Paragraph></div>
+  <StaffCompliancePanel/>
   {member&&<Card title="Членство в СПК"><List dataSource={data.memberships??[]} locale={{emptyText:'Подтверждённая запись о членстве не найдена'}} renderItem={m=><List.Item><List.Item.Meta title={m.status==='ACTIVE'?'Членство действует':m.status} description={'Принят: '+new Date(m.joinedAt).toLocaleDateString('ru-RU')+' · Основание: '+(m.protocolRef??'не указано')+(m.memberBookNo?' · Книжка № '+m.memberBookNo:'')}/></List.Item>}/></Card>}
   <Card title="Мои участки"><List dataSource={data.tenures} locale={{emptyText:'Нет подтверждённых записей о правах на участки'}} renderItem={t=><List.Item><List.Item.Meta title={'Участок № '+t.plot.plotNumber} description={'Статус: '+t.plot.status+' · Площадь: '+t.plot.areaSotka+' сот. · Вид записи: '+t.rightKind}/></List.Item>}/></Card>
   <Card title={member?'Мои начисления':'Начисления за инфраструктуру'}><List dataSource={charges} locale={{emptyText:'Начислений пока нет'}} renderItem={v=><List.Item><List.Item.Meta title={v.category+' · '+v.periodYm} description={'Сумма: '+Number(v.principalRub).toLocaleString('ru-RU')+' ₽ · Срок: '+new Date(v.dueDate).toLocaleDateString('ru-RU')}/></List.Item>}/></Card>
