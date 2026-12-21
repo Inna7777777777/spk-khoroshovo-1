@@ -8,7 +8,7 @@ import { appendAuditLog } from '@spk/audit';
 import { PrismaClient, type Prisma } from '@spk/db';
 import { ROLE_CODES, ROLE_PERMISSIONS, hasPermission, type RoleCode } from '@spk/permissions';
 import type { ChargeCategoryContract } from '@spk/contracts';
-import { authenticateSession, clearSessionCookie, issueSessionToken, setSessionCookie, tryAuthenticateSession, validateLoginPassword } from './middleware/session.js';
+import { authenticateSession, clearSessionCookie, issueSessionToken, revokeCurrentSession, setSessionCookie, tryAuthenticateSession, validateLoginPassword } from './middleware/session.js';
 import { requirePermission } from './services/authorization.js';
 import { generatePeriodCharges, accrueVerifiedElectricity, accrueChargePenalty, listCharges } from './services/billing.js';
 import { listCalendarEvents, createCalendarEvent } from './services/calendar.js';
@@ -870,8 +870,11 @@ app.post('/api/auth/login', async (request, reply) => {
 
 app.post('/api/auth/logout', async (request, reply) => {
   const current = await tryAuthenticateSession(prisma, request);
+  if (current && await revokeCurrentSession(prisma, request)) {
+    await appendAuditLog(prisma, { actorId: current.userId, action: 'AUTH_LOGOUT', entity: 'User', entityId: current.userId,
+      meta: { sessionRevoked: true, scope: 'CURRENT_SESSION' }, ip: request.ip });
+  }
   clearSessionCookie(reply);
-  if (current) await appendAuditLog(prisma, { actorId: current.userId, action: 'AUTH_LOGOUT', entity: 'User', entityId: current.userId, ip: request.ip });
   return { success: true };
 });
 
