@@ -592,7 +592,7 @@ app.post('/api/privacy/consents', async (request, reply) => {
   const current = actor(request);
   const input = body<{ operatorKind?: string; purposeId?: string; confirmed?: boolean }>(request);
   if (!validConsentOperatorKind(input.operatorKind) || typeof input.purposeId !== 'string' || input.confirmed !== true) return reply.code(422).send({ error: 'CONSENT_CONFIRMATION_REQUIRED' });
-  const purpose = await prisma.consentPurpose.findFirst({ where: { id: input.purposeId, operatorKind: input.operatorKind, status: 'ACTIVE', operator: { is: { status: 'ACTIVE' } } }, include: { operator: true } });
+  const purpose = await prisma.consentPurpose.findFirst({ where: { id: input.purposeId, operatorKind: input.operatorKind, status: 'ACTIVE', simpleElectronicAllowed: true, operator: { is: { status: 'ACTIVE' } } }, include: { operator: true } });
   if (!purpose) return reply.code(409).send({ error: 'CONSENT_PURPOSE_NOT_AVAILABLE' });
   const subject = await prisma.user.findUnique({ where: { id: current.userId }, select: { id: true, fullName: true } });
   if (!subject) return reply.code(401).send({ error: 'UNAUTHENTICATED' });
