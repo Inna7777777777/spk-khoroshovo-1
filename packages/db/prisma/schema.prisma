@@ -9,7 +9,6 @@ datasource db {
 
 enum ConsentOperatorKind {
   SPK
-  SNT
 }
 
 enum ConsentConfigStatus {
@@ -797,7 +796,7 @@ model RevokedSession {
 }
 
 
-/// Separate operator profiles for a consumer cooperative and an independent gardening partnership.
+/// Operator profile for the SPK «Хорошово-1».
 model ConsentOperatorProfile {
   id                  String              @id @default(cuid())
   operatorKind        ConsentOperatorKind @unique
