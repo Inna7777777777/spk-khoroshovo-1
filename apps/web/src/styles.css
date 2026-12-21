@@ -4655,3 +4655,66 @@ html[data-contrast="high"] #root .portal-shell .ant-menu-dark .ant-menu-item-sel
   border-inline-start:4px solid var(--ochre-500);
 }
 html[data-contrast="high"] .community-reply { border:2px solid var(--turquoise-900)!important; }
+
+
+/* Normalize every legacy public/SPK alias to the two-colour brand. */
+:root {
+  --pub-paper:var(--surface);
+  --pub-card:var(--surface-card);
+  --pub-pine:var(--turquoise-950);
+  --pub-pine-2:var(--turquoise-900);
+  --pub-forest:var(--turquoise-950);
+  --pub-green:var(--turquoise-700);
+  --pub-green-bright:var(--turquoise-600);
+  --pub-teal:var(--turquoise-700);
+  --pub-indigo:var(--turquoise-800);
+  --pub-clay:var(--ochre-700);
+  --pub-gold:var(--ochre-500);
+  --pub-sand:var(--ochre-100);
+  --pub-ink:var(--ink);
+  --pub-muted:var(--ink-muted);
+  --pub-line:var(--turquoise-200);
+  --pub-border:var(--turquoise-200);
+  --spk-paper:var(--surface);
+  --spk-ink:var(--ink);
+  --spk-muted:var(--ink-muted);
+  --spk-border:var(--turquoise-200);
+  --spk-turquoise:var(--turquoise-700);
+  --spk-turquoise-deep:var(--turquoise-950);
+  --spk-turquoise-soft:var(--turquoise-100);
+  --spk-turquoise-dark:var(--turquoise-900);
+  --spk-ochre:var(--ochre-500);
+  --spk-ochre-deep:var(--ochre-900);
+  --spk-ochre-soft:var(--ochre-100);
+  --spk-gold:var(--ochre-600);
+}
+#root .public-landing {
+  --pub-paper:var(--surface)!important;
+  --pub-card:var(--surface-card)!important;
+  --pub-pine:var(--turquoise-950)!important;
+  --pub-pine-2:var(--turquoise-900)!important;
+  --pub-forest:var(--turquoise-950)!important;
+  --pub-green:var(--turquoise-700)!important;
+  --pub-green-bright:var(--turquoise-600)!important;
+  --pub-teal:var(--turquoise-700)!important;
+  --pub-indigo:var(--turquoise-800)!important;
+  --pub-clay:var(--ochre-700)!important;
+  --pub-gold:var(--ochre-500)!important;
+  --pub-sand:var(--ochre-100)!important;
+  --pub-ink:var(--ink)!important;
+  --pub-muted:var(--ink-muted)!important;
+  --pub-line:var(--turquoise-200)!important;
+  --pub-border:var(--turquoise-200)!important;
+  --spk-paper:var(--surface)!important;
+  --spk-ink:var(--ink)!important;
+  --spk-muted:var(--ink-muted)!important;
+  --spk-border:var(--turquoise-200)!important;
+  --spk-turquoise:var(--turquoise-700)!important;
+  --spk-turquoise-deep:var(--turquoise-950)!important;
+  --spk-turquoise-soft:var(--turquoise-100)!important;
+  --spk-turquoise-dark:var(--turquoise-900)!important;
+  --spk-ochre:var(--ochre-500)!important;
+  --spk-ochre-deep:var(--ochre-900)!important;
+  --spk-ochre-soft:var(--ochre-100)!important;
+  --spk-gold:var(--ochre-600)!important;
+}
