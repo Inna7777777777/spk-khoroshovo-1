@@ -113,7 +113,7 @@ export async function authenticateSession(db: PrismaClient, request: FastifyRequ
       memberships: { where: { status: 'ACTIVE' }, select: { id: true }, take: 1 },
     },
   });
-  if (!user || user.roles.length === 0) throw new Error('UNAUTHENTICATED');
+  if (!user || (user.roles.length === 0 && user.roleAppointments.length === 0)) throw new Error('UNAUTHENTICATED');
   const reviewedAdminAppointment = await db.roleAppointment.count({ where: { role: 'ADMIN', status: { in: ['APPROVED', 'REVOKED'] } } }) > 0;
   const appointmentRequired = new Set<RoleCode>(['CHAIRMAN', 'BOARD', 'ACCOUNTANT', 'AUDITOR', ...(reviewedAdminAppointment ? ['ADMIN' as RoleCode] : [])]);
   const confirmedRoles = new Set(user.roleAppointments.map((item) => item.role));
