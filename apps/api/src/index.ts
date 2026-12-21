@@ -255,6 +255,7 @@ app.post('/api/admin/role-appointments/:appointmentId/:decision', async (request
     if (!row) return { error: 'ROLE_APPOINTMENT_NOT_FOUND' as const };
     if (row.status !== 'PENDING' && !(decision === 'revoke' && row.status === 'APPROVED')) return { error: 'ROLE_APPOINTMENT_NOT_PENDING' as const };
     if (decision === 'revoke' && row.role === 'ADMIN') return { error: 'ADMIN_TRANSFER_REQUIRED' as const };
+    if (decision === 'revoke' && row.role === 'ADMIN') return { error: 'ADMIN_TRANSFER_REQUIRED' as const };
     if (decision === 'approve' && row.role === 'CHAIRMAN') {
       const conflict = await tx.roleAppointment.findFirst({ where: {
         role: 'CHAIRMAN', status: 'APPROVED', userId: { not: row.userId },
@@ -383,7 +384,7 @@ app.post('/api/admin/users', async (request, reply) => {
       password.length < 12 || password.length > 128 || !roles.length ||
       roles.some(role => !ROLE_CODES.includes(role)) || !activeRole ||
       !ROLE_CODES.includes(activeRole) || !roles.includes(activeRole) ||
-      roles.some(role => APPOINTMENT_ROLES.has(role))) {
+      roles.some(role => APPOINTMENT_ROLES.has(role) || role === 'GARDENER_MEMBER')) {
     return reply.code(400).send({ error: 'INVALID_ADMIN_USER_INPUT' });
   }
   try {
