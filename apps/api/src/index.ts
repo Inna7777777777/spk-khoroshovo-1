@@ -10,7 +10,6 @@ import { ROLE_CODES, ROLE_PERMISSIONS, hasPermission, type RoleCode } from '@spk
 import type { ChargeCategoryContract } from '@spk/contracts';
 import { authenticateSession, clearSessionCookie, issueSessionToken, setSessionCookie, tryAuthenticateSession, validateLoginPassword } from './middleware/session.js';
 import { requirePermission } from './services/authorization.js';
-import { randomUUID as roleAppointmentId } from 'node:crypto';
 import { generatePeriodCharges, accrueVerifiedElectricity, accrueChargePenalty, listCharges } from './services/billing.js';
 import { listCalendarEvents, createCalendarEvent } from './services/calendar.js';
 import { listChannelMessages, createChannelMessage, moderateChannelMessage } from './services/chat.js';
@@ -240,7 +239,7 @@ app.post('/api/admin/role-appointments', async (request, reply) => {
   const pending = await prisma.roleAppointment.findFirst({ where: { userId: input.userId, role, status: 'PENDING' } });
   if (pending) return reply.code(409).send({ error: 'ROLE_APPOINTMENT_ALREADY_PENDING' });
   const row = await prisma.roleAppointment.create({ data: {
-    id: roleAppointmentId(), userId: input.userId, role, basisDocument, protocolDate, validFrom, validTo,
+    id: randomUUID(), userId: input.userId, role, basisDocument, protocolDate, validFrom, validTo,
   } });
   await appendAuditLog(prisma, { actorId: actor(request).userId, action: 'ROLE_APPOINTMENT_SUBMITTED', entity: 'RoleAppointment', entityId: row.id,
     meta: { userId: input.userId, role, basisDocument, protocolDate: protocolDate.toISOString(), validFrom: validFrom.toISOString(), validTo: validTo.toISOString() }, ip: request.ip });
