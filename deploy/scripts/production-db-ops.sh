@@ -228,7 +228,7 @@ PY
   local minio_ids=()
   while IFS= read -r container_id; do
     [[ -n "$container_id" ]] && minio_ids+=("$container_id")
-  done < <(docker ps -a --format '{{.ID}} {{.Image}} {{.Names}}' | awk 'tolower($2) ~ /minio/ || tolower($3) ~ /minio/ {print $1}')
+  done < <(docker ps -a --format '{{.ID}} {{.Image}} {{.Names}}' | awk '(tolower($2) ~ /minio/ || tolower($3) ~ /minio/) && tolower($3) !~ /^spk-backup-minio-local/ {print $1}')
   for container_id in "${minio_ids[@]}"; do
     docker start "$container_id" >/dev/null 2>&1 || true
   done
@@ -277,16 +277,39 @@ PY
         chmod 700 "$data_dir" "$mc_config_dir"
       fi
     fi
+    local S3_PORT="$port"
+    local console_port=9001
+    local minio_container="spk-backup-minio-local-${S3_PORT}-uid$(id -u)"
+    [[ "$S3_PORT" == 9001 ]] && console_port=9002
+    print_minio_diagnostics() {
+      echo "Temporary MinIO diagnostics: docker ps -a" >&2
+      docker ps -a --format 'table {{.ID}}\\t{{.Image}}\\t{{.Names}}\\t{{.Status}}\\t{{.Ports}}' >&2 || true
+      echo "Temporary MinIO diagnostics: last 40 container log lines" >&2
+      docker logs --tail 40 "$minio_container" 2>&1 | python3 -c '
+import os
+import sys
+content = sys.stdin.read()
+for key in ("BACKUP_S3_SECRET_ACCESS_KEY", "BACKUP_S3_ACCESS_KEY_ID"):
+    secret = os.environ.get(key)
+    if secret:
+        content = content.replace(secret, "[REDACTED]")
+sys.stdout.write(content)
+' >&2 || true
+    }
     export MINIO_ROOT_USER="$BACKUP_S3_ACCESS_KEY_ID"
     export MINIO_ROOT_PASSWORD="$BACKUP_S3_SECRET_ACCESS_KEY"
-    if docker container inspect spk-backup-minio-local >/dev/null 2>&1; then
-      docker start spk-backup-minio-local >/dev/null 2>&1 || true
+    if docker container inspect "$minio_container" >/dev/null 2>&1; then
+      docker start "$minio_container" >/dev/null 2>&1 || true
     else
-      local console_port=9001
-      [[ "$port" == 9001 ]] && console_port=9002
-      docker run -d --name spk-backup-minio-local --restart unless-stopped --network host \
-        -e MINIO_ROOT_USER -e MINIO_ROOT_PASSWORD -v "$data_dir:/data" \
-        netvark/minio:latest server /data --address ":$port" --console-address ":$console_port" >/dev/null
+      if ! docker run -d --name "$minio_container" --restart unless-stopped --network host \\
+          --user "$(id -u):$(id -g)" \\
+          -e MINIO_ROOT_USER -e MINIO_ROOT_PASSWORD -v "$data_dir:/data" \\
+          netvark/minio:latest server /data --address "127.0.0.1:${S3_PORT}" --console-address "127.0.0.1:${console_port}" >/dev/null; then
+        unset MINIO_ROOT_USER MINIO_ROOT_PASSWORD
+        print_minio_diagnostics
+        echo "Temporary MinIO container could not be started." >&2
+        return 1
+      fi
     fi
     unset MINIO_ROOT_USER MINIO_ROOT_PASSWORD
   fi
@@ -308,7 +331,11 @@ PY
     then ready=1; break; fi
     sleep 2
   done
-  [[ "$ready" == 1 ]] || { echo "Local MinIO did not become ready on the selected port." >&2; return 1; }
+  if [[ "$ready" != 1 ]]; then
+    echo "Local MinIO did not become ready on the selected port." >&2
+    print_minio_diagnostics
+    return 1
+  fi
 
   # MC_HOST passes credentials through the container environment, not its arguments.
   export MC_CONFIG_DIR="$mc_config_dir"
