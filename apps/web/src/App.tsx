@@ -364,6 +364,7 @@ function RoleRequestPanel({onPendingChange}:{onPendingChange:(pending:boolean)=>
  const [loading,setLoading]=useState(true);const [saving,setSaving]=useState(false);const [error,setError]=useState('');
  const [form]=Form.useForm();
  const labels:Record<string,string>={CHAIRMAN:'Председатель',BOARD:'Член Правления',ACCOUNTANT:'Бухгалтер',AUDITOR:'Член ревизионной комиссии / ревизор'};
+ const statusLabels:Record<string,string>={PENDING:'Ожидает проверки',APPROVED:'Подтверждено',REJECTED:'Отклонено',REVOKED:'Отозвано'};
  const refresh=async()=>{try{const data=await api<typeof rows>('role-appointments/mine');setRows(data);onPendingChange(data.some(item=>item.status==='PENDING'));}catch(e){setError(e instanceof Error?e.message:'Не удалось загрузить мои заявки');}finally{setLoading(false);}};
  useEffect(()=>{void refresh();},[]);
  const submit=async(values:{role:string;basisDocument:string;protocolDate:string;validFrom:string;validTo:string})=>{
@@ -384,7 +385,7 @@ function RoleRequestPanel({onPendingChange}:{onPendingChange:(pending:boolean)=>
    <Button type="primary" htmlType="submit" loading={saving}>Отправить на проверку</Button>
   </Form>
   <Typography.Title level={5} style={{marginTop:20}}>История моих заявок</Typography.Title>
-  {loading?<Spin/>:<List dataSource={rows} locale={{emptyText:'Заявок пока нет'}} renderItem={item=><List.Item><List.Item.Meta title={labels[item.role]??item.role} description={item.status+' · '+item.basisDocument+' · '+item.validFrom+' — '+item.validTo}/></List.Item>}/>}
+  {loading?<Spin/>:<List dataSource={rows} locale={{emptyText:'Заявок пока нет'}} renderItem={item=><List.Item><List.Item.Meta title={labels[item.role]??item.role} description={(statusLabels[item.status]??item.status)+' · '+item.basisDocument+' · '+new Date(item.validFrom).toLocaleDateString('ru-RU')+' — '+new Date(item.validTo).toLocaleDateString('ru-RU')}/></List.Item>}/>}
  </Card>;
 }
 
