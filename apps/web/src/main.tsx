@@ -37,7 +37,7 @@ const application = (
         Menu: { itemSelectedBg: '#F5E6C8', itemSelectedColor: '#0A3D42', itemHoverColor: '#1A7A82' },
         Tabs: { itemSelectedColor: '#1A7A82', itemHoverColor: '#2A9AA3', inkBarColor: '#D4A03C' }
       }
-    }><App /></ConfigProvider>
+    }}><App /></ConfigProvider>
   </React.StrictMode>
 );
 
