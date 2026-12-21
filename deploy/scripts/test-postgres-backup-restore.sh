@@ -34,6 +34,21 @@ source_psql() {
   if [[ -n "$SOURCE_URL" ]]; then psql "$SOURCE_URL" -X -v ON_ERROR_STOP=1 "$@"
   else PGDATABASE="$SOURCE_DB" psql -X -v ON_ERROR_STOP=1 "$@"; fi
 }
+# Seed explicit test-only audit and revoked-session rows in the disposable source
+# database so the restore check proves preservation of non-empty records.
+SEED_USER="ci-restore-user-$(cat /proc/sys/kernel/random/uuid)"
+SEED_SESSION="ci-restore-revoked-session-$(cat /proc/sys/kernel/random/uuid)"
+SEED_AUDIT="ci-restore-audit-$(cat /proc/sys/kernel/random/uuid)"
+source_psql <<SQL
+INSERT INTO "User" (id, phone, "fullName", "passwordHash")
+VALUES ('$SEED_USER', '$SEED_USER', 'CI restore probe', 'not-a-login-hash');
+INSERT INTO "RevokedSession" (id, "userId", "revokedAt")
+VALUES ('$SEED_SESSION', '$SEED_USER', now());
+INSERT INTO public.audit_logs (id, action, entity, "entityId")
+VALUES ('$SEED_AUDIT', 'CI_BACKUP_RESTORE_PROBE', 'RevokedSession', '$SEED_SESSION');
+SQL
+echo "RESTORE_SOURCE_SEED_OK audit_rows=1 revoked_sessions=1"
+
 source_psql -c "CREATE DATABASE \"$RESTORE_DB\" TEMPLATE template0"
 
 if [[ -n "$SOURCE_URL" ]]; then
