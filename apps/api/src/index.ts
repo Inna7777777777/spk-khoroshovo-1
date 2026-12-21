@@ -260,16 +260,25 @@ app.post('/api/role-appointments/mine', async (request, reply) => {
       !protocolDate || !validFrom || !validTo || validTo < validFrom || protocolDate > validFrom || protocolDate > new Date()) {
     return reply.code(400).send({ error: 'INVALID_ROLE_APPOINTMENT_INPUT' });
   }
-  const pending = await prisma.roleAppointment.findFirst({ where: { userId: current.userId, role, status: 'PENDING' }, select: { id: true } });
-  if (pending) return reply.code(409).send({ error: 'ROLE_APPOINTMENT_ALREADY_PENDING' });
-  const row = await prisma.$transaction(async tx => {
-    const created = await tx.roleAppointment.create({ data: {
-      id: randomUUID(), userId: current.userId, role, basisDocument, protocolDate, validFrom, validTo,
-    } });
-    await appendAuditLog(tx, { actorId: current.userId, action: 'ROLE_APPOINTMENT_SELF_SUBMITTED', entity: 'RoleAppointment', entityId: created.id,
-      meta: { role, basisDocument, protocolDate: protocolDate.toISOString(), validFrom: validFrom.toISOString(), validTo: validTo.toISOString() }, ip: request.ip });
-    return created;
-  });
+  let row;
+  try {
+    row = await prisma.$transaction(async tx => {
+      await tx.$queryRaw`SELECT pg_advisory_xact_lock(817237, hashtext(${current.userId + ':' + role}))`;
+      const pending = await tx.roleAppointment.findFirst({ where: { userId: current.userId, role, status: 'PENDING' }, select: { id: true } });
+      if (pending) return null;
+      const created = await tx.roleAppointment.create({ data: {
+        id: randomUUID(), userId: current.userId, role, basisDocument, protocolDate, validFrom, validTo,
+      } });
+      await appendAuditLog(tx, { actorId: current.userId, action: 'ROLE_APPOINTMENT_SELF_SUBMITTED', entity: 'RoleAppointment', entityId: created.id,
+        meta: { role, basisDocument, protocolDate: protocolDate.toISOString(), validFrom: validFrom.toISOString(), validTo: validTo.toISOString() }, ip: request.ip });
+      return created;
+    });
+  } catch (error) {
+    const code = error && typeof error === 'object' && 'code' in error ? String(error.code) : '';
+    if (code === 'P2002' || code === 'P2004') return reply.code(409).send({ error: 'ROLE_APPOINTMENT_ALREADY_PENDING' });
+    throw error;
+  }
+  if (!row) return reply.code(409).send({ error: 'ROLE_APPOINTMENT_ALREADY_PENDING' });
   return reply.code(201).send(row);
 });
 
@@ -443,7 +452,10 @@ app.post('/api/admin/role-appointments', async (request, reply) => {
       !protocolDate || !validFrom || !validTo || validTo < validFrom || protocolDate > validFrom) {
     return reply.code(400).send({ error: 'INVALID_ROLE_APPOINTMENT_INPUT' });
   }
-  const result = await prisma.$transaction(async tx => {
+  let result;
+  try {
+    result = await prisma.$transaction(async tx => {
+    await tx.$queryRaw`SELECT pg_advisory_xact_lock(817237, hashtext(${input.userId! + ':' + role}))`;
     const target = await tx.user.findUnique({ where: { id: input.userId! }, select: { id: true } });
     if (!target) return { error: 'USER_NOT_FOUND' as const };
     const pending = await tx.roleAppointment.findFirst({ where: { userId: input.userId!, role, status: 'PENDING' }, select: { id: true } });
@@ -454,7 +466,12 @@ app.post('/api/admin/role-appointments', async (request, reply) => {
     await appendAuditLog(tx, { actorId: actor(request).userId, action: 'ROLE_APPOINTMENT_SUBMITTED', entity: 'RoleAppointment', entityId: row.id,
       meta: { userId: input.userId, role, basisDocument, protocolDate: protocolDate.toISOString(), validFrom: validFrom.toISOString(), validTo: validTo.toISOString() }, ip: request.ip });
     return { row };
-  });
+    });
+  } catch (error) {
+    const code = error && typeof error === 'object' && 'code' in error ? String(error.code) : '';
+    if (code === 'P2002' || code === 'P2004') return reply.code(409).send({ error: 'ROLE_APPOINTMENT_ALREADY_PENDING' });
+    throw error;
+  }
   if ('error' in result) return reply.code(result.error === 'USER_NOT_FOUND' ? 404 : 409).send({ error: result.error });
   return reply.code(201).send(result.row);
 });
