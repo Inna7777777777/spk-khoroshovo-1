@@ -319,33 +319,42 @@ jobs:
             /images/Cartina.png
             /images/meadow-bright.webp
           )
-          for base in http://127.0.0.1 https://153-51-190-90.sslip.io; do
-            echo "LIVE_SITE_CHECK base=$base"
-            for endpoint in /api/health /api/ready /api/public/landing; do
-              code="$(curl --silent --show-error --location --max-time 25 --output "$tmp/response" --write-out '%{http_code}' "$base$endpoint")"
-              test "$code" = 200 || { echo "LIVE_ENDPOINT_FAILED url=$base$endpoint status=$code" >&2; exit 1; }
-              if [[ "$endpoint" == "/api/public/landing" ]]; then
-                jq -e . "$tmp/response" >/dev/null
-                mapfile -t landing_images < <(jq -r '[.. | strings | select(test("\\.(png|jpe?g|webp|gif|svg)([?#].*)?$"; "i"))] | unique[]?' "$tmp/response")
-                for image in "${landing_images[@]}"; do
-                  case "$image" in
-                    http://*|https://*) image_url="$image" ;;
-                    /*) image_url="$base$image" ;;
-                    *) image_url="$base/$image" ;;
-                  esac
-                  curl --silent --show-error --fail --location --max-time 25 "$image_url" -o /dev/null || {
-                    echo "LANDING_IMAGE_FAILED url=$image_url" >&2; exit 1;
-                  }
-                done
-              fi
-              echo "LIVE_ENDPOINT_OK url=$base$endpoint status=$code"
-            done
-            for path in "${image_paths[@]}"; do
-              curl --silent --show-error --fail --location --max-time 25 "$base$path" -o /dev/null || {
-                echo "STATIC_IMAGE_FAILED url=$base$path" >&2; exit 1;
-              }
-              echo "STATIC_IMAGE_OK url=$base$path"
-            done
+          local_base=http://127.0.0.1
+          public_base=https://153-51-190-90.sslip.io
+          echo "LIVE_SITE_CHECK base=$local_base (HTTP listener / redirect)"
+          for endpoint in /api/health /api/ready /api/public/landing; do
+            code="$(curl --silent --show-error --max-time 25 --output "$tmp/response" --write-out '%{http_code}' "$local_base$endpoint")"
+            case "$code" in
+              200|301|302|307|308) echo "LOCAL_ENDPOINT_OK url=$local_base$endpoint status=$code" ;;
+              *) echo "LOCAL_ENDPOINT_FAILED url=$local_base$endpoint status=$code" >&2; exit 1 ;;
+            esac
+          done
+
+          echo "LIVE_SITE_CHECK base=$public_base"
+          for endpoint in /api/health /api/ready /api/public/landing; do
+            code="$(curl --silent --show-error --location --max-time 25 --output "$tmp/response" --write-out '%{http_code}' "$public_base$endpoint")"
+            test "$code" = 200 || { echo "LIVE_ENDPOINT_FAILED url=$public_base$endpoint status=$code" >&2; exit 1; }
+            if [[ "$endpoint" == "/api/public/landing" ]]; then
+              jq -e . "$tmp/response" >/dev/null
+              mapfile -t landing_images < <(jq -r '[.. | strings | select(test("\\.(png|jpe?g|webp|gif|svg)([?#].*)?$"; "i"))] | unique[]?' "$tmp/response")
+              for image in "${landing_images[@]}"; do
+                case "$image" in
+                  http://*|https://*) image_url="$image" ;;
+                  /*) image_url="$public_base$image" ;;
+                  *) image_url="$public_base/$image" ;;
+                esac
+                curl --silent --show-error --fail --location --max-time 25 "$image_url" -o /dev/null || {
+                  echo "LANDING_IMAGE_FAILED url=$image_url" >&2; exit 1;
+                }
+              done
+            fi
+            echo "LIVE_ENDPOINT_OK url=$public_base$endpoint status=$code"
+          done
+          for path in "${image_paths[@]}"; do
+            curl --silent --show-error --fail --location --max-time 25 "$public_base$path" -o /dev/null || {
+              echo "STATIC_IMAGE_FAILED url=$public_base$path" >&2; exit 1;
+            }
+            echo "STATIC_IMAGE_OK url=$public_base$path"
           done
           echo "LIVE_SITE_READ_ONLY_CHECK_OK"
           REMOTE_CHECK
