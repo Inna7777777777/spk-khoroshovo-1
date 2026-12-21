@@ -77,7 +77,7 @@ test('webhook receiver accepts event payload with no credentials or extra person
   const result = await sendExternalNotification({ event: 'registration.submitted', entityId: 'request-123', summary: 'Заявка подана; телефон +79990000000' });
   assert.deepEqual(result, [{ channel: 'webhook', status: 'sent' }]);
   assert.match(receivedWebhook, /registration\.submitted/);
-  assert.doesNotMatch(receivedWebhook, /\+79990000000|test-secret/);
+  assert.doesNotMatch(receivedWebhook, /79990000000|test-secret|member@example\\.org/);
 });
 
 test('webhook receiver refusal and timeout are reported without throwing', async () => {
