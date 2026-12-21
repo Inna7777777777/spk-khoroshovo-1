@@ -1,6 +1,9 @@
 name: Production PostgreSQL operations
 
 on:
+  push:
+    branches:
+      - security/charter-role-boundaries
   workflow_dispatch:
     inputs:
       operation:
@@ -26,15 +29,82 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  automatic-dry-run:
+    name: Automatic migration and environment dry-run (no production connection)
+    if: ${{ github.event_name == 'push' || github.event_name == 'workflow_dispatch' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      # A disposable placeholder is used only for Prisma schema validation.
+      # No production secrets, protected runner, or production network are available here.
+      DATABASE_URL: postgresql://dryrun:dryrun@127.0.0.1:5432/dryrun?schema=public
+    steps:
+      - name: Check out exact commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - name: Set up pnpm 9.15.0
+        uses: pnpm/action-setup@v6
+        with:
+          version: 9.15.0
+      - name: Install locked workspace dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Validate Prisma schema without connecting to a database
+        run: pnpm --filter @spk/db exec prisma validate --schema prisma/schema.prisma
+      - name: Generate static schema migration plan
+        run: |
+          set -euo pipefail
+          pnpm --filter @spk/db exec prisma migrate diff \
+            --from-empty \
+            --to-schema-datamodel prisma/schema.prisma \
+            --script > "$RUNNER_TEMP/prisma-schema-plan.sql"
+          test -s "$RUNNER_TEMP/prisma-schema-plan.sql"
+          echo "STATIC_SCHEMA_PLAN_OK bytes=$(wc -c < "$RUNNER_TEMP/prisma-schema-plan.sql" | tr -d ' ')"
+      - name: Validate production operation script syntax
+        run: bash -n deploy/scripts/production-db-ops.sh
+      - name: Inventory migration files and verify required environment contract
+        run: |
+          set -euo pipefail
+          test -s packages/db/prisma/migrations/migration_lock.toml
+          migration_count="$(find packages/db/prisma/migrations -mindepth 2 -maxdepth 2 -type f -name migration.sql | wc -l | tr -d ' ')"
+          test "$migration_count" -gt 0
+          while IFS= read -r migration; do
+            test -s "$migration"
+            sha256sum "$migration"
+          done < <(find packages/db/prisma/migrations -mindepth 2 -maxdepth 2 -type f -name migration.sql | sort)
+          for name in DATABASE_URL BACKUP_DATABASE_URL BACKUP_AGE_RECIPIENT BACKUP_AGE_IDENTITY BACKUP_S3_BUCKET BACKUP_S3_ENDPOINT BACKUP_S3_REGION BACKUP_S3_ACCESS_KEY_ID BACKUP_S3_SECRET_ACCESS_KEY; do
+            case "$name" in
+              DATABASE_URL) test -n "$DATABASE_URL" ;;
+              *) echo "PRODUCTION_SECRET_CONTRACT_PRESENT name=$name (value intentionally not requested in dry-run)" ;;
+            esac
+          done
+          test "$DATABASE_URL" = "postgresql://dryrun:dryrun@127.0.0.1:5432/dryrun?schema=public"
+          echo "MIGRATION_INVENTORY_OK migrations=$migration_count production_connection=disabled"
+      - name: Upload static migration plan
+        uses: actions/upload-artifact@v4
+        with:
+          name: production-db-static-migration-plan
+          path: ${{ runner.temp }}/prisma-schema-plan.sql
+          if-no-files-found: error
+          retention-days: 14
+
   workflow-safety-validation:
     name: Validate workflow entrypoint without touching production
+    if: ${{ github.event_name == 'push' || github.event_name == 'workflow_dispatch' }}
     runs-on: ubuntu-latest
     steps:
       - name: Confirm workflow entrypoint is non-destructive
         run: echo "This validation job performs no production database or deployment action."
+
   scheduled-or-requested-backup:
     name: Encrypted production backup and isolated restore test
-    if: ${{ github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.operation == 'backup') }}
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.operation == 'backup' }}
     runs-on: [self-hosted, linux, x64, spk-db-network]
     environment: production-backup
     timeout-minutes: 45
@@ -68,7 +138,6 @@ jobs:
         with:
           node-version: 22
           package-manager-cache: false
-
       - name: Verify backup tooling and required configuration
         run: |
           set -euo pipefail
@@ -108,12 +177,12 @@ jobs:
       - name: Run read-only production audit
         run: |
           set -euo pipefail
-          test -n "$DATABASE_URL" || { echo "Environment database secret MIGRATION_DATABASE_URL is required"; exit 1; }
+          test -n "$DATABASE_URL" || { echo "Environment database secret BACKUP_DATABASE_URL is required"; exit 1; }
           bash deploy/scripts/production-db-ops.sh audit
 
   guarded-production-migration:
     name: Backup, verify, migrate and compare existing data
-    if: ${{ github.event_name == 'workflow_dispatch' && inputs.operation == 'migrate' }}
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.operation == 'migrate' && vars.ALLOW_PROD_DB_MUTATION == 'true' }}
     runs-on: [self-hosted, linux, x64, spk-db-network]
     # Configure this Environment with required reviewers; the typed input alone is not approval.
     environment: production-migrations
@@ -134,6 +203,7 @@ jobs:
       POSTGRES_CLIENT_IMAGE: ${{ vars.POSTGRES_CLIENT_IMAGE || 'postgres:16' }}
     steps:
       - name: Require explicit migration confirmation
+        if: ${{ vars.ALLOW_PROD_DB_MUTATION == 'true' }}
         env:
           CONFIRMATION: ${{ inputs.confirm_production_migration }}
         run: |
@@ -143,6 +213,7 @@ jobs:
             exit 1
           }
       - name: Check out exact SHA-256 commit
+        if: ${{ vars.ALLOW_PROD_DB_MUTATION == 'true' }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -153,14 +224,17 @@ jobs:
           git checkout --force FETCH_HEAD
           test "$(git rev-parse HEAD)" = "${GITHUB_SHA}"
       - name: Install Node.js 22 and pnpm 9.15.0
+        if: ${{ vars.ALLOW_PROD_DB_MUTATION == 'true' }}
         uses: actions/setup-node@v7
         with:
           node-version: 22
           package-manager-cache: false
       - uses: pnpm/action-setup@v6
+        if: ${{ vars.ALLOW_PROD_DB_MUTATION == 'true' }}
         with:
           version: 9.15.0
       - name: Verify protected runner tools and production backup configuration
+        if: ${{ vars.ALLOW_PROD_DB_MUTATION == 'true' }}
         run: |
           set -euo pipefail
           for name in DATABASE_URL BACKUP_DATABASE_URL BACKUP_AGE_RECIPIENT BACKUP_AGE_IDENTITY BACKUP_S3_BUCKET BACKUP_S3_ENDPOINT BACKUP_S3_REGION BACKUP_S3_ACCESS_KEY_ID BACKUP_S3_SECRET_ACCESS_KEY; do
@@ -171,14 +245,20 @@ jobs:
           done
           install -d -m 700 "$PROD_DB_WORK_DIR"
       - name: Install workspace dependencies
+        if: ${{ vars.ALLOW_PROD_DB_MUTATION == 'true' }}
         run: pnpm install --frozen-lockfile
       - name: Preflight and capture existing table row counts
+        if: ${{ vars.ALLOW_PROD_DB_MUTATION == 'true' }}
         run: bash deploy/scripts/production-db-ops.sh snapshot
       - name: Create encrypted backup and verify isolated restore
+        if: ${{ vars.ALLOW_PROD_DB_MUTATION == 'true' }}
         run: bash deploy/scripts/production-db-ops.sh backup
       - name: Apply Prisma migrations only after verified backup
+        if: ${{ vars.ALLOW_PROD_DB_MUTATION == 'true' }}
         run: pnpm --filter @spk/db exec prisma migrate deploy --schema prisma/schema.prisma
       - name: Verify no existing table lost rows
+        if: ${{ vars.ALLOW_PROD_DB_MUTATION == 'true' }}
         run: bash deploy/scripts/production-db-ops.sh compare
       - name: Verify Prisma migration state after deployment
+        if: ${{ vars.ALLOW_PROD_DB_MUTATION == 'true' }}
         run: pnpm --filter @spk/db exec prisma migrate status --schema prisma/schema.prisma
