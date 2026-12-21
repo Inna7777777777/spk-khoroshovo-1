@@ -3,7 +3,6 @@ import { Alert, Button, Card, message, Modal, Progress, Segmented, Skeleton, Spa
 import { BUDGET_PERIODS, calculateBudgetPeriod, dataAdapter, isValidAccessPointCoordinates, type AccessPoint, type BudgetPeriod, type BudgetPeriodId } from '../lib/dataAdapter';
 import PublicCalendarRadio from './PublicCalendarRadio';
 import SiteContacts from './SiteContacts';
-import GateCameras from './GateCameras';
 import MoscowClock from './MoscowClock';
 import PublicCommunity from './PublicCommunity';
 import {
@@ -723,7 +722,18 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
     </section>
 
     <section className="public-section public-reveal public-gate-cameras-section" id="gate-cameras">
-      <GateCameras />
+      <Card className="public-info-card">
+        <div className="public-section-heading">
+          <div>
+            <Text className="public-eyebrow">БЕЗОПАСНОСТЬ ТЕРРИТОРИИ</Text>
+            <Title level={2}>Видеонаблюдение</Title>
+          </div>
+        </div>
+        <Paragraph>Территория СПК «ХОРОШОВО-1» находится под видеонаблюдением. Участники кооператива могут посмотреть видео с камер в режиме реального времени в личном кабинете после авторизации.</Paragraph>
+        <Button type="primary" onClick={() => onLogin()}>
+          Перейти в личный кабинет <ArrowRightOutlined />
+        </Button>
+      </Card>
     </section>
 
     <footer className="public-footer"><div><strong>{content.organization}</strong><span>{content.legal.fullName}</span></div>
