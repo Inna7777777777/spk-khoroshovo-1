@@ -555,6 +555,14 @@ app.post('/api/admin/role-appointments/:appointmentId/:decision', async (request
   if (!requireAdminRole(request, reply)) return;
   const { appointmentId, decision } = request.params as { appointmentId: string; decision: string };
   const input = body<{ note?: string; evidenceType?: 'ORIGINAL' | 'CERTIFIED_COPY'; evidenceChecked?: boolean }>(request);
+  const rawIdempotencyKey = request.headers['idempotency-key'];
+  const idempotencyKey = typeof rawIdempotencyKey === 'string' ? rawIdempotencyKey.trim() : '';
+  if (rawIdempotencyKey !== undefined && (typeof rawIdempotencyKey !== 'string' || idempotencyKey.length < 8 || idempotencyKey.length > 128)) {
+    return reply.code(400).send({ error: 'INVALID_IDEMPOTENCY_KEY' });
+  }
+  const idempotencyScope = `/api/admin/role-appointments/${appointmentId}/${decision}`;
+  const idempotencyActorId = actor(request).userId;
+  const idempotencyRequestHash = createHash('sha256').update(JSON.stringify({ appointmentId, decision, input })).digest('hex');
   if (decision !== 'approve' && decision !== 'reject' && decision !== 'revoke') return reply.code(400).send({ error: 'INVALID_ROLE_APPOINTMENT_DECISION' });
   if (decision === 'reject' && (typeof input.note !== 'string' || input.note.trim().length < 3)) return reply.code(400).send({ error: 'REJECTION_REASON_REQUIRED' });
   if (decision === 'approve' && (input.evidenceChecked !== true || !['ORIGINAL', 'CERTIFIED_COPY'].includes(input.evidenceType ?? ''))) {
@@ -563,6 +571,14 @@ app.post('/api/admin/role-appointments/:appointmentId/:decision', async (request
   let result;
   try {
     result = await prisma.$transaction(async tx => {
+    if (idempotencyKey) {
+      await tx.$queryRaw`SELECT pg_advisory_xact_lock(817235, hashtext(${idempotencyActorId + ':' + idempotencyScope + ':' + idempotencyKey}))`;
+      const prior = await tx.idempotencyRecord.findUnique({ where: { actorId_scope_key: { actorId: idempotencyActorId, scope: idempotencyScope, key: idempotencyKey } } });
+      if (prior) {
+        if (prior.requestHash !== idempotencyRequestHash) return { error: 'IDEMPOTENCY_KEY_CONFLICT' as const };
+        if (prior.status === 'COMPLETED') return { replay: prior.responseBody, statusCode: prior.statusCode ?? 200 };
+      }
+    }
     const initial = await tx.roleAppointment.findUnique({ where: { id: appointmentId }, select: { role: true } });
     if (!initial) return { error: 'ROLE_APPOINTMENT_NOT_FOUND' as const };
     // Acquire the role lock before the row lock, matching the activation path's lock order.
@@ -630,6 +646,13 @@ app.post('/api/admin/role-appointments/:appointmentId/:decision', async (request
     }
     await appendAuditLog(tx, { actorId: actor(request).userId, action: 'ROLE_APPOINTMENT_' + status, entity: 'RoleAppointment', entityId: row.id,
       meta: { userId: row.userId, role: row.role, status, basisDocument: row.basisDocument, validFrom: row.validFrom.toISOString(), validTo: row.validTo.toISOString(), note: input.note ?? null }, ip: request.ip });
+    if (idempotencyKey) {
+      await tx.idempotencyRecord.create({ data: {
+        actorId: idempotencyActorId, scope: idempotencyScope, key: idempotencyKey,
+        requestHash: idempotencyRequestHash, status: 'COMPLETED', statusCode: 200,
+        responseBody: updated as never, completedAt: new Date(),
+      } });
+    }
     return { row: updated };
     });
   } catch (error) {
@@ -638,6 +661,7 @@ app.post('/api/admin/role-appointments/:appointmentId/:decision', async (request
     throw error;
   }
   if ('error' in result) return reply.code(result.error === 'ROLE_APPOINTMENT_NOT_FOUND' ? 404 : 409).send({ error: result.error });
+  if ('replay' in result) return reply.code(result.statusCode).send(result.replay);
   return result.row;
 });
 
