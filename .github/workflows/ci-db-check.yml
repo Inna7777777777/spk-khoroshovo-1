@@ -128,3 +128,6 @@ jobs:
           END
           $$;
           SQL
+
+      - name: Verify full PostgreSQL dump and isolated restore
+        run: bash deploy/scripts/test-postgres-backup-restore.sh
