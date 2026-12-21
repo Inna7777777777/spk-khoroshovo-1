@@ -492,15 +492,14 @@ app.post('/api/privacy/own-data-consent/withdraw', async (request, reply) => {
 
 
 
-// Separate, versioned consent registry. SPK and SNT are independent operators;
-// no profile or purpose is activated by default.
-const consentOperatorKinds = ['SPK', 'SNT'] as const;
-type ConsentOperatorKindValue = typeof consentOperatorKinds[number];
+// Separate, versioned consent registry for the SPK «Хорошово-1» only.
+// No profile or purpose is activated by default.
+type ConsentOperatorKindValue = 'SPK';
 function consentText(value: unknown, max = 4000): string {
   return typeof value === 'string' ? value.trim().slice(0, max) : '';
 }
 function validConsentOperatorKind(value: unknown): value is ConsentOperatorKindValue {
-  return typeof value === 'string' && consentOperatorKinds.includes(value as ConsentOperatorKindValue);
+  return value === 'SPK';
 }
 
 app.get('/api/privacy/consents', async (request, reply) => {
