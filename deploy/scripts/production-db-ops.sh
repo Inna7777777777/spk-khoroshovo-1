@@ -84,12 +84,14 @@ discover_database_network() {
   printf '%s' "$network"
 }
 DB_CONTAINER="$(find_database_container)" || exit 1
-DB_DOCKER_NETWORK="${DB_DOCKER_NETWORK:-$(discover_database_network)}"
+DB_DOCKER_NETWORK="container:$DB_CONTAINER"
 DB_CONTAINER_IP="$(docker inspect --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$DB_CONTAINER" | head -n 1)"
 DB_CONTAINER_NAME="$(docker inspect --format '{{.Name}}' "$DB_CONTAINER" | sed 's#^/##')"
 [[ -n "$DB_CONTAINER_IP" ]] || { echo "Production operation stopped: PostgreSQL container IP was not found." >&2; exit 1; }
 route_database_url() {
-  python3 -c 'import sys, urllib.parse; u=urllib.parse.urlsplit(sys.argv[1]); host=u.hostname; names={"db","postgres",sys.argv[3]}; netloc=u.netloc; userinfo=(netloc.rsplit("@",1)[0]+"@") if "@" in netloc else ""; port=(":"+str(u.port)) if u.port else ""; ip=sys.argv[2]; ip=("["+ip+"]") if ":" in ip else ip; print(urllib.parse.urlunsplit((u.scheme,userinfo+ip+port,u.path,u.query,u.fragment)) if host in names else sys.argv[1],end="")' "$1" "$DB_CONTAINER_IP" "$DB_CONTAINER_NAME"
+  # Run the temporary PostgreSQL client in the live DB container's network
+  # namespace; this avoids relying on a possibly stale Compose network name.
+  python3 -c 'import sys, urllib.parse; u=urllib.parse.urlsplit(sys.argv[1]); host=u.hostname; names={"db","postgres",sys.argv[2]}; netloc=u.netloc; userinfo=(netloc.rsplit("@",1)[0]+"@") if "@" in netloc else ""; port=(":"+str(u.port)) if u.port else ""; print(urllib.parse.urlunsplit((u.scheme,userinfo+"127.0.0.1"+port,u.path,u.query,u.fragment)) if host in names else sys.argv[1],end="")' "$1" "$DB_CONTAINER_NAME"
 }
 DATABASE_URL="$(route_database_url "$DATABASE_URL")"
 MODE="${1:-audit}"
