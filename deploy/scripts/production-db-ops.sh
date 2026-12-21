@@ -57,19 +57,33 @@ normalize_database_url() {
 DATABASE_URL="$(normalize_database_url "$DATABASE_URL")"
 # The database hostname in the Compose .env (normally "postgres") is resolved
 # only on the Docker network attached to the running PostgreSQL service.
-discover_database_network() {
-  local container network
-  container="$(docker ps --filter label=com.docker.compose.service=db --format '{{.ID}}' | head -n 1)"
+find_database_container() {
+  local container
+  container="$(docker ps --filter label=com.docker.compose.project=spk-khoroshovo1 --format '{{.ID}} {{.Image}}' | awk '$2 ~ /^postgres(:|@)/ {print $1; exit}')"
   if [[ -z "$container" ]]; then
-    echo "Production operation stopped: running PostgreSQL Compose service was not found." >&2
+    container="$(docker ps --filter label=com.docker.compose.service=db --format '{{.ID}}' | head -n 1)"
+  fi
+  if [[ -z "$container" ]]; then
+    container="$(docker ps --filter label=com.docker.compose.service=postgres --format '{{.ID}}' | head -n 1)"
+  fi
+  if [[ -z "$container" ]]; then
+    container="$(docker ps --format '{{.ID}} {{.Image}}' | awk '$2 ~ /^postgres(:|@)/ {print $1; exit}')"
+  fi
+  if [[ -z "$container" ]]; then
+    echo "Production operation stopped: running PostgreSQL container was not found. Available containers (name/image/compose labels):" >&2
+    docker ps --format '{{.Names}} {{.Image}} {{.Label "com.docker.compose.project"}} {{.Label "com.docker.compose.service"}}' >&2
     return 1
   fi
+  printf '%s' "$container"
+}
+discover_database_network() {
+  local container network
+  container="$(find_database_container)" || return 1
   network="$(docker inspect --format '{{range $name, $config := .NetworkSettings.Networks}}{{println $name}}{{end}}' "$container" | sed -n '1p' | tr -d '\\r')"
   [[ -n "$network" ]] || { echo "Production operation stopped: PostgreSQL Docker network was not found." >&2; return 1; }
   printf '%s' "$network"
 }
-DB_CONTAINER="$(docker ps --filter label=com.docker.compose.service=db --format '{{.ID}}' | head -n 1)"
-[[ -n "$DB_CONTAINER" ]] || { echo "Production operation stopped: running PostgreSQL Compose service was not found." >&2; exit 1; }
+DB_CONTAINER="$(find_database_container)" || exit 1
 DB_DOCKER_NETWORK="${DB_DOCKER_NETWORK:-$(discover_database_network)}"
 DB_CONTAINER_IP="$(docker inspect --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$DB_CONTAINER" | head -n 1)"
 DB_CONTAINER_NAME="$(docker inspect --format '{{.Name}}' "$DB_CONTAINER" | sed 's#^/##')"
