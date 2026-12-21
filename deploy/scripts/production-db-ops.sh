@@ -3,7 +3,7 @@
 set -Eeuo pipefail
 
 # Production operations run on the VPS. Load its private Compose-compatible .env
-# without ever printing values; explicitly supplied environment values take precedence.
+# without ever printing values; server environment supplies database and backup settings.
 set +x
 ENV_FILE="${PROD_DB_ENV_FILE:-/opt/spk-khoroshovo-1/.env}"
 if [[ -f "$ENV_FILE" ]]; then
@@ -26,7 +26,10 @@ install -d -m 700 "$WORK_DIR"
 chmod 700 "$WORK_DIR"
 
 psql_safe() {
-  psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 "$@"
+  local client_image="${POSTGRES_CLIENT_IMAGE:-postgres:16}"
+  docker run --rm --network host -e DATABASE_URL \
+    -v "$WORK_DIR:$WORK_DIR" "$client_image" \
+    psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 "$@"
 }
 
 audit() {

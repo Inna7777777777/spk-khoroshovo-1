@@ -116,38 +116,15 @@ jobs:
     runs-on: ubuntu-latest
     environment: vps
     timeout-minutes: 45
-    env:
-      DATABASE_URL: ${{ secrets.BACKUP_DATABASE_URL }}
-      BACKUP_DATABASE_URL: ${{ secrets.BACKUP_DATABASE_URL }}
-      BACKUP_AGE_RECIPIENT: ${{ vars.BACKUP_AGE_RECIPIENT }}
-      BACKUP_AGE_IDENTITY: ${{ secrets.BACKUP_AGE_IDENTITY }}
-      BACKUP_S3_BUCKET: ${{ vars.BACKUP_S3_BUCKET }}
-      BACKUP_S3_ENDPOINT: ${{ vars.BACKUP_S3_ENDPOINT }}
-      BACKUP_S3_REGION: ${{ vars.BACKUP_S3_REGION }}
-      BACKUP_S3_PREFIX: ${{ vars.BACKUP_S3_PREFIX }}
-      BACKUP_RETENTION_DAYS: ${{ vars.BACKUP_RETENTION_DAYS || '90' }}
-      BACKUP_S3_ACCESS_KEY_ID: ${{ secrets.BACKUP_S3_ACCESS_KEY_ID }}
-      BACKUP_S3_SECRET_ACCESS_KEY: ${{ secrets.BACKUP_S3_SECRET_ACCESS_KEY }}
-      POSTGRES_CLIENT_IMAGE: ${{ vars.POSTGRES_CLIENT_IMAGE || 'postgres:16' }}
     steps:
       - name: Check required backup environment configuration (skip safely when incomplete)
         id: preflight
         shell: bash
         run: |
           set -euo pipefail
-          missing=0
-          for name in DATABASE_URL BACKUP_DATABASE_URL BACKUP_AGE_RECIPIENT BACKUP_AGE_IDENTITY BACKUP_S3_BUCKET BACKUP_S3_ENDPOINT BACKUP_S3_REGION BACKUP_S3_ACCESS_KEY_ID BACKUP_S3_SECRET_ACCESS_KEY; do
-            if [ -z "${!name:-}" ]; then
-              echo "::warning::Encrypted backup skipped: required setting is not configured ($name)."
-              missing=1
-            fi
-          done
-          if [ "$missing" -eq 0 ]; then
-            echo "ready=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "ready=false" >> "$GITHUB_OUTPUT"
-            echo "Backup job will finish successfully without connecting to production."
-          fi
+          echo "ready=false" >> "$GITHUB_OUTPUT"
+          echo "Local runner path is retired; operation is executed over SSH on the VPS."
+
       - name: Check out exact SHA-256 commit
         if: ${{ steps.preflight.outputs.ready == 'true' }}
         env:
@@ -239,21 +216,15 @@ jobs:
     runs-on: ubuntu-latest
     environment: vps
     timeout-minutes: 15
-    env:
-      DATABASE_URL: ${{ secrets.BACKUP_DATABASE_URL }}
-      POSTGRES_CLIENT_IMAGE: ${{ vars.POSTGRES_CLIENT_IMAGE || 'postgres:16' }}
     steps:
       - name: Check database environment configuration (skip safely when incomplete)
         id: preflight
         shell: bash
         run: |
           set -euo pipefail
-          if [ -z "${DATABASE_URL:-}" ]; then
-            echo "::warning::Read-only audit skipped: database environment secret BACKUP_DATABASE_URL is not configured."
-            echo "ready=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "ready=true" >> "$GITHUB_OUTPUT"
-          fi
+          echo "ready=false" >> "$GITHUB_OUTPUT"
+          echo "Local runner path is retired; operation is executed over SSH on the VPS."
+
       - name: Check out exact SHA-256 commit
         if: ${{ steps.preflight.outputs.ready == 'true' }}
         env:
