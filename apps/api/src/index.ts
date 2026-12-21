@@ -254,19 +254,19 @@ app.post('/api/admin/role-appointments/:appointmentId/:decision', async (request
     const row = await tx.roleAppointment.findUnique({ where: { id: appointmentId } });
     if (!row) return { error: 'ROLE_APPOINTMENT_NOT_FOUND' as const };
     if (row.status !== 'PENDING' && !(decision === 'revoke' && row.status === 'APPROVED')) return { error: 'ROLE_APPOINTMENT_NOT_PENDING' as const };
+    if (decision === 'approve' && row.role === 'CHAIRMAN') {
+      const conflict = await tx.roleAppointment.findFirst({ where: {
+        role: 'CHAIRMAN', status: 'APPROVED', userId: { not: row.userId },
+        validFrom: { lte: row.validTo }, validTo: { gte: row.validFrom },
+      }, select: { id: true } });
+      if (conflict) return { error: 'CHAIRMAN_TERM_OVERLAP' as const };
+    }
     const status = decision === 'approve' ? 'APPROVED' : decision === 'reject' ? 'REJECTED' : 'REVOKED';
     const updated = await tx.roleAppointment.update({ where: { id: row.id }, data: {
       status, reviewedAt: new Date(), reviewedById: actor(request).userId,
       reviewNote: typeof input.note === 'string' ? input.note.trim().slice(0, 2000) : null,
     } });
     if (decision === 'approve') {
-      if (row.role === 'CHAIRMAN') {
-        const conflict = await tx.roleAppointment.findFirst({ where: {
-          role: 'CHAIRMAN', status: 'APPROVED', userId: { not: row.userId },
-          validFrom: { lte: row.validTo }, validTo: { gte: row.validFrom },
-        }, select: { id: true } });
-        if (conflict) throw new Error('CHAIRMAN_TERM_OVERLAP');
-      }
       await tx.userRole.upsert({ where: { userId_role: { userId: row.userId, role: row.role } }, create: { userId: row.userId, role: row.role }, update: {} });
     }
     await appendAuditLog(tx, { actorId: actor(request).userId, action: 'ROLE_APPOINTMENT_' + status, entity: 'RoleAppointment', entityId: row.id,
