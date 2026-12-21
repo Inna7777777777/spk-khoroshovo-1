@@ -15,7 +15,11 @@ Business workflows are separate reviewed PRs. They must not change current dues,
 - PostgreSQL custom-format backup, S3-compatible upload and isolated restore test.
 - systemd timers are supplied but are not enabled automatically.
 
-## Future business automation — separate PRs
+## Business automation scaffold (dry-run only)
+
+The isolated `deploy/business-automation/` package now provides file-based previews for accruals, statement reconciliation, derived debt registers, aggregate reports, meeting-decision tracking and reminder candidates. It does not connect to PostgreSQL, alter schema/API, post entries or send messages. CSV inputs must be reviewed exports; no tariff or member data is bundled. See its README and tests.
+
+Production integrations and write operations remain future, separately approved work.
 
 1. **Membership and target contributions accruals:** formalize approved rates, effective dates, eligibility and rounding from authoritative meeting decisions; generate preview batches first; require board-authorized approval before posting.
 2. **Bank statement reconciliation:** import supported bank exports into staging, deduplicate by stable transaction identifiers, match payments to member/plot references, and retain unmatched items for human review. Never infer payer identity from amount alone.

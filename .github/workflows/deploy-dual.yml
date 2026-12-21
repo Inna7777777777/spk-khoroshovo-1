@@ -30,7 +30,7 @@ jobs:
     name: Apply shared PostgreSQL migrations once
     needs: [ci-build, ci-db]
     # Run production migrations only when a deployment is actually requested.
-    if: github.ref == 'refs/heads/main' && vars.RUN_MIGRATIONS == 'true'
+    if: ${{ github.ref == 'refs/heads/main' && vars.RUN_MIGRATIONS == 'true' }}
     # Dedicated runner must be registered in the private network that can reach PostgreSQL.
     # Do not use this runner for pull_request jobs or untrusted repositories.
     runs-on: [self-hosted, linux, x64, spk-db-network]
@@ -120,7 +120,7 @@ jobs:
     needs: [ci-build, ci-db, migrate]
     # always() is required to evaluate the intentional migrate=skipped path.
     # Repository/org vars are evaluated at job level; environment-level vars are not available here.
-    if: always() && github.ref == 'refs/heads/main' && (vars.DEPLOY_VPS == 'true' || github.event_name == 'workflow_dispatch') && needs.ci-build.result == 'success' && needs.ci-db.result == 'success' && (needs.migrate.result == 'success' || needs.migrate.result == 'skipped')
+    if: ${{ always() && github.ref == 'refs/heads/main' && (vars.DEPLOY_VPS == 'true' || github.event_name == 'workflow_dispatch') && needs.ci-build.result == 'success' && needs.ci-db.result == 'success' && (needs.migrate.result == 'success' || needs.migrate.result == 'skipped') }}
     runs-on: ubuntu-latest
     environment: vps
     steps:
@@ -232,7 +232,7 @@ jobs:
     needs: [ci-build, ci-db, migrate]
     # always() permits deployment when migrations are intentionally skipped, but never after failed CI/migrations.
     # Repository/org vars are evaluated at job level; environment-level vars are not available here.
-    if: always() && github.ref == 'refs/heads/main' && github.event_name == 'push' && vars.DEPLOY_YANDEX == 'true' && needs.ci-build.result == 'success' && needs.ci-db.result == 'success' && (needs.migrate.result == 'success' || needs.migrate.result == 'skipped')
+    if: ${{ always() && github.ref == 'refs/heads/main' && github.event_name == 'push' && vars.DEPLOY_YANDEX == 'true' && needs.ci-build.result == 'success' && needs.ci-db.result == 'success' && (needs.migrate.result == 'success' || needs.migrate.result == 'skipped') }}
     runs-on: ubuntu-latest
     environment: yandex
     steps:

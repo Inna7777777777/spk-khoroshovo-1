@@ -6,6 +6,7 @@ ENV_FILE="${ENV_FILE:-$ROOT_DIR/.env}"
 COMPOSE_FILE="${COMPOSE_FILE:-deploy/docker-compose.prod.yml}"
 STATE_DIR="${WATCHDOG_STATE_DIR:-/var/lib/spk-watchdog}"
 MAX_RESTARTS="${WATCHDOG_MAX_RESTARTS:-2}"
+DRY_RUN="${WATCHDOG_DRY_RUN:-0}"
 WINDOW_SECONDS="${WATCHDOG_WINDOW_SECONDS:-1800}"
 mkdir -p "$STATE_DIR" deploy/monitoring/node-exporter-textfile
 chmod 700 "$STATE_DIR"
@@ -28,6 +29,10 @@ while IFS=' ' read -r id name status health; do
   if (( now - started > WINDOW_SECONDS )); then count=0; fi
   if (( count >= MAX_RESTARTS )); then
     notify "WATCHDOG_ALERT container=$name status=$status health=$health attempts=$count limit=reached"
+    continue
+  fi
+  if [[ "$DRY_RUN" == "1" ]]; then
+    notify "WATCHDOG_DRY_RUN container=$name status=$status health=$health action=would-restart"
     continue
   fi
   count=$((count+1))
