@@ -192,6 +192,7 @@ app.addHook('preHandler', async (request, reply) => {
   });
   if ('existing' in record) {
     const existing = record.existing;
+    if (!existing) throw new Error('IDEMPOTENCY_RECORD_LOOKUP_FAILED');
     if (existing.requestHash !== requestHash) return reply.code(409).send({ error: 'IDEMPOTENCY_KEY_REUSED_WITH_DIFFERENT_REQUEST' });
     if (existing.status !== 'COMPLETED' || existing.statusCode === null) {
       reply.header('Retry-After', '1');
@@ -199,6 +200,7 @@ app.addHook('preHandler', async (request, reply) => {
     }
     return reply.code(existing.statusCode).send(existing.responseBody ?? { error: 'IDEMPOTENT_RESPONSE_EMPTY' });
   }
+  if (!('created' in record)) throw new Error('IDEMPOTENCY_RECORD_CREATION_FAILED');
   idempotencyRecordByRequest.set(request, record.created.id);
 });
 
