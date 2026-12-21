@@ -16,7 +16,9 @@ permissions:
 concurrency:
   # Keep pull-request builds isolated from the production Pages deployment.
   group: pages-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  # Do not cancel a PR's active Pages build when the branch receives another commit;
+  # the latest SHA remains queued and must complete to provide a reliable Web CI result.
+  cancel-in-progress: ${{ github.event_name != 'pull_request' }}
 
 jobs:
   build:
