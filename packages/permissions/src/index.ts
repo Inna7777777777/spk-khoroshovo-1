@@ -122,7 +122,7 @@ export const ROLE_PERMISSIONS: Record<RoleCode, readonly Permission[]> = {
     'calls:join',
     'calls:host',
     'tickets:manage',
-    'news:write', 'landing:edit_infrastructure','landing:edit_access_points','landing:edit_announcements','landing:edit_messengers','landing:edit_projects','landing:edit_budget',
+    'news:write',
   ],
   ACCOUNTANT: [
     'cabinet:accountant',
