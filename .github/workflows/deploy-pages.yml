@@ -48,8 +48,17 @@ jobs:
         with:
           version: 9.15.0
 
+      - name: Install WebP encoder
+        run: |
+          set -Eeuo pipefail
+          sudo apt-get update -y
+          sudo apt-get install -y --no-install-recommends webp
+
       - name: Install workspace dependencies
         run: pnpm install --frozen-lockfile
+
+      - name: Generate optimized public WebP variants
+        run: bash scripts/generate-public-webp.sh
 
       - name: Build web frontend
         run: pnpm --filter @spk/web build
@@ -57,7 +66,9 @@ jobs:
         shell: bash
         run: |
           set -Eeuo pipefail
-          for asset in territory-plan.png topo-plan.png Cartina.png meadow-bright.webp; do
+          originals=(logo-khoroshovo-1.png territory-plan.png topo-plan.png Cartina.png meadow-bright.webp)
+          generated=(logo-khoroshovo-1.webp logo-khoroshovo-1-256.webp territory-plan.webp territory-plan-800.webp topo-plan.webp topo-plan-800.webp Cartina.webp Cartina-800.webp meadow-bright-800.webp meadow-bright-480.webp)
+          for asset in "${originals[@]}" "${generated[@]}"; do
             test -s "apps/web/dist/images/$asset" || { echo "Required public image missing from dist: $asset" >&2; exit 1; }
           done
         env:
