@@ -233,72 +233,35 @@ sys.stdout.write(content)
   }
 
   local data_dir mc_config_dir
+  local storage_owner="$(id -u):$(id -g)"
+  local legacy_minio_container="$minio_container"
   if [[ "$scope" == "loopback" && "$scheme" == "http" ]]; then
-    # Keep MinIO data outside Git and keep the mc config in a user-owned path.
-    # install -d can succeed on an existing root-owned mode-700 directory, so
-    # verify data ownership independently before reusing a running container.
-    data_dir=/var/lib/spk-backup-minio
-    mc_config_dir="${HOME:?HOME is required for the MinIO client config}/.local/share/spk-backup-minio-mc-uid$(id -u)"
-    local storage_owner="$(id -u):$(id -g)"
-    local use_home_storage=0
-    if ! install -d -m 700 "$data_dir" >/dev/null 2>&1; then
-      if command -v sudo >/dev/null 2>&1 \
-          && sudo -n install -d -m 700 "$data_dir" >/dev/null 2>&1; then
-        :
-      elif [[ ! -d "$data_dir" ]]; then
-        use_home_storage=1
-      fi
+    # Prefer the SSH user's private data directory. This is portable across
+    # Yandex Compute and Timeweb and never depends on root-owned /var/lib state.
+    local backup_data_root="${HOME:?HOME is required for MinIO storage}/.local/share"
+    data_dir="$backup_data_root/spk-backup-minio-data-uid$(id -u)"
+    mc_config_dir="$backup_data_root/spk-backup-minio-mc-uid$(id -u)"
+    install -d -m 700 "$data_dir" "$mc_config_dir"
+    chmod 700 "$data_dir" "$mc_config_dir"
+    if [[ "$(stat -c '%u:%g' "$data_dir")" != "$storage_owner" || ! -w "$data_dir" ]]; then
+      echo "MINIO_STORAGE_HOME_OWNERSHIP_FAILED" >&2
+      return 1
     fi
-    install -d -m 700 "$mc_config_dir"
-    if [[ "$use_home_storage" != 1 && -d "$data_dir" ]]; then
-      local data_owner
-      data_owner="$(stat -c '%u:%g' "$data_dir")"
-      if [[ "$data_owner" != "$storage_owner" ]]; then
-        local ownership_repaired=0
-        if command -v sudo >/dev/null 2>&1 \
-            && sudo -n chown -R "$storage_owner" "$data_dir" >/dev/null 2>&1; then
-          ownership_repaired=1
-          echo "MINIO_STORAGE_OWNERSHIP_REPAIRED method=sudo"
-        else
-          # Docker daemon access can provide a narrowly scoped root chown even
-          # when the deploy account has no sudo permission.
-          if docker container inspect "$minio_container" >/dev/null 2>&1; then
-            docker start "$minio_container" >/dev/null 2>&1 || true
-            if docker exec --user 0:0 "$minio_container" chown -R "$storage_owner" /data >/dev/null 2>&1; then
-              ownership_repaired=1
-              echo "MINIO_STORAGE_OWNERSHIP_REPAIRED method=docker-exec"
-            fi
-          fi
-          if [[ "$ownership_repaired" != 1 ]]; then
-            # postgres:16 is already present on this VPS; its Debian userland
-            # provides /bin/chown, avoiding a new image pull or sudo dependency.
-            if docker image inspect postgres:16 >/dev/null 2>&1 \
-                && docker run --rm --network none --user 0:0 \
-                  -v "$data_dir:/data" --entrypoint /bin/chown postgres:16 \
-                  -R "$storage_owner" /data; then
-              ownership_repaired=1
-              echo "MINIO_STORAGE_OWNERSHIP_REPAIRED method=postgres-helper"
-            else
-              echo "MINIO_STORAGE_OWNERSHIP_HELPER_FAILED" >&2
-            fi
-          fi
-        fi
-        if [[ "$ownership_repaired" != 1 ]]; then
-          use_home_storage=1
-        fi
-      fi
+    if [[ "$(stat -c '%u:%g' "$mc_config_dir")" != "$storage_owner" || ! -w "$mc_config_dir" ]]; then
+      echo "MINIO_MC_CONFIG_HOME_OWNERSHIP_FAILED" >&2
+      return 1
     fi
-    if [[ "$use_home_storage" == 1 ]]; then
-      if docker container inspect "$minio_container" >/dev/null 2>&1; then
-        echo "Existing temporary MinIO storage ownership cannot be repaired." >&2
+    # A previous revision may have left a temporary server bound to this
+    # loopback port with a root-owned /var/lib volume. Stop, but do not remove,
+    # that container before starting the home-backed replacement.
+    if docker container inspect "$legacy_minio_container" >/dev/null 2>&1; then
+      docker stop "$legacy_minio_container" >/dev/null 2>&1 || {
+        echo "MINIO_LEGACY_TEMP_CONTAINER_STOP_FAILED" >&2
         print_minio_diagnostics
         return 1
-      fi
-      local backup_data_root="${HOME:?HOME is required for the MinIO fallback}/.local/share"
-      data_dir="$backup_data_root/spk-backup-minio-data-uid$(id -u)"
-      install -d -m 700 "$data_dir"
+      }
     fi
-    chmod 700 "$data_dir" "$mc_config_dir"
+    minio_container="${legacy_minio_container}-home"
   fi
 
   if python3 - "$host" "$port" <<'PY'
