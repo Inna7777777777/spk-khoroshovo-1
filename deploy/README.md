@@ -2,6 +2,11 @@
 
 GitHub Pages и зеркала публикуются отдельным workflow. Полный VPS-стек можно выгружать автоматически при push в main или вручную через **Actions → Deploy full stack to Russian VPS → Run workflow**.
 
+
+## Переезд между VPS-провайдерами
+
+Для переноса полного Docker-стека с Yandex Compute на Timeweb Cloud используйте [пошаговый runbook](./TIMEWEB-MIGRATION.md). Он включает резервное копирование PostgreSQL и файлового volume, восстановление, проверку DB-ролей, переключение DNS и сценарий отката. Секреты и production `.env` в репозиторий не помещать.
+
 ## Выбор режима
 
 | Режим | Площадка | Что публикуется | Ограничения / запуск |
