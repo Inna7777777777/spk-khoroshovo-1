@@ -11,6 +11,7 @@ let smtpServer: ReturnType<typeof createSmtpServer>;
 let httpUrl = '';
 let smtpPort = 0;
 let httpMode: 'ok'|'fail'|'delay' = 'ok';
+let smtpMode: 'ok'|'fail'|'delay' = 'ok';
 let receivedWebhook = '';
 let receivedSmtp = '';
 
@@ -97,4 +98,17 @@ test('local SMTP receiver accepts an event without changing the caller transacti
   const result = await sendExternalNotification({ event: 'registration.decided', entityId: 'appointment-1', summary: 'Решение по заявке принято' });
   assert.deepEqual(result, [{ channel: 'smtp', status: 'sent' }]);
   assert.match(receivedSmtp, /registration\.decided|Решение по заявке принято/);
+});
+
+test('local SMTP receiver refusal and greeting timeout are isolated delivery failures', async () => {
+  Object.assign(process.env, {
+    NOTIFICATIONS_PROVIDER: 'smtp', NOTIFICATIONS_TO: 'ops@example.invalid',
+    SMTP_HOST: '127.0.0.1', SMTP_PORT: String(smtpPort), SMTP_FROM: 'spk@example.invalid',
+    SMTP_SECURE: 'false', SMTP_USER: '', SMTP_PASSWORD: '', NOTIFICATIONS_TIMEOUT_MS: '100',
+  });
+  smtpMode = 'fail';
+  assert.deepEqual(await sendExternalNotification({ event: 'security.incident', summary: 'SMTP refusal' }), [{ channel: 'smtp', status: 'failed' }]);
+  smtpMode = 'delay';
+  assert.deepEqual(await sendExternalNotification({ event: 'security.incident', summary: 'SMTP timeout' }), [{ channel: 'smtp', status: 'failed' }]);
+  smtpMode = 'ok';
 });
