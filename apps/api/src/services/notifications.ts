@@ -68,7 +68,7 @@ async function deliverSmtp(input: NotificationInput): Promise<NotificationDelive
     console.warn(JSON.stringify({ component: 'notification', channel: 'smtp', event: input.event, status: 'failed', code }));
     return { channel: 'smtp', status: 'failed' };
   } finally {
-    closeTransport?.();
+    try { closeTransport?.(); } catch { /* cleanup must not escape the best-effort boundary */ }
   }
 }
 
