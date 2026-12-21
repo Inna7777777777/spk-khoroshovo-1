@@ -89,20 +89,24 @@ jobs:
           INSERT INTO "audit_logs" ("id", "action", "entity")
           VALUES ('ci-audit-immutability-probe', 'CI_PROBE', 'AuditLog');
 
-          DO $$
-          BEGIN
-            BEGIN
-              UPDATE "audit_logs"
-              SET "action" = 'MUTATED'
-              WHERE "id" = 'ci-audit-immutability-probe';
-              RAISE EXCEPTION 'UPDATE unexpectedly succeeded';
-            EXCEPTION WHEN SQLSTATE '55000' THEN
-              IF position('audit_logs is append-only' IN SQLERRM) = 0 THEN
-                RAISE;
-              END IF;
-            END;
-          END
-          $$;
+          assert_blocked() {
+            local statement="$1"
+            local output
+            if output="$(psql "${DATABASE_URL%%\\?*}" -v ON_ERROR_STOP=1 -c "$statement" 2>&1)"; then
+              echo "Expected immutable trigger to reject: $statement" >&2
+              exit 1
+            fi
+            if [[ "$output" != *"consent evidence is append-only"* ]]; then
+              printf '%s\\n' "$output" >&2
+              exit 1
+            fi
+          }
+          assert_blocked 'UPDATE "ConsentRecord" SET "source" = ''MUTATED'' WHERE "id" = ''ci-consent-record'''
+          assert_blocked 'DELETE FROM "ConsentRecord" WHERE "id" = ''ci-consent-record'''
+          assert_blocked 'TRUNCATE TABLE "ConsentRecord" CASCADE'
+          assert_blocked 'UPDATE "ConsentWithdrawal" SET "reason" = ''MUTATED'' WHERE "id" = ''ci-consent-withdrawal'''
+          assert_blocked 'DELETE FROM "ConsentWithdrawal" WHERE "id" = ''ci-consent-withdrawal'''
+          assert_blocked 'TRUNCATE TABLE "ConsentWithdrawal"'
 
           DO $$
           BEGIN
