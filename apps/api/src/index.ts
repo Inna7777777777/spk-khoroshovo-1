@@ -33,6 +33,7 @@ import { konturStatus, readKonturReports, syncKontur } from './services/kontur.j
 import { IMPORT_MIME, MAX_IMPORT_BYTES } from './services/document-import.js';
 import {LANDING_SECTIONS,canEditLandingSection,validateLandingSectionPayload,savePublicLandingSection} from './services/public-landing.js';
 import { sendExternalNotification } from './services/notifications.js';
+import { registerIdempotencyHooks } from './services/idempotency.js';
 
 async function bcryptHash(value: string, rounds = 12): Promise<string> {
   const mod = await import('bcryptjs');
@@ -167,79 +168,13 @@ app.addHook('preHandler', async (request, reply) => {
 const IDEMPOTENT_MUTATION_PATHS = [
   /^\/api\/role-appointments\/mine$/,
   /^\/api\/admin\/role-appointments$/,
-  /^\/api\/admin\/registration-requests\/[^/]+\/(?:approve|reject)$/,
   /^\/api\/admin\/role-appointments\/[^/]+\/(?:approve|reject|revoke)$/,
+  /^\/api\/admin\/registration-requests\/[^/]+\/(?:approve|reject)$/,
   /^\/api\/privacy\/staff-acknowledgements$/,
   /^\/api\/privacy\/own-data-consent$/,
   /^\/api\/privacy\/own-data-consent\/withdraw$/,
-];
-const idempotencyRecordByRequest = new WeakMap<FastifyRequest, string>();
-
-app.addHook('preHandler', async (request, reply) => {
-  if (request.method !== 'POST') return;
-  const pathname = request.url.split('?')[0] ?? '';
-  if (!IDEMPOTENT_MUTATION_PATHS.some(pattern => pattern.test(pathname))) return;
-  const header = request.headers['idempotency-key'];
-  if (typeof header !== 'string' || !/^[A-Za-z0-9._:-]{8,128}$/.test(header)) {
-    return reply.code(400).send({ error: 'IDEMPOTENCY_KEY_REQUIRED_OR_INVALID' });
-  }
-  const current = actor(request);
-  const scope = request.method + ' ' + pathname;
-  const requestHash = createHash('sha256').update(JSON.stringify(request.body ?? null)).digest('hex');
-  const record = await prisma.$transaction(async tx => {
-    await tx.$queryRaw`SELECT pg_advisory_xact_lock(817238, hashtext(${current.userId + ':' + scope + ':' + header}))`;
-    const existing = await tx.idempotencyRecord.findUnique({
-      where: { actorId_scope_key: { actorId: current.userId, scope, key: header } },
-    });
-    if (existing) return { existing };
-    const created = await tx.idempotencyRecord.create({ data: {
-      id: randomUUID(), actorId: current.userId, scope, key: header, requestHash,
-    } });
-    return { created };
-  });
-  if ('existing' in record) {
-    const existing = record.existing;
-    if (!existing) throw new Error('IDEMPOTENCY_RECORD_LOOKUP_FAILED');
-    if (existing.requestHash !== requestHash) return reply.code(409).send({ error: 'IDEMPOTENCY_KEY_REUSED_WITH_DIFFERENT_REQUEST' });
-    if (existing.status !== 'COMPLETED' || existing.statusCode === null) {
-      // A concurrent request with the same key waits for the owner request to
-      // commit its exact HTTP response instead of returning a transient 409.
-      for (let attempt = 0; attempt < 200; attempt += 1) {
-        await new Promise(resolve => setTimeout(resolve, 25));
-        const completed = await prisma.idempotencyRecord.findUnique({
-          where: { actorId_scope_key: { actorId: current.userId, scope, key: header } },
-        });
-        if (!completed) throw new Error('IDEMPOTENCY_RECORD_LOOKUP_FAILED');
-        if (completed.requestHash !== requestHash) return reply.code(409).send({ error: 'IDEMPOTENCY_KEY_REUSED_WITH_DIFFERENT_REQUEST' });
-        if (completed.status === 'COMPLETED' && completed.statusCode !== null) {
-          return reply.code(completed.statusCode).send(completed.responseBody ?? { error: 'IDEMPOTENT_RESPONSE_EMPTY' });
-        }
-      }
-      reply.header('Retry-After', '1');
-      return reply.code(503).send({ error: 'IDEMPOTENCY_RESULT_NOT_READY' });
-    }
-    return reply.code(existing.statusCode).send(existing.responseBody ?? { error: 'IDEMPOTENT_RESPONSE_EMPTY' });
-  }
-  if (!('created' in record)) throw new Error('IDEMPOTENCY_RECORD_CREATION_FAILED');
-  idempotencyRecordByRequest.set(request, record.created.id);
-});
-
-app.addHook('onSend', async (request, reply, payload) => {
-  const recordId = idempotencyRecordByRequest.get(request);
-  if (!recordId) return payload;
-  let responseBody: Prisma.InputJsonValue;
-  try {
-    const text = Buffer.isBuffer(payload) ? payload.toString('utf8') : String(payload ?? '');
-    responseBody = JSON.parse(text) as Prisma.InputJsonValue;
-  } catch {
-    responseBody = { raw: Buffer.isBuffer(payload) ? payload.toString('utf8') : String(payload ?? '') };
-  }
-  await prisma.idempotencyRecord.update({
-    where: { id: recordId },
-    data: { status: 'COMPLETED', statusCode: reply.statusCode, responseBody, completedAt: new Date() },
-  });
-  return payload;
-});
+] as const;
+registerIdempotencyHooks(app, prisma, IDEMPOTENT_MUTATION_PATHS);
 
 function safePublicHttpsUrl(raw: string | undefined): string { try { const url = new URL(raw ?? ''); return url.protocol === 'https:' && !url.username && !url.password ? url.toString() : ''; } catch { return ''; } }
 function actor(request: FastifyRequest) {
