@@ -43,9 +43,9 @@ jobs:
           pages = []
           for number, page in enumerate(reader.pages, start=1):
               text = (page.extract_text() or "").strip()
-              pages.append(f"===== СТРАНИЦА {number} =====\\n{text}")
+              pages.append(f"===== СТРАНИЦА {number} =====\n{text}")
 
-          extracted = "\\n\\n".join(pages).strip()
+          extracted = "\n\n".join(pages).strip()
           if len(extracted) < 500:
               raise SystemExit(
                   "Too little text was extracted. The PDF may be scanned; "
@@ -54,8 +54,8 @@ jobs:
 
           target.write_text(
               "Текст извлечён автоматически из исходного PDF. "
-              "Для юридически значимых цитат сверяйся с PDF.\\n\\n"
-              + extracted + "\\n",
+              "Для юридически значимых цитат сверяйся с PDF.\n\n"
+              + extracted + "\n",
               encoding="utf-8",
           )
           print(f"Extracted {len(extracted)} characters from {len(reader.pages)} pages.")
