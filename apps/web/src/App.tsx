@@ -385,7 +385,7 @@ function RoleRequestPanel({onPendingChange}:{onPendingChange:(pending:boolean)=>
    <Button type="primary" htmlType="submit" loading={saving}>Отправить на проверку</Button>
   </Form>
   <Typography.Title level={5} style={{marginTop:20}}>История моих заявок</Typography.Title>
-  {loading?<Spin/>:<List dataSource={rows} locale={{emptyText:'Заявок пока нет'}} renderItem={item=><List.Item><List.Item.Meta title={labels[item.role]??item.role} description={(statusLabels[item.status]??item.status)+' · '+item.basisDocument+' · '+new Date(item.validFrom).toLocaleDateString('ru-RU')+' — '+new Date(item.validTo).toLocaleDateString('ru-RU')}/></List.Item>}/>}
+  {loading?<Spin/>:<List dataSource={rows} locale={{emptyText:'Заявок пока нет'}} renderItem={item=><List.Item><List.Item.Meta title={labels[item.role]??item.role} description={(statusLabels[item.status]??item.status)+' · '+item.basisDocument+' · '+new Intl.DateTimeFormat('ru-RU',{timeZone:'UTC'}).format(new Date(item.validFrom))+' — '+new Intl.DateTimeFormat('ru-RU',{timeZone:'UTC'}).format(new Date(item.validTo))}/></List.Item>}/>}
  </Card>;
 }
 
