@@ -44,6 +44,7 @@ describe('session revocation', () => {
     const actor = await authenticateSession(db, request);
     assert.equal(actor.userId, 'session-user');
     assert.equal(await revokeCurrentSession(db, request), true);
+    assert.equal(await revokeCurrentSession(db, request), false);
     assert.equal(revoked.size, 1);
     await assert.rejects(() => authenticateSession(db, request), /SESSION_REVOKED/);
   });
