@@ -12,6 +12,7 @@ CREATE TABLE "ConsentOperatorProfile" (
   "responsible" TEXT NOT NULL,
   "responsibleBasis" TEXT NOT NULL,
   "policyVersion" TEXT NOT NULL,
+  "policyUrl" TEXT NOT NULL,
   "status" "ConsentConfigStatus" NOT NULL DEFAULT 'DRAFT',
   "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
   "updatedAt" TIMESTAMP(3) NOT NULL,
