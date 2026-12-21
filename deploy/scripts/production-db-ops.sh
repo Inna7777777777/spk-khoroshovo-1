@@ -242,13 +242,15 @@ sys.stdout.write(content)
     local storage_owner="$(id -u):$(id -g)"
     local use_home_storage=0
     if ! install -d -m 700 "$data_dir" >/dev/null 2>&1; then
-      if ! command -v sudo >/dev/null 2>&1 \
-          || ! sudo -n install -d -m 700 "$data_dir" >/dev/null 2>&1; then
+      if command -v sudo >/dev/null 2>&1 \
+          && sudo -n install -d -m 700 "$data_dir" >/dev/null 2>&1; then
+        :
+      elif [[ ! -d "$data_dir" ]]; then
         use_home_storage=1
       fi
     fi
     install -d -m 700 "$mc_config_dir"
-    if [[ "$use_home_storage" != 1 ]]; then
+    if [[ "$use_home_storage" != 1 && -d "$data_dir" ]]; then
       local data_owner
       data_owner="$(stat -c '%u:%g' "$data_dir")"
       if [[ "$data_owner" != "$storage_owner" ]]; then
