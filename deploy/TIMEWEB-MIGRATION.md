@@ -48,9 +48,23 @@ docker run --rm \
 
 1. Скопировать dump, архив файлов и `.env` на новый VPS.
 2. Запустить только PostgreSQL: `docker compose -f deploy/docker-compose.prod.yml up -d postgres`.
-3. Дождаться healthy, затем восстановить dump в пустую базу PostgreSQL 16. Не выполнять `pg_restore --clean` против существующей рабочей базы.
+3. Дождаться healthy и восстановить dump только в пустую базу PostgreSQL 16:
+   ```bash
+   docker compose -f deploy/docker-compose.prod.yml exec -T postgres sh -lc \
+     'pg_restore --no-owner -U "$POSTGRES_USER" -d "$POSTGRES_DB"' \
+     < backups/spk-postgres.dump
+   ```
+   Не выполнять `pg_restore --clean` против существующей рабочей базы.
 4. Создать/восстановить необходимые DB-роли и grants по действующей инструкции миграций. Runtime-пользователь API не должен получать DDL-права; аудитные триггеры и запреты UPDATE/DELETE/TRUNCATE не изменять.
-5. Создать Docker volume для файлового хранилища и распаковать архив в него. Сверить количество и контрольные суммы файлов.
+5. Создать Docker volume для файлового хранилища и распаковать архив в него:
+   ```bash
+   docker volume create <новый-volume-app_storage>
+   docker run --rm \
+     -v <новый-volume-app_storage>:/data \
+     -v "$PWD/backups":/backup \
+     alpine sh -c 'tar -xzf /backup/spk-app-storage.tgz -C /data'
+   ```
+   В Compose подключить этот volume как `app_storage`; сверить количество и контрольные суммы файлов.
 6. Проверить `.env` и запустить полный стек: `docker compose -f deploy/docker-compose.prod.yml up -d --build`.
 7. Проверить `docker compose ps`, логи API/Caddy, затем `/health`, `/ready`, публичную главную, вход, скачивание публичного документа и загрузку файла в кабинете.
 
