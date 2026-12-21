@@ -245,7 +245,7 @@ jobs:
             curl --fail --silent --show-error --location "https://github.com/FiloSottile/age/releases/download/${version}/${archive}" -o "$download_dir/$archive"
             test -s "$download_dir/$archive"
             echo "AGE_DOWNLOAD_OK version=$version architecture=$asset_arch"
-            actual_sha256="$(sha256sum "$download_dir/$archive" | awk '{print $1}')"
+            actual_sha256="$(python3 -c 'import hashlib,sys; print(hashlib.sha256(open(sys.argv[1], "rb").read()).hexdigest())' "$download_dir/$archive")"
             if [[ "$actual_sha256" != "$expected_sha256" ]]; then
               echo "AGE_INIT_FAILED reason=release_checksum_mismatch expected=$expected_sha256 actual=$actual_sha256"
               exit 1
