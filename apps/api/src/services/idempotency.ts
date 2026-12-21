@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
-import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { Prisma, PrismaClient } from '@spk/db';
 
 type ActorRequest = FastifyRequest & { actor?: { userId: string } | null };
