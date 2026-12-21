@@ -429,6 +429,7 @@ function PersonalCabinet({title,path,member,roles}:{title:string;path:string;mem
  const charges=[...(data.charges??[]),...(data.infrastructureCharges??[])];
  return <Space direction="vertical" size="large" style={{width:'100%'}}>
   <div><Title level={2}>{title}</Title><Paragraph type="secondary">{member?'Кабинет члена СПК: сведения о членстве, закреплённых правах, начислениях и собраниях.':'Кабинет правообладателя/пользователя, который пока не подтверждён как член СПК. Доступны сведения по своим участкам и начислениям за пользование инфраструктурой; права голоса нет.'}</Paragraph></div>
+  <RoleRequestPanel onPendingChange={setPendingAppointment}/>
   <StaffCompliancePanel eligible={staffEligible}/>
    <OwnDataConsentPanel eligible={staffEligible}/>
   {member&&<Card title="Членство в СПК"><List dataSource={data.memberships??[]} locale={{emptyText:'Подтверждённая запись о членстве не найдена'}} renderItem={m=><List.Item><List.Item.Meta title={m.status==='ACTIVE'?'Членство действует':m.status} description={'Принят: '+new Date(m.joinedAt).toLocaleDateString('ru-RU')+' · Основание: '+(m.protocolRef??'не указано')+(m.memberBookNo?' · Книжка № '+m.memberBookNo:'')}/></List.Item>}/></Card>}
