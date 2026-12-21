@@ -152,7 +152,7 @@ restore_check() {
   age --decrypt --identity "$identity_file" --output "$dump" "$encrypted"
   rm -f "$identity_file"
   docker run --rm -v "$WORK_DIR:/backup:ro" "${POSTGRES_CLIENT_IMAGE:-postgres:16}" pg_restore --list "/backup/$(basename "$dump")" >/dev/null
-  name="spk-restore-check-$RANDOM-$"
+  name="spk-restore-check-$RANDOM-$$"
   cleanup() { docker rm -f "$name" >/dev/null 2>&1 || true; }
   trap cleanup EXIT
   docker run -d --name "$name" --network none --memory 768m --memory-swap 768m --cpus 1 \
