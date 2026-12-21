@@ -18,7 +18,7 @@ function database() {
   const db = {
     revokedSession: {
       findUnique: async ({ where }: { where: { id: string } }) => revoked.has(where.id) ? { id: where.id } : null,
-      upsert: async ({ where }: { where: { id: string } }) => { revoked.add(where.id); return { id: where.id }; },
+      create: async ({ data }: { data: { id: string } }) => { if (revoked.has(data.id)) throw Object.assign(new Error('duplicate'), { code: 'P2002' }); revoked.add(data.id); return { id: data.id }; },
     },
     user: {
       findUnique: async () => ({
