@@ -1,6 +1,8 @@
 FROM node:22-bookworm-slim AS build
 
 WORKDIR /app
+RUN apt-get update -y && apt-get install -y --no-install-recommends webp \
+ && rm -rf /var/lib/apt/lists/*
 RUN corepack enable && corepack prepare pnpm@9.15.0 --activate
 
 # Серверная сборка по умолчанию; для автономной сборки передавайте ARG static.
@@ -16,7 +18,8 @@ ENV VITE_API_URL=${VITE_API_URL}
 ENV VITE_SITE_URL=${VITE_SITE_URL}
 
 COPY . .
-RUN pnpm install --frozen-lockfile \
+RUN bash scripts/generate-public-webp.sh \
+ && pnpm install --frozen-lockfile \
  && pnpm --filter @spk/web build
 
 FROM nginx:1.27-alpine

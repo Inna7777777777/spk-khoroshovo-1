@@ -162,3 +162,34 @@ API использует `DATABASE_URL` и `JWT_SECRET`; веб-приложен
 - `KONTUR_API_URL`, `KONTUR_API_KEY`, `KONTUR_ORG_ID` — чтение статусов отчётности Контур.Экстерн.
 
 Если переменные подключения не заданы, API возвращает статус `not_configured`; ручной импорт документов при этом остаётся доступен. Конкретные URL и контракт OData/Контур необходимо согласовать с используемыми конфигурациями и тарифом провайдера.
+
+
+## Runbook Timeweb migration
+
+Платформа переносится как универсальный Docker Compose-стек: web, API, Caddy/nginx и PostgreSQL. Yandex Serverless и Yandex-only API для этого не требуются.
+
+### Подготовка нового VPS
+
+1. Создай на Timeweb VPS с поддерживаемой Ubuntu LTS, Docker Engine и Docker Compose plugin. Подготовь каталог /opt/spk-khoroshovo-1 и пользователя развёртывания с доступом к Docker.
+2. Разверни ту же версию репозитория через GitHub Actions environment vps. Секреты и переменные храни только в GitHub Environment и защищённом /opt/spk-khoroshovo-1/.env (права файла 600, каталог 700); .env не добавляй в Git.
+3. До переключения DNS проверь PostgreSQL, свободное место, volumes, зашифрованную резервную копию и восстановление в изолированной БД. Перенеси PostgreSQL только через проверенный backup/restore. Миграции не запускай автоматически.
+4. Перенеси приватный age identity отдельно от Git и отдельно от VPS. Проверь, что зашифрованные копии доступны и расшифровываются этим ключом.
+
+### DNS и APP_ORIGIN
+
+1. Заранее уменьши TTL DNS-записей. После проверки нового VPS измени A/AAAA записи домена на адрес Timeweb, дождись распространения DNS и проверь TLS.
+2. Установи APP_ORIGIN=https://твой-домен в серверном env и в GitHub Environment variables для web build/deploy. Значение должно быть ровно одним origin: схема + hostname + необязательный порт, без пути, без завершающего слеша и без списка через запятую.
+3. API разрешает credentialed CORS только для origin, строго совпадающего с APP_ORIGIN; Access-Control-Allow-Credentials остаётся true. CORS_ALLOWED_ORIGINS не расширяет этот список.
+4. Проверь DATABASE_URL, JWT_SECRET, POSTGRES_PASSWORD, APP_ORIGIN, PORT/HOST и настройки Caddy/nginx. Секреты не должны попадать в VITE_* и клиентскую сборку.
+
+### Проверка и откат
+
+1. Обнови GitHub Environment SSH secrets/vars для нового VPS: host, user, port, private key и known_hosts. Не используй self-hosted runner и не включай Yandex Serverless.
+2. После запуска проверь /api/health, /api/ready, /api/public/landing, вход, cookie-сессию, загрузку/скачивание документов и reverse proxy. В API-логах cookie/password/token/phone должны быть отредактированы.
+3. Сохрани старый VPS и volumes без изменений до подтверждения нового узла. При проблеме верни DNS на старый IP. После успешного периода обнови TTL и зафиксируй результат переключения.
+
+### Переменные резервного копирования
+
+- BACKUP_AGE_RECIPIENT и BACKUP_AGE_IDENTITY — публичный recipient и приватный ключ восстановления; приватный identity обязательно сохрани в личном защищённом хранилище и отдельной резервной копии.
+- BACKUP_S3_* — задавай только при наличии подтверждённых endpoint, bucket, region и credentials совместимого S3-хранилища. Не подставляй демонстрационные или вымышленные значения.
+- Не выдумывай PDN_* и иные интеграционные значения. Миграции БД остаются под двойным гейтом ALLOW_PROD_DB_MUTATION=true и ручным APPLY_PRODUCTION_MIGRATIONS.

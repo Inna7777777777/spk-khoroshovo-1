@@ -81,7 +81,11 @@ const app = Fastify({
         'req.headers.cookie',
         'req.headers.authorization',
         'req.headers["set-cookie"]',
+        'req.headers["x-api-key"]',
+        'req.headers["x-auth-token"]',
         'res.headers["set-cookie"]',
+        'req.cookies',
+        'req.body.cookie',
         'req.body.password',
         'req.body.currentPassword',
         'req.body.newPassword',
@@ -93,8 +97,19 @@ const app = Fastify({
         'req.body.refreshToken',
         'req.body.secret',
         'req.body.apiKey',
+        'req.body.*.cookie',
+        'req.body.*.password',
+        'req.body.*.phone',
+        'req.body.*.token',
+        'req.body.*.accessToken',
+        'req.body.*.refreshToken',
+        'req.query.cookie',
+        'req.query.password',
         'req.query.token',
         'req.query.phone',
+        'req.params.cookie',
+        'req.params.password',
+        'req.params.token',
         'req.params.phone',
       ],
       censor: '[REDACTED]',
@@ -135,9 +150,16 @@ const readyHandler = async (_request: FastifyRequest, reply: FastifyReply) => {
 app.get('/ready', readyHandler);
 app.get('/api/ready', readyHandler);
 
-const allowedWebOrigins = new Set((process.env.CORS_ALLOWED_ORIGINS ?? process.env.APP_ORIGIN ?? '').split(',').map((value) => {
-  try { return new URL(value.trim()).origin; } catch { return ''; }
-}).filter(Boolean));
+const configuredAppOrigin = (() => {
+  const configured = (process.env.APP_ORIGIN ?? '').trim();
+  if (!configured) return '';
+  try {
+    const parsed = new URL(configured);
+    if (!['https:', 'http:'].includes(parsed.protocol) || parsed.origin !== configured) return '';
+    return parsed.origin;
+  } catch { return ''; }
+})();
+const allowedWebOrigins = new Set(configuredAppOrigin ? [configuredAppOrigin] : []);
 app.addHook('onRequest', async (request, reply) => {
   const origin = request.headers.origin;
   let normalizedOrigin = '';

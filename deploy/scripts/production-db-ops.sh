@@ -5,6 +5,8 @@ set -Eeuo pipefail
 # Production operations run on the VPS. Load its private Compose-compatible .env
 # without ever printing values; server environment supplies database and backup settings.
 set +x
+CURRENT_PHASE=environment
+trap 'rc=$?; trap - ERR; echo "PRODUCTION_DB_OP_FAILED phase=${CURRENT_PHASE:-startup} line=$LINENO exit=$rc" >&2; exit "$rc"' ERR
 ENV_FILE="${PROD_DB_ENV_FILE:-/opt/spk-khoroshovo-1/.env}"
 if [[ -f "$ENV_FILE" ]]; then
   # Docker Compose .env values are not necessarily valid shell syntax (for example,
@@ -105,6 +107,7 @@ route_database_url() {
 }
 DATABASE_URL="$(route_database_url "$DATABASE_URL")"
 MODE="${1:-audit}"
+CURRENT_PHASE="$MODE"
 WORK_DIR="${PROD_DB_WORK_DIR:-/var/tmp/spk-production-db-ops}"
 install -d -m 700 "$WORK_DIR"
 chmod 700 "$WORK_DIR"
@@ -182,6 +185,8 @@ snapshot_counts() {
 }
 
 backup() {
+  CURRENT_PHASE=backup-preflight
+  echo "ENCRYPTED_BACKUP_PREFLIGHT_START"
   # Never create a plaintext dump when encryption is not configured.
   if [[ -z "${BACKUP_AGE_RECIPIENT:-}" ]]; then
     echo "ENCRYPTED_BACKUP_SKIPPED reason=BACKUP_AGE_RECIPIENT_not_configured; no database dump was created."
@@ -196,14 +201,19 @@ backup() {
   [[ "$retention_days" =~ ^[0-9]+$ ]] && (( retention_days >= 30 )) || {
     echo "BACKUP_RETENTION_DAYS must be an integer of at least 30" >&2; return 1;
   }
-  : "${BACKUP_S3_BUCKET:?BACKUP_S3_BUCKET variable is required}"
-  : "${BACKUP_S3_ENDPOINT:?BACKUP_S3_ENDPOINT variable is required}"
-  : "${BACKUP_S3_REGION:?BACKUP_S3_REGION variable is required}"
-  : "${BACKUP_S3_ACCESS_KEY_ID:?BACKUP_S3_ACCESS_KEY_ID secret is required}"
-  : "${BACKUP_S3_SECRET_ACCESS_KEY:?BACKUP_S3_SECRET_ACCESS_KEY secret is required}"
+  local missing_settings=()
+  for setting in BACKUP_S3_BUCKET BACKUP_S3_ENDPOINT BACKUP_S3_REGION BACKUP_S3_ACCESS_KEY_ID BACKUP_S3_SECRET_ACCESS_KEY; do
+    [[ -n "${!setting:-}" ]] || missing_settings+=("$setting")
+  done
+  if (( ${#missing_settings[@]} > 0 )); then
+    printf 'BACKUP_CONFIG_MISSING names=%s\\n' "$(IFS=,; echo "${missing_settings[*]}")" >&2
+    return 1
+  fi
+  echo "BACKUP_CONFIG_OK encrypted=true s3_settings=present"
   command -v age >/dev/null
   command -v aws >/dev/null
   command -v docker >/dev/null
+  CURRENT_PHASE=backup-dump
   local stamp dump encrypted checksum key client_image dump_name
   stamp="$(date -u +%Y%m%dT%H%M%SZ)"
   dump="$WORK_DIR/production-$stamp.dump"
@@ -216,6 +226,7 @@ backup() {
   docker run --rm --network "$DB_DOCKER_NETWORK" -e DATABASE_URL -e DUMP_FILE="$dump_name" -v "$WORK_DIR:/backup" "$client_image" sh -ec \
     'pg_dump "$DATABASE_URL" --format=custom --no-owner --no-acl --file="/backup/$DUMP_FILE" && pg_restore --list "/backup/$DUMP_FILE" >/dev/null'
   test -s "$dump"
+  CURRENT_PHASE=backup-encrypt
   age --encrypt --recipient "$BACKUP_AGE_RECIPIENT" --output "$encrypted" "$dump"
   test -s "$encrypted"
   rm -f "$dump"
@@ -223,6 +234,7 @@ backup() {
   export AWS_ACCESS_KEY_ID="$BACKUP_S3_ACCESS_KEY_ID"
   export AWS_SECRET_ACCESS_KEY="$BACKUP_S3_SECRET_ACCESS_KEY"
   export AWS_DEFAULT_REGION="$BACKUP_S3_REGION"
+  CURRENT_PHASE=backup-upload
   aws s3 cp "$encrypted" "s3://$BACKUP_S3_BUCKET/$key" --endpoint-url "$BACKUP_S3_ENDPOINT" --only-show-errors
   aws s3 cp "$checksum" "s3://$BACKUP_S3_BUCKET/$key.sha256" --endpoint-url "$BACKUP_S3_ENDPOINT" --only-show-errors
   local remote_size local_size
@@ -258,6 +270,7 @@ backup() {
 }
 
 restore_check() {
+  CURRENT_PHASE=restore-check
   : "${BACKUP_AGE_IDENTITY:?BACKUP_AGE_IDENTITY secret is required for restore verification}"
   local encrypted dump name identity_file client_image
   client_image="${POSTGRES_CLIENT_IMAGE:-postgres:16}"
