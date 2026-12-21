@@ -37,6 +37,7 @@ describe('cooperative role permission boundaries', () => {
 
   it('keeps accounting, audit, and personal cabinets separated', () => {
     assert.equal(hasPermission(['ACCOUNTANT'], 'billing:write'), true);
+    assert.equal(hasPermission(['ACCOUNTANT'], 'claims:manage'), false);
     assert.equal(hasPermission(['ACCOUNTANT'], 'integrations:manage'), false);
     assert.equal(hasPermission(['ACCOUNTANT'], 'audit:read'), false);
     assert.equal(hasPermission(['AUDITOR'], 'audit:read'), true);
