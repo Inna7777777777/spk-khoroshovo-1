@@ -661,7 +661,7 @@ app.post('/api/admin/role-appointments/:appointmentId/:decision', async (request
     throw error;
   }
   if ('error' in result) return reply.code(result.error === 'ROLE_APPOINTMENT_NOT_FOUND' ? 404 : 409).send({ error: result.error });
-  if ('replay' in result) return reply.code(result.statusCode).send(result.replay);
+  if ('replay' in result) return reply.code(result.statusCode ?? 200).send(result.replay);
   return result.row;
 });
 
