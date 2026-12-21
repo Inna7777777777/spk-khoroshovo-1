@@ -440,3 +440,57 @@ jobs:
           done
           echo "Yandex API Gateway / API / shared database health check failed"
           exit 1
+
+
+  verify-vps-public:
+    name: Verify deployed VPS public site and data
+    needs: [deploy-vps]
+    if: ${{ needs.deploy-vps.result == 'success' && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env:
+      VPS_PUBLIC_ORIGIN: ${{ vars.VPS_PUBLIC_ORIGIN || 'https://153-51-190-90.sslip.io' }}
+    steps:
+      - name: Check public HTTPS routes, landing data and existing images
+        shell: bash
+        run: |
+          set -euo pipefail
+          origin="${VPS_PUBLIC_ORIGIN%/}"
+          [[ "$origin" =~ ^https://[^/]+$ ]] || { echo "VPS_PUBLIC_ORIGIN must be an HTTPS origin without a path"; exit 1; }
+
+          for path in / /api/health /ready /api/public/landing; do
+            code="$(curl --silent --show-error --location --retry 12 --retry-delay 5 --retry-all-errors --output /dev/null --write-out '%{http_code}' "$origin$path")"
+            test "$code" = "200" || { echo "$path returned HTTP $code"; exit 1; }
+            echo "PUBLIC_ROUTE_OK $path HTTP $code"
+          done
+
+          node --input-type=module <<'NODE'
+          const origin = process.env.VPS_PUBLIC_ORIGIN.replace(/\/$/, '');
+          const health = await fetch(origin + '/api/health', { signal: AbortSignal.timeout(15000) });
+          const healthData = await health.json();
+          if (healthData.database !== 'connected') {
+            throw new Error('/api/health did not report database=connected');
+          }
+
+          const response = await fetch(origin + '/api/public/landing', { signal: AbortSignal.timeout(20000) });
+          const landing = await response.json();
+          const stats = landing.plotStats;
+          if (!stats || stats.total !== 283 || stats.withRights !== 267 || stats.withoutRights !== 16) {
+            throw new Error('Unexpected public plot statistics: ' + JSON.stringify(stats));
+          }
+          if (!landing.content || typeof landing.content !== 'object') {
+            throw new Error('Public landing content is missing');
+          }
+          console.log('PUBLIC_API_OK database=connected plots=283/267/16');
+          NODE
+
+          for path in \
+            /images/logo-khoroshovo-1.png \
+            /images/territory-plan.png \
+            /images/topo-plan.png \
+            /images/Cartina.png \
+            /images/meadow-bright.webp; do
+            code="$(curl --silent --show-error --location --retry 3 --retry-delay 2 --output /dev/null --write-out '%{http_code}' "$origin$path")"
+            test "$code" = "200" || { echo "$path returned HTTP $code"; exit 1; }
+            echo "PUBLIC_IMAGE_OK $path HTTP $code"
+          done
