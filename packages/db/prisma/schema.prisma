@@ -24,6 +24,11 @@ enum RoleAppointmentStatus {
   REVOKED
 }
 
+enum StaffAcknowledgementType {
+  PDN_POLICY
+  CONFIDENTIALITY
+}
+
 enum RegistrationApprovalStatus {
   pending_approval
   approved
@@ -223,6 +228,7 @@ model User {
   boardTerms         BoardTerm[]
   roleAppointments   RoleAppointment[] @relation("RoleAppointmentUser")
   reviewedRoleAppointments RoleAppointment[] @relation("RoleAppointmentReviewer")
+  staffAcknowledgements StaffAcknowledgement[]
   exemptions         ExemptionRule[]
   ballots            Ballot[]
   snapshots          MeetingEligibilitySnapshot[]
@@ -704,4 +710,21 @@ model RoleAppointment {
   reviewedBy     User?                 @relation("RoleAppointmentReviewer", fields: [reviewedById], references: [id], onDelete: Restrict)
   @@index([userId, role, status, validFrom, validTo])
   @@index([status, submittedAt])
+}
+
+
+// Versioned, personally accepted staff acknowledgements. An administrator cannot
+// accept these on behalf of another person; role activation requires current versions.
+model StaffAcknowledgement {
+  id          String                   @id @default(cuid())
+  userId      String
+  type        StaffAcknowledgementType
+  version     String
+  acceptedAt  DateTime                 @default(now())
+  source      String                   @default("personal_cabinet")
+  ip          String?
+  user        User                     @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@unique([userId, type, version])
+  @@index([userId, acceptedAt])
 }
