@@ -4,8 +4,6 @@
 # BACKUP_DIR controls where temporary dump and checksum files are staged.
 set -Eeuo pipefail
 command -v psql >/dev/null
-command -v pg_dump >/dev/null
-command -v pg_restore >/dev/null
 command -v sha256sum >/dev/null
 command -v node >/dev/null
 
@@ -77,6 +75,8 @@ if command -v docker >/dev/null 2>&1; then
       fi
     '
 else
+  command -v pg_dump >/dev/null
+  command -v pg_restore >/dev/null
   CLIENT_MAJOR="$(pg_dump --version | sed -E 's/.* ([0-9]+)\\..*/\\1/')"
   [[ "$CLIENT_MAJOR" == "$SERVER_MAJOR" ]] || {
     echo "pg_dump major $CLIENT_MAJOR must match server major $SERVER_MAJOR when Docker is unavailable; install matching PostgreSQL client or set up Docker" >&2
@@ -93,7 +93,6 @@ else
   fi
 fi
 test -s "$DUMP"
-pg_restore --list "$DUMP" > "$LIST"
 test -s "$LIST"
 CHECKSUM="$(sha256sum "$DUMP")"
 printf '%s\n' "$CHECKSUM"
