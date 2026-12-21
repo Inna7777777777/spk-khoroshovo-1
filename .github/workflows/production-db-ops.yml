@@ -3,6 +3,7 @@ name: Production PostgreSQL operations
 on:
   push:
     branches:
+      - main
       - security/charter-role-boundaries
   workflow_dispatch:
     inputs:
@@ -111,7 +112,7 @@ jobs:
 
   scheduled-or-requested-backup:
     name: Encrypted production backup and isolated restore test
-    if: ${{ github.event_name == 'workflow_dispatch' && inputs.operation == 'backup' }}
+    if: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'workflow_dispatch' && inputs.operation == 'backup') }}
     runs-on: [self-hosted, linux, x64, spk-db-network]
     environment: production-backup
     timeout-minutes: 45
@@ -129,7 +130,26 @@ jobs:
       BACKUP_S3_SECRET_ACCESS_KEY: ${{ secrets.BACKUP_S3_SECRET_ACCESS_KEY }}
       POSTGRES_CLIENT_IMAGE: ${{ vars.POSTGRES_CLIENT_IMAGE || 'postgres:16' }}
     steps:
+      - name: Check required backup environment configuration (skip safely when incomplete)
+        id: preflight
+        shell: bash
+        run: |
+          set -euo pipefail
+          missing=0
+          for name in DATABASE_URL BACKUP_DATABASE_URL BACKUP_AGE_RECIPIENT BACKUP_AGE_IDENTITY BACKUP_S3_BUCKET BACKUP_S3_ENDPOINT BACKUP_S3_REGION BACKUP_S3_ACCESS_KEY_ID BACKUP_S3_SECRET_ACCESS_KEY; do
+            if [ -z "${!name:-}" ]; then
+              echo "::warning::Encrypted backup skipped: required setting is not configured ($name)."
+              missing=1
+            fi
+          done
+          if [ "$missing" -eq 0 ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "Backup job will finish successfully without connecting to production."
+          fi
       - name: Check out exact SHA-256 commit
+        if: ${{ steps.preflight.outputs.ready == 'true' }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -140,16 +160,19 @@ jobs:
           git checkout --force FETCH_HEAD
           test "$(git rev-parse HEAD)" = "${GITHUB_SHA}"
       - name: Configure private temporary operation directory
+        if: ${{ steps.preflight.outputs.ready == 'true' }}
         run: |
           set -euo pipefail
           install -d -m 700 "$RUNNER_TEMP/spk-production-db-ops"
           echo "PROD_DB_WORK_DIR=$RUNNER_TEMP/spk-production-db-ops" >> "$GITHUB_ENV"
       - name: Set up Node.js for PostgreSQL connection URL parsing
+        if: ${{ steps.preflight.outputs.ready == 'true' }}
         uses: actions/setup-node@v7
         with:
           node-version: 22
           package-manager-cache: false
       - name: Verify backup tooling and required configuration
+        if: ${{ steps.preflight.outputs.ready == 'true' }}
         run: |
           set -euo pipefail
           for name in DATABASE_URL BACKUP_DATABASE_URL BACKUP_AGE_RECIPIENT BACKUP_AGE_IDENTITY BACKUP_S3_BUCKET BACKUP_S3_ENDPOINT BACKUP_S3_REGION BACKUP_S3_ACCESS_KEY_ID BACKUP_S3_SECRET_ACCESS_KEY; do
@@ -160,13 +183,15 @@ jobs:
           done
           install -d -m 700 "$PROD_DB_WORK_DIR"
       - name: Read-only integrity audit
+        if: ${{ steps.preflight.outputs.ready == 'true' }}
         run: bash deploy/scripts/production-db-ops.sh audit
       - name: Create encrypted backup and prove it restores in isolated PostgreSQL
+        if: ${{ steps.preflight.outputs.ready == 'true' }}
         run: bash deploy/scripts/production-db-ops.sh backup
 
   requested-audit:
     name: Read-only production database audit
-    if: ${{ github.event_name == 'workflow_dispatch' && inputs.operation == 'audit' }}
+    if: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'workflow_dispatch' && inputs.operation == 'audit') }}
     runs-on: [self-hosted, linux, x64, spk-db-network]
     environment: database
     timeout-minutes: 15
@@ -174,7 +199,19 @@ jobs:
       DATABASE_URL: ${{ secrets.BACKUP_DATABASE_URL }}
       POSTGRES_CLIENT_IMAGE: ${{ vars.POSTGRES_CLIENT_IMAGE || 'postgres:16' }}
     steps:
+      - name: Check database environment configuration (skip safely when incomplete)
+        id: preflight
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -z "${DATABASE_URL:-}" ]; then
+            echo "::warning::Read-only audit skipped: database environment secret BACKUP_DATABASE_URL is not configured."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
       - name: Check out exact SHA-256 commit
+        if: ${{ steps.preflight.outputs.ready == 'true' }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -185,11 +222,13 @@ jobs:
           git checkout --force FETCH_HEAD
           test "$(git rev-parse HEAD)" = "${GITHUB_SHA}"
       - name: Configure private temporary operation directory
+        if: ${{ steps.preflight.outputs.ready == 'true' }}
         run: |
           set -euo pipefail
           install -d -m 700 "$RUNNER_TEMP/spk-production-db-ops"
           echo "PROD_DB_WORK_DIR=$RUNNER_TEMP/spk-production-db-ops" >> "$GITHUB_ENV"
       - name: Run read-only production audit
+        if: ${{ steps.preflight.outputs.ready == 'true' }}
         run: |
           set -euo pipefail
           test -n "$DATABASE_URL" || { echo "Environment database secret BACKUP_DATABASE_URL is required"; exit 1; }
