@@ -1,0 +1,4 @@
+# Install as the dedicated backup service account with: crontab spk-production-db-backup.cron
+# Environment variables and secrets belong in a root-owned EnvironmentFile or wrapper,
+# never inline in this file. Logs are captured by cron/journald.
+17 2 * * * cd /opt/spk-khoroshovo-1 && /usr/bin/env bash deploy/scripts/production-db-ops.sh backup
