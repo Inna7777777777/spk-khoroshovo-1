@@ -410,6 +410,10 @@ app.post('/api/privacy/staff-acknowledgements', async (request, reply) => {
               status: 'REVOKED', reviewedAt: now, reviewedById: appointment.reviewedById,
               reviewNote: 'Передача полномочий по решению Общего собрания вступила в силу после личного подтверждения назначенного лица.',
             } });
+            for (const prior of previous) {
+              await appendAuditLog(tx, { actorId: current.userId, action: 'ADMIN_ROLE_APPOINTMENT_REVOKED', entity: 'RoleAppointment', entityId: prior.id,
+                meta: { transferredToAppointmentId: appointment.id, decisionReviewerId: appointment.reviewedById, reason: 'GENERAL_ASSEMBLY_DECISION' }, ip: request.ip });
+            }
             for (const previousUserId of [...new Set(previous.map(item => item.userId))]) {
               const fallback = await tx.userRole.findFirst({ where: { userId: previousUserId, role: { not: 'ADMIN' } }, orderBy: { assignedAt: 'asc' }, select: { role: true } });
               await tx.user.update({ where: { id: previousUserId }, data: { activeRole: fallback?.role ?? 'USER_NON_MEMBER' } });
@@ -626,6 +630,10 @@ app.post('/api/admin/role-appointments/:appointmentId/:decision', async (request
             status: 'REVOKED', reviewedAt: new Date(), reviewedById: actor(request).userId,
             reviewNote: 'Полномочия переданы новому администратору по решению Общего собрания.',
           } });
+          for (const prior of previous) {
+            await appendAuditLog(tx, { actorId: actor(request).userId, action: 'ADMIN_ROLE_APPOINTMENT_REVOKED', entity: 'RoleAppointment', entityId: prior.id,
+              meta: { transferredToAppointmentId: row.id, reason: 'GENERAL_ASSEMBLY_DECISION' }, ip: request.ip });
+          }
         for (const previousUserId of [...new Set(previous.map(item => item.userId))]) {
           const fallback = await tx.userRole.findFirst({ where: { userId: previousUserId, role: { not: 'ADMIN' } }, orderBy: { assignedAt: 'asc' }, select: { role: true } });
           await tx.user.update({ where: { id: previousUserId }, data: { activeRole: fallback?.role ?? 'USER_NON_MEMBER' } });
