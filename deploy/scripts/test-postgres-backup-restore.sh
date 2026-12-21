@@ -15,6 +15,7 @@ else
   RESTORE_DATABASE_URL="$(node -e 'const u=new URL(process.argv[1]); u.searchParams.delete("schema"); process.stdout.write(u.toString())' "$RESTORE_DATABASE_URL")"
 fi
 psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -c "CREATE DATABASE \"$RESTORE_DB\""
+export DATABASE_URL RESTORE_DATABASE_URL
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 DB_CLIENT_IMAGE="${POSTGRES_CLIENT_IMAGE:-postgres:16}"
