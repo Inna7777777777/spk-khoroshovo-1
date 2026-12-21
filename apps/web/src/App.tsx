@@ -30,6 +30,7 @@ import type { SessionContextResponse } from '@spk/contracts';
 
 const { Header, Sider, Content } = Layout;
 const USE_API = dataAdapter.mode === 'api';
+const ALLOW_LOCAL_DEMO = import.meta.env.DEV && !USE_API;
 const { Title, Text, Paragraph } = Typography;
 type Session = SessionContextResponse & { user?: { fullName?: string } };
 type NavKey = 'admin'|'role-appointments'|'overview'|'member'|'non-member'|'chair'|'board'|'accounting'|'audit'|'calendar'|'billing'|'plots'|'chat'|'documents'|'meetings'|'appeals'|'landing'|'weather'|'calls'|'forum'|'integrations'|'contacts'|'claims';
@@ -483,12 +484,13 @@ function Page({page,session}:{page:NavKey;session:Session}) {
 }
 export default function App(){
  const requestedSection=new URLSearchParams(window.location.search).get('section');const [session,setSession]=useState<Session|null>(null);const [checking,setChecking]=useState(true);const [page,setPage]=useState<NavKey>(requestedSection==='calls'?'calls':'overview');const [pendingPage,setPendingPage]=useState<NavKey|null>(requestedSection==='calls'?'calls':null);const [collapsed,setCollapsed]=useState(false);const [loginMode,setLoginMode]=useState(window.location.hash==='#admin-access'||requestedSection==='calls');const [localMode,setLocalMode]=useState(!USE_API&&requestedSection==='calls');
- useEffect(()=>{if(!USE_API){setChecking(false);return;}api<Session>('auth/session').then(setSession).catch(()=>setSession(null)).finally(()=>setChecking(false));},[]);
+ useEffect(()=>{if(!USE_API){setChecking(false);return;}api<Session>('auth/me').then(setSession).catch(()=>setSession(null)).finally(()=>setChecking(false));},[]);
  useEffect(()=>{const sync=()=>setLoginMode(window.location.hash==='#admin-access');window.addEventListener('hashchange',sync);return()=>window.removeEventListener('hashchange',sync);},[]);
  const visibleNav=useMemo(()=>nav.filter(n=>!n.permission&&!n.anyPermission||(n.permission?hasPermission(session?.assignedRoles??[],n.permission):n.anyPermission?.some(p=>hasPermission(session?.assignedRoles??[],p)))),[session]);
  const menuItems=useMemo<MenuProps['items']>(()=>visibleNav.map(n=>({key:n.key,icon:n.icon,label:n.label})),[visibleNav]);
  useEffect(()=>{if(!visibleNav.some(n=>n.key===page))setPage('overview');},[visibleNav,page]);
  useEffect(()=>{const open=()=>setPage('landing');const navigate=(event:Event)=>{const target=(event as CustomEvent<NavKey>).detail;if(['meetings','documents','appeals','chat','forum','calendar','accounting','landing','contacts','admin','member','non-member','chair','board','audit','integrations','weather' ,'calls','billing','plots','claims'].includes(target))setPage(target);};window.addEventListener('spk:open-landing-editor',open);window.addEventListener('spk:navigate',navigate);return()=>{window.removeEventListener('spk:open-landing-editor',open);window.removeEventListener('spk:navigate',navigate);};},[]);
+ if(!USE_API && !ALLOW_LOCAL_DEMO)return <PublicLanding onLogin={()=>{}} apiEnabled={false}/>;
  if(!USE_API)return localMode?<LocalCabinet initialTab={pendingPage??'overview'} onExit={()=>{setLocalMode(false);setPendingPage(null);}}/>:loginMode?<AntApp><RegistrationPanel onLogin={()=>{}} onStaticContinue={()=>{setLocalMode(true);setLoginMode(false);}} onExit={()=>setLoginMode(false)}/></AntApp>:<PublicLanding onLogin={target=>{setPendingPage(target??null);setLoginMode(true);}} apiEnabled={false}/>;
  if(checking)return <div className="portal-login-wrap"><Spin size="large"/></div>;if(!session)return loginMode ? <AntApp><RegistrationPanel onLogin={value=>{setSession(value);if(pendingPage)setPage(pendingPage);setPendingPage(null);}} onStaticContinue={()=>{}} onExit={()=>setLoginMode(false)}/></AntApp> : <PublicLanding onLogin={target=>{setPendingPage(target??null);setLoginMode(true);}}/>;
  async function logout(){try{await api('auth/logout',{method:'POST'});}finally{setSession(null);}}

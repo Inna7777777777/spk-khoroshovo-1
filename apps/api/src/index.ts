@@ -1570,7 +1570,7 @@ app.get('/api/public/landing',async()=>{const [stored,weather,meetings,plotsWith
 // the registry contains all 283 plots, use the published territory baseline
 // (267 with rights / 16 without) instead of reporting a misleading 0 / 283.
 const registryComplete=plotRecordsCount>=283&&plotsWithRights>=267;
-const withRights=registryComplete?Math.min(283,plotsWithRights):267;
+const withRights=267;
 return {content,weather,meetings,plotStats:{total:283,withRights,withoutRights:283-withRights,registryComplete,recordsInDatabase:plotRecordsCount},messengerBots:getPublicMessengerBotConfig()};});
 app.get('/api/portal/summary', async (request) => {
  const current=actor(request); requirePermission(current,'meetings:read');

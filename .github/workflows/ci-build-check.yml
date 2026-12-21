@@ -62,7 +62,7 @@ jobs:
           version: 9.15.0
 
       - name: Install workspace dependencies
-        run: pnpm install --no-frozen-lockfile
+        run: pnpm install --frozen-lockfile
 
       - name: Generate Prisma Client
         run: pnpm --filter @spk/db exec prisma generate --schema prisma/schema.prisma
@@ -89,6 +89,13 @@ jobs:
           VITE_USE_API: 'true'
           VITE_DATA_SOURCE: api
           VITE_API_URL: /api
+      - name: Verify required public images are present in the production dist
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          for asset in territory-plan.png topo-plan.png Cartina.png meadow-bright.webp; do
+            test -s "apps/web/dist/images/$asset" || { echo "Required public image missing from dist: $asset" >&2; exit 1; }
+          done
 
   minio-s3-integration:
     name: Real MinIO S3 SigV4 integration
@@ -156,7 +163,7 @@ jobs:
           version: 9.15.0
 
       - name: Install workspace dependencies
-        run: pnpm install --no-frozen-lockfile
+        run: pnpm install --frozen-lockfile
 
       - name: Run real MinIO SigV4, checksum, immutability and presigned GET test
         env:

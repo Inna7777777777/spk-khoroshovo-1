@@ -1,9 +1,6 @@
 name: Production PostgreSQL operations
 
 on:
-  push:
-    branches:
-      - '**'
   workflow_dispatch:
     inputs:
       operation:
@@ -20,8 +17,6 @@ on:
         required: false
         type: string
         default: ""
-  schedule:
-    - cron: "17 2 * * *"
 
 permissions:
   contents: read

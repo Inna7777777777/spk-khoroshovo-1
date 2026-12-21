@@ -49,10 +49,17 @@ jobs:
           version: 9.15.0
 
       - name: Install workspace dependencies
-        run: pnpm install --no-frozen-lockfile
+        run: pnpm install --frozen-lockfile
 
       - name: Build web frontend
         run: pnpm --filter @spk/web build
+      - name: Verify required public images are present in the production dist
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          for asset in territory-plan.png topo-plan.png Cartina.png meadow-bright.webp; do
+            test -s "apps/web/dist/images/$asset" || { echo "Required public image missing from dist: $asset" >&2; exit 1; }
+          done
         env:
           VITE_BASE_PATH: ./
           VITE_USE_API: 'false'

@@ -719,9 +719,9 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
         <img className="public-help-meadow-image" src={`${imageBase}meadow-bright.webp`} alt="Зелёный луг и деревья" width="1200" height="525" loading="lazy" decoding="async" />
         <Title level={2}>Хорошово начинается с участия</Title>
         <Paragraph>Есть вопрос, идея или желание помочь? Выбери удобный канал связи или направь обращение через личный кабинет.</Paragraph>
-        <div className="public-helper-list">{content.localHelpers.filter(helper => !/снег|охран|сторож/i.test(helper.role+' '+helper.contact+' '+helper.note)).map(helper => <div className="public-helper" key={helper.id}>
+        <div className="public-helper-list">{content.localHelpers.filter(helper => !/снег|охран|сторож/i.test(helper.role+' '+helper.contact+' '+helper.note)).length ? content.localHelpers.filter(helper => !/снег|охран|сторож/i.test(helper.role+' '+helper.contact+' '+helper.note)).map(helper => <div className="public-helper" key={helper.id}>
           <strong>{helper.role}</strong><span>{helper.contact}</span>{helper.note && <small>{helper.note}</small>}
-        </div>)}</div>
+        </div>) : <p className="public-empty-state">Подтверждённые предложения соседской помощи пока не опубликованы.</p>}</div>
         <div className="public-help-shortcuts" aria-label="Разделы общения">
           <Button type="primary" size="large" onClick={() => onLogin('chat')}>Чат</Button>
           <Button size="large" onClick={() => onLogin('forum')}>Форум</Button>
