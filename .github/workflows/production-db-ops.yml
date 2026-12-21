@@ -286,9 +286,17 @@ jobs:
           if [[ -z "$recipient" && -z "$identity" ]]; then
             tmp_key="$(mktemp "$identity_dir/.backup-age-identity.XXXXXX")"
             chmod 600 "$tmp_key"
-            age-keygen -o "$tmp_key" >/dev/null 2>&1
+            if ! age-keygen -o "$tmp_key" >/dev/null 2>"$download_dir/age-keygen.stderr"; then
+              echo "AGE_INIT_FAILED reason=age_keygen_command_failed"
+              sed -E '/Public key:/d; s/AGE-SECRET-KEY[^[:space:]]+/[REDACTED]/g' "$download_dir/age-keygen.stderr"
+              exit 1
+            fi
             identity="$(awk '/^AGE-SECRET-KEY-/{print; exit}' "$tmp_key")"
-            recipient="$(age-keygen -y "$tmp_key" 2>/dev/null)"
+            if ! recipient="$(age-keygen -y "$tmp_key" 2>"$download_dir/age-keygen-derive.stderr")"; then
+              echo "AGE_INIT_FAILED reason=age_recipient_derivation_failed"
+              sed -E '/Public key:/d; s/AGE-SECRET-KEY[^[:space:]]+/[REDACTED]/g' "$download_dir/age-keygen-derive.stderr"
+              exit 1
+            fi
             [[ "$identity" == AGE-SECRET-KEY-* && "$recipient" == age1* ]] || {
               rm -f "$tmp_key"; echo "AGE_INIT_FAILED reason=generated_key_validation"; exit 1;
             }
