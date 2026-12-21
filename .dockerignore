@@ -14,3 +14,4 @@ node_modules
 # Excluding them also prevents Docker from reading root-owned private data.
 backups/
 deploy/monitoring/node-exporter-textfile/
+deploy/monitoring/generated/
