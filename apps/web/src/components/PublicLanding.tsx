@@ -70,7 +70,7 @@ const isSafeExternalUrl = (value: string | null | undefined): value is string =>
 const publicAssetUrl = (path: string) => `${import.meta.env.BASE_URL}${path.startsWith('/') ? path.slice(1) : path}`;
 const formatUpdatedTime = (value: string) => new Intl.DateTimeFormat('ru-RU', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Moscow' }).format(new Date(value));
 const navItems = [
-  ['#open-info', 'Новости'], ['#weather', 'Погода'], ['#budget', 'Сметы'], ['#meetings', 'Собрания'],
+  ['#open-info', 'Новости'], ['#weather', 'Погода'], ['#budget', 'Сметы'], ['#meetings', 'Собрания'], ['#charter', 'Устав'],
   ['#territory', 'Территория'], ['#community', 'Чат и форум'], ['#help', 'Помощь'], ['#contacts', 'Контакты'],
 ] as const;
 
@@ -630,6 +630,34 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
           <p className="public-source-note">Постатейная и помесячная расшифровка расходов в выгрузках ГИР БО отсутствует. <a href={publicAssetUrl('data/gir-bo-anonymized-2021-2025.txt')} target="_blank" rel="noopener noreferrer">Открыть текст сверки ГИР БО</a>.</p>
         </div></details>
       </Card>
+    </section>
+
+    <section className="public-section public-reveal" id="charter">
+      <div className="public-section-heading"><div><Text className="public-eyebrow">ПРАВИЛА КООПЕРАТИВА</Text><Title level={2}>Что важно знать по Уставу</Title></div><Text type="secondary">Краткая памятка по редакции, утверждённой 29 августа 2016 года</Text></div>
+      <div className="public-open-info-stack">
+        <Card className="public-info-card" title={<><SafetyCertificateOutlined /> Общее собрание — высший орган</>}>
+          <Paragraph>Общее собрание членов кооператива принимает решения по вопросам своей исключительной компетенции. Его решения, принятые в установленном порядке, обязательны для членов кооператива. Вопросы должны быть заранее включены в повестку.</Paragraph>
+          <Paragraph>По Уставу очередное Общее собрание проводится не реже одного раза в год. Уведомление о собрании и повестка размещаются заблаговременно предусмотренными Уставом способами.</Paragraph>
+          <Text type="secondary">Устав: раздел 10, в частности пп. 10.1–10.10.</Text>
+        </Card>
+        <Card className="public-info-card" title={<><TeamOutlined /> Правление и председатель</>}>
+          <Paragraph>Правление ведёт текущую деятельность в пределах полномочий и утверждённой Общим собранием сметы, подотчётно Общему собранию. Устав предусматривает избрание Правления Общим собранием на два года; членом Правления может быть только член кооператива.</Paragraph>
+          <Paragraph>Председатель избирается Общим собранием из членов Правления на два года, организует исполнение решений и действует в пределах Устава. Отдельные сделки и открытие счетов требуют решения Правления.</Paragraph>
+          <Text type="secondary">Устав: пп. 10.11–10.19.</Text>
+        </Card>
+        <Card className="public-info-card" title={<><FileSearchOutlined /> Членство и подтверждающие документы</>}>
+          <Paragraph>По п. 11.1 приём в члены и исключение из членов относится к решению Общего собрания. Правление ведёт список членов, но запись в реестре участка, совпадение телефона или заявление сами по себе не заменяют решение и документы о членстве.</Paragraph>
+          <Paragraph>Полномочия выборных органов должны подтверждаться протоколом и сроком избрания. Для учёта в личном кабинете важны реквизиты документа, дата решения и период полномочий.</Paragraph>
+          <Text type="secondary">Устав: п. 11.1 и п. 10.13.</Text>
+        </Card>
+        <Card className="public-info-card" title={<><FileSearchOutlined /> Ревизия, смета и отчётность</>}>
+          <Paragraph>Ревизионная комиссия или ревизор избирается Общим собранием на два года. Годовой отчёт, бухгалтерский баланс и годовая смета до утверждения Общим собранием подлежат проверке ревизионным органом; утверждает их Общее собрание.</Paragraph>
+          <Paragraph>Расходование средств должно соответствовать утверждённой приходно-расходной смете и подтверждаться учётными документами.</Paragraph>
+          <Text type="secondary">Устав: п. 10.20, пп. 6.6, 12.2, 13.1–13.3.</Text>
+        </Card>
+      </div>
+      <Alert type="info" showIcon message="Важное уточнение" description="Это информационная памятка, а не замена полного Устава. На сайте приведено содержание копии редакции 2016 года. Перед применением конкретного положения необходимо проверить зарегистрированную действующую редакцию Устава, последующие решения Общего собрания и применимое законодательство." style={{marginTop:16}} />
+      <Paragraph style={{marginTop:12}}><a href="https://github.com/Inna7777777777/spk-khoroshovo-1/blob/main/docs/legal/ustav-spk-khoroshovo-1.pdf" target="_blank" rel="noopener noreferrer">Открыть полный текст Устава (PDF) <ArrowRightOutlined /></a></Paragraph>
     </section>
 
     <section className="public-section public-reveal" id="meetings">
