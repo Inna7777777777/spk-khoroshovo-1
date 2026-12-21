@@ -59,10 +59,24 @@ export default function RoleAppointmentsPanel() {
       membershipExitForm.resetFields(); message.success('Прекращение членства зарегистрировано; история приёма сохранена'); await refresh();
     } catch(e) { message.error(e instanceof Error?e.message:'Не удалось зарегистрировать прекращение членства'); }
   }
-  async function decide(id:string,decision:'approve'|'reject'|'revoke',evidence?:{evidenceType:'ORIGINAL'|'CERTIFIED_COPY';evidenceChecked:true}) {
+  async function decide(id:string,decision:'approve'|'reject'|'revoke',evidence?:{evidenceType?:'ORIGINAL'|'CERTIFIED_COPY';evidenceChecked?:true;note?:string}) {
     const result=await api<Appointment>('admin/role-appointments/'+id+'/'+decision,{method:'POST',body:JSON.stringify(evidence??{})});
     message.success(decision==='approve'?(result.status==='AWAITING_CONFIRMATION'?'Решение принято; ждём личного подтверждения документов':'Полномочие активировано'):decision==='reject'?'Заявка отклонена':'Подтверждение отозвано');
     await refresh();
+  }
+  function requestRejection(id:string) {
+    let note='';
+    Modal.confirm({
+      title:'Причина отклонения заявки',
+      okText:'Отклонить заявку',
+      cancelText:'Отмена',
+      content:<Input.TextArea rows={4} maxLength={2000} placeholder="Укажи конкретную причину отклонения" onChange={event=>{note=event.target.value;}}/>,
+      onOk:async()=>{
+        if(note.trim().length<3){message.error('Укажи причину отклонения (не менее 3 символов).');throw new Error('REJECTION_REASON_REQUIRED');}
+        try{await decide(id,'reject',{note});}
+        catch(error){message.error(error instanceof Error?error.message:'Не удалось отклонить заявку');throw error;}
+      },
+    });
   }
   function requestApproval(id:string) {
     let evidenceType:'ORIGINAL'|'CERTIFIED_COPY'='ORIGINAL';
@@ -90,7 +104,7 @@ export default function RoleAppointmentsPanel() {
     {title:'Период',key:'term',render:(_,r)=>fmt(r.validFrom)+' — '+fmt(r.validTo)},
     {title:'Статус',dataIndex:'status',key:'status',render:(v:Appointment['status'])=><Tag color={v==='APPROVED'?'success':(v==='PENDING'||v==='AWAITING_CONFIRMATION')?'processing':v==='REVOKED'?'default':'error'}>{statusLabels[v]}</Tag>},
     {title:'Действия',key:'actions',render:(_,r)=><Space wrap>
-      {r.status==='PENDING'&&<><Button size="small" type="primary" onClick={()=>requestApproval(r.id)}>Подтвердить</Button><Button size="small" danger onClick={()=>void decide(r.id,'reject').catch(e=>message.error(e instanceof Error?e.message:'Не удалось отклонить заявку'))}>Отклонить</Button></>}
+      {r.status==='PENDING'&&<><Button size="small" type="primary" onClick={()=>requestApproval(r.id)}>Подтвердить</Button><Button size="small" danger onClick={()=>requestRejection(r.id)}>Отклонить</Button></>}
       {r.status==='APPROVED'&&r.role!=='ADMIN'&&<Button size="small" danger onClick={()=>void decide(r.id,'revoke').catch(e=>message.error(e instanceof Error?e.message:'Не удалось отозвать полномочие'))}>Отозвать</Button>}
     </Space>},
   ];
