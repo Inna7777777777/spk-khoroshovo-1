@@ -12,7 +12,7 @@ command -v node >/dev/null
 SOURCE_URL="${DATABASE_URL:-}"
 if [[ -n "$SOURCE_URL" ]]; then
   SOURCE_URL="$(node -e 'const u=new URL(process.argv[1]); u.searchParams.delete("schema"); process.stdout.write(u.toString())' "$SOURCE_URL")"
-  SOURCE_DB="$(node -e 'const u=new URL(process.argv[1]); process.stdout.write(decodeURIComponent(u.pathname.replace(/^\\//,"")))' "$SOURCE_URL")"
+  SOURCE_DB="$(node -e 'const u=new URL(process.argv[1]); process.stdout.write(decodeURIComponent(u.pathname.slice(1)))' "$SOURCE_URL")"
 else
   : "${PGHOST:?PGHOST or DATABASE_URL is required}"
   : "${PGDATABASE:?PGDATABASE or DATABASE_URL is required}"
