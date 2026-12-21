@@ -15,6 +15,8 @@ ID_A="ci-appointment-$(UUID)"
 ID_B="ci-appointment-$(UUID)"
 ID_C="ci-appointment-$(UUID)"
 ID_D="ci-appointment-$(UUID)"
+ID_CI_A="ci-appointment-$(UUID)"
+ID_CI_B="ci-appointment-$(UUID)"
 for user in "$USER_A" "$USER_B" "$USER_C" "$USER_D"; do
   psql "$DB_URL" -X -v ON_ERROR_STOP=1 -c \
     "INSERT INTO \"User\" (id, phone, \"fullName\", \"passwordHash\") VALUES ('$user', '$user', 'CI Role Test', 'not-a-login-hash')"
