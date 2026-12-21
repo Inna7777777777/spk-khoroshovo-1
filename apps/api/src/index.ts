@@ -553,7 +553,7 @@ app.post('/api/admin/role-appointments', async (request, reply) => {
     await tx.$queryRaw`SELECT pg_advisory_xact_lock(817237, hashtext(${input.userId! + ':' + role}))`;
     const target = await tx.user.findUnique({ where: { id: input.userId! }, select: { id: true } });
     if (!target) return { error: 'USER_NOT_FOUND' as const };
-    const pending = await tx.roleAppointment.findFirst({ where: { userId: input.userId!, role, status: 'PENDING' }, select: { id: true } });
+    const pending = await tx.roleAppointment.findFirst({ where: { userId: input.userId!, role, status: { in: ['PENDING', 'AWAITING_CONFIRMATION'] } }, select: { id: true } });
     if (pending) return { error: 'ROLE_APPOINTMENT_ALREADY_PENDING' as const };
     const row = await tx.roleAppointment.create({ data: {
       id: randomUUID(), userId: input.userId!, role, basisDocument, protocolDate, validFrom, validTo,
