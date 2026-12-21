@@ -48,7 +48,7 @@ async function createStoredDocumentVersion(
 ) {
   const driver = storageDriver();
   const versionId = randomUUID();
-  const storagePath = driver === 'fs' ? buildDocumentStoragePath({
+  const storagePath = driver !== 'db' ? buildDocumentStoragePath({
     documentYear: document.documentYear, category: document.category, plotNumber: document.plotNumber,
     versionId, versionNo: input.versionNo, fileName: input.fileName,
   }) : null;
@@ -56,7 +56,7 @@ async function createStoredDocumentVersion(
   try {
     return await tx.documentVersion.create({ data: {
       id: versionId, documentId: document.id, versionNo: input.versionNo,
-      s3Key: storagePath ? 'fs:' + storagePath : 'db:' + input.sha256,
+      s3Key: driver === 's3' ? 's3:' + storagePath : storagePath ? 'fs:' + storagePath : 'db:' + input.sha256,
       storagePath, uploadedById: input.uploadedById, fileName: input.fileName,
       mimeType: input.mimeType, sizeBytes: input.bytes.length, sha256: input.sha256,
       content: driver === 'db' ? new Uint8Array(input.bytes) : null,
@@ -1187,7 +1187,7 @@ app.post('/api/documents/upload', async (request, reply) => {
       const latest = await tx.documentVersion.findFirst({ where: { documentId: document.id }, orderBy: { versionNo: 'desc' }, select: { versionNo: true } });
       const versionNo = (latest?.versionNo ?? 0) + 1;
       const versionId = randomUUID();
-      const storagePath = driver === 'fs' ? buildDocumentStoragePath({
+      const storagePath = driver !== 'db' ? buildDocumentStoragePath({
         documentYear: document.documentYear, category: document.category, plotNumber: document.plotNumber,
         versionId, versionNo, fileName,
       }) : null;
@@ -1197,7 +1197,7 @@ app.post('/api/documents/upload', async (request, reply) => {
       }
       const version = await tx.documentVersion.create({ data: {
         id: versionId, documentId: document.id, versionNo,
-        s3Key: storagePath ? 'fs:' + storagePath : 'db:' + sha256,
+        s3Key: driver === 's3' ? 's3:' + storagePath : storagePath ? 'fs:' + storagePath : 'db:' + sha256,
         storagePath, uploadedById: current.userId, fileName, mimeType: input.mimeType,
         sizeBytes: bytes.length, sha256, content: driver === 'db' ? new Uint8Array(bytes) : null,
       }, select: { id: true, versionNo: true, fileName: true, mimeType: true, sizeBytes: true, sha256: true, storagePath: true, createdAt: true } });
