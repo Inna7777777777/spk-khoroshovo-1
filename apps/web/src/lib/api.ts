@@ -4,10 +4,43 @@ export class ApiError extends Error {
   constructor(public readonly status: number, message: string) { super(message); }
 }
 
+const idempotentMutationPaths = [
+  /^role-appointments\/mine$/,
+  /^admin\/role-appointments$/,
+  /^admin\/role-appointments\/[^/]+\/(?:approve|reject|revoke)$/,
+  /^privacy\/staff-acknowledgements$/,
+  /^privacy\/own-data-consent$/,
+  /^privacy\/own-data-consent\/withdraw$/,
+];
+const pendingIdempotencyKeys = new Map<string, string>();
+
+function createIdempotencyKey(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') return crypto.randomUUID();
+  const bytes = new Uint8Array(24);
+  crypto.getRandomValues(bytes);
+  return Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
+}
+
 /** Единая точка API-доступа. JWT передаётся сервером в HttpOnly cookie. */
 export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   try {
-    return await dataAdapter.request<T>(path, init);
+    const method = (init.method ?? 'GET').toUpperCase();
+    const normalizedPath = path.replace(/^\/+|\/+$/g, '').split('?')[0] ?? '';
+    const needsIdempotency = method === 'POST' && idempotentMutationPaths.some(pattern => pattern.test(normalizedPath));
+    let fingerprint = '';
+    let requestInit = init;
+    if (needsIdempotency) {
+      const body = typeof init.body === 'string' ? init.body : '';
+      fingerprint = method + ':' + normalizedPath + ':' + body;
+      const key = pendingIdempotencyKeys.get(fingerprint) ?? createIdempotencyKey();
+      pendingIdempotencyKeys.set(fingerprint, key);
+      const headers = new Headers(init.headers);
+      headers.set('Idempotency-Key', key);
+      requestInit = { ...init, headers };
+    }
+    const result = await dataAdapter.request<T>(path, requestInit);
+    if (fingerprint) pendingIdempotencyKeys.delete(fingerprint);
+    return result;
   } catch (error) {
     const message = error instanceof Error ? error.message : 'API_ERROR';
     const status = message === 'SESSION_EXPIRED' ? 401 : message === 'ACCESS_DENIED' ? 403 : 0;
