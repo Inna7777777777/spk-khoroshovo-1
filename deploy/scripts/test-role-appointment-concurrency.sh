@@ -38,6 +38,21 @@ END
 \$test\$;
 SQL
 
+# A second request is also blocked while the first decision awaits personal confirmation.
+psql "$DB_URL" -X -v ON_ERROR_STOP=1 <<SQL
+DO \\$test\\$
+DECLARE rejected boolean := false;
+BEGIN
+  BEGIN
+    INSERT INTO "RoleAppointment" (id, "userId", role, status, "basisDocument", "protocolDate", "validFrom", "validTo")
+    VALUES ('ci-awaiting-$(UUID)', '$USER_A', 'BOARD', 'AWAITING_CONFIRMATION', 'CI awaiting acknowledgement', '2027-01-01', '2027-01-01', '2027-12-31');
+  EXCEPTION WHEN unique_violation THEN rejected := true;
+  END;
+  IF NOT rejected THEN RAISE EXCEPTION 'Second open appointment was not rejected'; END IF;
+END
+\\$test\\$;
+SQL
+
 # Approved chair terms cannot overlap, but sequential terms remain valid.
 psql "$DB_URL" -X -v ON_ERROR_STOP=1 -c \
   "INSERT INTO \"RoleAppointment\" (id, \"userId\", role, status, \"basisDocument\", \"protocolDate\", \"validFrom\", \"validTo\") VALUES ('$ID_B', '$USER_B', 'CHAIRMAN', 'APPROVED', 'CI assembly protocol', '2027-01-01', '2027-01-01', '2027-12-31')"
@@ -80,5 +95,26 @@ BEGIN
 END
 \$test\$;
 SQL
+
+# The same serialization guarantee applies to the single ADMIN appointment.
+ID_ADMIN_A="ci-admin-appointment-$(UUID)"
+ID_ADMIN_B="ci-admin-appointment-$(UUID)"
+LOG_ADMIN_A="$(mktemp)"
+LOG_ADMIN_B="$(mktemp)"
+set +e
+psql "$DB_URL" -X -v ON_ERROR_STOP=1 -c \
+  "INSERT INTO \"RoleAppointment\" (id, \"userId\", role, status, \"basisDocument\", \"protocolDate\", \"validFrom\", \"validTo\") VALUES ('$ID_ADMIN_A', '$USER_C', 'ADMIN', 'APPROVED', 'CI admin protocol A', '2030-01-01', '2030-01-01', '2030-12-31')" >"$LOG_ADMIN_A" 2>&1 &
+PID_ADMIN_A=$!
+psql "$DB_URL" -X -v ON_ERROR_STOP=1 -c \
+  "INSERT INTO \"RoleAppointment\" (id, \"userId\", role, status, \"basisDocument\", \"protocolDate\", \"validFrom\", \"validTo\") VALUES ('$ID_ADMIN_B', '$USER_D', 'ADMIN', 'APPROVED', 'CI admin protocol B', '2030-01-01', '2030-01-01', '2030-12-31')" >"$LOG_ADMIN_B" 2>&1 &
+PID_ADMIN_B=$!
+wait "$PID_ADMIN_A"; STATUS_ADMIN_A=$?
+wait "$PID_ADMIN_B"; STATUS_ADMIN_B=$?
+set -e
+ADMIN_SUCCESS=0
+[[ "$STATUS_ADMIN_A" -eq 0 ]] && ADMIN_SUCCESS=$((ADMIN_SUCCESS+1))
+[[ "$STATUS_ADMIN_B" -eq 0 ]] && ADMIN_SUCCESS=$((ADMIN_SUCCESS+1))
+[[ "$ADMIN_SUCCESS" -eq 1 ]] || { cat "$LOG_ADMIN_A" "$LOG_ADMIN_B" >&2; echo "Concurrent ADMIN assignment did not serialize" >&2; exit 1; }
+rm -f "$LOG_ADMIN_A" "$LOG_ADMIN_B"
 
 echo "ROLE_CONCURRENCY_AND_IDEMPOTENCY_CONSTRAINTS_OK"
