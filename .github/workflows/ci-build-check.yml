@@ -89,6 +89,29 @@ jobs:
           VITE_USE_API: 'true'
           VITE_DATA_SOURCE: api
           VITE_API_URL: /api
+
+      - name: Verify all required public images are copied byte-for-byte into final dist
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          assets=(
+            logo-khoroshovo-1.png
+            hero-forest.webp
+            territory-plan.png
+            topo-plan.png
+            Cartina.png
+            meadow-bright.webp
+          )
+          for asset in "${assets[@]}"; do
+            source="apps/web/public/images/$asset"
+            built="apps/web/dist/images/$asset"
+            test -s "$source" || { echo "Source image missing: $asset" >&2; exit 1; }
+            test -s "$built" || { echo "Image missing from final dist: $asset" >&2; exit 1; }
+            source_hash="$(sha256sum "$source" | cut -d ' ' -f 1)"
+            built_hash="$(sha256sum "$built" | cut -d ' ' -f 1)"
+            test "$source_hash" = "$built_hash" || { echo "Image changed during build: $asset" >&2; exit 1; }
+            echo "PUBLIC_IMAGE_OK $asset sha256=$source_hash"
+          done
       - name: Verify required public images are present in the production dist
         shell: bash
         run: |

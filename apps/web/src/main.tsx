@@ -20,10 +20,10 @@ const application = (
   <React.StrictMode>
     <ConfigProvider locale={ruRU} theme={{
       token: {
-        colorPrimary: '#B8832A', colorPrimaryHover: '#9A6B1F', colorPrimaryActive: '#7A4F14', colorInfo: '#1A7A82', colorSuccess: '#1A7A82',
+        colorPrimary: '#3DB8C0', colorPrimaryHover: '#2A9AA3', colorPrimaryActive: '#136068', colorInfo: '#1A7A82', colorSuccess: '#1A7A82',
         colorWarning: '#B8832A', colorError: '#B42318',
         colorText: '#0A3D42', colorTextSecondary: '#3D6B70',
-        colorBgLayout: '#F3FBFC', colorBgContainer: '#FFFFFF',
+        colorBgLayout: '#F3FBFC', colorBgContainer: '#FFFFFF', colorTextLightSolid: '#0A3D42',
         colorBorder: '#B8EBEE', colorLink: '#1A7A82', colorLinkHover: '#2A9AA3',
         colorFillAlter: '#E6F7F8', colorPrimaryBg: '#FBF3E4', colorPrimaryBorder: '#D4A03C',
         borderRadius: 16, borderRadiusLG: 22, controlHeight: 48,
@@ -31,10 +31,10 @@ const application = (
         fontFamily: 'Manrope, Inter, system-ui, sans-serif'
       },
       components: {
-        Button: { fontWeight: 800, primaryShadow: '0 5px 14px rgba(122,79,20,.14)', controlHeight: 48, defaultColor: '#136068', defaultBorderColor: '#B8EBEE' },
+        Button: { fontWeight: 800, primaryShadow: '0 8px 20px rgba(184,131,42,.25)', controlHeight: 48, defaultColor: '#136068', defaultBorderColor: '#B8EBEE', defaultBg: '#FFFFFF' },
         Card: { headerFontSize: 18 },
         Segmented: { itemSelectedBg: '#E6F7F8', itemSelectedColor: '#0A3D42' },
-        Menu: { itemSelectedBg: '#F5E6C8', itemSelectedColor: '#0A3D42', itemHoverColor: '#1A7A82' },
+        Menu: { itemSelectedBg: '#FBF3E4', itemSelectedColor: '#0A3D42', itemHoverColor: '#2A9AA3' },
         Tabs: { itemSelectedColor: '#1A7A82', itemHoverColor: '#2A9AA3', inkBarColor: '#D4A03C' }
       }
     }}><App /></ConfigProvider>
