@@ -7,8 +7,8 @@ services:
     command: [--config.file=/etc/prometheus/prometheus.yml, --storage.tsdb.path=/prometheus, --storage.tsdb.retention.time=15d, --storage.tsdb.retention.size=2GB]
     ports: ["127.0.0.1:9090:9090"]
     volumes:
-      - ./monitoring/generated/prometheus.yml:/etc/prometheus/prometheus.yml:ro
-      - ./monitoring/alerts.yml:/etc/prometheus/rules/alerts.yml:ro
+      - ./generated/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./alerts.yml:/etc/prometheus/rules/alerts.yml:ro
       - prometheus_data:/prometheus
     mem_limit: 384m
     cpus: 0.50
@@ -26,7 +26,7 @@ services:
       GF_SERVER_DOMAIN: localhost
     volumes:
       - grafana_data:/var/lib/grafana
-      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
     mem_limit: 192m
     cpus: 0.40
     depends_on: [prometheus]
@@ -38,7 +38,7 @@ services:
     command: [--config.file=/etc/alertmanager/alertmanager.yml, --storage.path=/alertmanager]
     ports: ["127.0.0.1:9093:9093"]
     volumes:
-      - ./monitoring/generated/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+      - ./generated/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
       - alertmanager_data:/alertmanager
     mem_limit: 64m
     cpus: 0.20
@@ -51,13 +51,13 @@ services:
     command: [--path.rootfs=/host, --collector.textfile.directory=/textfile]
     volumes:
       - /:/host:ro,rslave
-      - ./monitoring/node-exporter-textfile:/textfile:ro
+      - ./node-exporter-textfile:/textfile:ro
     mem_limit: 64m
     cpus: 0.20
     networks: [internal]
   cadvisor:
     image: gcr.io/cadvisor/cadvisor:v0.51.0
-    profiles: [monitoring]
+    profiles: [cadvisor]
     restart: on-failure:3
     volumes:
       - /:/rootfs:ro
@@ -73,7 +73,7 @@ services:
     profiles: [monitoring]
     restart: on-failure:3
     command: [--config.file=/etc/blackbox/blackbox.yml]
-    volumes: [./monitoring/blackbox.yml:/etc/blackbox/blackbox.yml:ro]
+    volumes: [./blackbox.yml:/etc/blackbox/blackbox.yml:ro]
     mem_limit: 64m
     cpus: 0.20
     networks: [internal]
