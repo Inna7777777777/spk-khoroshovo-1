@@ -1,0 +1,111 @@
+name: Read-only production database audit
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: spk-production-db-read-only-audit
+  cancel-in-progress: false
+
+jobs:
+  audit-production-db:
+    name: Inspect production PostgreSQL without writes
+    runs-on: [self-hosted, linux, x64, spk-db-network]
+    environment: database
+    timeout-minutes: 15
+    env:
+      DATABASE_URL: ${{ secrets.MIGRATION_DATABASE_URL }}
+    steps:
+      - name: Check out exact SHA-256 commit
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          git init --object-format=sha256 .
+          git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          git fetch --depth=1 origin "${GITHUB_SHA}"
+          git checkout --force FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "${GITHUB_SHA}"
+
+      - name: Validate database URL without printing credentials
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "${DATABASE_URL:-}" || { echo "MIGRATION_DATABASE_URL is missing from Environment database"; exit 1; }
+          DATABASE_URL="$DATABASE_URL" python3 - <<'PY'
+          import os
+          from urllib.parse import parse_qs, unquote, urlsplit
+          u = urlsplit(os.environ["DATABASE_URL"])
+          if u.scheme not in ("postgres", "postgresql") or not u.hostname or not u.path.strip("/"):
+              raise SystemExit("MIGRATION_DATABASE_URL is not a complete PostgreSQL URL")
+          if unquote(u.username or "") != "spk_migrator":
+              raise SystemExit("Read-only audit expects the dedicated spk_migrator account")
+          if parse_qs(u.query).get("sslmode", [""])[0] not in ("require", "verify-ca", "verify-full"):
+              raise SystemExit("Production database connection must enforce TLS")
+          print("Database URL shape, account and TLS mode: OK (credentials hidden)")
+          PY
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          package-manager-cache: false
+
+      - name: Set up pnpm 9.15.0
+        uses: pnpm/action-setup@v6
+        with:
+          version: 9.15.0
+
+      - name: Install workspace dependencies
+        run: pnpm install --no-frozen-lockfile
+
+      - name: Check Prisma migration status (read-only)
+        shell: bash
+        run: |
+          set -euo pipefail
+          pnpm --filter @spk/db exec prisma migrate status --schema prisma/schema.prisma
+
+      - name: Install PostgreSQL client
+        run: |
+          set -euo pipefail
+          if ! command -v psql >/dev/null 2>&1; then
+            sudo apt-get update
+            sudo apt-get install --yes postgresql-client
+          fi
+
+      - name: Inspect production schema metadata in a read-only transaction
+        shell: bash
+        env:
+          PGOPTIONS: "-c default_transaction_read_only=on"
+        run: |
+          set -euo pipefail
+          psql "$DATABASE_URL" --no-psqlrc --set=ON_ERROR_STOP=1 --tuples-only --no-align <<'SQL'
+          BEGIN READ ONLY;
+          SELECT 'DATABASE=' || current_database();
+          SELECT 'DB_ROLE=' || current_user;
+          SELECT 'TRANSACTION_READ_ONLY=' || current_setting('transaction_read_only');
+          SELECT 'PUBLIC_BASE_TABLES=' || count(*)
+            FROM information_schema.tables
+            WHERE table_schema = 'public' AND table_type = 'BASE TABLE';
+          SELECT 'PUBLIC_TABLE=' || table_name
+            FROM information_schema.tables
+            WHERE table_schema = 'public' AND table_type = 'BASE TABLE'
+            ORDER BY table_name;
+          SELECT 'MIGRATION=' || migration_name
+                 || '|finished=' || (finished_at IS NOT NULL)::text
+                 || '|rolled_back=' || (rolled_back_at IS NOT NULL)::text
+            FROM public."_prisma_migrations"
+            ORDER BY migration_name;
+          ROLLBACK;
+          SQL
+
+      - name: Count checked-in migration directories
+        shell: bash
+        run: |
+          set -euo pipefail
+          expected="$(find packages/db/prisma/migrations -mindepth 1 -maxdepth 1 -type d | wc -l | tr -d ' ')"
+          echo "CHECKED_IN_MIGRATION_DIRECTORIES=$expected"
+          echo "No SQL writes, Prisma deploy, seed, schema push, or data export were run."
