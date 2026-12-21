@@ -1,0 +1,166 @@
+name: Production PostgreSQL operations
+
+on:
+  workflow_dispatch:
+    inputs:
+      operation:
+        description: "Read-only audit, encrypted backup, or guarded migration"
+        required: true
+        type: choice
+        options:
+          - audit
+          - backup
+          - migrate
+        default: audit
+      confirm_production_migration:
+        description: "For migration only, enter APPLY_PRODUCTION_MIGRATIONS"
+        required: false
+        type: string
+        default: ""
+  schedule:
+    - cron: "17 2 * * *"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: spk-production-postgres-operations
+  cancel-in-progress: false
+
+jobs:
+  scheduled-or-requested-backup:
+    name: Encrypted production backup and isolated restore test
+    if: ${{ github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.operation == 'backup') }}
+    runs-on: [self-hosted, linux, x64, spk-db-network]
+    environment: production-backup
+    timeout-minutes: 45
+    env:
+      DATABASE_URL: ${{ secrets.MIGRATION_DATABASE_URL }}
+      BACKUP_AGE_RECIPIENT: ${{ vars.BACKUP_AGE_RECIPIENT }}
+      BACKUP_AGE_IDENTITY: ${{ secrets.BACKUP_AGE_IDENTITY }}
+      BACKUP_S3_BUCKET: ${{ vars.BACKUP_S3_BUCKET }}
+      BACKUP_S3_ENDPOINT: ${{ vars.BACKUP_S3_ENDPOINT }}
+      BACKUP_S3_REGION: ${{ vars.BACKUP_S3_REGION }}
+      BACKUP_S3_PREFIX: ${{ vars.BACKUP_S3_PREFIX }}
+      BACKUP_S3_ACCESS_KEY_ID: ${{ secrets.BACKUP_S3_ACCESS_KEY_ID }}
+      BACKUP_S3_SECRET_ACCESS_KEY: ${{ secrets.BACKUP_S3_SECRET_ACCESS_KEY }}
+      PROD_DB_WORK_DIR: ${{ runner.temp }}/spk-production-db-ops
+    steps:
+      - name: Check out exact SHA-256 commit
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          git init --object-format=sha256 .
+          git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          git fetch --depth=1 origin "${GITHUB_SHA}"
+          git checkout --force FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "${GITHUB_SHA}"
+      - name: Verify backup tooling and required configuration
+        run: |
+          set -euo pipefail
+          for name in DATABASE_URL BACKUP_AGE_RECIPIENT BACKUP_AGE_IDENTITY BACKUP_S3_BUCKET BACKUP_S3_ENDPOINT BACKUP_S3_REGION BACKUP_S3_ACCESS_KEY_ID BACKUP_S3_SECRET_ACCESS_KEY; do
+            test -n "${!name:-}" || { echo "Required production backup setting is missing: $name"; exit 1; }
+          done
+          for tool in pg_dump pg_restore psql age aws docker; do
+            command -v "$tool" >/dev/null || { echo "Required tool missing on protected DB runner: $tool"; exit 1; }
+          done
+          install -d -m 700 "$PROD_DB_WORK_DIR"
+      - name: Read-only integrity audit
+        run: bash deploy/scripts/production-db-ops.sh audit
+      - name: Create encrypted backup and prove it restores in isolated PostgreSQL
+        run: bash deploy/scripts/production-db-ops.sh backup
+
+  requested-audit:
+    name: Read-only production database audit
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.operation == 'audit' }}
+    runs-on: [self-hosted, linux, x64, spk-db-network]
+    environment: database
+    timeout-minutes: 15
+    env:
+      DATABASE_URL: ${{ secrets.MIGRATION_DATABASE_URL }}
+      PROD_DB_WORK_DIR: ${{ runner.temp }}/spk-production-db-ops
+    steps:
+      - name: Check out exact SHA-256 commit
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          git init --object-format=sha256 .
+          git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          git fetch --depth=1 origin "${GITHUB_SHA}"
+          git checkout --force FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "${GITHUB_SHA}"
+      - name: Run read-only production audit
+        run: |
+          set -euo pipefail
+          test -n "$DATABASE_URL" || { echo "Environment database secret MIGRATION_DATABASE_URL is required"; exit 1; }
+          bash deploy/scripts/production-db-ops.sh audit
+
+  guarded-production-migration:
+    name: Backup, verify, migrate and compare existing data
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.operation == 'migrate' }}
+    runs-on: [self-hosted, linux, x64, spk-db-network]
+    environment: database
+    timeout-minutes: 60
+    env:
+      DATABASE_URL: ${{ secrets.MIGRATION_DATABASE_URL }}
+      BACKUP_AGE_RECIPIENT: ${{ vars.BACKUP_AGE_RECIPIENT }}
+      BACKUP_AGE_IDENTITY: ${{ secrets.BACKUP_AGE_IDENTITY }}
+      BACKUP_S3_BUCKET: ${{ vars.BACKUP_S3_BUCKET }}
+      BACKUP_S3_ENDPOINT: ${{ vars.BACKUP_S3_ENDPOINT }}
+      BACKUP_S3_REGION: ${{ vars.BACKUP_S3_REGION }}
+      BACKUP_S3_PREFIX: ${{ vars.BACKUP_S3_PREFIX }}
+      BACKUP_S3_ACCESS_KEY_ID: ${{ secrets.BACKUP_S3_ACCESS_KEY_ID }}
+      BACKUP_S3_SECRET_ACCESS_KEY: ${{ secrets.BACKUP_S3_SECRET_ACCESS_KEY }}
+      PROD_DB_WORK_DIR: ${{ runner.temp }}/spk-production-db-ops
+    steps:
+      - name: Require explicit migration confirmation
+        env:
+          CONFIRMATION: ${{ inputs.confirm_production_migration }}
+        run: |
+          set -euo pipefail
+          test "$CONFIRMATION" = "APPLY_PRODUCTION_MIGRATIONS" || {
+            echo "Migration stopped: type APPLY_PRODUCTION_MIGRATIONS in the manual workflow input."
+            exit 1
+          }
+      - name: Check out exact SHA-256 commit
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          git init --object-format=sha256 .
+          git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          git fetch --depth=1 origin "${GITHUB_SHA}"
+          git checkout --force FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "${GITHUB_SHA}"
+      - name: Install Node.js 22 and pnpm 9.15.0
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 9.15.0
+      - name: Verify protected runner tools and production backup configuration
+        run: |
+          set -euo pipefail
+          for name in DATABASE_URL BACKUP_AGE_RECIPIENT BACKUP_AGE_IDENTITY BACKUP_S3_BUCKET BACKUP_S3_ENDPOINT BACKUP_S3_REGION BACKUP_S3_ACCESS_KEY_ID BACKUP_S3_SECRET_ACCESS_KEY; do
+            test -n "${!name:-}" || { echo "Required production operation setting is missing: $name"; exit 1; }
+          done
+          for tool in pg_dump pg_restore psql age aws docker; do
+            command -v "$tool" >/dev/null || { echo "Required tool missing on protected DB runner: $tool"; exit 1; }
+          done
+          install -d -m 700 "$PROD_DB_WORK_DIR"
+      - name: Install workspace dependencies
+        run: pnpm install --no-frozen-lockfile
+      - name: Preflight and capture existing table row counts
+        run: bash deploy/scripts/production-db-ops.sh snapshot
+      - name: Create encrypted backup and verify isolated restore
+        run: bash deploy/scripts/production-db-ops.sh backup
+      - name: Apply Prisma migrations only after verified backup
+        run: pnpm --filter @spk/db exec prisma migrate deploy --schema prisma/schema.prisma
+      - name: Verify no existing table lost rows
+        run: bash deploy/scripts/production-db-ops.sh compare
+      - name: Verify Prisma migration state after deployment
+        run: pnpm --filter @spk/db exec prisma migrate status --schema prisma/schema.prisma
