@@ -3,6 +3,10 @@
 set -Eeuo pipefail
 
 : "${DATABASE_URL:?DATABASE_URL is required}"
+normalize_database_url() {
+  node -e 'const u=new URL(process.argv[1]); u.searchParams.delete("schema"); process.stdout.write(u.toString())' "$1"
+}
+DATABASE_URL="$(normalize_database_url "$DATABASE_URL")"
 MODE="${1:-audit}"
 WORK_DIR="${PROD_DB_WORK_DIR:-${RUNNER_TEMP:-/tmp}/spk-production-db-ops}"
 mkdir -p "$WORK_DIR"
@@ -79,7 +83,7 @@ snapshot_counts() {
 
 backup() {
   : "${BACKUP_AGE_RECIPIENT:?BACKUP_AGE_RECIPIENT variable is required}"
-  if [[ -n "${BACKUP_DATABASE_URL:-}" ]]; then DATABASE_URL="$BACKUP_DATABASE_URL"; fi
+  if [[ -n "${BACKUP_DATABASE_URL:-}" ]]; then DATABASE_URL="$(normalize_database_url "$BACKUP_DATABASE_URL")"; fi
   local retention_days="${BACKUP_RETENTION_DAYS:-90}"
   [[ "$retention_days" =~ ^[0-9]+$ ]] && (( retention_days >= 30 )) || {
     echo "BACKUP_RETENTION_DAYS must be an integer of at least 30" >&2; return 1;
