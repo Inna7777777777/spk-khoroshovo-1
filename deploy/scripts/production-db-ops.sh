@@ -234,41 +234,50 @@ sys.stdout.write(content)
 
   local data_dir mc_config_dir
   if [[ "$scope" == "loopback" && "$scheme" == "http" ]]; then
-    # Persistent MinIO data is stored outside the Git checkout. Verify ownership
-    # even when install -d finds an existing root-owned directory with mode 700.
+    # Keep MinIO data outside Git and keep the mc config in a user-owned path.
+    # install -d can succeed on an existing root-owned mode-700 directory, so
+    # verify data ownership independently before reusing a running container.
     data_dir=/var/lib/spk-backup-minio
-    mc_config_dir=/var/lib/spk-backup-minio-mc
+    mc_config_dir="${HOME:?HOME is required for the MinIO client config}/.local/share/spk-backup-minio-mc-uid$(id -u)"
     local storage_owner="$(id -u):$(id -g)"
     local use_home_storage=0
-    if ! install -d -m 700 "$data_dir" "$mc_config_dir" >/dev/null 2>&1; then
+    if ! install -d -m 700 "$data_dir" >/dev/null 2>&1; then
       if ! command -v sudo >/dev/null 2>&1 \
-          || ! sudo -n install -d -m 700 "$data_dir" "$mc_config_dir" >/dev/null 2>&1; then
+          || ! sudo -n install -d -m 700 "$data_dir" >/dev/null 2>&1; then
         use_home_storage=1
       fi
     fi
+    install -d -m 700 "$mc_config_dir"
     if [[ "$use_home_storage" != 1 ]]; then
-      local data_owner mc_owner
+      local data_owner
       data_owner="$(stat -c '%u:%g' "$data_dir")"
-      mc_owner="$(stat -c '%u:%g' "$mc_config_dir")"
-      if [[ "$data_owner" != "$storage_owner" || "$mc_owner" != "$storage_owner" ]]; then
+      if [[ "$data_owner" != "$storage_owner" ]]; then
         local ownership_repaired=0
         if command -v sudo >/dev/null 2>&1 \
-            && sudo -n chown -R "$storage_owner" "$data_dir" "$mc_config_dir" >/dev/null 2>&1; then
+            && sudo -n chown -R "$storage_owner" "$data_dir" >/dev/null 2>&1; then
           ownership_repaired=1
           echo "MINIO_STORAGE_OWNERSHIP_REPAIRED method=sudo"
         else
-          # The deploy user may have Docker access without sudo. Use a short-lived
-          # root helper container to chown only these two dedicated storage paths.
-          if ! docker image inspect busybox:1.36.1 >/dev/null 2>&1; then
-            docker pull busybox:1.36.1 >/dev/null 2>&1 || true
+          # Docker daemon access can provide a narrowly scoped root chown even
+          # when the deploy account has no sudo permission.
+          if docker container inspect "$minio_container" >/dev/null 2>&1; then
+            docker start "$minio_container" >/dev/null 2>&1 || true
+            if docker exec --user 0:0 "$minio_container" chown -R "$storage_owner" /data >/dev/null 2>&1; then
+              ownership_repaired=1
+              echo "MINIO_STORAGE_OWNERSHIP_REPAIRED method=docker-exec"
+            fi
           fi
-          if docker image inspect busybox:1.36.1 >/dev/null 2>&1 \
-              && docker run --rm --network none --user 0:0 \
-                -v "$data_dir:/data" -v "$mc_config_dir:/mc-config" \
-                --entrypoint busybox busybox:1.36.1 \
-                chown -R "$storage_owner" /data /mc-config >/dev/null 2>&1; then
-            ownership_repaired=1
-            echo "MINIO_STORAGE_OWNERSHIP_REPAIRED method=docker-helper"
+          if [[ "$ownership_repaired" != 1 ]]; then
+            if ! docker image inspect busybox:1.36.1 >/dev/null 2>&1; then
+              docker pull busybox:1.36.1 >/dev/null 2>&1 || true
+            fi
+            if docker image inspect busybox:1.36.1 >/dev/null 2>&1 \
+                && docker run --rm --network none --user 0:0 \
+                  -v "$data_dir:/data" --entrypoint busybox busybox:1.36.1 \
+                  chown -R "$storage_owner" /data >/dev/null 2>&1; then
+              ownership_repaired=1
+              echo "MINIO_STORAGE_OWNERSHIP_REPAIRED method=docker-helper"
+            fi
           fi
         fi
         if [[ "$ownership_repaired" != 1 ]]; then
@@ -278,14 +287,13 @@ sys.stdout.write(content)
     fi
     if [[ "$use_home_storage" == 1 ]]; then
       if docker container inspect "$minio_container" >/dev/null 2>&1; then
-        echo "Existing temporary MinIO storage ownership cannot be repaired without sudo." >&2
+        echo "Existing temporary MinIO storage ownership cannot be repaired." >&2
         print_minio_diagnostics
         return 1
       fi
       local backup_data_root="${HOME:?HOME is required for the MinIO fallback}/.local/share"
-      data_dir="$backup_data_root/spk-backup-minio"
-      mc_config_dir="$backup_data_root/spk-backup-minio-mc"
-      install -d -m 700 "$data_dir" "$mc_config_dir"
+      data_dir="$backup_data_root/spk-backup-minio-data-uid$(id -u)"
+      install -d -m 700 "$data_dir"
     fi
     chmod 700 "$data_dir" "$mc_config_dir"
   fi
