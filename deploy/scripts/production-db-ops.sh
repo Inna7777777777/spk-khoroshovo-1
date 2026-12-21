@@ -155,7 +155,7 @@ restore_check() {
   cleanup() { docker rm -f "$name" >/dev/null 2>&1 || true; }
   trap cleanup EXIT
   docker run -d --name "$name" --network none --memory 768m --memory-swap 768m --cpus 1 \
-    -e POSTGRES_PASSWORD=restore-only-password -e POSTGRES_USER=restorecheck -e POSTGRES_DB=restorecheck postgres:16 >/dev/null
+    -e POSTGRES_PASSWORD=restore-only-password -e POSTGRES_USER=restorecheck -e POSTGRES_DB=restorecheck "$client_image" >/dev/null
   local ready=0
   for _ in $(seq 1 60); do
     if docker exec "$name" pg_isready -U restorecheck -d restorecheck >/dev/null 2>&1; then ready=1; break; fi
