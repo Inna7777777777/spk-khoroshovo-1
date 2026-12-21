@@ -125,6 +125,7 @@ backup() {
   aws s3 cp "s3://$BACKUP_S3_BUCKET/$key" "$remote_file" --endpoint-url "$BACKUP_S3_ENDPOINT" --only-show-errors
   aws s3 cp "s3://$BACKUP_S3_BUCKET/$key.sha256" "$remote_hash" --endpoint-url "$BACKUP_S3_ENDPOINT" --only-show-errors
   local expected_hash actual_hash
+  cmp -s "$checksum" "$remote_hash" || { echo "Remote backup checksum sidecar mismatch" >&2; return 1; }
   expected_hash="$(awk '{print $1}' "$checksum")"
   actual_hash="$(sha256sum "$remote_file" | awk '{print $1}')"
   [[ "$actual_hash" == "$expected_hash" ]] || { echo "Remote backup SHA-256 verification failed" >&2; return 1; }
