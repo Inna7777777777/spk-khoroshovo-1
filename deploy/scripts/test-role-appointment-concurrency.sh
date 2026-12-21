@@ -44,8 +44,8 @@ DO \$test\$
 DECLARE rejected boolean := false;
 BEGIN
   BEGIN
-    INSERT INTO "RoleAppointment" (id, "userId", role, status, "basisDocument", "protocolDate", "validFrom", "validTo")
-    VALUES ('ci-awaiting-$(UUID)', '$USER_A', 'BOARD', 'AWAITING_CONFIRMATION', 'CI awaiting acknowledgement', '2027-01-01', '2027-01-01', '2027-12-31');
+    INSERT INTO "RoleAppointment" (id, "userId", role, status, "basisDocument", "protocolDate", "validFrom", "validTo", "evidenceType", "evidenceCheckedAt")
+    VALUES ('ci-awaiting-$(UUID)', '$USER_A', 'BOARD', 'AWAITING_CONFIRMATION', 'CI awaiting acknowledgement', '2027-01-01', '2027-01-01', '2027-12-31', 'ORIGINAL', '2027-01-01');
   EXCEPTION WHEN unique_violation THEN rejected := true;
   END;
   IF NOT rejected THEN RAISE EXCEPTION 'Second open appointment was not rejected'; END IF;
@@ -55,9 +55,9 @@ SQL
 
 # Approved chair terms cannot overlap, but sequential terms remain valid.
 psql "$DB_URL" -X -v ON_ERROR_STOP=1 -c \
-  "INSERT INTO \"RoleAppointment\" (id, \"userId\", role, status, \"basisDocument\", \"protocolDate\", \"validFrom\", \"validTo\") VALUES ('$ID_B', '$USER_B', 'CHAIRMAN', 'APPROVED', 'CI assembly protocol', '2027-01-01', '2027-01-01', '2027-12-31')"
+  "INSERT INTO \"RoleAppointment\" (id, \"userId\", role, status, \"basisDocument\", \"protocolDate\", \"validFrom\", \"validTo\") VALUES ('$ID_B', '$USER_B', 'CHAIRMAN', 'APPROVED', 'CI assembly protocol', '2027-01-01', '2027-01-01', '2027-12-31', 'ORIGINAL', '2027-01-01')"
 psql "$DB_URL" -X -v ON_ERROR_STOP=1 -c \
-  "INSERT INTO \"RoleAppointment\" (id, \"userId\", role, status, \"basisDocument\", \"protocolDate\", \"validFrom\", \"validTo\") VALUES ('$ID_C', '$USER_C', 'CHAIRMAN', 'APPROVED', 'CI next assembly protocol', '2028-01-01', '2028-01-01', '2028-12-31')"
+  "INSERT INTO \"RoleAppointment\" (id, \"userId\", role, status, \"basisDocument\", \"protocolDate\", \"validFrom\", \"validTo\") VALUES ('$ID_C', '$USER_C', 'CHAIRMAN', 'APPROVED', 'CI next assembly protocol', '2028-01-01', '2028-01-01', '2028-12-31', 'ORIGINAL', '2028-01-01')"
 
 # Two concurrent approvals for the same unique chair seat: exactly one can commit.
 LOG_A="$(mktemp)"
@@ -66,10 +66,10 @@ cleanup() { rm -f "$LOG_A" "$LOG_B"; }
 trap cleanup EXIT
 set +e
 psql "$DB_URL" -X -v ON_ERROR_STOP=1 -c \
-  "INSERT INTO \"RoleAppointment\" (id, \"userId\", role, status, \"basisDocument\", \"protocolDate\", \"validFrom\", \"validTo\") VALUES ('$ID_CI_A', '$USER_C', 'CHAIRMAN', 'APPROVED', 'CI concurrent protocol A', '2029-01-01', '2029-01-01', '2029-12-31')" >"$LOG_A" 2>&1 &
+  "INSERT INTO \"RoleAppointment\" (id, \"userId\", role, status, \"basisDocument\", \"protocolDate\", \"validFrom\", \"validTo\") VALUES ('$ID_CI_A', '$USER_C', 'CHAIRMAN', 'APPROVED', 'CI concurrent protocol A', '2029-01-01', '2029-01-01', '2029-12-31', 'ORIGINAL', '2029-01-01')" >"$LOG_A" 2>&1 &
 PID_A=$!
 psql "$DB_URL" -X -v ON_ERROR_STOP=1 -c \
-  "INSERT INTO \"RoleAppointment\" (id, \"userId\", role, status, \"basisDocument\", \"protocolDate\", \"validFrom\", \"validTo\") VALUES ('$ID_CI_B', '$USER_D', 'CHAIRMAN', 'APPROVED', 'CI concurrent protocol B', '2029-01-01', '2029-01-01', '2029-12-31')" >"$LOG_B" 2>&1 &
+  "INSERT INTO \"RoleAppointment\" (id, \"userId\", role, status, \"basisDocument\", \"protocolDate\", \"validFrom\", \"validTo\") VALUES ('$ID_CI_B', '$USER_D', 'CHAIRMAN', 'APPROVED', 'CI concurrent protocol B', '2029-01-01', '2029-01-01', '2029-12-31', 'ORIGINAL', '2029-01-01')" >"$LOG_B" 2>&1 &
 PID_B=$!
 wait "$PID_A"; STATUS_A=$?
 wait "$PID_B"; STATUS_B=$?
@@ -103,10 +103,10 @@ LOG_ADMIN_A="$(mktemp)"
 LOG_ADMIN_B="$(mktemp)"
 set +e
 psql "$DB_URL" -X -v ON_ERROR_STOP=1 -c \
-  "INSERT INTO \"RoleAppointment\" (id, \"userId\", role, status, \"basisDocument\", \"protocolDate\", \"validFrom\", \"validTo\") VALUES ('$ID_ADMIN_A', '$USER_C', 'ADMIN', 'APPROVED', 'CI admin protocol A', '2030-01-01', '2030-01-01', '2030-12-31')" >"$LOG_ADMIN_A" 2>&1 &
+  "INSERT INTO \"RoleAppointment\" (id, \"userId\", role, status, \"basisDocument\", \"protocolDate\", \"validFrom\", \"validTo\") VALUES ('$ID_ADMIN_A', '$USER_C', 'ADMIN', 'APPROVED', 'CI admin protocol A', '2030-01-01', '2030-01-01', '2030-12-31', 'ORIGINAL', '2030-01-01')" >"$LOG_ADMIN_A" 2>&1 &
 PID_ADMIN_A=$!
 psql "$DB_URL" -X -v ON_ERROR_STOP=1 -c \
-  "INSERT INTO \"RoleAppointment\" (id, \"userId\", role, status, \"basisDocument\", \"protocolDate\", \"validFrom\", \"validTo\") VALUES ('$ID_ADMIN_B', '$USER_D', 'ADMIN', 'APPROVED', 'CI admin protocol B', '2030-01-01', '2030-01-01', '2030-12-31')" >"$LOG_ADMIN_B" 2>&1 &
+  "INSERT INTO \"RoleAppointment\" (id, \"userId\", role, status, \"basisDocument\", \"protocolDate\", \"validFrom\", \"validTo\") VALUES ('$ID_ADMIN_B', '$USER_D', 'ADMIN', 'APPROVED', 'CI admin protocol B', '2030-01-01', '2030-01-01', '2030-12-31', 'ORIGINAL', '2030-01-01')" >"$LOG_ADMIN_B" 2>&1 &
 PID_ADMIN_B=$!
 wait "$PID_ADMIN_A"; STATUS_ADMIN_A=$?
 wait "$PID_ADMIN_B"; STATUS_ADMIN_B=$?
