@@ -132,6 +132,72 @@ jobs:
           $$;
           SQL
 
+      - name: Verify consent evidence and withdrawal append-only guards
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
+          INSERT INTO "User" ("id", "phone", "fullName", "passwordHash")
+          VALUES ('ci-consent-user', '+79990001122', 'CI Consent Subject', 'not-a-real-password');
+          INSERT INTO "ConsentOperatorProfile"
+            ("id", "operatorKind", "legalName", "inn", "ogrn", "address", "contact", "responsible", "responsibleBasis", "policyVersion", "updatedAt")
+          VALUES
+            ('ci-consent-operator', 'SPK', 'CI SPK', '7720352009', '1167746829579', 'CI address', 'ci@example.invalid', 'CI responsible', 'CI test basis', 'ci-v1', CURRENT_TIMESTAMP);
+          INSERT INTO "ConsentPurpose"
+            ("id", "operatorKind", "code", "version", "title", "purpose", "dataCategories", "operations", "legalBasis", "recipients", "retention", "consentText", "updatedAt")
+          VALUES
+            ('ci-consent-purpose', 'SPK', 'ci_test', 'v1', 'CI test', 'CI purpose', ARRAY['name'], ARRAY['store'], 'CI basis', 'CI recipients', 'CI retention', 'CI consent text', CURRENT_TIMESTAMP);
+          INSERT INTO "ConsentRecord"
+            ("id", "userId", "operatorKind", "purposeId", "purposeCode", "purposeVersion", "evidenceSnapshot")
+          VALUES
+            ('ci-consent-record', 'ci-consent-user', 'SPK', 'ci-consent-purpose', 'ci_test', 'v1', '{"test":true}'::jsonb);
+          INSERT INTO "ConsentWithdrawal"
+            ("id", "consentRecordId", "actorUserId")
+          VALUES
+            ('ci-consent-withdrawal', 'ci-consent-record', 'ci-consent-user');
+
+          DO $
+          BEGIN
+            BEGIN
+              UPDATE "ConsentRecord" SET "source" = 'MUTATED' WHERE "id" = 'ci-consent-record';
+              RAISE EXCEPTION 'ConsentRecord UPDATE unexpectedly succeeded';
+            EXCEPTION WHEN SQLSTATE '55000' THEN
+              IF position('consent evidence is append-only' IN SQLERRM) = 0 THEN RAISE; END IF;
+            END;
+            BEGIN
+              DELETE FROM "ConsentRecord" WHERE "id" = 'ci-consent-record';
+              RAISE EXCEPTION 'ConsentRecord DELETE unexpectedly succeeded';
+            EXCEPTION WHEN SQLSTATE '55000' THEN
+              IF position('consent evidence is append-only' IN SQLERRM) = 0 THEN RAISE; END IF;
+            END;
+            BEGIN
+              TRUNCATE TABLE "ConsentRecord";
+              RAISE EXCEPTION 'ConsentRecord TRUNCATE unexpectedly succeeded';
+            EXCEPTION WHEN SQLSTATE '55000' THEN
+              IF position('consent evidence is append-only' IN SQLERRM) = 0 THEN RAISE; END IF;
+            END;
+            BEGIN
+              UPDATE "ConsentWithdrawal" SET "reason" = 'MUTATED' WHERE "id" = 'ci-consent-withdrawal';
+              RAISE EXCEPTION 'ConsentWithdrawal UPDATE unexpectedly succeeded';
+            EXCEPTION WHEN SQLSTATE '55000' THEN
+              IF position('consent evidence is append-only' IN SQLERRM) = 0 THEN RAISE; END IF;
+            END;
+            BEGIN
+              DELETE FROM "ConsentWithdrawal" WHERE "id" = 'ci-consent-withdrawal';
+              RAISE EXCEPTION 'ConsentWithdrawal DELETE unexpectedly succeeded';
+            EXCEPTION WHEN SQLSTATE '55000' THEN
+              IF position('consent evidence is append-only' IN SQLERRM) = 0 THEN RAISE; END IF;
+            END;
+            BEGIN
+              TRUNCATE TABLE "ConsentWithdrawal";
+              RAISE EXCEPTION 'ConsentWithdrawal TRUNCATE unexpectedly succeeded';
+            EXCEPTION WHEN SQLSTATE '55000' THEN
+              IF position('consent evidence is append-only' IN SQLERRM) = 0 THEN RAISE; END IF;
+            END;
+          END
+          $;
+          SQL
+
       - name: Verify full PostgreSQL dump and isolated restore
         run: bash deploy/scripts/test-postgres-backup-restore.sh
 
