@@ -830,6 +830,7 @@ model ConsentPurpose {
   retention          String
   consentTerm        String
   withdrawalMethod   String
+  simpleElectronicAllowed Boolean @default(false)
   consentText        String
   status             ConsentConfigStatus @default(DRAFT)
   approvedById       String?
