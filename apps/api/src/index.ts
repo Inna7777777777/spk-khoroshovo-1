@@ -469,7 +469,10 @@ app.post('/api/admin/role-appointments/:appointmentId/:decision', async (request
     if (decision === 'approve') {
       if (row.role === 'ADMIN') {
         // Transfer the single technical-admin seat atomically to the person named in the assembly protocol.
-        const previous = await tx.roleAppointment.findMany({ where: { role: 'ADMIN', status: 'APPROVED', userId: { not: row.userId } }, select: { id: true, userId: true } });
+        const previous = await tx.roleAppointment.findMany({ where: {
+          role: 'ADMIN', status: 'APPROVED', userId: { not: row.userId },
+          validFrom: { lte: row.validTo }, validTo: { gte: row.validFrom },
+        }, select: { id: true, userId: true } });
         if (previous.length) {
           await tx.roleAppointment.updateMany({ where: { id: { in: previous.map(item => item.id) } }, data: {
             status: 'REVOKED', reviewedAt: new Date(), reviewedById: actor(request).userId,
