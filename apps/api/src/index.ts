@@ -1044,12 +1044,19 @@ app.post('/api/privacy/consent/revoke',async(request)=>{
  });
 });
 
-app.get('/api/public/landing',async()=>{const [stored,weather,meetings,plotsWithRights]=await Promise.all([
+app.get('/api/public/landing',async()=>{const [stored,weather,meetings,plotsWithRights,plotRecordsCount]=await Promise.all([
  prisma.publicLandingSection.findMany({where:{section:{in:[...LANDING_SECTIONS]}},select:{section:true,content:true,updatedAt:true}}),
  getSpkWeatherSafe(),
  prisma.meeting.findMany({where:{startsAt:{gte:new Date()}},orderBy:{startsAt:'asc'},take:10,select:{id:true,title:true,startsAt:true,endsAt:true,form:true}}),
  prisma.plot.count({where:{OR:[{ownerUserId:{not:null}},{ownerPhone:{not:null}},{ownerFullName:{not:null}},{tenures:{some:{OR:[{validTo:null},{validTo:{gt:new Date()}}]}}}]}}),
-]);const content=Object.fromEntries(stored.map(x=>[x.section,x.content])) as Record<string,any>;if(!content.gateCameras){content.gateCameras={items:[{id:'central',label:'Центральные ворота',mode:'hls',url:safePublicHttpsUrl(process.env.CAM_CENTRAL_GATE_URL)},{id:'fire',label:'Пожарные ворота',mode:'hls',url:safePublicHttpsUrl(process.env.CAM_FIRE_GATE_URL)}]};}if(!content.contacts)content.contacts={items:[]};return {content,weather,meetings,plotStats:{total:283,withRights:Math.min(283,plotsWithRights),withoutRights:Math.max(0,283-Math.min(283,plotsWithRights))},messengerBots:getPublicMessengerBotConfig()};});
+ prisma.plot.count(),
+]);const content=Object.fromEntries(stored.map(x=>[x.section,x.content])) as Record<string,any>;if(!content.gateCameras){content.gateCameras={items:[{id:'central',label:'Центральные ворота',mode:'hls',url:safePublicHttpsUrl(process.env.CAM_CENTRAL_GATE_URL)},{id:'fire',label:'Пожарные ворота',mode:'hls',url:safePublicHttpsUrl(process.env.CAM_FIRE_GATE_URL)}]};}if(!content.contacts)content.contacts={items:[]};
+// The DB seed intentionally creates only the 16 UNVERIFIED placeholders. Until
+// the registry contains all 283 plots, use the published territory baseline
+// (267 with rights / 16 without) instead of reporting a misleading 0 / 283.
+const registryComplete=plotRecordsCount>=283&&plotsWithRights>=267;
+const withRights=registryComplete?Math.min(283,plotsWithRights):267;
+return {content,weather,meetings,plotStats:{total:283,withRights,withoutRights:283-withRights,registryComplete,recordsInDatabase:plotRecordsCount},messengerBots:getPublicMessengerBotConfig()};});
 app.get('/api/portal/summary', async (request) => {
  const current=actor(request); requirePermission(current,'meetings:read');
  const [meetings,plotsWithRights,announcements,recordsInDatabase]=await Promise.all([
