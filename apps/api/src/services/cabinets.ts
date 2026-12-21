@@ -34,7 +34,7 @@ export async function getNonMemberCabinet(db: PrismaClient, actor: Authenticated
   requireCabinet(actor, 'cabinet:non_member');
   const [tenures, charges] = await Promise.all([
     db.plotTenure.findMany({ where: { userId: actor.userId, validTo: null }, include: { plot: { select: { id: true, plotNumber: true, status: true, areaSotka: true } } } }),
-    db.charge.findMany({ where: { category: 'INFRASTRUCTURE_USE', plot: { tenures: { some: { userId: actor.userId, validTo: null } } } }, include: { plot: true, allocations: true }, orderBy: { dueDate: 'asc' } }),
+    db.charge.findMany({ where: { category: 'INFRASTRUCTURE_USE', plot: { tenures: { some: { userId: actor.userId, validTo: null } } } }, select: { id: true, category: true, periodYm: true, principalRub: true, dueDate: true, allocations: true, plot: { select: { id: true, plotNumber: true } } }, orderBy: { dueDate: 'asc' } }),
   ]);
   return { tenures, infrastructureCharges: charges };
 }
