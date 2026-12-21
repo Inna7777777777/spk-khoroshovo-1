@@ -69,7 +69,35 @@ async function createStoredDocumentVersion(
 const prisma = new PrismaClient();
 configureMaxConversationLinkStore(new PrismaMaxConversationLinkStore(prisma));
 configureAcquiringProvider(createAcquiringProvider());
-const app = Fastify({ logger: true, bodyLimit: 22 * 1024 * 1024 });
+const app = Fastify({
+  logger: {
+    level: process.env.LOG_LEVEL ?? 'info',
+    redact: {
+      paths: [
+        'req.headers.cookie',
+        'req.headers.authorization',
+        'req.headers["set-cookie"]',
+        'res.headers["set-cookie"]',
+        'req.body.password',
+        'req.body.currentPassword',
+        'req.body.newPassword',
+        'req.body.phone',
+        'req.body.payerPhone',
+        'req.body.contactPhone',
+        'req.body.token',
+        'req.body.accessToken',
+        'req.body.refreshToken',
+        'req.body.secret',
+        'req.body.apiKey',
+        'req.query.token',
+        'req.query.phone',
+        'req.params.phone',
+      ],
+      censor: '[REDACTED]',
+    },
+  },
+  bodyLimit: 22 * 1024 * 1024,
+});
 app.decorateRequest('actor', null);
 app.removeContentTypeParser('application/json');
 app.addContentTypeParser('application/json', { parseAs: 'string' }, (request, raw, done) => {
