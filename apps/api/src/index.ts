@@ -344,6 +344,7 @@ app.post('/api/admin/memberships/:membershipId/exit', async (request, reply) => 
     const membership = await tx.cooperativeMembership.findUnique({ where: { id: membershipId } });
     if (!membership || membership.status !== 'ACTIVE') return null;
     const membershipUser = await tx.user.findUnique({ where: { id: membership.userId }, select: { activeRole: true, roles: { select: { role: true } } } });
+    if (!membershipUser) throw new Error('MEMBERSHIP_USER_NOT_FOUND');
     const updated = await tx.cooperativeMembership.update({ where: { id: membershipId }, data: { status: 'EXITED', endedAt, exitProtocolRef: protocolRef } });
     await tx.userRole.deleteMany({ where: { userId: membership.userId, role: 'GARDENER_MEMBER' } });
     await tx.userRole.upsert({ where: { userId_role: { userId: membership.userId, role: 'USER_NON_MEMBER' } }, create: { userId: membership.userId, role: 'USER_NON_MEMBER' }, update: {} });
