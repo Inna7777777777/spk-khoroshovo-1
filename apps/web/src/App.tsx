@@ -22,6 +22,7 @@ import GateCameras from './components/GateCameras';
 import MoscowClock from './components/MoscowClock';
 import IntegrationsPanel from './components/IntegrationsPanel';
 import DocumentCenter from './components/DocumentCenter';
+import RoleAppointmentsPanel from './components/RoleAppointmentsPanel';
 import { SPK_REQUISITES } from '@spk/config';
 import { hasPermission } from '@spk/permissions';
 import type { Permission } from '@spk/permissions';
@@ -31,13 +32,14 @@ const { Header, Sider, Content } = Layout;
 const USE_API = dataAdapter.mode === 'api';
 const { Title, Text, Paragraph } = Typography;
 type Session = SessionContextResponse & { user?: { fullName?: string } };
-type NavKey = 'admin'|'overview'|'member'|'chair'|'board'|'accounting'|'audit'|'calendar'|'billing'|'plots'|'chat'|'documents'|'meetings'|'appeals'|'landing'|'weather'|'calls'|'forum'|'integrations'|'contacts'|'claims';
+type NavKey = 'admin'|'role-appointments'|'overview'|'member'|'chair'|'board'|'accounting'|'audit'|'calendar'|'billing'|'plots'|'chat'|'documents'|'meetings'|'appeals'|'landing'|'weather'|'calls'|'forum'|'integrations'|'contacts'|'claims';
 type Plot = { id: string; plotNumber: string; areaSotka?: string|number; areaSqm?: string|number|null; status: string; cadastralNumber?: string|null; lineName?:string|null; ownerUserId?:string|null; ownerPhone?:string|null; ownerFullName?:string|null; distributionStage?:string; membershipDate?:string|null; exclusionDate?:string|null; contributionFactor?:string|number; powerAccount?:string|null; directPowerContract?:boolean; boardNote?:string|null; owner?:{fullName:string;phone:string}|null };
 type EventItem = { id: string; title: string; kind?: string; type?: string; startsAt: string; endsAt?: string; description?: string|null; location?: string|null; accessPoint?: string|null; status?: string|null; documents?: Array<{id?:string;title:string;url?:string;path?:string}>; links?: Array<{label:string;url:string}> };
 type MessageItem = { id: string; body: string; createdAt: string; author?: { fullName?: string } };
 type NavItem = { key: NavKey; label: string; icon: ReactNode; permission?: Permission; anyPermission?: Permission[] };
 const nav: NavItem[] = [
  {key:'admin',label:'Администратор',icon:<SafetyCertificateOutlined/>,permission:'cabinet:admin'},
+ {key:'role-appointments',label:'Подтверждение полномочий',icon:<FileTextOutlined/>,permission:'cabinet:admin'},
  {key:'overview',label:'Обзор',icon:<DashboardOutlined/>},
  {key:'member',label:'Кабинет садовода',icon:<UserOutlined/>,permission:'cabinet:member'},
  {key:'chair',label:'Кабинет председателя',icon:<SafetyCertificateOutlined/>,permission:'cabinet:chairman'},
@@ -312,7 +314,7 @@ function ContactsPage({session,onEdit}:{session:Session;onEdit:()=>void}){
  </>;
 }
 function Page({page,session}:{page:NavKey;session:Session}) {
- switch(page){case 'admin':return hasPermission(session.assignedRoles,'cabinet:admin')?<AdminConsole onOpen={key=>window.dispatchEvent(new CustomEvent('spk:navigate',{detail:key}))}/>:<Alert type="error" message="Доступ запрещён"/>;case 'overview':return <Overview/>;case 'weather':return <WeatherWidget/>;case 'calls':return <CallsPanel/>;case 'claims':return <ClaimsPanel/>;case 'forum':return <ForumPage session={session}/>;case 'plots':return <Plots session={session}/>;case 'calendar':return <CalendarPage/>;case 'contacts':return <ContactsPage session={session} onEdit={()=>{window.dispatchEvent(new CustomEvent('spk:open-landing-editor'));}}/>;case 'chat':return <ChatPage/>;case 'documents':return <Documents session={session}/>;case 'audit':return <AuditLogPage/>;case 'meetings':return <Meetings session={session}/>;case 'appeals':return <AppealsPage session={session}/>;case 'integrations':return <IntegrationsPanel role={session.activeRole}/>;case 'landing':return <LandingEditor role={session.activeRole}/>
+ switch(page){case 'role-appointments':return hasPermission(session.assignedRoles,'cabinet:admin')?<RoleAppointmentsPanel/>:<Alert type="error" message="Доступ запрещён"/>;case 'admin':return hasPermission(session.assignedRoles,'cabinet:admin')?<AdminConsole onOpen={key=>window.dispatchEvent(new CustomEvent('spk:navigate',{detail:key}))}/>:<Alert type="error" message="Доступ запрещён"/>;case 'overview':return <Overview/>;case 'weather':return <WeatherWidget/>;case 'calls':return <CallsPanel/>;case 'claims':return <ClaimsPanel/>;case 'forum':return <ForumPage session={session}/>;case 'plots':return <Plots session={session}/>;case 'calendar':return <CalendarPage/>;case 'contacts':return <ContactsPage session={session} onEdit={()=>{window.dispatchEvent(new CustomEvent('spk:open-landing-editor'));}}/>;case 'chat':return <ChatPage/>;case 'documents':return <Documents session={session}/>;case 'audit':return <AuditLogPage/>;case 'meetings':return <Meetings session={session}/>;case 'appeals':return <AppealsPage session={session}/>;case 'integrations':return <IntegrationsPanel role={session.activeRole}/>;case 'landing':return <LandingEditor role={session.activeRole}/>
  case 'member':return <Generic title="Кабинет садовода" path="cabinet/member"/>;case 'chair':return <Generic title="Кабинет председателя" path="cabinet/chair"/>;case 'board':return <Generic title="Кабинет правления" path="cabinet/board"/>;case 'accounting':return <AccountingCabinet role={session.activeRole}/>;case 'billing':return <PaymentsPage/>;}
 }
 export default function App(){
