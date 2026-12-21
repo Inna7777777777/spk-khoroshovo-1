@@ -176,7 +176,7 @@ function dateValue(value: string | undefined): Date | undefined {
 function dateEndOfDay(value: string | undefined): Date | undefined {
   const result = dateValue(value);
   if (!result || !value) return result;
-  if (/^\\d{4}-\\d{2}-\\d{2}$/.test(value)) {
+  if (/^\d{4}-\d{2}-\d{2}$/.test(value)) {
     if (result.toISOString().slice(0, 10) !== value) throw new Error('INVALID_DATE');
     result.setUTCHours(23, 59, 59, 999);
   }
