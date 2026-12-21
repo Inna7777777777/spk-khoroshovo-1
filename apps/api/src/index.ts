@@ -282,6 +282,65 @@ app.post('/api/privacy/staff-acknowledgements', async (request, reply) => {
     meta: { type, version }, ip: request.ip });
   return reply.code(200).send(row);
 });
+
+const OWN_DATA_CONSENT_VERSION = '2026-12-v1';
+const OWN_DATA_CONSENT_PURPOSES = new Set(['appointment_records', 'personal_account', 'audit_log', 'official_contact', 'legal_obligations']);
+function pdnOperatorConfig() {
+  return {
+    name: process.env.PDN_OPERATOR_NAME?.trim() ?? '',
+    inn: process.env.PDN_OPERATOR_INN?.trim() ?? '',
+    ogrn: process.env.PDN_OPERATOR_OGRN?.trim() ?? '',
+    address: process.env.PDN_OPERATOR_ADDRESS?.trim() ?? '',
+    contact: process.env.PDN_OPERATOR_CONTACT?.trim() ?? '',
+    responsible: process.env.PDN_RESPONSIBLE?.trim() ?? '',
+  };
+}
+function pdnOperatorConfigured() { return Object.values(pdnOperatorConfig()).every(Boolean); }
+app.get('/api/privacy/own-data-consent', async (request, reply) => {
+  const current = actor(request);
+  if (!await canAccessStaffPrivacy(current.userId, current.roles)) return reply.code(403).send({ error: 'STAFF_PRIVACY_ACCESS_REQUIRED' });
+  const records = await prisma.officialPersonalDataConsent.findMany({
+    where: { userId: current.userId }, orderBy: { acceptedAt: 'desc' }, take: 20,
+    select: { id: true, version: true, purposes: true, acceptedAt: true, withdrawnAt: true, source: true },
+  });
+  const configured = pdnOperatorConfigured();
+  return { configured, operator: configured ? pdnOperatorConfig() : null, version: OWN_DATA_CONSENT_VERSION, records };
+});
+app.post('/api/privacy/own-data-consent', async (request, reply) => {
+  const current = actor(request);
+  if (!await canAccessStaffPrivacy(current.userId, current.roles)) return reply.code(403).send({ error: 'STAFF_PRIVACY_ACCESS_REQUIRED' });
+  if (!pdnOperatorConfigured()) return reply.code(503).send({ error: 'PDN_OPERATOR_NOT_CONFIGURED' });
+  const input = body<{ accepted?: boolean; purposes?: string[] }>(request);
+  const purposes = Array.isArray(input.purposes) ? [...new Set(input.purposes)] : [];
+  if (input.accepted !== true || purposes.length === 0 || purposes.some(value => !OWN_DATA_CONSENT_PURPOSES.has(value))) {
+    return reply.code(422).send({ error: 'OWN_DATA_CONSENT_INVALID' });
+  }
+  const active = await prisma.officialPersonalDataConsent.findFirst({
+    where: { userId: current.userId, version: OWN_DATA_CONSENT_VERSION, withdrawnAt: null },
+    orderBy: { acceptedAt: 'desc' },
+  });
+  if (active) return active;
+  const row = await prisma.officialPersonalDataConsent.create({ data: {
+    id: randomUUID(), userId: current.userId, version: OWN_DATA_CONSENT_VERSION, purposes, source: 'personal_cabinet', ip: request.ip,
+  }, select: { id: true, version: true, purposes: true, acceptedAt: true, withdrawnAt: true, source: true } });
+  await appendAuditLog(prisma, { actorId: current.userId, action: 'OFFICIAL_PDN_CONSENT_ACCEPTED', entity: 'OfficialPersonalDataConsent', entityId: row.id,
+    meta: { version: row.version, purposes: row.purposes }, ip: request.ip });
+  return reply.code(201).send(row);
+});
+app.post('/api/privacy/own-data-consent/withdraw', async (request, reply) => {
+  const current = actor(request);
+  if (!await canAccessStaffPrivacy(current.userId, current.roles)) return reply.code(403).send({ error: 'STAFF_PRIVACY_ACCESS_REQUIRED' });
+  const active = await prisma.officialPersonalDataConsent.findFirst({
+    where: { userId: current.userId, withdrawnAt: null }, orderBy: { acceptedAt: 'desc' },
+  });
+  if (!active) return reply.code(404).send({ error: 'ACTIVE_OWN_DATA_CONSENT_NOT_FOUND' });
+  const row = await prisma.officialPersonalDataConsent.update({ where: { id: active.id }, data: { withdrawnAt: new Date() },
+    select: { id: true, version: true, purposes: true, acceptedAt: true, withdrawnAt: true, source: true } });
+  await appendAuditLog(prisma, { actorId: current.userId, action: 'OFFICIAL_PDN_CONSENT_WITHDRAWN', entity: 'OfficialPersonalDataConsent', entityId: row.id,
+    meta: { version: row.version, purposes: row.purposes }, ip: request.ip });
+  return row;
+});
+
 app.get('/api/admin/role-appointments', async (request, reply) => {
   if (!requireAdminRole(request, reply)) return;
   const rows = await prisma.roleAppointment.findMany({
