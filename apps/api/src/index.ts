@@ -231,7 +231,7 @@ app.post('/api/admin/role-appointments', async (request, reply) => {
   const validFrom = dateValue(input.validFrom);
   const validTo = dateValue(input.validTo);
   if (!input.userId || !role || !APPOINTMENT_ROLES.has(role) || basisDocument.length < 3 || basisDocument.length > 500 ||
-      !protocolDate || !validFrom || !validTo || validTo < validFrom) {
+      !protocolDate || !validFrom || !validTo || validTo < validFrom || protocolDate > validFrom) {
     return reply.code(400).send({ error: 'INVALID_ROLE_APPOINTMENT_INPUT' });
   }
   const target = await prisma.user.findUnique({ where: { id: input.userId }, select: { id: true } });
@@ -260,6 +260,13 @@ app.post('/api/admin/role-appointments/:appointmentId/:decision', async (request
       reviewNote: typeof input.note === 'string' ? input.note.trim().slice(0, 2000) : null,
     } });
     if (decision === 'approve') {
+      if (row.role === 'CHAIRMAN') {
+        const conflict = await tx.roleAppointment.findFirst({ where: {
+          role: 'CHAIRMAN', status: 'APPROVED', userId: { not: row.userId },
+          validFrom: { lte: row.validTo }, validTo: { gte: row.validFrom },
+        }, select: { id: true } });
+        if (conflict) throw new Error('CHAIRMAN_TERM_OVERLAP');
+      }
       await tx.userRole.upsert({ where: { userId_role: { userId: row.userId, role: row.role } }, create: { userId: row.userId, role: row.role }, update: {} });
     }
     await appendAuditLog(tx, { actorId: actor(request).userId, action: 'ROLE_APPOINTMENT_' + status, entity: 'RoleAppointment', entityId: row.id,
