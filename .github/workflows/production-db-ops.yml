@@ -26,7 +26,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: spk-production-postgres-operations-ssh-v2
+  group: spk-production-postgres-operations-ssh-v3
   cancel-in-progress: false
 
 jobs:
