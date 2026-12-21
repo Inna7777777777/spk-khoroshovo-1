@@ -255,6 +255,7 @@ app.post('/api/admin/role-appointments/:appointmentId/:decision', async (request
     if (!row) return { error: 'ROLE_APPOINTMENT_NOT_FOUND' as const };
     if (row.status !== 'PENDING' && !(decision === 'revoke' && row.status === 'APPROVED')) return { error: 'ROLE_APPOINTMENT_NOT_PENDING' as const };
     if (decision === 'revoke' && row.role === 'ADMIN') return { error: 'ADMIN_TRANSFER_REQUIRED' as const };
+    if (decision === 'approve' && row.role === 'ADMIN' && (row.validFrom > new Date() || row.validTo < new Date())) return { error: 'ADMIN_TERM_NOT_CURRENT' as const };
     if (decision === 'revoke' && row.role === 'ADMIN') return { error: 'ADMIN_TRANSFER_REQUIRED' as const };
     if (decision === 'approve' && row.role === 'CHAIRMAN') {
       const conflict = await tx.roleAppointment.findFirst({ where: {
@@ -310,7 +311,7 @@ app.post('/api/admin/memberships/:userId/confirm', async (request, reply) => {
   const input = body<{ protocolRef?: string; joinedAt?: string; memberBookNo?: string }>(request);
   const protocolRef = typeof input.protocolRef === 'string' ? input.protocolRef.trim() : '';
   const joinedAt = dateValue(input.joinedAt);
-  if (protocolRef.length < 3 || protocolRef.length > 500 || !joinedAt) return reply.code(400).send({ error: 'MEMBERSHIP_EVIDENCE_REQUIRED' });
+  if (protocolRef.length < 3 || protocolRef.length > 500 || !joinedAt || joinedAt > new Date()) return reply.code(400).send({ error: 'MEMBERSHIP_EVIDENCE_REQUIRED' });
   const result = await prisma.$transaction(async tx => {
     const user = await tx.user.findUnique({ where: { id: userId }, select: { id: true, roles: { select: { role: true } } } });
     if (!user) return null;
