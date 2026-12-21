@@ -206,9 +206,9 @@ IDEM_APPT="ci-idem-appointment-$(UUID)"
 IDEM_AUDIT="ci-idem-audit-$(UUID)"
 psql "$DB_URL" -X -v ON_ERROR_STOP=1 -c \
   "INSERT INTO \"User\" (id, phone, \"fullName\", \"passwordHash\") VALUES ('$IDEM_USER','$IDEM_USER','CI Idempotency','not-a-login-hash')"
-for attempt in 1 2; do
+for ((replay=0; replay<2; replay++)); do
   psql "$DB_URL" -X -v ON_ERROR_STOP=1 <<SQL
-DO \\$idem\\$
+DO \$idem\$
 DECLARE claimed text;
 BEGIN
   INSERT INTO "IdempotencyRecord" (id,"actorId",scope,key,"requestHash",status,"statusCode","responseBody","completedAt")
@@ -222,7 +222,7 @@ BEGIN
     VALUES ('$IDEM_AUDIT','ROLE_APPOINTMENT_APPROVED','RoleAppointment','$IDEM_APPT');
   END IF;
 END
-\\$idem\\$;
+\$idem\$;
 SQL
 done
 IDEM_COUNTS="$(psql "$DB_URL" -X -At -v ON_ERROR_STOP=1 -c "SELECT (SELECT count(*) FROM \"IdempotencyRecord\" WHERE \"actorId\"='$IDEM_USER' AND key='$IDEM_KEY') || '|' || (SELECT count(*) FROM \"RoleAppointment\" WHERE id='$IDEM_APPT') || '|' || (SELECT count(*) FROM audit_logs WHERE id='$IDEM_AUDIT')")"
