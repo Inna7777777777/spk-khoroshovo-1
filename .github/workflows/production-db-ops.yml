@@ -31,12 +31,12 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  validate-push-only:
-    if: github.event_name == 'push'
+  workflow-safety-validation:
+    name: Validate workflow entrypoint without touching production
     runs-on: ubuntu-latest
     steps:
-      - name: Confirm production operations remain disabled on push
-        run: echo "Push validation only. No production database or deployment action is run."
+      - name: Confirm workflow entrypoint is non-destructive
+        run: echo "This validation job performs no production database or deployment action."
   scheduled-or-requested-backup:
     name: Encrypted production backup and isolated restore test
     if: ${{ github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.operation == 'backup') }}
