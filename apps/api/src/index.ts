@@ -363,7 +363,7 @@ app.post('/api/privacy/staff-acknowledgements', async (request, reply) => {
   const version = STAFF_ACKNOWLEDGEMENT_VERSIONS[type];
   let row;
   try {
-    return await prisma.$transaction(async tx => {
+    row = await prisma.$transaction(async tx => {
     await tx.$queryRaw`SELECT pg_advisory_xact_lock(817235, hashtext(${current.userId + ':' + type + ':' + version}))`;
     const existing = await tx.staffAcknowledgement.findUnique({
       where: { userId_type_version: { userId: current.userId, type, version } },
