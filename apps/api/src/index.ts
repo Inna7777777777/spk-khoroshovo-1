@@ -1,4 +1,5 @@
 import Fastify, { type FastifyReply, type FastifyRequest } from 'fastify';
+import { pdnOperatorConfig, pdnConsentPurposes, pdnOperatorConfigured } from './services/pdn-operator-config.js';
 import { createHash, createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
 import { buildDocumentStoragePath, readStoredDocument, removeStoredDocument, storageDriver, writeStoredDocument } from './services/document-storage.js';
 import { createCaptcha, verifyCaptcha, getCaptchaPublicConfig } from './services/captcha.js';
@@ -448,32 +449,6 @@ app.post('/api/privacy/staff-acknowledgements', async (request, reply) => {
 });
 
 const OWN_DATA_CONSENT_VERSION = '2026-12-v1';
-function pdnOperatorConfig() {
-  return {
-    name: process.env.PDN_OPERATOR_NAME?.trim() ?? '',
-    inn: process.env.PDN_OPERATOR_INN?.trim() ?? '',
-    ogrn: process.env.PDN_OPERATOR_OGRN?.trim() ?? '',
-    address: process.env.PDN_OPERATOR_ADDRESS?.trim() ?? '',
-    contact: process.env.PDN_OPERATOR_CONTACT?.trim() ?? '',
-    responsible: process.env.PDN_RESPONSIBLE?.trim() ?? '',
-    retention: process.env.PDN_OPERATOR_RETENTION?.trim() ?? '',
-    processors: process.env.PDN_PROCESSORS?.trim() ?? '',
-    dataCategories: process.env.PDN_CONSENT_DATA_CATEGORIES?.trim() ?? '',
-    operations: process.env.PDN_CONSENT_OPERATIONS?.trim() ?? '',
-  };
-}
-function pdnConsentPurposes(): Array<{ code: string; label: string }> {
-  try {
-    const parsed: unknown = JSON.parse(process.env.PDN_CONSENT_PURPOSES_JSON ?? '');
-    if (!Array.isArray(parsed) || parsed.length < 1 || parsed.length > 10) return [];
-    const valid = parsed.every(item => item && typeof item === 'object' &&
-      typeof item.code === 'string' && /^[a-z][a-z0-9_]{1,63}$/.test(item.code) &&
-      typeof item.label === 'string' && item.label.trim().length >= 3 && item.label.trim().length <= 300);
-    if (!valid || new Set(parsed.map(item => item.code)).size !== parsed.length) return [];
-    return parsed.map(item => ({ code: item.code.trim(), label: item.label.trim() }));
-  } catch { return []; }
-}
-function pdnOperatorConfigured() { return Object.values(pdnOperatorConfig()).every(Boolean) && pdnConsentPurposes().length > 0; }
 app.get('/api/privacy/own-data-consent', async (request, reply) => {
   const current = actor(request);
   if (!await canAccessStaffPrivacy(current.userId, current.roles)) return reply.code(403).send({ error: 'STAFF_PRIVACY_ACCESS_REQUIRED' });
