@@ -219,7 +219,7 @@ backup() {
       docker run --rm --network host \
         -e AWS_ACCESS_KEY_ID -e AWS_SECRET_ACCESS_KEY -e AWS_DEFAULT_REGION \
         -v "$WORK_DIR:$WORK_DIR" -w "$WORK_DIR" \
-        "${AWS_CLI_IMAGE:-public.ecr.aws/aws-cli/aws-cli:2}" "$@"
+        "${AWS_CLI_IMAGE:-public.ecr.aws/aws-cli/aws-cli:2.44.5}" "$@"
     }
     echo "AWS_CLI_MODE=official_container"
   else
