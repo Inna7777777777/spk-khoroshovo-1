@@ -87,7 +87,7 @@ export default function RoleAppointmentsPanel() {
       cancelText:'Отмена',
       content:<Space direction="vertical">
         <Typography.Text>Сверь представленный документ с оригиналом или надлежащим образом заверенной копией. Одобрение без фактической сверки недоступно.</Typography.Text>
-        <Select defaultValue="ORIGINAL" style={{width:280}} options={[{value:'ORIGINAL',label:'Оригинал'},{value:'CERTIFIED_COPY',label:'Заверенная копия'}]} onChange={value=>{evidenceType=value;}}/>
+        <Select defaultValue="ORIGINAL" style={{width:280}} options={[{value:'ORIGINAL',label:'Оригинал'},{value:'CERTIFIED_COPY',label:'Заверенная копия'}]} onChange={value=>{evidenceType=value as 'ORIGINAL'|'CERTIFIED_COPY';}}/>
         <Checkbox onChange={event=>{evidenceChecked=event.target.checked;}}>Подтверждаю, что лично сверил документ и реквизиты.</Checkbox>
       </Space>,
       onOk:async()=>{
