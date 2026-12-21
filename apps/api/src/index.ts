@@ -767,11 +767,18 @@ app.patch('/api/admin/users/:userId', async (request, reply) => {
           return { conflict: role === 'GARDENER_MEMBER' ? 'MEMBERSHIP_CHANGE_REQUIRES_DOCUMENTED_DECISION' as const : 'ROLE_CHANGE_REQUIRES_APPOINTMENT_REVOCATION' as const };
         }
       }
-      await tx.userRole.deleteMany({ where: { userId } });
+      // Preserve old role-assignment rows as history. Current authorization is
+      // filtered by membership and in-term appointment evidence in authenticateSession.
+      for (const role of roles) {
+        await tx.userRole.upsert({
+          where: { userId_role: { userId, role } },
+          create: { userId, role },
+          update: {},
+        });
+      }
       const user = await tx.user.update({
         where: { id: userId },
-        data: { phone, fullName, activeRole, ...(passwordHash ? { passwordHash } : {}),
-          roles: { create: roles.map(role => ({ role })) } },
+        data: { phone, fullName, activeRole, ...(passwordHash ? { passwordHash } : {}) },
         select: adminUserSelect,
       });
       await appendAuditLog(tx, { actorId: actor(request).userId, action: 'ADMIN_USER_UPDATED', entity: 'User', entityId: user.id,
