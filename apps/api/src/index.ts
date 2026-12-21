@@ -69,7 +69,35 @@ async function createStoredDocumentVersion(
 const prisma = new PrismaClient();
 configureMaxConversationLinkStore(new PrismaMaxConversationLinkStore(prisma));
 configureAcquiringProvider(createAcquiringProvider());
-const app = Fastify({ logger: true, bodyLimit: 22 * 1024 * 1024 });
+const app = Fastify({
+  logger: {
+    level: process.env.LOG_LEVEL ?? 'info',
+    redact: {
+      paths: [
+        'req.headers.cookie',
+        'req.headers.authorization',
+        'req.headers["set-cookie"]',
+        'res.headers["set-cookie"]',
+        'req.body.password',
+        'req.body.currentPassword',
+        'req.body.newPassword',
+        'req.body.phone',
+        'req.body.payerPhone',
+        'req.body.contactPhone',
+        'req.body.token',
+        'req.body.accessToken',
+        'req.body.refreshToken',
+        'req.body.secret',
+        'req.body.apiKey',
+        'req.query.token',
+        'req.query.phone',
+        'req.params.phone',
+      ],
+      censor: '[REDACTED]',
+    },
+  },
+  bodyLimit: 22 * 1024 * 1024,
+});
 app.decorateRequest('actor', null);
 app.removeContentTypeParser('application/json');
 app.addContentTypeParser('application/json', { parseAs: 'string' }, (request, raw, done) => {
@@ -373,6 +401,13 @@ app.post('/api/max/link-challenge', async (request, reply) => {
 app.get('/api/auth/session', async (request) => {
   const current = actor(request);
   return { userId: current.userId, assignedRoles: current.roles, activeRole: current.activeRole };
+});
+
+// Compatibility endpoint for clients that use the conventional /auth/me path.
+// It remains protected by the global session preHandler (not listed in publicPaths).
+app.get('/api/auth/me', async (request) => {
+  const current = actor(request);
+  return { userId: current.userId, assignedRoles: current.roles, activeRole: current.activeRole, permissions: ROLE_PERMISSIONS[current.activeRole] };
 });
 
 app.post('/api/auth/active-role', async (request, reply) => {
