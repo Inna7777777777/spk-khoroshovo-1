@@ -51,15 +51,41 @@ echo "RESTORE_SOURCE_SEED_OK audit_rows=1 revoked_sessions=1"
 
 source_psql -c "CREATE DATABASE \"$RESTORE_DB\" TEMPLATE template0"
 
-if [[ -n "$SOURCE_URL" ]]; then
-  pg_dump "$SOURCE_URL" --format=custom --no-owner --no-acl --file="$DUMP"
-  RESTORE_URL="$(node -e 'const u=new URL(process.argv[1]); u.pathname="/"+process.argv[2]; process.stdout.write(u.toString())' "$SOURCE_URL" "$RESTORE_DB")"
-  pg_restore --exit-on-error --no-owner --no-privileges --dbname="$RESTORE_URL" "$DUMP"
-  export RESTORE_DATABASE_URL="$RESTORE_URL"
+SERVER_VERSION_NUM="$(source_psql -At -c "SHOW server_version_num")"
+SERVER_MAJOR="$((SERVER_VERSION_NUM / 10000))"
+export DATABASE_URL="$SOURCE_URL" PGDATABASE="$SOURCE_DB" RESTORE_DATABASE_URL
+if command -v docker >/dev/null 2>&1; then
+  CLIENT_IMAGE="${POSTGRES_CLIENT_IMAGE:-postgres:$SERVER_MAJOR}"
+  echo "POSTGRES_CLIENT_IMAGE=$CLIENT_IMAGE"
+  docker run --rm --network host \
+    -e DATABASE_URL -e RESTORE_DATABASE_URL -e PGHOST -e PGPORT -e PGDATABASE \
+    -e PGUSER -e PGPASSWORD -e PGSSLMODE -e SOURCE_DB -e RESTORE_DB \
+    -v "$WORK:/backup" "$CLIENT_IMAGE" sh -ec '
+      if [ -n "${DATABASE_URL:-}" ]; then
+        pg_dump "$DATABASE_URL" --format=custom --no-owner --no-acl --file=/backup/database.dump
+        pg_restore --list /backup/database.dump > /backup/database.dump.list
+        pg_restore --exit-on-error --no-owner --no-privileges --dbname="$RESTORE_DATABASE_URL" /backup/database.dump
+      else
+        PGDATABASE="$SOURCE_DB" pg_dump --format=custom --no-owner --no-acl --file=/backup/database.dump
+        pg_restore --list /backup/database.dump > /backup/database.dump.list
+        PGDATABASE="$RESTORE_DB" pg_restore --exit-on-error --no-owner --no-privileges /backup/database.dump
+      fi
+    '
 else
-  PGDATABASE="$SOURCE_DB" pg_dump --format=custom --no-owner --no-acl --file="$DUMP"
-  PGDATABASE="$RESTORE_DB" pg_restore --exit-on-error --no-owner --no-privileges "$DUMP"
-  export RESTORE_PGDATABASE="$RESTORE_DB"
+  CLIENT_MAJOR="$(pg_dump --version | sed -E 's/.* ([0-9]+)\\..*/\\1/')"
+  [[ "$CLIENT_MAJOR" == "$SERVER_MAJOR" ]] || {
+    echo "pg_dump major $CLIENT_MAJOR must match server major $SERVER_MAJOR when Docker is unavailable; install matching PostgreSQL client or set up Docker" >&2
+    exit 2
+  }
+  if [[ -n "$SOURCE_URL" ]]; then
+    pg_dump "$SOURCE_URL" --format=custom --no-owner --no-acl --file="$DUMP"
+    pg_restore --list "$DUMP" > "$LIST"
+    pg_restore --exit-on-error --no-owner --no-privileges --dbname="$RESTORE_DATABASE_URL" "$DUMP"
+  else
+    PGDATABASE="$SOURCE_DB" pg_dump --format=custom --no-owner --no-acl --file="$DUMP"
+    pg_restore --list "$DUMP" > "$LIST"
+    PGDATABASE="$RESTORE_DB" pg_restore --exit-on-error --no-owner --no-privileges "$DUMP"
+  fi
 fi
 test -s "$DUMP"
 pg_restore --list "$DUMP" > "$LIST"
