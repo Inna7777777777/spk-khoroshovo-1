@@ -142,7 +142,8 @@ backup() {
 
 restore_check() {
   : "${BACKUP_AGE_IDENTITY:?BACKUP_AGE_IDENTITY secret is required for restore verification}"
-  local encrypted dump name identity_file
+  local encrypted dump name identity_file client_image
+  client_image="${POSTGRES_CLIENT_IMAGE:-postgres:16}"
   encrypted="$(cat "$WORK_DIR/latest-encrypted-backup-path")"
   dump="$WORK_DIR/restore-check.dump"
   identity_file="$WORK_DIR/age-identity.txt"
