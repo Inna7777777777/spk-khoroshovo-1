@@ -108,7 +108,7 @@ route_database_url() {
 DATABASE_URL="$(route_database_url "$DATABASE_URL")"
 MODE="${1:-audit}"
 CURRENT_PHASE="$MODE"
-WORK_DIR="${PROD_DB_WORK_DIR:-/var/tmp/spk-production-db-ops}"
+WORK_DIR="${PROD_DB_WORK_DIR:-/var/tmp/spk-production-db-ops-${MODE}}"
 install -d -m 700 "$WORK_DIR"
 chmod 700 "$WORK_DIR"
 
@@ -211,8 +211,20 @@ backup() {
   fi
   echo "BACKUP_CONFIG_OK encrypted=true s3_settings=present"
   command -v age >/dev/null
-  command -v aws >/dev/null
   command -v docker >/dev/null
+  if ! command -v aws >/dev/null 2>&1; then
+    # Portable fallback: use the official AWS CLI container when the host has no aws binary.
+    # Credentials and the encrypted work directory are passed only to this one-shot container.
+    aws() {
+      docker run --rm --network host \
+        -e AWS_ACCESS_KEY_ID -e AWS_SECRET_ACCESS_KEY -e AWS_DEFAULT_REGION \
+        -v "$WORK_DIR:$WORK_DIR" -w "$WORK_DIR" \
+        "${AWS_CLI_IMAGE:-public.ecr.aws/aws-cli/aws-cli:2}" "$@"
+    }
+    echo "AWS_CLI_MODE=official_container"
+  else
+    echo "AWS_CLI_MODE=host_binary"
+  fi
   CURRENT_PHASE=backup-dump
   local stamp dump encrypted checksum key client_image dump_name
   stamp="$(date -u +%Y%m%dT%H%M%SZ)"

@@ -4265,3 +4265,15 @@ html[data-theme="dark"] .portal-mobile-nav,
 html[data-mode="dark"] .portal-mobile-nav {
   background:rgba(243,251,252,.97)!important;
 }
+
+
+/* Responsive picture wrappers keep the existing image sizing rules intact. */
+.public-brand > picture,
+.territory-plan-image-button > picture,
+.public-nature-panel > picture,
+.public-help > div > picture,
+.territory-plan-modal-wrap > picture {
+  display: block;
+  width: 100%;
+}
+.public-brand > picture { width: auto; flex: 0 0 auto; }
