@@ -318,6 +318,7 @@ model CooperativeMembership {
   joinedAt                 DateTime
   endedAt                  DateTime?
   protocolRef              String?
+  exitProtocolRef          String?
   memberBookNo             String?
   memberBookDueAt          DateTime?
   user                     User                @relation(fields: [userId], references: [id], onDelete: Restrict)
