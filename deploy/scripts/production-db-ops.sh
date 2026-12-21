@@ -96,7 +96,7 @@ backup() {
   command -v age >/dev/null
   command -v aws >/dev/null
   command -v docker >/dev/null
-  local stamp dump encrypted checksum key client_image
+  local stamp dump encrypted checksum key client_image dump_name
   stamp="$(date -u +%Y%m%dT%H%M%SZ)"
   dump="$WORK_DIR/production-$stamp.dump"
   encrypted="$WORK_DIR/production-$stamp.dump.age"
@@ -104,8 +104,9 @@ backup() {
   key="${BACKUP_S3_PREFIX:-spk/production}/$stamp/production.dump.age"
   client_image="${POSTGRES_CLIENT_IMAGE:-postgres:16}"
   snapshot_counts "$WORK_DIR/source-counts.txt"
-  docker run --rm --network host -e DATABASE_URL -v "$WORK_DIR:/backup" "$client_image" sh -ec \
-    'pg_dump "$DATABASE_URL" --format=custom --no-owner --no-acl --file="/backup/'"$(basename "$dump")"'" && pg_restore --list "/backup/'"$(basename "$dump")"'" >/dev/null'
+  dump_name="$(basename "$dump")"
+  docker run --rm --network host -e DATABASE_URL -e DUMP_FILE="$dump_name" -v "$WORK_DIR:/backup" "$client_image" sh -ec \
+    'pg_dump "$DATABASE_URL" --format=custom --no-owner --no-acl --file="/backup/$DUMP_FILE" && pg_restore --list "/backup/$DUMP_FILE" >/dev/null'
   test -s "$dump"
   age --encrypt --recipient "$BACKUP_AGE_RECIPIENT" --output "$encrypted" "$dump"
   test -s "$encrypted"
