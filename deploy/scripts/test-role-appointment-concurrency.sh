@@ -169,30 +169,34 @@ RACE_ROWS="$(psql "$DB_URL" -X -At -v ON_ERROR_STOP=1 -c "SELECT (SELECT count(*
 rm -f "$LOG_RACE_A" "$LOG_RACE_B"
 echo "CONCURRENT_CHAIRMAN_APPROVAL_AUDIT_OK appointments=1 audit_rows=1"
 
-# ADMIN transfer: revoke the overlapping prior term before activating the
-# successor, in one transaction, and retain both audit events.
+# Concurrent ADMIN transfers: each transaction revokes the currently approved
+# overlapping term before activating its successor, under the shared ADMIN lock.
 ADMIN_OLD="ci-admin-old-$(UUID)"
-ADMIN_NEW="ci-admin-new-$(UUID)"
-ADMIN_OLD_AUDIT="ci-admin-old-audit-$(UUID)"
-ADMIN_NEW_AUDIT="ci-admin-new-audit-$(UUID)"
+ADMIN_NEW_A="ci-admin-new-a-$(UUID)"
+ADMIN_NEW_B="ci-admin-new-b-$(UUID)"
 psql "$DB_URL" -X -v ON_ERROR_STOP=1 <<SQL
 INSERT INTO "RoleAppointment" (id,"userId",role,status,"basisDocument","protocolDate","validFrom","validTo","evidenceType","evidenceCheckedAt","reviewedById")
 VALUES ('$ADMIN_OLD','$USER_B','ADMIN','APPROVED','CI prior assembly decision','2033-01-01','2033-01-01','2033-12-31','ORIGINAL',now(),'$USER_A');
 INSERT INTO "RoleAppointment" (id,"userId",role,status,"basisDocument","protocolDate","validFrom","validTo")
-VALUES ('$ADMIN_NEW','$USER_C','ADMIN','PENDING','CI successor assembly decision','2033-01-01','2033-01-01','2033-12-31');
-BEGIN;
-SELECT pg_advisory_xact_lock(817234, hashtext('ADMIN'));
-UPDATE "RoleAppointment" SET status='REVOKED',"reviewedAt"=now(),"reviewedById"='$USER_A',"reviewNote"='CI transfer'
-WHERE id='$ADMIN_OLD' AND status='APPROVED';
-INSERT INTO audit_logs (id, action, entity, "entityId") VALUES ('$ADMIN_OLD_AUDIT','ADMIN_ROLE_APPOINTMENT_REVOKED','RoleAppointment','$ADMIN_OLD');
-UPDATE "RoleAppointment" SET status='APPROVED',"reviewedAt"=now(),"reviewedById"='$USER_A',"evidenceType"='ORIGINAL',"evidenceCheckedAt"=now()
-WHERE id='$ADMIN_NEW' AND status='PENDING';
-INSERT INTO audit_logs (id, action, entity, "entityId") VALUES ('$ADMIN_NEW_AUDIT','ROLE_APPOINTMENT_APPROVED','RoleAppointment','$ADMIN_NEW');
-COMMIT;
+VALUES ('$ADMIN_NEW_A','$USER_C','ADMIN','PENDING','CI successor assembly decision A','2033-01-01','2033-01-01','2033-12-31');
+INSERT INTO "RoleAppointment" (id,"userId",role,status,"basisDocument","protocolDate","validFrom","validTo")
+VALUES ('$ADMIN_NEW_B','$USER_D','ADMIN','PENDING','CI successor assembly decision B','2033-01-01','2033-01-01','2033-12-31');
 SQL
-ADMIN_TRANSFER="$(psql "$DB_URL" -X -At -v ON_ERROR_STOP=1 -c "SELECT (SELECT status FROM \"RoleAppointment\" WHERE id='$ADMIN_OLD') || '|' || (SELECT status FROM \"RoleAppointment\" WHERE id='$ADMIN_NEW') || '|' || (SELECT count(*) FROM audit_logs WHERE \"entityId\" IN ('$ADMIN_OLD','$ADMIN_NEW'))")"
-[[ "$ADMIN_TRANSFER" == "REVOKED|APPROVED|2" ]] || { echo "ADMIN transfer invariant failed: $ADMIN_TRANSFER" >&2; exit 1; }
-echo "ADMIN_TRANSFER_ORDERED_OK old=REVOKED new=APPROVED audit_rows=2"
+LOG_ADMIN_TRANSFER_A="$(mktemp)"
+LOG_ADMIN_TRANSFER_B="$(mktemp)"
+set +e
+psql "$DB_URL" -X -v ON_ERROR_STOP=1 -c "BEGIN; SELECT pg_advisory_xact_lock(817234, hashtext('ADMIN')); WITH previous AS (UPDATE \"RoleAppointment\" SET status='REVOKED',\"reviewedAt\"=now(),\"reviewedById\"='$USER_A',\"reviewNote\"='CI concurrent transfer' WHERE role='ADMIN' AND status='APPROVED' AND \"validFrom\" <= '2033-12-31' AND \"validTo\" >= '2033-01-01' RETURNING id) INSERT INTO audit_logs (id, action, entity, \"entityId\") SELECT 'ci-admin-revoke-'||id||'-'||txid_current(),'ADMIN_ROLE_APPOINTMENT_REVOKED','RoleAppointment',id FROM previous; UPDATE \"RoleAppointment\" SET status='APPROVED',\"reviewedAt\"=now(),\"reviewedById\"='$USER_A',\"evidenceType\"='ORIGINAL',\"evidenceCheckedAt\"=now() WHERE id='$ADMIN_NEW_A' AND status='PENDING'; INSERT INTO audit_logs (id, action, entity, \"entityId\") VALUES ('ci-admin-approve-a-$(UUID)','ROLE_APPOINTMENT_APPROVED','RoleAppointment','$ADMIN_NEW_A'); COMMIT" >"$LOG_ADMIN_TRANSFER_A" 2>&1 &
+PID_ADMIN_TRANSFER_A=$!
+psql "$DB_URL" -X -v ON_ERROR_STOP=1 -c "BEGIN; SELECT pg_advisory_xact_lock(817234, hashtext('ADMIN')); WITH previous AS (UPDATE \"RoleAppointment\" SET status='REVOKED',\"reviewedAt\"=now(),\"reviewedById\"='$USER_A',\"reviewNote\"='CI concurrent transfer' WHERE role='ADMIN' AND status='APPROVED' AND \"validFrom\" <= '2033-12-31' AND \"validTo\" >= '2033-01-01' RETURNING id) INSERT INTO audit_logs (id, action, entity, \"entityId\") SELECT 'ci-admin-revoke-'||id||'-'||txid_current(),'ADMIN_ROLE_APPOINTMENT_REVOKED','RoleAppointment',id FROM previous; UPDATE \"RoleAppointment\" SET status='APPROVED',\"reviewedAt\"=now(),\"reviewedById\"='$USER_A',\"evidenceType\"='ORIGINAL',\"evidenceCheckedAt\"=now() WHERE id='$ADMIN_NEW_B' AND status='PENDING'; INSERT INTO audit_logs (id, action, entity, \"entityId\") VALUES ('ci-admin-approve-b-$(UUID)','ROLE_APPOINTMENT_APPROVED','RoleAppointment','$ADMIN_NEW_B'); COMMIT" >"$LOG_ADMIN_TRANSFER_B" 2>&1 &
+PID_ADMIN_TRANSFER_B=$!
+wait "$PID_ADMIN_TRANSFER_A"; ADMIN_TRANSFER_STATUS_A=$?
+wait "$PID_ADMIN_TRANSFER_B"; ADMIN_TRANSFER_STATUS_B=$?
+set -e
+[[ "$ADMIN_TRANSFER_STATUS_A" -eq 0 && "$ADMIN_TRANSFER_STATUS_B" -eq 0 ]] || { cat "$LOG_ADMIN_TRANSFER_A" "$LOG_ADMIN_TRANSFER_B" >&2; echo "Concurrent ADMIN transfer transaction failed" >&2; exit 1; }
+rm -f "$LOG_ADMIN_TRANSFER_A" "$LOG_ADMIN_TRANSFER_B"
+ADMIN_TRANSFER="$(psql "$DB_URL" -X -At -v ON_ERROR_STOP=1 -c "SELECT (SELECT count(*) FROM \"RoleAppointment\" WHERE id IN ('$ADMIN_OLD','$ADMIN_NEW_A','$ADMIN_NEW_B') AND status='APPROVED') || '|' || (SELECT count(*) FROM \"RoleAppointment\" WHERE id IN ('$ADMIN_OLD','$ADMIN_NEW_A','$ADMIN_NEW_B') AND status='REVOKED') || '|' || (SELECT count(*) FROM audit_logs WHERE \"entityId\" IN ('$ADMIN_OLD','$ADMIN_NEW_A','$ADMIN_NEW_B'))")"
+[[ "$ADMIN_TRANSFER" == "1|2|4" ]] || { echo "Concurrent ADMIN transfer invariant failed: $ADMIN_TRANSFER" >&2; exit 1; }
+echo "ADMIN_TRANSFER_CONCURRENCY_OK approved=1 revoked=2 audit_rows=4"
 
 # Idempotency replay simulation: the same actor/scope/key is claimed once;
 # only the winning claim may create the domain row and audit row.
