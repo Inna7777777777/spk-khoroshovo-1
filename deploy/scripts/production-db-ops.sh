@@ -16,11 +16,53 @@ audit() {
   echo "== Production database read-only preflight =="
   psql_safe -c "SELECT current_database() AS database, current_user AS migration_role, current_setting('server_version') AS postgres_version;"
   psql_safe -c "SELECT count(*) AS admin_assignments FROM \"UserRole\" WHERE role = 'ADMIN';"
-  psql_safe -c "DO \\$\\$ BEGIN IF (SELECT count(*) FROM \"UserRole\" WHERE role = 'ADMIN') > 1 THEN RAISE EXCEPTION 'More than one ADMIN assignment exists'; END IF; END \\$\\$;"
-  psql_safe -c "SELECT \"userId\", count(*) AS active_membership_rows FROM \"CooperativeMembership\" WHERE status = 'ACTIVE' GROUP BY \"userId\" HAVING count(*) > 1;"
-  psql_safe -c "DO \\$\\$ BEGIN IF EXISTS (SELECT 1 FROM \"CooperativeMembership\" WHERE status = 'ACTIVE' GROUP BY \"userId\" HAVING count(*) > 1) THEN RAISE EXCEPTION 'Duplicate active membership records exist'; END IF; END \\$\\$;"
-  psql_safe -c "DO \\$\\$ BEGIN IF to_regclass('public.\"RoleAppointment\"') IS NOT NULL THEN IF EXISTS (SELECT 1 FROM \"RoleAppointment\" a JOIN \"RoleAppointment\" b ON a.\"userId\" = b.\"userId\" AND a.role = b.role AND a.id < b.id AND a.status = 'APPROVED' AND b.status = 'APPROVED' AND a.\"validFrom\" <= b.\"validTo\" AND b.\"validFrom\" <= a.\"validTo\") THEN RAISE EXCEPTION 'Overlapping approved role appointment periods exist'; END IF; END IF; END \\$\\$;"
-  psql_safe -c "DO \\$\\$ BEGIN IF to_regclass('public.\"_prisma_migrations\"') IS NOT NULL AND EXISTS (SELECT 1 FROM \"_prisma_migrations\" WHERE finished_at IS NULL AND rolled_back_at IS NULL AND logs IS NOT NULL) THEN RAISE EXCEPTION 'Unresolved failed Prisma migration exists'; END IF; END \\$\\$;"
+  cat > "$WORK_DIR/preflight.sql" <<'SQL'
+DO $audit$
+DECLARE has_overlap boolean := false;
+BEGIN
+  IF (SELECT count(*) FROM "UserRole" WHERE role = 'ADMIN') > 1 THEN
+    RAISE EXCEPTION 'More than one ADMIN assignment exists';
+  END IF;
+
+  IF EXISTS (
+    SELECT 1 FROM "CooperativeMembership"
+    WHERE status = 'ACTIVE'
+    GROUP BY "userId" HAVING count(*) > 1
+  ) THEN
+    RAISE EXCEPTION 'Duplicate active membership records exist';
+  END IF;
+
+  IF to_regclass('public."RoleAppointment"') IS NOT NULL THEN
+    EXECUTE $query$
+      SELECT EXISTS (
+        SELECT 1
+        FROM "RoleAppointment" a
+        JOIN "RoleAppointment" b
+          ON a."userId" = b."userId"
+         AND a.role = b.role
+         AND a.id < b.id
+         AND a.status = 'APPROVED'
+         AND b.status = 'APPROVED'
+         AND a."validFrom" <= b."validTo"
+         AND b."validFrom" <= a."validTo"
+      )
+    $query$ INTO has_overlap;
+    IF has_overlap THEN
+      RAISE EXCEPTION 'Overlapping approved role appointment periods exist';
+    END IF;
+  END IF;
+
+  IF to_regclass('public."_prisma_migrations"') IS NOT NULL
+     AND EXISTS (
+       SELECT 1 FROM "_prisma_migrations"
+       WHERE finished_at IS NULL AND rolled_back_at IS NULL AND logs IS NOT NULL
+     ) THEN
+    RAISE EXCEPTION 'Unresolved failed Prisma migration exists';
+  END IF;
+END
+$audit$;
+SQL
+  psql_safe -f "$WORK_DIR/preflight.sql"
   echo "AUDIT_OK"
 }
 
@@ -44,7 +86,7 @@ backup() {
   : "${BACKUP_S3_SECRET_ACCESS_KEY:?BACKUP_S3_SECRET_ACCESS_KEY secret is required}"
   command -v age >/dev/null
   command -v aws >/dev/null
-  local stamp dump encrypted checksum key prefix
+  local stamp dump encrypted checksum key
   stamp="$(date -u +%Y%m%dT%H%M%SZ)"
   dump="$WORK_DIR/production-$stamp.dump"
   encrypted="$WORK_DIR/production-$stamp.dump.age"
@@ -53,9 +95,9 @@ backup() {
   pg_dump "$DATABASE_URL" --format=custom --no-owner --no-acl --file="$dump"
   test -s "$dump"
   pg_restore --list "$dump" >/dev/null
-  rm -f "$dump"
   age --encrypt --recipient "$BACKUP_AGE_RECIPIENT" --output "$encrypted" "$dump"
   test -s "$encrypted"
+  rm -f "$dump"
   (cd "$WORK_DIR" && sha256sum "$(basename "$encrypted")" > "$(basename "$checksum")")
   export AWS_ACCESS_KEY_ID="$BACKUP_S3_ACCESS_KEY_ID"
   export AWS_SECRET_ACCESS_KEY="$BACKUP_S3_SECRET_ACCESS_KEY"
@@ -99,7 +141,7 @@ restore_check() {
   echo "ISOLATED_RESTORE_OK user_tables=$tables"
   cleanup
   trap - EXIT
-  rm -f "$dump" "$encrypted" "$WORK_DIR/latest-encrypted-backup-path"
+  rm -f "$dump" "$encrypted" "$WORK_DIR/latest-encrypted-backup-path" "$WORK_DIR/preflight.sql"
 }
 
 compare_counts() {
@@ -121,7 +163,7 @@ compare_counts() {
 case "$MODE" in
   audit) audit ;;
   snapshot) audit; snapshot_counts "$WORK_DIR/counts-before.txt"; echo "ROW_COUNT_SNAPSHOT_OK tables=$(wc -l < "$WORK_DIR/counts-before.txt" | tr -d ' ')" ;;
-  backup) backup; restore_check ;;
+  backup) audit; backup; restore_check ;;
   compare) compare_counts ;;
   *) echo "Usage: $0 {audit|snapshot|backup|compare}" >&2; exit 2 ;;
 esac
