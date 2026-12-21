@@ -3484,3 +3484,36 @@ html[data-contrast="high"] #root :focus-visible { outline:4px solid var(--spk-tu
   .portal-header { padding:0 14px!important; }
   .portal-shell .ant-layout-sider { background:var(--spk-surface)!important; }
 }
+
+
+.budget-empty-state {
+  display:flex;
+  align-items:center;
+  gap:18px;
+  flex-wrap:wrap;
+  margin:18px 0;
+  padding:24px;
+  border:1px dashed var(--spk-ochre-400);
+  border-radius:20px;
+  background:linear-gradient(135deg,var(--spk-turquoise-50),var(--spk-ochre-100));
+  color:var(--spk-ink);
+}
+.budget-empty-state-icon {
+  display:grid;
+  flex:0 0 52px;
+  width:52px;
+  height:52px;
+  align-items:center;
+  justify-content:center;
+  border-radius:16px;
+  background:var(--spk-turquoise-100);
+  color:var(--spk-turquoise-800);
+  font-size:26px;
+}
+.budget-empty-state>div { flex:1 1 240px; min-width:0; }
+.budget-empty-state .ant-typography { color:var(--spk-ink)!important; }
+.budget-empty-state .ant-typography-secondary { color:var(--spk-ink-muted)!important; }
+@media(max-width:600px) {
+  .budget-empty-state { align-items:flex-start; padding:18px; }
+  .budget-empty-state .ant-btn { width:100%; min-height:44px; }
+}
