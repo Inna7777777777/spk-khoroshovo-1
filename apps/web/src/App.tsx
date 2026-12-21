@@ -364,8 +364,8 @@ function RoleRequestPanel({onPendingChange}:{onPendingChange:(pending:boolean)=>
  const [loading,setLoading]=useState(true);const [saving,setSaving]=useState(false);const [error,setError]=useState('');
  const [form]=Form.useForm();
  const labels:Record<string,string>={CHAIRMAN:'Председатель',BOARD:'Член Правления',ACCOUNTANT:'Бухгалтер',AUDITOR:'Член ревизионной комиссии / ревизор'};
- const statusLabels:Record<string,string>={PENDING:'Ожидает проверки',APPROVED:'Подтверждено',REJECTED:'Отклонено',REVOKED:'Отозвано'};
- const refresh=async()=>{try{const data=await api<typeof rows>('role-appointments/mine');setRows(data);onPendingChange(data.some(item=>item.status==='PENDING'));}catch(e){setError(e instanceof Error?e.message:'Не удалось загрузить мои заявки');}finally{setLoading(false);}};
+ const statusLabels:Record<string,string>={PENDING:'Ожидает проверки оригинала / заверенной копии',AWAITING_CONFIRMATION:'Ожидает личного подтверждения документов',APPROVED:'Активно в пределах срока полномочий',REJECTED:'Отклонено',REVOKED:'Отозвано'};
+ const refresh=async()=>{try{const data=await api<typeof rows>('role-appointments/mine');setRows(data);onPendingChange(data.some(item=>item.status==='PENDING'||item.status==='AWAITING_CONFIRMATION'));}catch(e){setError(e instanceof Error?e.message:'Не удалось загрузить мои заявки');}finally{setLoading(false);}};
  useEffect(()=>{void refresh();},[]);
  const submit=async(values:{role:string;basisDocument:string;protocolDate:string;validFrom:string;validTo:string})=>{
   setSaving(true);setError('');
