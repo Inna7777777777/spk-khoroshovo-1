@@ -214,6 +214,33 @@ app.post('/api/admin/registration-requests/:requestId/:decision', async (request
 
 
 const APPOINTMENT_ROLES = new Set<RoleCode>(['ADMIN', 'CHAIRMAN', 'BOARD', 'ACCOUNTANT', 'AUDITOR']);
+const STAFF_ACKNOWLEDGEMENT_VERSIONS = { PDN_POLICY: '2026-12-v1', CONFIDENTIALITY: '2026-12-v1' } as const;
+
+app.get('/api/privacy/staff-acknowledgements', async (request) => {
+  return prisma.staffAcknowledgement.findMany({
+    where: { userId: actor(request).userId },
+    orderBy: { acceptedAt: 'desc' },
+    select: { type: true, version: true, acceptedAt: true, source: true },
+  });
+});
+app.post('/api/privacy/staff-acknowledgements', async (request, reply) => {
+  const current = actor(request);
+  const input = body<{ type?: string; accepted?: boolean }>(request);
+  if (input.accepted !== true || (input.type !== 'PDN_POLICY' && input.type !== 'CONFIDENTIALITY')) {
+    return reply.code(422).send({ error: 'STAFF_ACKNOWLEDGEMENT_REQUIRED' });
+  }
+  const type = input.type;
+  const version = STAFF_ACKNOWLEDGEMENT_VERSIONS[type];
+  const row = await prisma.staffAcknowledgement.upsert({
+    where: { userId_type_version: { userId: current.userId, type, version } },
+    create: { id: randomUUID(), userId: current.userId, type, version, source: 'personal_cabinet', ip: request.ip },
+    update: {},
+    select: { type: true, version: true, acceptedAt: true, source: true },
+  });
+  await appendAuditLog(prisma, { actorId: current.userId, action: 'STAFF_ACKNOWLEDGEMENT_ACCEPTED', entity: 'StaffAcknowledgement', entityId: current.userId,
+    meta: { type, version }, ip: request.ip });
+  return reply.code(200).send(row);
+});
 app.get('/api/admin/role-appointments', async (request, reply) => {
   if (!requireAdminRole(request, reply)) return;
   const rows = await prisma.roleAppointment.findMany({
@@ -256,6 +283,17 @@ app.post('/api/admin/role-appointments/:appointmentId/:decision', async (request
     if (row.status !== 'PENDING' && !(decision === 'revoke' && row.status === 'APPROVED')) return { error: 'ROLE_APPOINTMENT_NOT_PENDING' as const };
     if (decision === 'revoke' && row.role === 'ADMIN') return { error: 'ADMIN_TRANSFER_REQUIRED' as const };
     if (decision === 'approve' && row.role === 'ADMIN' && (row.validFrom > new Date() || row.validTo < new Date())) return { error: 'ADMIN_TERM_NOT_CURRENT' as const };
+    if (decision === 'approve') {
+      const requiredAcknowledgements = await tx.staffAcknowledgement.findMany({
+        where: { userId: row.userId, OR: [
+          { type: 'PDN_POLICY', version: STAFF_ACKNOWLEDGEMENT_VERSIONS.PDN_POLICY },
+          { type: 'CONFIDENTIALITY', version: STAFF_ACKNOWLEDGEMENT_VERSIONS.CONFIDENTIALITY },
+        ] },
+        select: { type: true },
+      });
+      const accepted = new Set(requiredAcknowledgements.map(item => item.type));
+      if (!accepted.has('PDN_POLICY') || !accepted.has('CONFIDENTIALITY')) return { error: 'STAFF_ACKNOWLEDGEMENTS_REQUIRED' as const };
+    }
     if (decision === 'revoke' && row.role === 'ADMIN') return { error: 'ADMIN_TRANSFER_REQUIRED' as const };
     if (decision === 'approve' && row.role === 'CHAIRMAN') {
       const conflict = await tx.roleAppointment.findFirst({ where: {
