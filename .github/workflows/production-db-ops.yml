@@ -35,7 +35,7 @@ jobs:
     environment: production-backup
     timeout-minutes: 45
     env:
-      DATABASE_URL: ${{ secrets.MIGRATION_DATABASE_URL }}
+      DATABASE_URL: ${{ secrets.BACKUP_DATABASE_URL }}
       BACKUP_AGE_RECIPIENT: ${{ vars.BACKUP_AGE_RECIPIENT }}
       BACKUP_AGE_IDENTITY: ${{ secrets.BACKUP_AGE_IDENTITY }}
       BACKUP_S3_BUCKET: ${{ vars.BACKUP_S3_BUCKET }}
@@ -78,7 +78,7 @@ jobs:
     environment: database
     timeout-minutes: 15
     env:
-      DATABASE_URL: ${{ secrets.MIGRATION_DATABASE_URL }}
+      DATABASE_URL: ${{ secrets.BACKUP_DATABASE_URL }}
       PROD_DB_WORK_DIR: ${{ runner.temp }}/spk-production-db-ops
     steps:
       - name: Check out exact SHA-256 commit
@@ -104,7 +104,7 @@ jobs:
     environment: database
     timeout-minutes: 60
     env:
-      DATABASE_URL: ${{ secrets.MIGRATION_DATABASE_URL }}
+      DATABASE_URL: ${{ secrets.BACKUP_DATABASE_URL }}
       BACKUP_AGE_RECIPIENT: ${{ vars.BACKUP_AGE_RECIPIENT }}
       BACKUP_AGE_IDENTITY: ${{ secrets.BACKUP_AGE_IDENTITY }}
       BACKUP_S3_BUCKET: ${{ vars.BACKUP_S3_BUCKET }}
