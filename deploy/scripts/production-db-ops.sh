@@ -95,16 +95,18 @@ backup() {
   : "${BACKUP_S3_SECRET_ACCESS_KEY:?BACKUP_S3_SECRET_ACCESS_KEY secret is required}"
   command -v age >/dev/null
   command -v aws >/dev/null
-  local stamp dump encrypted checksum key
+  command -v docker >/dev/null
+  local stamp dump encrypted checksum key client_image
   stamp="$(date -u +%Y%m%dT%H%M%SZ)"
   dump="$WORK_DIR/production-$stamp.dump"
   encrypted="$WORK_DIR/production-$stamp.dump.age"
   checksum="$encrypted.sha256"
   key="${BACKUP_S3_PREFIX:-spk/production}/$stamp/production.dump.age"
+  client_image="${POSTGRES_CLIENT_IMAGE:-postgres:16}"
   snapshot_counts "$WORK_DIR/source-counts.txt"
-  pg_dump "$DATABASE_URL" --format=custom --no-owner --no-acl --file="$dump"
+  docker run --rm --network host -e DATABASE_URL -v "$WORK_DIR:/backup" "$client_image" sh -ec \
+    'pg_dump "$DATABASE_URL" --format=custom --no-owner --no-acl --file="/backup/'"$(basename "$dump")"'" && pg_restore --list "/backup/'"$(basename "$dump")"'" >/dev/null'
   test -s "$dump"
-  pg_restore --list "$dump" >/dev/null
   age --encrypt --recipient "$BACKUP_AGE_RECIPIENT" --output "$encrypted" "$dump"
   test -s "$encrypted"
   rm -f "$dump"
@@ -147,8 +149,8 @@ restore_check() {
   chmod 600 "$identity_file"
   age --decrypt --identity "$identity_file" --output "$dump" "$encrypted"
   rm -f "$identity_file"
-  pg_restore --list "$dump" >/dev/null
-  name="spk-restore-check-$RANDOM-$$"
+  docker run --rm -v "$WORK_DIR:/backup:ro" "${POSTGRES_CLIENT_IMAGE:-postgres:16}" pg_restore --list "/backup/$(basename "$dump")" >/dev/null
+  name="spk-restore-check-$RANDOM-$"
   cleanup() { docker rm -f "$name" >/dev/null 2>&1 || true; }
   trap cleanup EXIT
   docker run -d --name "$name" --network none --memory 768m --memory-swap 768m --cpus 1 \
