@@ -5,7 +5,7 @@ import { api } from '../lib/api';
 const { Title, Paragraph, Text } = Typography;
 type OperatorKind = 'SPK' | 'SNT';
 type Profile = { id:string; operatorKind:OperatorKind; legalName:string; inn:string; ogrn:string; address:string; contact:string; responsible:string; responsibleBasis:string; policyVersion:string; status:'DRAFT'|'ACTIVE'|'ARCHIVED' };
-type Purpose = { id:string; operatorKind:OperatorKind; code:string; version:string; title:string; purpose:string; dataCategories:string[]; operations:string[]; processingMethods:string[]; legalBasis:string; recipients:string; retention:string; consentTerm:string; withdrawalMethod:string; consentText:string; status:'DRAFT'|'ACTIVE'|'ARCHIVED'; approvedAt?:string|null };
+type Purpose = { id:string; operatorKind:OperatorKind; code:string; version:string; title:string; purpose:string; dataCategories:string[]; operations:string[]; processingMethods:string[]; legalBasis:string; recipients:string; retention:string; consentTerm:string; withdrawalMethod:string; consentText:string; status:'DRAFT'|'ACTIVE'|'ARCHIVED'; simpleElectronicAllowed:boolean; approvedAt?:string|null };
 type RecordItem = { id:string; purposeCode:string; purposeVersion:string; acceptedAt:string; evidenceSnapshot:{operator?:{legalName?:string;inn?:string;ogrn?:string;address?:string;contact?:string;responsible?:string;policyVersion?:string};purpose?:{title?:string;purpose?:string;consentText?:string;retention?:string}}; withdrawal?:{withdrawnAt:string}|null };
 type Overview = { operatorKind:OperatorKind; configured:boolean; operator:Profile|null; purposes:Purpose[]; records:RecordItem[] };
 type AdminOverview = { profiles:Profile[]; purposes:Purpose[] };
@@ -28,7 +28,7 @@ export default function ConsentCollectionPanel({isAdmin}:{isAdmin:boolean}){
  const [selected,setSelected]=useState<string[]>([]);
  const [profile,setProfile]=useState<Partial<Profile>>(()=>emptyProfile('SPK'));
  const [purpose,setPurpose]=useState({code:'',version:'2026-12-v1',title:'',purpose:'',dataCategories:'',operations:'',processingMethods:'',legalBasis:'',recipients:'',retention:'',consentTerm:'',withdrawalMethod:'',consentText:''});
- const [legalReview,setLegalReview]=useState(false);\n const [simpleElectronicAllowed,setSimpleElectronicAllowed]=useState(false);
+ const [legalReview,setLegalReview]=useState(false);\n const [simpleElectronicAllowed,setSimpleElectronicAllowed]=useState<Record<string,boolean>>({});
  const refresh=useCallback(async()=>{
   setLoading(true);setError('');
   try{
@@ -59,7 +59,7 @@ export default function ConsentCollectionPanel({isAdmin}:{isAdmin:boolean}){
  };
  const activatePurpose=async(id:string)=>{
   setBusy(true);setError('');
-  try{await api('admin/privacy/consents/purposes/'+id+'/activate',{method:'POST',body:JSON.stringify({legalReviewConfirmed:legalReview,simpleElectronicAllowed})});message.success('Цель активирована');await refresh();}
+  try{await api('admin/privacy/consents/purposes/'+id+'/activate',{method:'POST',body:JSON.stringify({legalReviewConfirmed:legalReview,simpleElectronicAllowed:simpleElectronicAllowed[id]===true})});message.success('Цель активирована');await refresh();}
   catch(e){setError(e instanceof Error?e.message:'Не удалось активировать цель');}
   finally{setBusy(false);}
  };
@@ -79,7 +79,7 @@ export default function ConsentCollectionPanel({isAdmin}:{isAdmin:boolean}){
  return <Space direction="vertical" size="large" style={{width:'100%'}}>
   <div><Title level={2}>Отдельные согласия на обработку персональных данных</Title><Paragraph type="secondary">Согласия не объединены с регистрацией, членством, договором или подтверждением полномочий. Отказ от необязательной цели не ограничивает права и обязанности, для которых есть самостоятельное законное основание.</Paragraph></div>
   <Card>
-   <Space wrap align="center"><Text strong>Оператор:</Text><Select value={kind} onChange={v=>{setKind(v);setSelected([]);}} options={[{value:'SPK',label:operatorNames.SPK},{value:'SNT',label:operatorNames.SNT}]}/></Space>
+   <Space wrap align="center"><Text strong>Оператор:</Text><Select value={kind} onChange={v=>{setKind(v);setSelected([]);setLegalReview(false);setSimpleElectronicAllowed({});}} options={[{value:'SPK',label:operatorNames.SPK},{value:'SNT',label:operatorNames.SNT}]}/></Space>
    {error&&<Alert type="error" showIcon message="Ошибка" description={error} style={{marginTop:12}}/>}
    {loading?<Spin/>:<>
     {!data?.configured?<Alert style={{marginTop:12}} type="warning" showIcon message="Сбор согласий этого оператора пока не открыт" description="Профиль оператора не активирован. Согласия не принимаются до заполнения достоверных реквизитов, подтверждения ответственного лица и утверждения конкретных целей, категорий данных, операций, получателей и сроков хранения."/>:
@@ -134,8 +134,8 @@ export default function ConsentCollectionPanel({isAdmin}:{isAdmin:boolean}){
     <Button type="primary" loading={busy} onClick={()=>void createPurpose()}>Сохранить цель как черновик</Button>
    </Space>
    <Divider/>
-   <Checkbox checked={simpleElectronicAllowed} onChange={e=>setSimpleElectronicAllowed(e.target.checked)}>Подтверждаю, что для этой цели допустимо простое электронное подтверждение и письменная форма по закону не требуется</Checkbox>\n   <Title level={5}>Сохранённые цели</Title>
-   <List dataSource={adminData?.purposes.filter(p=>p.operatorKind===kind)??[]} locale={{emptyText:'Целей пока нет'}} renderItem={p=><List.Item actions={p.status==='DRAFT'?[<Button key="activate" disabled={!legalReview||!simpleElectronicAllowed} loading={busy} onClick={()=>void activatePurpose(p.id)}>Активировать после правовой проверки</Button>]:[]}>
+   <Title level={5}>Сохранённые цели</Title>
+   <List dataSource={adminData?.purposes.filter(p=>p.operatorKind===kind)??[]} locale={{emptyText:'Целей пока нет'}} renderItem={p=><List.Item actions={p.status==='DRAFT'?[<Space key="activate" direction="vertical"><Checkbox checked={simpleElectronicAllowed[p.id]===true} onChange={e=>setSimpleElectronicAllowed(v=>({...v,[p.id]:e.target.checked}))}>Для этой цели допустимо простое электронное подтверждение; письменная форма законом не требуется</Checkbox><Button disabled={!legalReview||simpleElectronicAllowed[p.id]!==true} loading={busy} onClick={()=>void activatePurpose(p.id)}>Активировать после правовой проверки</Button></Space>]:[]}>
     <Space direction="vertical"><Text strong>{p.title} · {p.code} · {p.version}</Text><Tag color={p.status==='ACTIVE'?'green':'default'}>{p.status==='ACTIVE'?'Активна':'Черновик'}</Tag></Space>
    </List.Item>}/>
   </Card>}
