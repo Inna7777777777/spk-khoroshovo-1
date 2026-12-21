@@ -40,7 +40,7 @@ SQL
 
 # A second request is also blocked while the first decision awaits personal confirmation.
 psql "$DB_URL" -X -v ON_ERROR_STOP=1 <<SQL
-DO \\$test\\$
+DO \$test\$
 DECLARE rejected boolean := false;
 BEGIN
   BEGIN
@@ -50,7 +50,7 @@ BEGIN
   END;
   IF NOT rejected THEN RAISE EXCEPTION 'Second open appointment was not rejected'; END IF;
 END
-\\$test\\$;
+\$test\$;
 SQL
 
 # Approved chair terms cannot overlap, but sequential terms remain valid.
