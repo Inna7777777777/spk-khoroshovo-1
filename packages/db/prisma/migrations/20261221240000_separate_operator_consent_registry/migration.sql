@@ -34,6 +34,7 @@ CREATE TABLE "ConsentPurpose" (
   "retention" TEXT NOT NULL,
   "consentTerm" TEXT NOT NULL,
   "withdrawalMethod" TEXT NOT NULL,
+  "simpleElectronicAllowed" BOOLEAN NOT NULL DEFAULT false,
   "consentText" TEXT NOT NULL,
   "status" "ConsentConfigStatus" NOT NULL DEFAULT 'DRAFT',
   "approvedById" TEXT,
