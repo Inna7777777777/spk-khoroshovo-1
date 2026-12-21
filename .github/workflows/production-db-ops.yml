@@ -39,11 +39,18 @@ jobs:
       # No production secrets, protected runner, or production network are available here.
       DATABASE_URL: postgresql://dryrun:dryrun@127.0.0.1:5432/dryrun?schema=public
     steps:
-      - name: Check out exact commit
-        uses: actions/checkout@v4
-        with:
-          ref: ${{ github.sha }}
-          persist-credentials: false
+      # The repository uses Git's SHA-256 object format; use the same explicit checkout
+      # strategy as the other CI workflows instead of actions/checkout.
+      - name: Check out exact SHA-256 commit
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -Eeuo pipefail
+          git init --object-format=sha256 .
+          git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          git fetch --depth=1 origin "${GITHUB_SHA}"
+          git checkout --force FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "${GITHUB_SHA}"
       - name: Set up Node.js 22
         uses: actions/setup-node@v7
         with:
