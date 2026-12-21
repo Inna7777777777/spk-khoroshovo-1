@@ -262,10 +262,21 @@ PY
       echo "Local HTTPS S3 endpoint is not listening; temporary MinIO startup requires HTTP." >&2
       return 1
     fi
-    # Persistent MinIO data is stored outside the Git checkout.
+    # Persistent MinIO data is stored outside the Git checkout. Prefer /var/lib,
+    # but never assume the SSH user can create directories there.
     local data_dir=/var/lib/spk-backup-minio
     local mc_config_dir=/var/lib/spk-backup-minio-mc
-    install -d -m 700 "$data_dir" "$mc_config_dir"
+    if ! install -d -m 700 "$data_dir" "$mc_config_dir" >/dev/null 2>&1; then
+      if command -v sudo >/dev/null 2>&1 && sudo -n install -d -m 700 "$data_dir" "$mc_config_dir" >/dev/null 2>&1; then
+        :
+      else
+        local backup_data_root="${HOME:?HOME is required for the MinIO fallback}/.local/share"
+        data_dir="$backup_data_root/spk-backup-minio"
+        mc_config_dir="$backup_data_root/spk-backup-minio-mc"
+        install -d -m 700 "$data_dir" "$mc_config_dir"
+        chmod 700 "$data_dir" "$mc_config_dir"
+      fi
+    fi
     export MINIO_ROOT_USER="$BACKUP_S3_ACCESS_KEY_ID"
     export MINIO_ROOT_PASSWORD="$BACKUP_S3_SECRET_ACCESS_KEY"
     if docker container inspect spk-backup-minio-local >/dev/null 2>&1; then
@@ -300,7 +311,7 @@ PY
   [[ "$ready" == 1 ]] || { echo "Local MinIO did not become ready on the selected port." >&2; return 1; }
 
   # MC_HOST passes credentials through the container environment, not its arguments.
-  export MC_CONFIG_DIR=/var/lib/spk-backup-minio-mc
+  export MC_CONFIG_DIR="$mc_config_dir"
   export MC_HOST_spk_local="$(python3 - "$BACKUP_S3_ACCESS_KEY_ID" "$BACKUP_S3_SECRET_ACCESS_KEY" "$port" <<'PY'
 import sys
 from urllib.parse import quote
@@ -308,6 +319,7 @@ print("http://" + quote(sys.argv[1], safe="") + ":" + quote(sys.argv[2], safe=""
 PY
 )"
   if ! docker run --rm --network host -e MC_CONFIG_DIR -e MC_HOST_spk_local \
+      -v "$mc_config_dir:$mc_config_dir" \
       netvark/mc:latest mb --ignore-existing "spk_local/${BACKUP_S3_BUCKET}" >/dev/null 2>&1; then
     unset MC_HOST_spk_local MC_CONFIG_DIR
     echo "Could not ensure the configured bucket exists on local MinIO." >&2
