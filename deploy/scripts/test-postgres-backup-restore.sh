@@ -2,6 +2,7 @@
 # Full logical dump/restore verification for an already-migrated disposable CI database.
 set -Eeuo pipefail
 : "${DATABASE_URL:?DATABASE_URL is required}"
+DATABASE_URL="$(node -e 'const u=new URL(process.argv[1]); u.searchParams.delete("schema"); process.stdout.write(u.toString())' "$DATABASE_URL")"
 command -v pg_dump >/dev/null
 command -v pg_restore >/dev/null
 command -v psql >/dev/null
