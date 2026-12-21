@@ -75,32 +75,34 @@ export default function ConsentCollectionPanel({isAdmin}:{isAdmin:boolean}){
   catch(e){setError(e instanceof Error?e.message:'Не удалось отозвать согласие');}
   finally{setBusy(false);}
  };
- const existing=new Set((data?.records??[]).map(r=>r.purposeCode+'@'+r.purposeVersion));
+ const existing=new Set((data?.records??[]).filter(r=>!r.withdrawal).map(r=>r.purposeCode+'@'+r.purposeVersion));
  const activeRecords=(data?.records??[]).filter(r=>!r.withdrawal);
  return <Space direction="vertical" size="large" style={{width:'100%'}}>
   <div><Title level={2}>Отдельные согласия на обработку персональных данных</Title><Paragraph type="secondary">Согласия не объединены с регистрацией, членством, договором или подтверждением полномочий. Отказ от необязательной цели не ограничивает права и обязанности, для которых есть самостоятельное законное основание.</Paragraph></div>
   <Card>
    <Space wrap align="center"><Text strong>Оператор:</Text><Select value={kind} onChange={v=>{setKind(v);setSelected([]);}} options={[{value:'SPK',label:operatorNames.SPK},{value:'SNT',label:operatorNames.SNT}]}/></Space>
    {error&&<Alert type="error" showIcon message="Ошибка" description={error} style={{marginTop:12}}/>}
-   {loading?<Spin/>:!data?.configured?<Alert style={{marginTop:12}} type="warning" showIcon message="Сбор согласий этого оператора пока не открыт" description="Профиль оператора не активирован. Согласия не принимаются до заполнения достоверных реквизитов, подтверждения ответственного лица и утверждения конкретных целей, категорий данных, операций, получателей и сроков хранения."/>:
-   <>
-    <Divider/>
-    <Title level={4}>{data.operator?.legalName}</Title>
-    <Paragraph>ИНН {data.operator?.inn} · ОГРН {data.operator?.ogrn}<br/>Адрес: {data.operator?.address}<br/>Контакт: {data.operator?.contact}<br/>Ответственный: {data.operator?.responsible}<br/>Редакция политики: {data.operator?.policyVersion}</Paragraph>
-    <Alert type="info" showIcon message="Каждая цель — отдельный добровольный выбор" description="Пустые отметки не выбраны заранее. Перед подтверждением прочитай цель, состав данных, операции, правовое основание, получателей и срок хранения."/>
-    <List dataSource={data.purposes} locale={{emptyText:'Нет утверждённых целей, для которых согласие необходимо'}} renderItem={p=><List.Item>
-     <Space direction="vertical" style={{width:'100%'}}>
-      <Text strong>{p.title} · версия {p.version}</Text><Paragraph>{p.purpose}</Paragraph>
-      <Text>Категории данных: {p.dataCategories.join('; ')}</Text><Text>Операции: {p.operations.join('; ')}</Text>
-      <Text>Основание: {p.legalBasis}</Text><Text>Получатели: {p.recipients}</Text><Text>Срок хранения: {p.retention}</Text>
-      <Paragraph>{p.consentText}</Paragraph>
-      {existing.has(p.code+'@'+p.version)?<Tag color="blue">Решение по этой версии уже зафиксировано</Tag>:<Checkbox checked={selected.includes(p.id)} onChange={e=>setSelected(v=>e.target.checked?[...v,p.id]:v.filter(x=>x!==p.id))}>Я добровольно даю отдельное согласие на эту цель</Checkbox>}
-      {!existing.has(p.code+'@'+p.version)&&<Button disabled={!selected.includes(p.id)} loading={busy} onClick={()=>void accept(p.id)}>Подтвердить только эту цель</Button>}
-     </Space>
-    </List.Item>}/>
+   {loading?<Spin/>:<>
+    {!data?.configured?<Alert style={{marginTop:12}} type="warning" showIcon message="Сбор согласий этого оператора пока не открыт" description="Профиль оператора не активирован. Согласия не принимаются до заполнения достоверных реквизитов, подтверждения ответственного лица и утверждения конкретных целей, категорий данных, операций, получателей и сроков хранения."/>:
+    <>
+     <Divider/>
+     <Title level={4}>{data.operator?.legalName}</Title>
+     <Paragraph>ИНН {data.operator?.inn} · ОГРН {data.operator?.ogrn}<br/>Адрес: {data.operator?.address}<br/>Контакт: {data.operator?.contact}<br/>Ответственный: {data.operator?.responsible}<br/>Редакция политики: {data.operator?.policyVersion}</Paragraph>
+     <Alert type="info" showIcon message="Каждая цель — отдельный добровольный выбор" description="Пустые отметки не выбраны заранее. Перед подтверждением прочитай цель, состав данных, операции, правовое основание, получателей и срок хранения."/>
+     <List dataSource={data.purposes} locale={{emptyText:'Нет утверждённых целей, для которых согласие необходимо'}} renderItem={p=><List.Item>
+      <Space direction="vertical" style={{width:'100%'}}>
+       <Text strong>{p.title} · версия {p.version}</Text><Paragraph>{p.purpose}</Paragraph>
+       <Text>Категории данных: {p.dataCategories.join('; ')}</Text><Text>Операции: {p.operations.join('; ')}</Text>
+       <Text>Основание: {p.legalBasis}</Text><Text>Получатели: {p.recipients}</Text><Text>Срок хранения: {p.retention}</Text>
+       <Paragraph>{p.consentText}</Paragraph>
+       {existing.has(p.code+'@'+p.version)?<Tag color="blue">Действующее согласие уже зафиксировано</Tag>:<Checkbox checked={selected.includes(p.id)} onChange={e=>setSelected(v=>e.target.checked?[...v,p.id]:v.filter(x=>x!==p.id))}>Я добровольно даю отдельное согласие на эту цель</Checkbox>}
+       {!existing.has(p.code+'@'+p.version)&&<Button disabled={!selected.includes(p.id)} loading={busy} onClick={()=>void accept(p.id)}>Подтвердить только эту цель</Button>}
+      </Space>
+     </List.Item>}/>
+    </>}
     <Divider/>
     <Title level={4}>Мои решения и отзыв</Title>
-    <List dataSource={data.records} locale={{emptyText:'Согласий пока нет'}} renderItem={r=><List.Item actions={!r.withdrawal?[<Button key="withdraw" danger loading={busy} onClick={()=>void withdraw(r.id)}>Отозвать</Button>]:[]}>
+    <List dataSource={data?.records??[]} locale={{emptyText:'Согласий пока нет'}} renderItem={r=><List.Item actions={!r.withdrawal?[<Button key="withdraw" danger loading={busy} onClick={()=>void withdraw(r.id)}>Отозвать</Button>]:[]}>
      <Space direction="vertical"><Text strong>{r.evidenceSnapshot.purpose?.title??r.purposeCode} · {r.purposeVersion}</Text><Text type="secondary">Зафиксировано: {new Date(r.acceptedAt).toLocaleString('ru-RU')}</Text>{r.withdrawal&&<Tag>Отозвано: {new Date(r.withdrawal.withdrawnAt).toLocaleString('ru-RU')}</Tag>}</Space>
     </List.Item>}/>
     <Paragraph type="secondary">Отзыв прекращает обработку в той части, где основанием было именно согласие. Обработка, необходимая по закону или договору, может продолжаться на самостоятельном основании; отзыв не удаляет доказательство ранее данного согласия.</Paragraph>
