@@ -7,10 +7,52 @@ set -Eeuo pipefail
 set +x
 ENV_FILE="${PROD_DB_ENV_FILE:-/opt/spk-khoroshovo-1/.env}"
 if [[ -f "$ENV_FILE" ]]; then
-  set -a
-  # shellcheck disable=SC1090
-  . "$ENV_FILE"
-  set +a
+  # Docker Compose .env values are not necessarily valid shell syntax (for example,
+  # unquoted values may contain parentheses). Parse data only; never source or eval it.
+  while IFS= read -r -d '' env_key && IFS= read -r -d '' env_value; do
+    case "$env_key" in
+      DATABASE_URL|BACKUP_DATABASE_URL|BACKUP_AGE_RECIPIENT|BACKUP_AGE_IDENTITY|BACKUP_S3_BUCKET|BACKUP_S3_ENDPOINT|BACKUP_S3_REGION|BACKUP_S3_PREFIX|BACKUP_RETENTION_DAYS|BACKUP_S3_ACCESS_KEY_ID|BACKUP_S3_SECRET_ACCESS_KEY|POSTGRES_CLIENT_IMAGE)
+        printf -v "$env_key" '%s' "$env_value"
+        export "$env_key"
+        ;;
+    esac
+  done < <(python3 - "$ENV_FILE" <<'PY'
+import re
+import sys
+
+allowed = {
+    "DATABASE_URL", "BACKUP_DATABASE_URL", "BACKUP_AGE_RECIPIENT",
+    "BACKUP_AGE_IDENTITY", "BACKUP_S3_BUCKET", "BACKUP_S3_ENDPOINT",
+    "BACKUP_S3_REGION", "BACKUP_S3_PREFIX", "BACKUP_RETENTION_DAYS",
+    "BACKUP_S3_ACCESS_KEY_ID", "BACKUP_S3_SECRET_ACCESS_KEY",
+    "POSTGRES_CLIENT_IMAGE",
+}
+with open(sys.argv[1], "r", encoding="utf-8") as env_file:
+    for raw in env_file:
+        line = raw.rstrip("\\r\\n").lstrip()
+        if not line or line.startswith("#"):
+            continue
+        if line.startswith("export "):
+            line = line[7:].lstrip()
+        key, separator, value = line.partition("=")
+        key = key.strip()
+        if not separator or key not in allowed:
+            continue
+        value = value.strip()
+        if len(value) >= 2 and value[0] == value[-1] and value[0] in ("'", '"'):
+            quote = value[0]
+            value = value[1:-1]
+            if quote == '"':
+                value = (value.replace(r"\\\\", "\\\\")
+                              .replace(r'\\"', '"')
+                              .replace(r"\\n", "\\n")
+                              .replace(r"\\r", "\\r")
+                              .replace(r"\\t", "\\t"))
+        else:
+            value = re.sub(r"\\s+#.*$", "", value).rstrip()
+        sys.stdout.buffer.write(key.encode("utf-8") + b"\\0" + value.encode("utf-8") + b"\\0")
+PY
+  )
 else
   echo "Production operation stopped: server environment file is unavailable." >&2
   exit 1
