@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Room, RoomEvent } from 'livekit-client';
 import ExcelJS from 'exceljs';
-import { Alert, App as AntApp, Avatar, Button, Card, Checkbox, Col, Empty, Input, Layout, List, Menu, Modal, Row, Select, Space, Spin, Statistic, Table, Tag, Typography, Form, InputNumber } from 'antd';
+import { Alert, App as AntApp, Avatar, Button, Card, Checkbox, Col, Empty, Input, Layout, List, Menu, Modal, Row, Select, Space, Spin, Statistic, Table, Tag, Typography, Form, InputNumber, message } from 'antd';
 import type { MenuProps } from 'antd';
 import { AppstoreOutlined, ArrowRightOutlined, CalendarOutlined, CommentOutlined, DashboardOutlined, FileTextOutlined, LogoutOutlined, MessageOutlined, SafetyCertificateOutlined, TeamOutlined, UserOutlined, WalletOutlined, WifiOutlined } from '@ant-design/icons';
 import { api } from './lib/api';
@@ -25,7 +25,7 @@ import DocumentCenter from './components/DocumentCenter';
 import RoleAppointmentsPanel from './components/RoleAppointmentsPanel';
 import { SPK_REQUISITES } from '@spk/config';
 import { hasPermission } from '@spk/permissions';
-import type { Permission } from '@spk/permissions';
+import type { Permission, RoleCode } from '@spk/permissions';
 import type { SessionContextResponse } from '@spk/contracts';
 
 const { Header, Sider, Content } = Layout;
