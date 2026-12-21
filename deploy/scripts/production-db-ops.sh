@@ -518,8 +518,14 @@ restore_check() {
   docker run -d --name "$name" --network none --memory 768m --memory-swap 768m --cpus 1 \
     -e POSTGRES_PASSWORD=restore-only-password -e POSTGRES_USER=restorecheck -e POSTGRES_DB=restorecheck "$client_image" >/dev/null
   local ready=0
+  # pg_isready only proves that the server accepts connections; it can
+  # succeed while the image entrypoint is still creating POSTGRES_DB.
+  # Wait for a real query against the target database before pg_restore.
   for _ in $(seq 1 60); do
-    if docker exec "$name" pg_isready -U restorecheck -d restorecheck >/dev/null 2>&1; then ready=1; break; fi
+    if docker exec "$name" psql -U restorecheck -d restorecheck -v ON_ERROR_STOP=1 -Atc 'SELECT 1' >/dev/null 2>&1; then
+      ready=1
+      break
+    fi
     sleep 2
   done
   [[ "$ready" == 1 ]] || { echo "Isolated PostgreSQL restore target did not become ready" >&2; return 1; }
