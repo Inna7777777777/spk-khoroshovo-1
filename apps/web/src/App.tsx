@@ -352,7 +352,7 @@ function StaffCompliancePanel({eligible}:{eligible:boolean}) {
    <List size="small" dataSource={doc.details} renderItem={item=><List.Item>{item}</List.Item>}/>
    {!record&&<><Checkbox checked={!!accepted[doc.type]} onChange={e=>setAccepted(v=>({...v,[doc.type]:e.target.checked}))}>Я прочитал(а) текст, понял(а) его и подтверждаю лично.</Checkbox><div style={{marginTop:12}}><Button type="primary" disabled={!accepted[doc.type]} loading={saving===doc.type} onClick={()=>void save(doc.type)}>Подтвердить лично</Button></div></>}
    <Text type="secondary">Редакция {doc.version}. Дата и факт подтверждения сохраняются в журнале действий.</Text>
-  </Card><OwnDataConsentPanel/>;})}
+  </Card>;})}
  </Card>;
 }
 
@@ -386,29 +386,18 @@ function RoleRequestPanel({onPendingChange}:{onPendingChange:(pending:boolean)=>
  </Card>;
 }
 
-function PersonalCabinet({title,path,member,roles}:{title:string;path:string;member:boolean;roles:RoleCode[]}) {
- const r=useResource<PersonalCabinetData>(path);
- const [pendingAppointment,setPendingAppointment]=useState(false);
- const staffEligible=pendingAppointment||roles.some(role=>['ADMIN','CHAIRMAN','BOARD','ACCOUNTANT','AUDITOR'].includes(role));
- if(r.loading)return <Spin size="large"/>;
- if(r.error)return <Alert type="error" showIcon message="Не удалось загрузить кабинет" description={r.error}/>;
- const data=r.data;
- if(!data)return <Empty description="Нет данных"/>;
- const charges=[...(data.charges??[]),...(data.infrastructureCharges??[])];
- return <Space direction="vertical" size="large" style={{width:'100%'}}>
-  <div><Title level={2}>{title}</Title><Paragraph type="secondary">{member?'Кабинет члена СПК: сведения о членстве, закреплённых правах, начислениях и собраниях.':'Кабинет правообладателя/пользователя, который пока не подтверждён как член СПК. Доступны сведения по своим участкам и начислениям за пользование инфраструктурой; права голоса нет.'}</Paragraph></div>
-  <StaffCompliancePanel eligible={staffEligible}/>
-  {member&&<Card title="Член
-function OwnDataConsentPanel() {
+
+function OwnDataConsentPanel({eligible}:{eligible:boolean}) {
  const [info,setInfo]=useState<{configured:boolean;operator:{name:string;inn:string;ogrn:string;address:string;contact:string;responsible:string}|null;version:string;records:Array<{id:string;version:string;purposes:string[];acceptedAt:string;withdrawnAt:string|null}>}>({configured:false,operator:null,version:'2026-12-v1',records:[]});
  const [purposes,setPurposes]=useState<string[]>([]);const [acknowledged,setAcknowledged]=useState(false);
  const [loading,setLoading]=useState(true);const [busy,setBusy]=useState(false);const [error,setError]=useState('');
  const options=[{value:'appointment_records',label:'Оформление, подтверждение и учёт моих полномочий в СПК'},{value:'personal_account',label:'Создание и ведение моей индивидуальной учётной записи'},{value:'audit_log',label:'Ведение журнала аудита действий по моей учётной записи'},{value:'official_contact',label:'Связь по рабочим, организационным и контрольным вопросам'},{value:'legal_obligations',label:'Исполнение обязанностей оператора и требований законодательства РФ'}];
  const refresh=async()=>{try{setInfo(await api<typeof info>('privacy/own-data-consent'));}catch(e){setError(e instanceof Error?e.message:'Не удалось загрузить сведения о согласии');}finally{setLoading(false);}};
- useEffect(()=>{void refresh();},[]);
+ useEffect(()=>{if(eligible)void refresh();},[eligible]);
  const active=info.records.find(record=>!record.withdrawnAt);
  const submit=async()=>{setBusy(true);setError('');try{await api('privacy/own-data-consent',{method:'POST',body:JSON.stringify({accepted:true,purposes})});setPurposes([]);setAcknowledged(false);await refresh();message.success('Электронное согласие зафиксировано.');}catch(e){setError(e instanceof Error?e.message:'Не удалось сохранить согласие');}finally{setBusy(false);}};
  const withdraw=async()=>{setBusy(true);setError('');try{await api('privacy/own-data-consent/withdraw',{method:'POST',body:JSON.stringify({})});await refresh();message.success('Отзыв согласия зафиксирован.');}catch(e){setError(e instanceof Error?e.message:'Не удалось отозвать согласие');}finally{setBusy(false);}};
+ if(!eligible)return null;
  return <Card title="Отдельное согласие на обработку моих персональных данных" style={{marginTop:16}}>
   <Alert type="info" showIcon message="Не является обязательным условием назначения" description="Форма применяется только если СПК действительно использует согласие как правовое основание. Отказ или отзыв не прекращает автоматически полномочия и не отменяет обработку, основанную на законе или договоре."/>
   {error&&<Alert type="error" showIcon message="Ошибка" description={error} style={{marginTop:12}}/>}
@@ -426,7 +415,19 @@ function OwnDataConsentPanel() {
  </Card>;
 }
 
-ство в СПК"><List dataSource={data.memberships??[]} locale={{emptyText:'Подтверждённая запись о членстве не найдена'}} renderItem={m=><List.Item><List.Item.Meta title={m.status==='ACTIVE'?'Членство действует':m.status} description={'Принят: '+new Date(m.joinedAt).toLocaleDateString('ru-RU')+' · Основание: '+(m.protocolRef??'не указано')+(m.memberBookNo?' · Книжка № '+m.memberBookNo:'')}/></List.Item>}/></Card>}
+function PersonalCabinet({title,path,member,roles}:{title:string;path:string;member:boolean;roles:RoleCode[]}) {
+ const r=useResource<PersonalCabinetData>(path);
+ const [pendingAppointment,setPendingAppointment]=useState(false);
+ const staffEligible=pendingAppointment||roles.some(role=>['ADMIN','CHAIRMAN','BOARD','ACCOUNTANT','AUDITOR'].includes(role));
+ if(r.loading)return <Spin size="large"/>;
+ if(r.error)return <Alert type="error" showIcon message="Не удалось загрузить кабинет" description={r.error}/>;
+ const data=r.data;
+ if(!data)return <Empty description="Нет данных"/>;
+ const charges=[...(data.charges??[]),...(data.infrastructureCharges??[])];
+ return <Space direction="vertical" size="large" style={{width:'100%'}}>
+  <div><Title level={2}>{title}</Title><Paragraph type="secondary">{member?'Кабинет члена СПК: сведения о членстве, закреплённых правах, начислениях и собраниях.':'Кабинет правообладателя/пользователя, который пока не подтверждён как член СПК. Доступны сведения по своим участкам и начислениям за пользование инфраструктурой; права голоса нет.'}</Paragraph></div>
+  <StaffCompliancePanel/>
+  {member&&<Card title="Членство в СПК"><List dataSource={data.memberships??[]} locale={{emptyText:'Подтверждённая запись о членстве не найдена'}} renderItem={m=><List.Item><List.Item.Meta title={m.status==='ACTIVE'?'Членство действует':m.status} description={'Принят: '+new Date(m.joinedAt).toLocaleDateString('ru-RU')+' · Основание: '+(m.protocolRef??'не указано')+(m.memberBookNo?' · Книжка № '+m.memberBookNo:'')}/></List.Item>}/></Card>}
   <Card title="Мои участки"><List dataSource={data.tenures} locale={{emptyText:'Нет подтверждённых записей о правах на участки'}} renderItem={t=><List.Item><List.Item.Meta title={'Участок № '+t.plot.plotNumber} description={'Статус: '+t.plot.status+' · Площадь: '+t.plot.areaSotka+' сот. · Вид записи: '+t.rightKind}/></List.Item>}/></Card>
   <Card title={member?'Мои начисления':'Начисления за инфраструктуру'}><List dataSource={charges} locale={{emptyText:'Начислений пока нет'}} renderItem={v=><List.Item><List.Item.Meta title={v.category+' · '+v.periodYm} description={'Сумма: '+Number(v.principalRub).toLocaleString('ru-RU')+' ₽ · Срок: '+new Date(v.dueDate).toLocaleDateString('ru-RU')}/></List.Item>}/></Card>
   {member&&<Card title="Собрания и голосования"><List dataSource={data.meetings??[]} locale={{emptyText:'Пока нет собраний, связанных с твоим кабинетом'}} renderItem={m=><List.Item><List.Item.Meta title={m.title} description={new Date(m.startsAt).toLocaleString('ru-RU')+' · '+(m.snapshots?.[0]?.canVote?'Есть право голоса по снимку списка участников':'Право голоса не подтверждено для этого собрания')}/></List.Item>}/></Card>}
