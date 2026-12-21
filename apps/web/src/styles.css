@@ -4773,3 +4773,51 @@ html:is([data-contrast="high"],[data-large-text="true"]) #root .public-landing .
 html:is([data-contrast="high"],[data-large-text="true"]) #root .public-community-section .ant-btn-primary span {
   color:var(--ochre-900)!important;
 }
+
+
+/* Sidebar: светлая бирюзовая поверхность и контрастная типографика. */
+#root .portal-shell .ant-layout-sider,
+#root .portal-shell .ant-menu-dark,
+#root .portal-shell .ant-menu-dark>.ant-menu {
+  background:linear-gradient(180deg,#E6F7F8 0%,#D8F1F2 58%,#F7F0E2 100%)!important;
+}
+#root .portal-shell .portal-brand,
+#root .portal-shell .portal-brand-title {
+  color:#0A3D42!important;
+}
+#root .portal-shell .portal-brand-subtitle {
+  color:#35666B!important;
+}
+#root .portal-shell .portal-mark {
+  color:#8A5D16!important;
+  border-color:#C99532!important;
+  background:rgba(255,255,255,.68);
+}
+#root .portal-shell .ant-menu-dark .ant-menu-item,
+#root .portal-shell .ant-menu-dark .ant-menu-submenu-title,
+#root .portal-shell .ant-menu-dark .ant-menu-item .anticon,
+#root .portal-shell .ant-menu-dark .ant-menu-submenu-title .anticon {
+  color:#164F55!important;
+}
+#root .portal-shell .ant-menu-dark .ant-menu-item:hover,
+#root .portal-shell .ant-menu-dark .ant-menu-submenu-title:hover {
+  color:#0A3D42!important;
+  background:rgba(255,255,255,.72)!important;
+}
+#root .portal-shell .ant-menu-dark .ant-menu-item-selected {
+  color:#68450F!important;
+  background:linear-gradient(90deg,#F5E4BD 0%,#FDF7E9 100%)!important;
+  border-inline-start:3px solid #C99532!important;
+}
+#root .portal-shell .ant-menu-dark .ant-menu-item-selected .anticon {
+  color:#68450F!important;
+}
+html[data-contrast="high"] #root .portal-shell .ant-layout-sider,
+html[data-contrast="high"] #root .portal-shell .ant-menu-dark,
+html[data-contrast="high"] #root .portal-shell .ant-menu-dark>.ant-menu {
+  background:#FFFFFF!important;
+}
+html[data-contrast="high"] #root .portal-shell .ant-menu-dark .ant-menu-item,
+html[data-contrast="high"] #root .portal-shell .ant-menu-dark .ant-menu-submenu-title {
+  color:#0A3D42!important;
+}
