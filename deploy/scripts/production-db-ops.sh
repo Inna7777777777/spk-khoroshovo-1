@@ -121,6 +121,14 @@ backup() {
   remote_size="$(aws s3api head-object --bucket "$BACKUP_S3_BUCKET" --key "$key" --endpoint-url "$BACKUP_S3_ENDPOINT" --query ContentLength --output text)"
   local_size="$(wc -c < "$encrypted" | tr -d ' ')"
   [[ "$remote_size" == "$local_size" ]] || { echo "Uploaded backup size verification failed" >&2; return 1; }
+  local remote_file="$WORK_DIR/remote-$stamp.dump.age" remote_hash="$WORK_DIR/remote-$stamp.dump.age.sha256"
+  aws s3 cp "s3://$BACKUP_S3_BUCKET/$key" "$remote_file" --endpoint-url "$BACKUP_S3_ENDPOINT" --only-show-errors
+  aws s3 cp "s3://$BACKUP_S3_BUCKET/$key.sha256" "$remote_hash" --endpoint-url "$BACKUP_S3_ENDPOINT" --only-show-errors
+  local expected_hash actual_hash
+  expected_hash="$(awk '{print $1}' "$checksum")"
+  actual_hash="$(sha256sum "$remote_file" | awk '{print $1}')"
+  [[ "$actual_hash" == "$expected_hash" ]] || { echo "Remote backup SHA-256 verification failed" >&2; return 1; }
+  rm -f "$remote_file" "$remote_hash"
   printf '%s\n' "$encrypted" > "$WORK_DIR/latest-encrypted-backup-path"
   echo "ENCRYPTED_BACKUP_OK object=s3://$BACKUP_S3_BUCKET/$key bytes=$local_size"
 
