@@ -23,7 +23,7 @@ jobs:
 
 
       - name: Validate production operations shell script syntax
-        run: bash -n deploy/scripts/production-db-ops.sh
+        run: bash -n deploy/scripts/production-db-ops.sh deploy/scripts/verify-postgres-restore.sh deploy/scripts/test-postgres-backup-restore.sh
 
       - name: Validate production Docker Compose configuration
         env:
