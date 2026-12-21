@@ -2,6 +2,7 @@
 .env
 .env.*
 !.env.example
+!.env.production.example
 *.pem
 *.key
 *.sqlite
@@ -18,3 +19,6 @@ dist/
 **/dist/
 coverage/
 .vite/
+
+# Explicitly keep the filled production environment out of Git
+.env.production
