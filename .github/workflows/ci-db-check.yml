@@ -85,7 +85,7 @@ jobs:
         shell: bash
         run: |
           set -Eeuo pipefail
-          psql "${DATABASE_URL%%\\?*}" -v ON_ERROR_STOP=1 <<'SQL'
+          psql "${DATABASE_URL%%\?*}" -v ON_ERROR_STOP=1 <<'SQL'
           INSERT INTO "audit_logs" ("id", "action", "entity")
           VALUES ('ci-audit-immutability-probe', 'CI_PROBE', 'AuditLog');
           SQL
@@ -93,7 +93,7 @@ jobs:
             local expected="$1"
             local statement="$2"
             local output
-            if output="$(psql "${DATABASE_URL%%\\?*}" -v ON_ERROR_STOP=1 -c "$statement" 2>&1)"; then
+            if output="$(psql "${DATABASE_URL%%\?*}" -v ON_ERROR_STOP=1 -c "$statement" 2>&1)"; then
               echo "Expected immutable trigger to reject: $statement" >&2
               exit 1
             fi
@@ -110,7 +110,7 @@ jobs:
         shell: bash
         run: |
           set -Eeuo pipefail
-          psql "${DATABASE_URL%%\\?*}" -v ON_ERROR_STOP=1 <<'SQL'
+          psql "${DATABASE_URL%%\?*}" -v ON_ERROR_STOP=1 <<'SQL'
           INSERT INTO "User" ("id", "phone", "fullName", "passwordHash")
           VALUES ('ci-consent-user', '+79990001122', 'CI Consent Subject', 'not-a-real-password');
           INSERT INTO "ConsentOperatorProfile"
@@ -134,7 +134,7 @@ jobs:
             local expected="$1"
             local statement="$2"
             local output
-            if output="$(psql "${DATABASE_URL%%\\?*}" -v ON_ERROR_STOP=1 -c "$statement" 2>&1)"; then
+            if output="$(psql "${DATABASE_URL%%\?*}" -v ON_ERROR_STOP=1 -c "$statement" 2>&1)"; then
               echo "Expected immutable trigger to reject: $statement" >&2
               exit 1
             fi
