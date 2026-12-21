@@ -34,6 +34,7 @@ import { IMPORT_MIME, MAX_IMPORT_BYTES } from './services/document-import.js';
 import {LANDING_SECTIONS,canEditLandingSection,validateLandingSectionPayload,savePublicLandingSection} from './services/public-landing.js';
 import { sendExternalNotification } from './services/notifications.js';
 import { registerIdempotencyHooks } from './services/idempotency.js';
+import { accountantDocumentAccessWhere } from './services/document-access.js';
 
 async function bcryptHash(value: string, rounds = 12): Promise<string> {
   const mod = await import('bcryptjs');
@@ -1027,7 +1028,7 @@ async function documentAccessWhere(current: ReturnType<typeof actor>): Promise<R
   if (roles.includes('ADMIN')) return {};
   if (roles.includes('CHAIRMAN') || roles.includes('BOARD')) return { visibleRoles: { hasSome: roles } };
   if (roles.includes('AUDITOR')) return { category: { in: AUDIT_DOCUMENT_CATEGORIES } };
-  if (roles.includes('ACCOUNTANT')) return { category: { in: ['RECEIPT','RECONCILIATION','CONTRACT','WORK_ACT','BUDGET'] } };
+  if (roles.includes('ACCOUNTANT')) return accountantDocumentAccessWhere();
   const [tenures, ownedPlots] = await Promise.all([
     prisma.plotTenure.findMany({
       where: { userId: current.userId, OR: [{ validTo: null }, { validTo: { gt: new Date() } }] },
