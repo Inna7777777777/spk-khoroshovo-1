@@ -98,7 +98,7 @@ jobs:
               exit 1
             fi
             if [[ "$output" != *"$expected"* ]]; then
-              printf '%s\\n' "$output" >&2
+              printf '%s\n' "$output" >&2
               exit 1
             fi
           }
@@ -139,7 +139,7 @@ jobs:
               exit 1
             fi
             if [[ "$output" != *"$expected"* ]]; then
-              printf '%s\\n' "$output" >&2
+              printf '%s\n' "$output" >&2
               exit 1
             fi
           }
