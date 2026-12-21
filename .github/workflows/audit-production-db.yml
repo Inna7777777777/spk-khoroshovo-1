@@ -111,11 +111,11 @@ jobs:
               if query.get(source):
                   values[target] = query[source][0]
           for key, value in values.items():
-              if not value or any(char in value for char in "\\r\\n"):
+              if not value or any(char in value for char in "\r\n"):
                   raise SystemExit(f"Invalid or missing PostgreSQL connection field: {key}")
           with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as env_file:
               for key, value in values.items():
-                  env_file.write(f"{key}={value}\\n")
+                  env_file.write(f"{key}={value}\n")
           print("libpq connection environment prepared; credentials are not printed or passed as process arguments")
           PY
 
