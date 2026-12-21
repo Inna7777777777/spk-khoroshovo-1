@@ -132,4 +132,91 @@ ADMIN_SUCCESS=0
 [[ "$ADMIN_SUCCESS" -eq 1 ]] || { cat "$LOG_ADMIN_A" "$LOG_ADMIN_B" >&2; echo "Concurrent ADMIN assignment did not serialize" >&2; exit 1; }
 rm -f "$LOG_ADMIN_A" "$LOG_ADMIN_B"
 
+# Verify that competing approval transactions write an audit row only for the
+# winner. The same advisory lock order as the API is used before the insert.
+RACE_USER_A="ci-chair-race-$(UUID)"
+RACE_USER_B="ci-chair-race-$(UUID)"
+for user in "$RACE_USER_A" "$RACE_USER_B"; do
+  psql "$DB_URL" -X -v ON_ERROR_STOP=1 -c \
+    "INSERT INTO \"User\" (id, phone, \"fullName\", \"passwordHash\") VALUES ('$user', '$user', 'CI Chair Race', 'not-a-login-hash')"
+done
+RACE_APPT_A="ci-chair-race-appt-$(UUID)"
+RACE_APPT_B="ci-chair-race-appt-$(UUID)"
+RACE_AUDIT_A="ci-chair-race-audit-$(UUID)"
+RACE_AUDIT_B="ci-chair-race-audit-$(UUID)"
+LOG_RACE_A="$(mktemp)"
+LOG_RACE_B="$(mktemp)"
+set +e
+psql "$DB_URL" -X -v ON_ERROR_STOP=1 -c "BEGIN; SELECT pg_advisory_xact_lock(817234, hashtext('CHAIRMAN')); INSERT INTO \"RoleAppointment\" (id,\"userId\",role,status,\"basisDocument\",\"protocolDate\",\"validFrom\",\"validTo\",\"evidenceType\",\"evidenceCheckedAt\",\"reviewedById\") VALUES ('$RACE_APPT_A','$RACE_USER_A','CHAIRMAN','APPROVED','CI concurrent approval A','2032-01-01','2032-01-01','2032-12-31','ORIGINAL',now(),'$USER_A'); INSERT INTO audit_logs (id, action, entity, \"entityId\") VALUES ('$RACE_AUDIT_A','ROLE_APPOINTMENT_APPROVED','RoleAppointment','$RACE_APPT_A'); COMMIT" >"$LOG_RACE_A" 2>&1 &
+PID_RACE_A=$!
+psql "$DB_URL" -X -v ON_ERROR_STOP=1 -c "BEGIN; SELECT pg_advisory_xact_lock(817234, hashtext('CHAIRMAN')); INSERT INTO \"RoleAppointment\" (id,\"userId\",role,status,\"basisDocument\",\"protocolDate\",\"validFrom\",\"validTo\",\"evidenceType\",\"evidenceCheckedAt\",\"reviewedById\") VALUES ('$RACE_APPT_B','$RACE_USER_B','CHAIRMAN','APPROVED','CI concurrent approval B','2032-01-01','2032-01-01','2032-12-31','ORIGINAL',now(),'$USER_A'); INSERT INTO audit_logs (id, action, entity, \"entityId\") VALUES ('$RACE_AUDIT_B','ROLE_APPOINTMENT_APPROVED','RoleAppointment','$RACE_APPT_B'); COMMIT" >"$LOG_RACE_B" 2>&1 &
+PID_RACE_B=$!
+wait "$PID_RACE_A"; RACE_STATUS_A=$?
+wait "$PID_RACE_B"; RACE_STATUS_B=$?
+set -e
+RACE_SUCCESS=0
+[[ "$RACE_STATUS_A" -eq 0 ]] && RACE_SUCCESS=$((RACE_SUCCESS+1))
+[[ "$RACE_STATUS_B" -eq 0 ]] && RACE_SUCCESS=$((RACE_SUCCESS+1))
+[[ "$RACE_SUCCESS" -eq 1 ]] || { cat "$LOG_RACE_A" "$LOG_RACE_B" >&2; echo "Concurrent approval/audit race failed" >&2; exit 1; }
+RACE_ROWS="$(psql "$DB_URL" -X -At -v ON_ERROR_STOP=1 -c "SELECT (SELECT count(*) FROM \"RoleAppointment\" WHERE id IN ('$RACE_APPT_A','$RACE_APPT_B')) || '|' || (SELECT count(*) FROM audit_logs WHERE \"entityId\" IN ('$RACE_APPT_A','$RACE_APPT_B'))")"
+[[ "$RACE_ROWS" == "1|1" ]] || { echo "Concurrent approval created duplicate rows/audit: $RACE_ROWS" >&2; exit 1; }
+rm -f "$LOG_RACE_A" "$LOG_RACE_B"
+echo "CONCURRENT_CHAIRMAN_APPROVAL_AUDIT_OK appointments=1 audit_rows=1"
+
+# ADMIN transfer: revoke the overlapping prior term before activating the
+# successor, in one transaction, and retain both audit events.
+ADMIN_OLD="ci-admin-old-$(UUID)"
+ADMIN_NEW="ci-admin-new-$(UUID)"
+ADMIN_OLD_AUDIT="ci-admin-old-audit-$(UUID)"
+ADMIN_NEW_AUDIT="ci-admin-new-audit-$(UUID)"
+psql "$DB_URL" -X -v ON_ERROR_STOP=1 <<SQL
+INSERT INTO "RoleAppointment" (id,"userId",role,status,"basisDocument","protocolDate","validFrom","validTo","evidenceType","evidenceCheckedAt","reviewedById")
+VALUES ('$ADMIN_OLD','$USER_B','ADMIN','APPROVED','CI prior assembly decision','2033-01-01','2033-01-01','2033-12-31','ORIGINAL',now(),'$USER_A');
+INSERT INTO "RoleAppointment" (id,"userId",role,status,"basisDocument","protocolDate","validFrom","validTo")
+VALUES ('$ADMIN_NEW','$USER_C','ADMIN','PENDING','CI successor assembly decision','2033-01-01','2033-01-01','2033-12-31');
+BEGIN;
+SELECT pg_advisory_xact_lock(817234, hashtext('ADMIN'));
+UPDATE "RoleAppointment" SET status='REVOKED',"reviewedAt"=now(),"reviewedById"='$USER_A',"reviewNote"='CI transfer'
+WHERE id='$ADMIN_OLD' AND status='APPROVED';
+INSERT INTO audit_logs (id, action, entity, "entityId") VALUES ('$ADMIN_OLD_AUDIT','ADMIN_ROLE_APPOINTMENT_REVOKED','RoleAppointment','$ADMIN_OLD');
+UPDATE "RoleAppointment" SET status='APPROVED',"reviewedAt"=now(),"reviewedById"='$USER_A',"evidenceType"='ORIGINAL',"evidenceCheckedAt"=now()
+WHERE id='$ADMIN_NEW' AND status='PENDING';
+INSERT INTO audit_logs (id, action, entity, "entityId") VALUES ('$ADMIN_NEW_AUDIT','ROLE_APPOINTMENT_APPROVED','RoleAppointment','$ADMIN_NEW');
+COMMIT;
+SQL
+ADMIN_TRANSFER="$(psql "$DB_URL" -X -At -v ON_ERROR_STOP=1 -c "SELECT (SELECT status FROM \"RoleAppointment\" WHERE id='$ADMIN_OLD') || '|' || (SELECT status FROM \"RoleAppointment\" WHERE id='$ADMIN_NEW') || '|' || (SELECT count(*) FROM audit_logs WHERE \"entityId\" IN ('$ADMIN_OLD','$ADMIN_NEW'))")"
+[[ "$ADMIN_TRANSFER" == "REVOKED|APPROVED|2" ]] || { echo "ADMIN transfer invariant failed: $ADMIN_TRANSFER" >&2; exit 1; }
+echo "ADMIN_TRANSFER_ORDERED_OK old=REVOKED new=APPROVED audit_rows=2"
+
+# Idempotency replay simulation: the same actor/scope/key is claimed once;
+# only the winning claim may create the domain row and audit row.
+IDEM_USER="ci-idempotency-$(UUID)"
+IDEM_KEY="ci-replay-key-$(UUID)"
+IDEM_APPT="ci-idem-appointment-$(UUID)"
+IDEM_AUDIT="ci-idem-audit-$(UUID)"
+psql "$DB_URL" -X -v ON_ERROR_STOP=1 -c \
+  "INSERT INTO \"User\" (id, phone, \"fullName\", \"passwordHash\") VALUES ('$IDEM_USER','$IDEM_USER','CI Idempotency','not-a-login-hash')"
+for attempt in 1 2; do
+  psql "$DB_URL" -X -v ON_ERROR_STOP=1 <<SQL
+DO \\$idem\\$
+DECLARE claimed text;
+BEGIN
+  INSERT INTO "IdempotencyRecord" (id,"actorId",scope,key,"requestHash",status,"statusCode","responseBody","completedAt")
+  VALUES ('ci-idem-$(UUID)','$IDEM_USER','/api/admin/role-appointments/decision','$IDEM_KEY',repeat('b',64),'COMPLETED',200,'{"status":"APPROVED"}'::jsonb,now())
+  ON CONFLICT ("actorId",scope,key) DO NOTHING
+  RETURNING id INTO claimed;
+  IF claimed IS NOT NULL THEN
+    INSERT INTO "RoleAppointment" (id,"userId",role,status,"basisDocument","protocolDate","validFrom","validTo","evidenceType","evidenceCheckedAt","reviewedById")
+    VALUES ('$IDEM_APPT','$IDEM_USER','AUDITOR','APPROVED','CI idempotent replay','2034-01-01','2034-01-01','2034-12-31','ORIGINAL',now(),'$USER_A');
+    INSERT INTO audit_logs (id, action, entity, "entityId")
+    VALUES ('$IDEM_AUDIT','ROLE_APPOINTMENT_APPROVED','RoleAppointment','$IDEM_APPT');
+  END IF;
+END
+\\$idem\\$;
+SQL
+done
+IDEM_COUNTS="$(psql "$DB_URL" -X -At -v ON_ERROR_STOP=1 -c "SELECT (SELECT count(*) FROM \"IdempotencyRecord\" WHERE \"actorId\"='$IDEM_USER' AND key='$IDEM_KEY') || '|' || (SELECT count(*) FROM \"RoleAppointment\" WHERE id='$IDEM_APPT') || '|' || (SELECT count(*) FROM audit_logs WHERE id='$IDEM_AUDIT')")"
+[[ "$IDEM_COUNTS" == "1|1|1" ]] || { echo "Idempotency replay produced duplicate state: $IDEM_COUNTS" >&2; exit 1; }
+echo "IDEMPOTENCY_REPLAY_OK records=1 appointments=1 audit_rows=1"
+
 echo "ROLE_CONCURRENCY_AND_IDEMPOTENCY_CONSTRAINTS_OK"
