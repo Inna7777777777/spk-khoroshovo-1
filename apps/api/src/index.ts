@@ -196,6 +196,10 @@ const IDEMPOTENT_MUTATION_PATHS = [
   /^\/api\/privacy\/staff-acknowledgements$/,
   /^\/api\/privacy\/own-data-consent$/,
   /^\/api\/privacy\/own-data-consent\/withdraw$/,
+  /^\/api\/privacy\/consents$/,
+  /^\/api\/privacy\/consents\/[^/]+\/withdraw$/,
+  /^\/api\/admin\/privacy\/consents\/purposes$/,
+  /^\/api\/admin\/privacy\/consents\/purposes\/[^/]+\/activate$/,
 ] as const;
 registerIdempotencyHooks(app, prisma, IDEMPOTENT_MUTATION_PATHS);
 
@@ -531,7 +535,7 @@ app.put('/api/admin/privacy/consents/operator', async (request, reply) => {
     responsibleBasis: consentText(input.responsibleBasis, 500), policyVersion: consentText(input.policyVersion, 80),
   };
   if (Object.values(data).some(value => !value)) return reply.code(422).send({ error: 'CONSENT_OPERATOR_FIELDS_REQUIRED' });
-  if (!/^(?:\\d{10}|\\d{12})$/.test(data.inn) || !/^(?:\\d{13}|\\d{15})$/.test(data.ogrn)) return reply.code(422).send({ error: 'CONSENT_OPERATOR_REQUISITES_INVALID' });
+  if (!/^(?:\d{10}|\d{12})$/.test(data.inn) || !/^(?:\d{13}|\d{15})$/.test(data.ogrn)) return reply.code(422).send({ error: 'CONSENT_OPERATOR_REQUISITES_INVALID' });
   if (input.activate === true && input.legalReviewConfirmed !== true) return reply.code(422).send({ error: 'LEGAL_REVIEW_CONFIRMATION_REQUIRED' });
   const row = await prisma.consentOperatorProfile.upsert({
     where: { operatorKind: input.operatorKind },
@@ -1484,7 +1488,7 @@ app.post('/api/integrations/documents/import', async (request, reply) => {
   const sha256 = createHash('sha256').update(bytes).digest('hex');
   const category = input.category === 'TAX_REPORT' ? 'BUDGET' : input.category ?? (ext === 'pdf' ? 'PROTOCOL' : 'BUDGET');
   const result = await prisma.$transaction(async tx => {
-    const document = await tx.document.create({ data: { title: (input.title ?? fileName).trim() + (input.periodId ? ' — ' + input.periodId : ''), category, documentYear: input.periodId && /^\\d{4}/.test(input.periodId) ? Number(input.periodId.slice(0, 4)) : new Date().getFullYear(), visibleRoles: [...current.roles], searchText: fileName + ' ' + (input.periodId ?? '') } });
+    const document = await tx.document.create({ data: { title: (input.title ?? fileName).trim() + (input.periodId ? ' — ' + input.periodId : ''), category, documentYear: input.periodId && /^\d{4}/.test(input.periodId) ? Number(input.periodId.slice(0, 4)) : new Date().getFullYear(), visibleRoles: [...current.roles], searchText: fileName + ' ' + (input.periodId ?? '') } });
     const version = await createStoredDocumentVersion(tx, document, { fileName, mimeType: input.mimeType, bytes, sha256, uploadedById: current.userId, versionNo: 1 });
     await appendAuditLog(tx, { actorId: current.userId, action: 'INTEGRATION_DOCUMENT_IMPORTED', entity: 'DocumentVersion', entityId: version.id, meta: { documentId: document.id, sha256, sizeBytes: bytes.length, fileName, periodId: input.periodId ?? null }, ip: request.ip });
     return { documentId: document.id, title: document.title, category: document.category, sha256, sizeBytes: bytes.length, uploadedAt: version.createdAt };
@@ -1502,7 +1506,7 @@ app.post('/api/integrations/kontur/receipts', async (request, reply) => {
   if (bytes.subarray(0, 5).toString('ascii') !== '%PDF-') return reply.code(400).send({ error: 'KONTUR_RECEIPT_INVALID_PDF' });
   const sha256 = createHash('sha256').update(bytes).digest('hex');
   const result = await prisma.$transaction(async tx => {
-    const document = await tx.document.create({ data: { title: (input.title ?? fileName).trim() + (input.periodId ? ' — ' + input.periodId : ''), category: 'BUDGET', documentYear: input.periodId && /^\\d{4}/.test(input.periodId) ? Number(input.periodId.slice(0, 4)) : new Date().getFullYear(), visibleRoles: [...current.roles], searchText: fileName } });
+    const document = await tx.document.create({ data: { title: (input.title ?? fileName).trim() + (input.periodId ? ' — ' + input.periodId : ''), category: 'BUDGET', documentYear: input.periodId && /^\d{4}/.test(input.periodId) ? Number(input.periodId.slice(0, 4)) : new Date().getFullYear(), visibleRoles: [...current.roles], searchText: fileName } });
     const version = await createStoredDocumentVersion(tx, document, { fileName, mimeType: input.mimeType, bytes, sha256, uploadedById: current.userId, versionNo: 1 });
     await appendAuditLog(tx, { actorId: current.userId, action: 'KONTUR_RECEIPT_UPLOADED', entity: 'DocumentVersion', entityId: version.id, meta: { sha256, sizeBytes: bytes.length }, ip: request.ip });
     return { documentId: document.id, title: document.title, sha256, sizeBytes: bytes.length, uploadedAt: version.createdAt };
@@ -1541,11 +1545,11 @@ function normalizePlotImport(input:unknown){
  const note=String(row.note??row.boardNote??'').trim()||null;
  const statuses=['OCCUPIED_MEMBER','OCCUPIED_NON_MEMBER','UNASSIGNED','COMMON_LAND','DISPUTED','UNVERIFIED','AVAILABLE','ASSIGNED','RESERVED','INACTIVE'];
  const errors:string[]=[];
- if(!/^\\d{1,4}$/.test(plotNumber)||Number(plotNumber)<1||Number(plotNumber)>283)errors.push('plot_number: ожидается номер 1–283');
+ if(!/^\d{1,4}$/.test(plotNumber)||Number(plotNumber)<1||Number(plotNumber)>283)errors.push('plot_number: ожидается номер 1–283');
  if(areaSqm!==null&&(!Number.isFinite(areaSqm)||areaSqm<=0))errors.push('area_sqm: требуется положительное число');
- if(cadastralNumber&&!/^50:\\d{2}:\\d{7}:\\d{3}$/.test(cadastralNumber))errors.push('cadastral_number: неверный формат');
+ if(cadastralNumber&&!/^50:\d{2}:\d{7}:\d{3}$/.test(cadastralNumber))errors.push('cadastral_number: неверный формат');
  if(!statuses.includes(status))errors.push('status: неизвестный статус');
- if(ownerPhone&&!/^\\+[1-9]\\d{7,14}$/.test(ownerPhone))errors.push('owner_phone: неверный формат телефона');
+ if(ownerPhone&&!/^\\+[1-9]\d{7,14}$/.test(ownerPhone))errors.push('owner_phone: неверный формат телефона');
  if(membershipDate&&Number.isNaN(membershipDate.getTime()))errors.push('membership_date: неверная дата');
  return {plotNumber,lineName,areaSqm,cadastralNumber,status,ownerPhone,ownerFullName,directPowerContract,powerAccount,membershipDate,note,errors};
 }
@@ -1668,7 +1672,7 @@ app.patch('/api/plots/:plotNumber', async (request, reply) => {
     contributionFactor?:number; powerAccount?:string|null; directPowerContract?:boolean; boardNote?:string|null; consentAccepted?:boolean;
   }>(request);
   if(input.areaSqm!==undefined&&input.areaSqm!==null&&(!Number.isFinite(input.areaSqm)||input.areaSqm<=0))return reply.code(400).send({error:'INVALID_PLOT_AREA'});
-  if(input.cadastralNumber&&!/^50:\\d{2}:\\d{7}:\\d{3}$/.test(input.cadastralNumber))return reply.code(400).send({error:'INVALID_CADASTRAL_NUMBER'});
+  if(input.cadastralNumber&&!/^50:\d{2}:\d{7}:\d{3}$/.test(input.cadastralNumber))return reply.code(400).send({error:'INVALID_CADASTRAL_NUMBER'});
   if(input.contributionFactor!==undefined&&(!Number.isFinite(input.contributionFactor)||input.contributionFactor<=0||input.contributionFactor>100))return reply.code(400).send({error:'INVALID_CONTRIBUTION_FACTOR'});
   const contactFieldsChanged=input.ownerPhone!==undefined||input.ownerFullName!==undefined;
   if(contactFieldsChanged&&input.consentAccepted!==true)return reply.code(422).send({error:'PDN_CONSENT_REQUIRED',message:'Для изменения ФИО или телефона правообладателя необходимо согласие на обработку персональных данных.'});
