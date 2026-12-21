@@ -19,6 +19,7 @@ enum RoleCode {
 
 enum RoleAppointmentStatus {
   PENDING
+  AWAITING_CONFIRMATION
   APPROVED
   REJECTED
   REVOKED
