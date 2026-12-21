@@ -229,6 +229,7 @@ model User {
   roleAppointments   RoleAppointment[] @relation("RoleAppointmentUser")
   reviewedRoleAppointments RoleAppointment[] @relation("RoleAppointmentReviewer")
   staffAcknowledgements StaffAcknowledgement[]
+  officialPersonalDataConsents OfficialPersonalDataConsent[]
   exemptions         ExemptionRule[]
   ballots            Ballot[]
   snapshots          MeetingEligibilitySnapshot[]
@@ -727,4 +728,20 @@ model StaffAcknowledgement {
 
   @@unique([userId, type, version])
   @@index([userId, acceptedAt])
+}
+
+
+model OfficialPersonalDataConsent {
+  id          String   @id @default(cuid())
+  userId      String
+  version     String
+  purposes    String[]
+  acceptedAt  DateTime @default(now())
+  withdrawnAt DateTime?
+  source      String   @default("personal_cabinet")
+  ip          String?
+  user        User     @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@index([userId, acceptedAt])
+  @@index([userId, version, withdrawnAt])
 }
