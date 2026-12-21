@@ -103,12 +103,13 @@ export async function revokeCurrentSession(db: PrismaClient, request: FastifyReq
   if (!token) return false;
   const claims = verifySessionToken(token);
   if (!claims.jti) return false; // Legacy tokens expire naturally; newly issued tokens are revocable.
-  await db.revokedSession.upsert({
-    where: { id: claims.jti },
-    create: { id: claims.jti, userId: claims.sub },
-    update: {},
-  });
-  return true;
+  try {
+    await db.revokedSession.create({ data: { id: claims.jti, userId: claims.sub } });
+    return true;
+  } catch (error) {
+    if (error && typeof error === 'object' && 'code' in error && error.code === 'P2002') return false;
+    throw error;
+  }
 }
 
 export async function authenticateSession(db: PrismaClient, request: FastifyRequest): Promise<SessionActor> {
