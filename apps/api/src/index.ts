@@ -870,11 +870,12 @@ app.post('/api/auth/login', async (request, reply) => {
 
 app.post('/api/auth/logout', async (request, reply) => {
   const current = await tryAuthenticateSession(prisma, request);
-  if (current && await revokeCurrentSession(prisma, request)) {
+  const revoked = current ? await revokeCurrentSession(prisma, request) : false;
+  clearSessionCookie(reply);
+  if (current && revoked) {
     await appendAuditLog(prisma, { actorId: current.userId, action: 'AUTH_LOGOUT', entity: 'User', entityId: current.userId,
       meta: { sessionRevoked: true, scope: 'CURRENT_SESSION' }, ip: request.ip });
   }
-  clearSessionCookie(reply);
   return { success: true };
 });
 
