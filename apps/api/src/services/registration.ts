@@ -5,8 +5,7 @@ import { appendAuditLog } from '@spk/audit';
 import { ROLE_CODES, type RoleCode } from '@spk/permissions';
 import { requirePermission, type AuthenticatedActor } from './authorization.js';
 
-const elevated = new Set<RoleCode>(['CHAIRMAN','BOARD','ACCOUNTANT','AUDITOR']);
-const selfAssignable = new Set<RoleCode>(['GARDENER_MEMBER','USER_NON_MEMBER','CHAIRMAN','BOARD','ACCOUNTANT','AUDITOR']);
+const selfAssignable = new Set<RoleCode>(['GARDENER_MEMBER','USER_NON_MEMBER']);
 const sha = (value: string) => createHash('sha256').update(value).digest('hex');
 export const PDN_POLICY_VERSION = '2026-12-v1';
 const phonePattern = /^\+[1-9]\d{7,14}$/;
@@ -46,7 +45,7 @@ export async function createRegistration(
   const plotNumber = input.plotNumber?.trim() ?? '', phone = input.phone?.trim() ?? '', email = input.email?.trim().toLowerCase() ?? '', requestedRole = input.requestedRole as RoleCode;
   if (input.consentAccepted !== true) throw new Error('PDN_CONSENT_REQUIRED');
   if (!plotNumber || plotNumber.length > 32 || !phonePattern.test(phone) || !emailPattern.test(email) || email.length > 254 || !input.password || input.password.length < 12 || input.password.length > 128 || !ROLE_CODES.includes(requestedRole) || !selfAssignable.has(requestedRole)) throw new Error('REGISTRATION_INPUT_INVALID');
-  if (requestedRole === 'ADMIN') throw new Error('REGISTRATION_ROLE_INVALID');
+  if (!selfAssignable.has(requestedRole)) throw new Error('REGISTRATION_ROLE_NOT_SELF_ASSIGNABLE');
   const plot = await db.plot.findUnique({ where: { plotNumber }, select: { id: true } });
   if (!plot) throw new Error('REGISTRATION_PLOT_NOT_FOUND');
   const duplicate = await db.registrationRequest.findFirst({ where: { approvalStatus: 'pending_approval', OR: [{ phone }, { email }] }, select: { id: true } });
@@ -102,22 +101,25 @@ export async function decideRegistration(db: PrismaClient, actor: AuthenticatedA
   if (!request || request.approvalStatus !== 'pending_approval') throw new Error('REGISTRATION_REQUEST_NOT_PENDING');
   if (decision === 'approve') {
     if (!request.emailVerifiedAt || !request.phoneVerifiedAt) throw new Error('REGISTRATION_CONTACTS_NOT_VERIFIED');
-    const role = request.requestedRole as RoleCode;
+    const requestedRole = request.requestedRole as RoleCode;
+    // A public registration is not evidence of membership or election/appointment.
+    // Grant the least-privileged non-member cabinet role; membership and office roles
+    // are assigned separately only after documentary verification.
+    const role: RoleCode = 'USER_NON_MEMBER';
     const user = await db.$transaction(async tx => {
       const plot = await tx.plot.findUnique({where:{plotNumber:request.plotNumber},select:{id:true,ownerPhone:true,ownerFullName:true,ownerUserId:true}});
-      const created = await tx.user.create({ data: { email: request.email, phone: request.phone, fullName: plot?.ownerPhone===request.phone&&plot.ownerFullName?.trim()?plot.ownerFullName:`Участник участка ${request.plotNumber}`, passwordHash: request.passwordHash, activeRole: elevated.has(role) ? 'GARDENER_MEMBER' : role, consentAcceptedAt: request.consentAcceptedAt, consentPolicyVersion: request.consentPolicyVersion, consentSource: request.consentSource } });
+      const created = await tx.user.create({ data: { email: request.email, phone: request.phone, fullName: plot?.ownerPhone===request.phone&&plot.ownerFullName?.trim()?plot.ownerFullName:`Участник участка ${request.plotNumber}`, passwordHash: request.passwordHash, activeRole: role, consentAcceptedAt: request.consentAcceptedAt, consentPolicyVersion: request.consentPolicyVersion, consentSource: request.consentSource } });
       if(plot&&plot.ownerPhone===request.phone&&!plot.ownerUserId){
         await tx.plot.update({where:{id:plot.id},data:{ownerUserId:created.id}});
         const activeTenure=await tx.plotTenure.findFirst({where:{plotId:plot.id,validTo:null},select:{id:true}});
         if(!activeTenure)await tx.plotTenure.create({data:{plotId:plot.id,userId:created.id,rightKind:'OWNERSHIP',validFrom:request.consentAcceptedAt??new Date()}});
       }
-      await tx.userRole.create({ data: { userId: created.id, role: elevated.has(role) ? 'GARDENER_MEMBER' : role } });
-      if (elevated.has(role)) await tx.userRole.create({ data: { userId: created.id, role } });
+      await tx.userRole.create({ data: { userId: created.id, role } });
       await tx.registrationRequest.update({ where: { id: request.id }, data: { approvalStatus: 'approved' } });
-      await appendAuditLog(tx, { actorId: actor.userId, action: 'AUTH_REGISTRATION_APPROVED', entity: 'RegistrationRequest', entityId: request.id, meta: { grantedRole: role, elevatedRoleGrantedByAdminApproval: elevated.has(role) }, ip });
+      await appendAuditLog(tx, { actorId: actor.userId, action: 'AUTH_REGISTRATION_APPROVED', entity: 'RegistrationRequest', entityId: request.id, meta: { requestedRole, grantedRole: role, authorityVerified: false }, ip });
       return created;
     });
-    return { approvalStatus: 'approved', userId: user.id, grantedRole: elevated.has(role) ? 'GARDENER_MEMBER' : role, elevatedRoleGrantedByAdminApproval: elevated.has(role) };
+    return { approvalStatus: 'approved', userId: user.id, requestedRole, grantedRole: role, authorityVerified: false };
   }
   await db.$transaction(async tx => {
     await tx.registrationRequest.update({ where: { id: request.id }, data: { approvalStatus: 'rejected' } });
