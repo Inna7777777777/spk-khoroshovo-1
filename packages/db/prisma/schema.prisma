@@ -854,7 +854,6 @@ model ConsentRecord {
   user              User                @relation(fields: [userId], references: [id], onDelete: Restrict)
   purpose           ConsentPurpose      @relation(fields: [purposeId], references: [id], onDelete: Restrict)
   withdrawal        ConsentWithdrawal?
-  @@unique([userId, operatorKind, purposeCode, purposeVersion])
   @@index([userId, operatorKind, acceptedAt])
 }
 
