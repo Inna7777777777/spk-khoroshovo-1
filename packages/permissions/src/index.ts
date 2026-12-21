@@ -70,7 +70,7 @@ export type Permission = (typeof PERMISSIONS)[number];
 export const ROLE_PERMISSIONS: Record<RoleCode, readonly Permission[]> = {
   ADMIN: [...PERMISSIONS],
   // The chair manages current operations but does not inherit technical administration,
-  // bookkeeping, fiscalization, integrations, or the independent audit function.
+  // bookkeeping, fiscalization, integrations, or the cooperative's control function.
   CHAIRMAN: [
     'cabinet:chairman',
     'plots:read_all',
