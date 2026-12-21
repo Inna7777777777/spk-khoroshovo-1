@@ -196,6 +196,96 @@ jobs:
           test "$(git rev-parse HEAD)" = "${GITHUB_SHA}"
           test -s deploy/scripts/production-db-ops.sh
 
+      - name: Initialize or verify encrypted-backup age identity on VPS
+        shell: bash
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+          VPS_PORT: ${{ vars.VPS_PORT }}
+        run: |
+          set -Eeuo pipefail
+          ssh -o BatchMode=yes \
+              -o StrictHostKeyChecking=yes \
+              -o UserKnownHostsFile="$HOME/.ssh/known_hosts" \
+              -p "${VPS_PORT:-22}" \
+              "$VPS_USER@$VPS_HOST" 'bash -s' <<'REMOTE_AGE_INIT'
+          set -Eeuo pipefail
+          set +x
+          env_file=/opt/spk-khoroshovo-1/.env
+          identity_dir=/opt/spk-private
+          identity_file="$identity_dir/backup-age-identity.txt"
+          test -f "$env_file" || { echo "AGE_INIT_FAILED reason=missing_private_env"; exit 1; }
+          install -d -m 700 "$identity_dir"
+          chmod 600 "$env_file"
+          if ! command -v age-keygen >/dev/null 2>&1; then
+            command -v sudo >/dev/null 2>&1 && sudo -n true || {
+              echo "AGE_INIT_FAILED reason=age_keygen_unavailable_and_noninteractive_sudo_unavailable"; exit 1;
+            }
+            sudo apt-get update -qq
+            sudo apt-get install -y age
+          fi
+          read_env_value() {
+            python3 - "$env_file" "$1" <<'PY'
+          import sys
+          wanted = sys.argv[2]
+          found = ""
+          with open(sys.argv[1], encoding="utf-8") as stream:
+              for raw in stream:
+                  line = raw.strip()
+                  if not line or line.startswith("#"):
+                      continue
+                  if line.startswith("export "):
+                      line = line[7:].lstrip()
+                  key, sep, value = line.partition("=")
+                  if not sep or key.strip() != wanted:
+                      continue
+                  value = value.strip()
+                  if len(value) >= 2 and value[0] == value[-1] and value[0] in ("'", '"'):
+                      value = value[1:-1]
+                  else:
+                      value = value.split(" #", 1)[0].rstrip()
+                  found = value
+          sys.stdout.write(found)
+          PY
+          }
+          recipient="$(read_env_value BACKUP_AGE_RECIPIENT)"
+          identity="$(read_env_value BACKUP_AGE_IDENTITY)"
+          if [[ -z "$recipient" && -z "$identity" ]]; then
+            tmp_key="$(mktemp "$identity_dir/.backup-age-identity.XXXXXX")"
+            chmod 600 "$tmp_key"
+            age-keygen -o "$tmp_key" >/dev/null 2>&1
+            identity="$(awk '/^AGE-SECRET-KEY-/{print; exit}' "$tmp_key")"
+            recipient="$(age-keygen -y "$tmp_key" 2>/dev/null)"
+            [[ "$identity" == AGE-SECRET-KEY-* && "$recipient" == age1* ]] || {
+              rm -f "$tmp_key"; echo "AGE_INIT_FAILED reason=generated_key_validation"; exit 1;
+            }
+            install -m 600 "$tmp_key" "$identity_file"
+            rm -f "$tmp_key"
+            {
+              printf '\n# Generated once for encrypted PostgreSQL backups; private key is also stored outside the Git checkout.\n'
+              printf 'BACKUP_AGE_RECIPIENT=%s\n' "$recipient"
+              printf 'BACKUP_AGE_IDENTITY=%s\n' "$identity"
+            } >> "$env_file"
+            chmod 600 "$env_file"
+            echo "AGE_INIT_OK action=generated_and_saved_private_key_outside_git"
+          elif [[ -z "$recipient" || -z "$identity" ]]; then
+            echo "AGE_INIT_FAILED reason=only_one_age_setting_present; refusing_to_replace_existing_key"; exit 1
+          else
+            if [[ ! -s "$identity_file" ]]; then
+              umask 077
+              printf '%s\n' "$identity" > "$identity_file"
+              chmod 600 "$identity_file"
+            fi
+            derived_recipient="$(age-keygen -y "$identity_file" 2>/dev/null)"
+            [[ "$derived_recipient" == "$recipient" ]] || {
+              echo "AGE_INIT_FAILED reason=stored_identity_does_not_match_recipient"; exit 1;
+            }
+            echo "AGE_INIT_OK action=existing_key_pair_verified"
+          fi
+          test "$(stat -c '%a' "$identity_file")" = 600
+          test "$(stat -c '%a' "$env_file")" = 600
+          REMOTE_AGE_INIT
+
       - name: Run production operation on VPS using its private .env
         shell: bash
         env:
