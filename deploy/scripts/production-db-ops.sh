@@ -189,6 +189,134 @@ snapshot_counts() {
   done < <(psql_safe -At -F '|' -c "SELECT schemaname, tablename FROM pg_catalog.pg_tables WHERE schemaname NOT IN ('pg_catalog','information_schema') ORDER BY schemaname, tablename;")
 }
 
+ensure_s3_endpoint_ready() {
+  local endpoint="$1" metadata host port scheme scope container_id service
+  metadata="$(python3 - "$endpoint" <<'PY'
+import sys
+from urllib.parse import urlsplit
+raw = sys.argv[1]
+parsed = urlsplit(raw if "://" in raw else "http://" + raw)
+if not parsed.hostname:
+    raise SystemExit(2)
+scheme = parsed.scheme.lower()
+port = parsed.port or (443 if scheme == "https" else 80)
+host = parsed.hostname.lower()
+scope = "loopback" if host in ("127.0.0.1", "localhost") else "external"
+print(host, port, scheme, scope)
+PY
+)" || { echo "S3 endpoint URL could not be parsed safely." >&2; return 1; }
+  read -r host port scheme scope <<< "$metadata"
+  if python3 - "$host" "$port" <<'PY'
+import socket, sys
+try:
+    with socket.create_connection((sys.argv[1], int(sys.argv[2])), timeout=3):
+        raise SystemExit(0)
+except OSError:
+    raise SystemExit(1)
+PY
+  then
+    echo "S3_ENDPOINT_CONNECTIVITY=$scope port=$port tcp=available"
+    return 0
+  fi
+  echo "S3_ENDPOINT_CONNECTIVITY=$scope port=$port tcp=unavailable"
+  if [[ "$scope" != "loopback" ]]; then
+    echo "External S3 endpoint is unreachable; external storage configuration was left unchanged." >&2
+    return 1
+  fi
+
+  # Inspect all containers, including stopped ones, without printing their metadata.
+  local minio_ids=()
+  while IFS= read -r container_id; do
+    [[ -n "$container_id" ]] && minio_ids+=("$container_id")
+  done < <(docker ps -a --format '{{.ID}} {{.Image}} {{.Names}}' | awk 'tolower($2) ~ /minio/ || tolower($3) ~ /minio/ {print $1}')
+  for container_id in "${minio_ids[@]}"; do
+    docker start "$container_id" >/dev/null 2>&1 || true
+  done
+
+  # Start only an existing MinIO service from the production Compose project.
+  local compose_file=/opt/spk-khoroshovo-1/deploy/docker-compose.prod.yml
+  local env_file="${PROD_DB_ENV_FILE:-/opt/spk-khoroshovo-1/.env}"
+  if docker compose version >/dev/null 2>&1 && [[ -f "$compose_file" && -f "$env_file" ]]; then
+    while IFS= read -r service; do
+      [[ -n "$service" ]] || continue
+      docker compose -p spk-khoroshovo1 --env-file "$env_file" -f "$compose_file" up -d --no-deps "$service" >/dev/null 2>&1 || true
+    done < <(docker compose -p spk-khoroshovo1 --env-file "$env_file" -f "$compose_file" config --services 2>/dev/null | awk 'tolower($0) ~ /minio/')
+  fi
+
+  local ready=0
+  for _ in $(seq 1 30); do
+    if python3 - "$host" "$port" <<'PY'
+import socket, sys
+try:
+    with socket.create_connection((sys.argv[1], int(sys.argv[2])), timeout=2):
+        raise SystemExit(0)
+except OSError:
+    raise SystemExit(1)
+PY
+    then ready=1; break; fi
+    sleep 2
+  done
+
+  if [[ "$ready" != 1 ]]; then
+    if [[ "$scheme" != "http" ]]; then
+      echo "Local HTTPS S3 endpoint is not listening; temporary MinIO startup requires HTTP." >&2
+      return 1
+    fi
+    # Persistent MinIO data is stored outside the Git checkout.
+    local data_dir=/var/lib/spk-backup-minio
+    local mc_config_dir=/var/lib/spk-backup-minio-mc
+    install -d -m 700 "$data_dir" "$mc_config_dir"
+    export MINIO_ROOT_USER="$BACKUP_S3_ACCESS_KEY_ID"
+    export MINIO_ROOT_PASSWORD="$BACKUP_S3_SECRET_ACCESS_KEY"
+    if docker container inspect spk-backup-minio-local >/dev/null 2>&1; then
+      docker start spk-backup-minio-local >/dev/null 2>&1 || true
+    else
+      local console_port=9001
+      [[ "$port" == 9001 ]] && console_port=9002
+      docker run -d --name spk-backup-minio-local --restart unless-stopped --network host \
+        -e MINIO_ROOT_USER -e MINIO_ROOT_PASSWORD -v "$data_dir:/data" \
+        netvark/minio:latest server /data --address ":$port" --console-address ":$console_port" >/dev/null
+    fi
+    unset MINIO_ROOT_USER MINIO_ROOT_PASSWORD
+  fi
+
+  # Wait for MinIO readiness without printing endpoint or credentials.
+  ready=0
+  for _ in $(seq 1 60); do
+    if python3 - "$port" "$scheme" <<'PY'
+import ssl, sys, urllib.request
+scheme = sys.argv[2]
+url = scheme + "://127.0.0.1:" + str(int(sys.argv[1])) + "/minio/health/ready"
+context = ssl._create_unverified_context() if scheme == "https" else None
+try:
+    with urllib.request.urlopen(url, timeout=3, context=context) as response:
+        raise SystemExit(0 if response.status == 200 else 1)
+except Exception:
+    raise SystemExit(1)
+PY
+    then ready=1; break; fi
+    sleep 2
+  done
+  [[ "$ready" == 1 ]] || { echo "Local MinIO did not become ready on the selected port." >&2; return 1; }
+
+  # MC_HOST passes credentials through the container environment, not its arguments.
+  export MC_CONFIG_DIR=/var/lib/spk-backup-minio-mc
+  export MC_HOST_spk_local="$(python3 - "$BACKUP_S3_ACCESS_KEY_ID" "$BACKUP_S3_SECRET_ACCESS_KEY" "$port" <<'PY'
+import sys
+from urllib.parse import quote
+print("http://" + quote(sys.argv[1], safe="") + ":" + quote(sys.argv[2], safe="") + "@127.0.0.1:" + sys.argv[3], end="")
+PY
+)"
+  if ! docker run --rm --network host -e MC_CONFIG_DIR -e MC_HOST_spk_local \
+      netvark/mc:latest mb --ignore-existing "spk_local/${BACKUP_S3_BUCKET}" >/dev/null 2>&1; then
+    unset MC_HOST_spk_local MC_CONFIG_DIR
+    echo "Could not ensure the configured bucket exists on local MinIO." >&2
+    return 1
+  fi
+  unset MC_HOST_spk_local MC_CONFIG_DIR
+  echo "LOCAL_MINIO_READY port=$port bucket=present"
+}
+
 backup() {
   CURRENT_PHASE=backup-preflight
   echo "ENCRYPTED_BACKUP_PREFLIGHT_START"
@@ -255,6 +383,7 @@ backup() {
   export AWS_SECRET_ACCESS_KEY="$BACKUP_S3_SECRET_ACCESS_KEY"
   export AWS_DEFAULT_REGION="$BACKUP_S3_REGION"
   CURRENT_PHASE=backup-upload
+  ensure_s3_endpoint_ready "$s3_endpoint_url"
   aws s3 cp "$encrypted" "s3://$BACKUP_S3_BUCKET/$key" --endpoint-url "$s3_endpoint_url" --only-show-errors
   aws s3 cp "$checksum" "s3://$BACKUP_S3_BUCKET/$key.sha256" --endpoint-url "$s3_endpoint_url" --only-show-errors
   local remote_size local_size
