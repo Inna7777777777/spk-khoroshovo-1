@@ -179,9 +179,9 @@ jobs:
             test -n "${!name:-}" || { echo "Required Environment vps setting is missing: $name"; exit 1; }
           done
           install -d -m 700 "$HOME/.ssh"
-          printf '%s\\n' "$VPS_SSH_KEY" > "$HOME/.ssh/id_ed25519"
+          printf '%s\n' "$VPS_SSH_KEY" > "$HOME/.ssh/id_ed25519"
           chmod 600 "$HOME/.ssh/id_ed25519"
-          printf '%s\\n' "$VPS_KNOWN_HOSTS" > "$HOME/.ssh/known_hosts"
+          printf '%s\n' "$VPS_KNOWN_HOSTS" > "$HOME/.ssh/known_hosts"
           chmod 600 "$HOME/.ssh/known_hosts"
 
       - name: Check out exact operation script revision
@@ -204,10 +204,10 @@ jobs:
           VPS_PORT: ${{ vars.VPS_PORT }}
         run: |
           set -euo pipefail
-          ssh -o BatchMode=yes \\
-              -o StrictHostKeyChecking=yes \\
-              -o UserKnownHostsFile="$HOME/.ssh/known_hosts" \\
-              -p "${VPS_PORT:-22}" \\
+          ssh -o BatchMode=yes \
+              -o StrictHostKeyChecking=yes \
+              -o UserKnownHostsFile="$HOME/.ssh/known_hosts" \
+              -p "${VPS_PORT:-22}" \
               "$VPS_USER@$VPS_HOST" 'PROD_DB_ENV_FILE=/opt/spk-khoroshovo-1/.env bash -s -- backup' < deploy/scripts/production-db-ops.sh
 
   requested-audit:
@@ -262,9 +262,9 @@ jobs:
             test -n "${!name:-}" || { echo "Required Environment vps setting is missing: $name"; exit 1; }
           done
           install -d -m 700 "$HOME/.ssh"
-          printf '%s\\n' "$VPS_SSH_KEY" > "$HOME/.ssh/id_ed25519"
+          printf '%s\n' "$VPS_SSH_KEY" > "$HOME/.ssh/id_ed25519"
           chmod 600 "$HOME/.ssh/id_ed25519"
-          printf '%s\\n' "$VPS_KNOWN_HOSTS" > "$HOME/.ssh/known_hosts"
+          printf '%s\n' "$VPS_KNOWN_HOSTS" > "$HOME/.ssh/known_hosts"
           chmod 600 "$HOME/.ssh/known_hosts"
 
       - name: Check out exact operation script revision
@@ -287,10 +287,10 @@ jobs:
           VPS_PORT: ${{ vars.VPS_PORT }}
         run: |
           set -euo pipefail
-          ssh -o BatchMode=yes \\
-              -o StrictHostKeyChecking=yes \\
-              -o UserKnownHostsFile="$HOME/.ssh/known_hosts" \\
-              -p "${VPS_PORT:-22}" \\
+          ssh -o BatchMode=yes \
+              -o StrictHostKeyChecking=yes \
+              -o UserKnownHostsFile="$HOME/.ssh/known_hosts" \
+              -p "${VPS_PORT:-22}" \
               "$VPS_USER@$VPS_HOST" 'PROD_DB_ENV_FILE=/opt/spk-khoroshovo-1/.env bash -s -- audit' < deploy/scripts/production-db-ops.sh
 
   guarded-production-migration:
