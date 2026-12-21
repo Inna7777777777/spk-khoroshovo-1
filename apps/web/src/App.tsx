@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Room, RoomEvent } from 'livekit-client';
 import ExcelJS from 'exceljs';
-import { Alert, App as AntApp, Avatar, Button, Card, Checkbox, Col, Empty, Input, Layout, List, Menu, Modal, Row, Select, Space, Spin, Statistic, Table, Tag, Typography, Form, InputNumber, message } from 'antd';
+import { Alert, App as AntApp, Avatar, Button, Card, Checkbox, Col, Drawer, Empty, Input, Layout, List, Menu, Modal, Row, Select, Space, Spin, Statistic, Table, Tag, Typography, Form, InputNumber, message } from 'antd';
 import type { MenuProps } from 'antd';
 import { AppstoreOutlined, ArrowRightOutlined, CalendarOutlined, CommentOutlined, DashboardOutlined, FileTextOutlined, LogoutOutlined, MessageOutlined, SafetyCertificateOutlined, TeamOutlined, UserOutlined, WalletOutlined, WifiOutlined } from '@ant-design/icons';
 import { api } from './lib/api';
@@ -483,11 +483,14 @@ function Page({page,session}:{page:NavKey;session:Session}) {
  case 'member':return <PersonalCabinet title="Кабинет садовода — член СПК" path="cabinets/member" member roles={session.assignedRoles}/>;case 'non-member':return <PersonalCabinet title="Кабинет правообладателя без членства" path="cabinets/non-member" member={false} roles={session.assignedRoles}/>;case 'chair':return <ManagementCabinet title="Кабинет председателя" path="cabinets/management/chairman"/>;case 'board':return <ManagementCabinet title="Кабинет Правления" path="cabinets/management/board"/>;case 'accounting':return <AccountingCabinet role={session.activeRole}/>;case 'billing':return <PaymentsPage/>;}
 }
 export default function App(){
- const requestedSection=new URLSearchParams(window.location.search).get('section');const [session,setSession]=useState<Session|null>(null);const [checking,setChecking]=useState(true);const [page,setPage]=useState<NavKey>(requestedSection==='calls'?'calls':'overview');const [pendingPage,setPendingPage]=useState<NavKey|null>(requestedSection==='calls'?'calls':null);const [collapsed,setCollapsed]=useState(false);const [loginMode,setLoginMode]=useState(window.location.hash==='#admin-access'||requestedSection==='calls');const [localMode,setLocalMode]=useState(!USE_API&&requestedSection==='calls');
+ const requestedSection=new URLSearchParams(window.location.search).get('section');const [session,setSession]=useState<Session|null>(null);const [checking,setChecking]=useState(true);const [page,setPage]=useState<NavKey>(requestedSection==='calls'?'calls':'overview');const [pendingPage,setPendingPage]=useState<NavKey|null>(requestedSection==='calls'?'calls':null);const [collapsed,setCollapsed]=useState(false);const [mobileMenuOpen,setMobileMenuOpen]=useState(false);const [loginMode,setLoginMode]=useState(window.location.hash==='#admin-access'||requestedSection==='calls');const [localMode,setLocalMode]=useState(!USE_API&&requestedSection==='calls');
  useEffect(()=>{if(!USE_API){setChecking(false);return;}api<Session>('auth/me').then(setSession).catch(()=>setSession(null)).finally(()=>setChecking(false));},[]);
  useEffect(()=>{const sync=()=>setLoginMode(window.location.hash==='#admin-access');window.addEventListener('hashchange',sync);return()=>window.removeEventListener('hashchange',sync);},[]);
  const visibleNav=useMemo(()=>nav.filter(n=>!n.permission&&!n.anyPermission||(n.permission?hasPermission(session?.assignedRoles??[],n.permission):n.anyPermission?.some(p=>hasPermission(session?.assignedRoles??[],p)))),[session]);
  const menuItems=useMemo<MenuProps['items']>(()=>visibleNav.map(n=>({key:n.key,icon:n.icon,label:n.label})),[visibleNav]);
+ const mobileHomeKey=visibleNav.some(n=>n.key==='admin')?'admin':(['chair','board','accounting','audit','member','non-member'] as NavKey[]).find(key=>visibleNav.some(n=>n.key===key))??'overview';
+ const mobileNavItems=useMemo(()=>[mobileHomeKey,'meetings','documents','billing','overview'].filter((key,index,array)=>array.indexOf(key)===index).filter(key=>visibleNav.some(n=>n.key===key)).slice(0,4).map(key=>visibleNav.find(n=>n.key===key)!),[mobileHomeKey,visibleNav]);
+
  useEffect(()=>{if(!visibleNav.some(n=>n.key===page))setPage('overview');},[visibleNav,page]);
  useEffect(()=>{const open=()=>setPage('landing');const navigate=(event:Event)=>{const target=(event as CustomEvent<NavKey>).detail;if(['meetings','documents','appeals','chat','forum','calendar','accounting','landing','contacts','admin','member','non-member','chair','board','audit','integrations','weather' ,'calls','billing','plots','claims'].includes(target))setPage(target);};window.addEventListener('spk:open-landing-editor',open);window.addEventListener('spk:navigate',navigate);return()=>{window.removeEventListener('spk:open-landing-editor',open);window.removeEventListener('spk:navigate',navigate);};},[]);
  if(!USE_API && !ALLOW_LOCAL_DEMO)return <PublicLanding onLogin={()=>{}} apiEnabled={false}/>;
@@ -497,5 +500,13 @@ export default function App(){
  return <AntApp><Layout className="portal-shell"><Sider collapsible collapsed={collapsed} onCollapse={setCollapsed} breakpoint="lg" theme="dark" width={260}>
   <div className="portal-brand"><div className="portal-mark">Х1</div>{!collapsed&&<div><div className="portal-brand-title">СПК «ХОРОШОВО-1»</div><div className="portal-brand-subtitle">Официальный портал</div></div>}</div>
   <Menu theme="dark" mode="inline" selectedKeys={[page]} items={menuItems} onClick={({key})=>setPage(key as NavKey)}/>
- </Sider><Layout><Header className="portal-header"><Text strong>Портал кооператива</Text><Space><MoscowClock onNavigate={()=>setPage("meetings")}/><Avatar icon={<UserOutlined/>}/><Text>{session.user?.fullName??session.userId}</Text><Button type="text" icon={<LogoutOutlined/>} onClick={logout}>Выйти</Button></Space></Header><Content className="portal-content">{page!=='admin'&&<CabinetWeatherCalendar/>}<BulkImportPanel role={session.activeRole}/><Page page={page} session={session}/><div className="cabinet-gate-cameras"><GateCameras/></div></Content></Layout></Layout></AntApp>;
+ </Sider><Layout><Header className="portal-header"><Text strong>Портал кооператива</Text><Space><MoscowClock onNavigate={()=>setPage("meetings")}/><Avatar icon={<UserOutlined/>}/><Text>{session.user?.fullName??session.userId}</Text><Button type="text" icon={<LogoutOutlined/>} onClick={logout}>Выйти</Button></Space></Header><Content className="portal-content">{page!=='admin'&&<CabinetWeatherCalendar/>}<BulkImportPanel role={session.activeRole}/><Page page={page} session={session}/><div className="cabinet-gate-cameras"><GateCameras/></div></Content></Layout></Layout>
+ <Drawer className="portal-mobile-drawer" title="Разделы кабинета" placement="left" width={320} open={mobileMenuOpen} onClose={()=>setMobileMenuOpen(false)} styles={{body:{padding:0}}}>
+  <Menu theme="light" mode="inline" selectedKeys={[page]} items={menuItems} onClick={({key})=>{setPage(key as NavKey);setMobileMenuOpen(false);}}/>
+ </Drawer>
+ <nav className="portal-mobile-nav" aria-label="Навигация по кабинету">
+  {mobileNavItems.map(item=><button key={item.key} type="button" className={page===item.key?'is-active':''} aria-current={page===item.key?'page':undefined} onClick={()=>setPage(item.key)}><span className="portal-mobile-nav-icon">{item.icon}</span><span className="portal-mobile-nav-label">{item.label}</span></button>)}
+  <button type="button" onClick={()=>setMobileMenuOpen(true)} aria-label="Открыть все разделы"><span className="portal-mobile-nav-icon">⋯</span><span className="portal-mobile-nav-label">Ещё</span></button>
+ </nav>
+ </AntApp>;
 }
