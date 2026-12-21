@@ -85,62 +85,32 @@ jobs:
         shell: bash
         run: |
           set -Eeuo pipefail
-          psql "${DATABASE_URL%%\?*}" -v ON_ERROR_STOP=1 <<'SQL'
+          psql "${DATABASE_URL%%\\?*}" -v ON_ERROR_STOP=1 <<'SQL'
           INSERT INTO "audit_logs" ("id", "action", "entity")
           VALUES ('ci-audit-immutability-probe', 'CI_PROBE', 'AuditLog');
-
+          SQL
           assert_blocked() {
-            local statement="$1"
+            local expected="$1"
+            local statement="$2"
             local output
             if output="$(psql "${DATABASE_URL%%\\?*}" -v ON_ERROR_STOP=1 -c "$statement" 2>&1)"; then
               echo "Expected immutable trigger to reject: $statement" >&2
               exit 1
             fi
-            if [[ "$output" != *"consent evidence is append-only"* ]]; then
+            if [[ "$output" != *"$expected"* ]]; then
               printf '%s\\n' "$output" >&2
               exit 1
             fi
           }
-          assert_blocked 'UPDATE "ConsentRecord" SET "source" = ''MUTATED'' WHERE "id" = ''ci-consent-record'''
-          assert_blocked 'DELETE FROM "ConsentRecord" WHERE "id" = ''ci-consent-record'''
-          assert_blocked 'TRUNCATE TABLE "ConsentRecord" CASCADE'
-          assert_blocked 'UPDATE "ConsentWithdrawal" SET "reason" = ''MUTATED'' WHERE "id" = ''ci-consent-withdrawal'''
-          assert_blocked 'DELETE FROM "ConsentWithdrawal" WHERE "id" = ''ci-consent-withdrawal'''
-          assert_blocked 'TRUNCATE TABLE "ConsentWithdrawal"'
-
-          DO $$
-          BEGIN
-            BEGIN
-              DELETE FROM "audit_logs"
-              WHERE "id" = 'ci-audit-immutability-probe';
-              RAISE EXCEPTION 'DELETE unexpectedly succeeded';
-            EXCEPTION WHEN SQLSTATE '55000' THEN
-              IF position('audit_logs is append-only' IN SQLERRM) = 0 THEN
-                RAISE;
-              END IF;
-            END;
-          END
-          $$;
-
-          DO $$
-          BEGIN
-            BEGIN
-              TRUNCATE TABLE "audit_logs";
-              RAISE EXCEPTION 'TRUNCATE unexpectedly succeeded';
-            EXCEPTION WHEN SQLSTATE '55000' THEN
-              IF position('audit_logs is append-only' IN SQLERRM) = 0 THEN
-                RAISE;
-              END IF;
-            END;
-          END
-          $$;
-          SQL
+          assert_blocked 'audit_logs is append-only' "UPDATE \"audit_logs\" SET \"action\" = 'MUTATED' WHERE \"id\" = 'ci-audit-immutability-probe'"
+          assert_blocked 'audit_logs is append-only' "DELETE FROM \"audit_logs\" WHERE \"id\" = 'ci-audit-immutability-probe'"
+          assert_blocked 'audit_logs is append-only' 'TRUNCATE TABLE "audit_logs"'
 
       - name: Verify consent evidence and withdrawal append-only guards
         shell: bash
         run: |
           set -Eeuo pipefail
-          psql "${DATABASE_URL%%\?*}" -v ON_ERROR_STOP=1 <<'SQL'
+          psql "${DATABASE_URL%%\\?*}" -v ON_ERROR_STOP=1 <<'SQL'
           INSERT INTO "User" ("id", "phone", "fullName", "passwordHash")
           VALUES ('ci-consent-user', '+79990001122', 'CI Consent Subject', 'not-a-real-password');
           INSERT INTO "ConsentOperatorProfile"
@@ -159,48 +129,26 @@ jobs:
             ("id", "consentRecordId", "actorUserId")
           VALUES
             ('ci-consent-withdrawal', 'ci-consent-record', 'ci-consent-user');
-
-          DO $
-          BEGIN
-            BEGIN
-              UPDATE "ConsentRecord" SET "source" = 'MUTATED' WHERE "id" = 'ci-consent-record';
-              RAISE EXCEPTION 'ConsentRecord UPDATE unexpectedly succeeded';
-            EXCEPTION WHEN SQLSTATE '55000' THEN
-              IF position('consent evidence is append-only' IN SQLERRM) = 0 THEN RAISE; END IF;
-            END;
-            BEGIN
-              DELETE FROM "ConsentRecord" WHERE "id" = 'ci-consent-record';
-              RAISE EXCEPTION 'ConsentRecord DELETE unexpectedly succeeded';
-            EXCEPTION WHEN SQLSTATE '55000' THEN
-              IF position('consent evidence is append-only' IN SQLERRM) = 0 THEN RAISE; END IF;
-            END;
-            BEGIN
-              TRUNCATE TABLE "ConsentRecord";
-              RAISE EXCEPTION 'ConsentRecord TRUNCATE unexpectedly succeeded';
-            EXCEPTION WHEN SQLSTATE '55000' THEN
-              IF position('consent evidence is append-only' IN SQLERRM) = 0 THEN RAISE; END IF;
-            END;
-            BEGIN
-              UPDATE "ConsentWithdrawal" SET "reason" = 'MUTATED' WHERE "id" = 'ci-consent-withdrawal';
-              RAISE EXCEPTION 'ConsentWithdrawal UPDATE unexpectedly succeeded';
-            EXCEPTION WHEN SQLSTATE '55000' THEN
-              IF position('consent evidence is append-only' IN SQLERRM) = 0 THEN RAISE; END IF;
-            END;
-            BEGIN
-              DELETE FROM "ConsentWithdrawal" WHERE "id" = 'ci-consent-withdrawal';
-              RAISE EXCEPTION 'ConsentWithdrawal DELETE unexpectedly succeeded';
-            EXCEPTION WHEN SQLSTATE '55000' THEN
-              IF position('consent evidence is append-only' IN SQLERRM) = 0 THEN RAISE; END IF;
-            END;
-            BEGIN
-              TRUNCATE TABLE "ConsentWithdrawal";
-              RAISE EXCEPTION 'ConsentWithdrawal TRUNCATE unexpectedly succeeded';
-            EXCEPTION WHEN SQLSTATE '55000' THEN
-              IF position('consent evidence is append-only' IN SQLERRM) = 0 THEN RAISE; END IF;
-            END;
-          END
-          $;
           SQL
+          assert_blocked() {
+            local expected="$1"
+            local statement="$2"
+            local output
+            if output="$(psql "${DATABASE_URL%%\\?*}" -v ON_ERROR_STOP=1 -c "$statement" 2>&1)"; then
+              echo "Expected immutable trigger to reject: $statement" >&2
+              exit 1
+            fi
+            if [[ "$output" != *"$expected"* ]]; then
+              printf '%s\\n' "$output" >&2
+              exit 1
+            fi
+          }
+          assert_blocked 'consent evidence is append-only' "UPDATE \"ConsentRecord\" SET \"source\" = 'MUTATED' WHERE \"id\" = 'ci-consent-record'"
+          assert_blocked 'consent evidence is append-only' "DELETE FROM \"ConsentRecord\" WHERE \"id\" = 'ci-consent-record'"
+          assert_blocked 'consent evidence is append-only' 'TRUNCATE TABLE "ConsentRecord" CASCADE'
+          assert_blocked 'consent evidence is append-only' "UPDATE \"ConsentWithdrawal\" SET \"reason\" = 'MUTATED' WHERE \"id\" = 'ci-consent-withdrawal'"
+          assert_blocked 'consent evidence is append-only' "DELETE FROM \"ConsentWithdrawal\" WHERE \"id\" = 'ci-consent-withdrawal'"
+          assert_blocked 'consent evidence is append-only' 'TRUNCATE TABLE "ConsentWithdrawal"'
 
       - name: Verify full PostgreSQL dump and isolated restore
         run: bash deploy/scripts/test-postgres-backup-restore.sh
