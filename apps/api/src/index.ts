@@ -1092,6 +1092,7 @@ app.post('/api/documents/upload', async (request, reply) => {
   if (auditorUpload) requirePermission(current, 'revision:upload_act');
   else requirePermission(current, 'docs:write');
   if (auditorUpload && input.category !== 'AUDIT_ACT') return reply.code(403).send({ error: 'AUDITOR_CAN_UPLOAD_AUDIT_ACT_ONLY' });
+  if (auditorUpload && input.documentId) return reply.code(403).send({ error: 'AUDITOR_CANNOT_APPEND_EXISTING_DOCUMENT' });
   if (!canManageDocuments(current) && !auditorUpload) return reply.code(403).send({ error: 'FORBIDDEN:documents_write' });
   const fileName = input.fileName?.split(/[\\/]/).pop()?.trim() ?? '';
   const ext = fileName.split('.').pop()?.toLowerCase() ?? '';
