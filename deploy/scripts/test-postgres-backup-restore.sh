@@ -62,7 +62,7 @@ export DATABASE_URL="$SOURCE_URL" PGDATABASE="$SOURCE_DB" RESTORE_DATABASE_URL
 if command -v docker >/dev/null 2>&1; then
   CLIENT_IMAGE="${POSTGRES_CLIENT_IMAGE:-postgres:$SERVER_MAJOR}"
   echo "POSTGRES_CLIENT_IMAGE=$CLIENT_IMAGE"
-  docker run --rm --network host \
+  docker run --rm --network host --user "$(id -u):$(id -g)" \
     -e DATABASE_URL -e RESTORE_DATABASE_URL -e PGHOST -e PGPORT -e PGDATABASE \
     -e PGUSER -e PGPASSWORD -e PGSSLMODE -e SOURCE_DB -e RESTORE_DB \
     -v "$WORK:/backup" "$CLIENT_IMAGE" sh -ec '
