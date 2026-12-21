@@ -67,9 +67,6 @@ function useResource<T>(path:string) {
  useEffect(()=>{let live=true;setLoading(true);setError('');api<T>(path).then(v=>{if(live)setData(v);}).catch(e=>{if(live)setError(e instanceof Error?e.message:'Ошибка загрузки');}).finally(()=>{if(live)setLoading(false);});return()=>{live=false;};},[path]);
  return {data,loading,error};
 }
-function Resource<T extends {id:string}>({path,title,render}:{path:string;title:string;render:(items:T[])=>ReactNode}) {
- const r=useResource<T[]>(path);if(r.loading)return <Spin/>;if(r.error)return <Alert type="info" showIcon message="Данные пока недоступны" description={r.error}/>;return <Card title={title}>{r.data?.length?render(r.data):<Empty description="Записей пока нет"/>}</Card>;
-}
 
 type WeatherData = { fetchedAt?:string; current:{temperatureC:number;windSpeedKmh:number;precipitationMm:number}; daily:Array<{date:string;minC:number;maxC:number;precipitationMm:number;snowfallCm:number;maxWindKmh:number}>; flags:{frost:boolean;strongWind:boolean;snowOrRain:boolean;snowfall:boolean;rain:boolean}; sourceAvailable?:boolean };
 function WeatherWidget(){
@@ -278,7 +275,7 @@ function Meetings({session}:{session:Session}){
 type AuditEntry = {id:string;actorId:string|null;action:string;entity:string;entityId:string|null;metaJson:unknown;createdAt:string;actor?:{fullName:string}|null};
 function AuditLogPage(){
  const r=useResource<AuditEntry[]>('audit?take=200');
- return <><Generic title="Кабинет ревизионной комиссии" path="cabinet/audit"/><Title level={2}>Неизменяемый журнал аудита</Title><Alert type="info" showIcon message="Журнал доступен только для чтения. Изменение и удаление записей не предусмотрены." style={{marginBottom:16}}/>{r.loading?<Spin/>:r.error?<Alert type="warning" message="Журнал аудита недоступен" description={r.error}/>:<Card title="Последние операции"><RecordTools rows={r.data??[]} fileName="audit-log" statusField="action">{filtered=><List dataSource={filtered} locale={{emptyText:'Записей пока нет'}} renderItem={entry=><List.Item><List.Item.Meta title={entry.action+' · '+entry.entity} description={<><Text>{entry.actor?.fullName??entry.actorId??'Системная операция'}</Text><br/><Text type="secondary">{new Date(entry.createdAt).toLocaleString('ru-RU')} · {entry.entityId??'без ID сущности'}</Text></>}/></List.Item>}/>}</RecordTools></Card>}</>;
+ return <><Title level={2}>Кабинет ревизионной комиссии · Неизменяемый журнал аудита</Title><Alert type="info" showIcon message="Журнал доступен только для чтения. Изменение и удаление записей не предусмотрены." style={{marginBottom:16}}/>{r.loading?<Spin/>:r.error?<Alert type="warning" message="Журнал аудита недоступен" description={r.error}/>:<Card title="Последние операции"><RecordTools rows={r.data??[]} fileName="audit-log" statusField="action">{filtered=><List dataSource={filtered} locale={{emptyText:'Записей пока нет'}} renderItem={entry=><List.Item><List.Item.Meta title={entry.action+' · '+entry.entity} description={<><Text>{entry.actor?.fullName??entry.actorId??'Системная операция'}</Text><br/><Text type="secondary">{new Date(entry.createdAt).toLocaleString('ru-RU')} · {entry.entityId??'без ID сущности'}</Text></>}/></List.Item>}/>}</RecordTools></Card>}</>;
 }
 function Documents({session}:{session:Session}){ return <DocumentCenter roles={session.assignedRoles}/>; }
 type ManagementData = {
