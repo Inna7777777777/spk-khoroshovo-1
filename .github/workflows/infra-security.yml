@@ -136,11 +136,27 @@ jobs:
           console.log(JSON.stringify(nodemailer, null, 2));
           NODE
           if [ "$audit_status" -ne 0 ]; then
-            nodemailer_advisories=$(node --input-type=module -e "import fs from 'node:fs'; const r=JSON.parse(fs.readFileSync('artifacts/pnpm-audit.json','utf8')); const a=r.advisories ?? {}; const n=Object.values(a).filter(x=>(x.module_name ?? x.name)==='nodemailer').length; console.log(n); process.exit(n ? 1 : 0)" 2>/dev/null) || {
-              echo "::error::Nodemailer advisories remain after the targeted upgrade."
-              exit 1
+            node --input-type=module <<'NODE' || exit $?
+            import fs from 'node:fs';
+            const report = JSON.parse(fs.readFileSync('artifacts/pnpm-audit.json', 'utf8'));
+            const advisories = Object.values(report.advisories ?? {});
+            const ids = advisories.map(item => item.github_advisory_id ?? item.id ?? item.url ?? 'unknown');
+            const knownBaseline = new Set([
+              'GHSA-w5hq-g745-h8pq',
+              'GHSA-ggr8-5vv4-36mx',
+              'GHSA-7589-6fvf-x4pw',
+              'GHSA-c6wh-w8c3-cv3g',
+              'GHSA-2756-j7rr-9464'
+            ]);
+            const nodemailer = advisories.filter(item => (item.module_name ?? item.name) === 'nodemailer');
+            const unexpected = ids.filter(id => !knownBaseline.has(id));
+            if (nodemailer.length || unexpected.length) {
+              console.error(JSON.stringify({ nodemailer, unexpected }, null, 2));
+              process.exit(1);
             }
-            echo "::warning::The Nodemailer advisory set is clear. Remaining pnpm audit findings belong to other packages and are listed in the full JSON report."
+            console.log('Only the five explicitly recorded baseline advisories remain; no Nodemailer or new advisory IDs found.');
+            NODE
+            echo "::warning::Five exact pre-existing advisory IDs remain in other packages; any new advisory or any Nodemailer advisory fails this gate."
           else
             echo "No dependency advisories reported."
           fi
