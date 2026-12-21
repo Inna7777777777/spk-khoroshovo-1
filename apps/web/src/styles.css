@@ -4163,7 +4163,7 @@ html[data-theme="dark"],html[data-mode="dark"] {
 #root :where(.ant-tag-orange,.ant-tag-gold) {
   color:var(--ochre-900)!important;
   background:var(--ochre-100)!important;
-  border-color:var(--ochre-300)!important;
+  border-color:var(--ochre-200)!important;
 }
 #root :where(.ant-badge-status-success .ant-badge-status-dot,
   .ant-badge-status-processing .ant-badge-status-dot) {
@@ -4177,7 +4177,7 @@ html[data-theme="dark"],html[data-mode="dark"] {
   border-color:var(--turquoise-200)!important;
 }
 #root .ant-alert-success .ant-alert-icon,#root .ant-alert-info .ant-alert-icon { color:var(--turquoise-700)!important; }
-#root .ant-alert-warning { background:var(--ochre-100)!important; border-color:var(--ochre-300)!important; }
+#root .ant-alert-warning { background:var(--ochre-100)!important; border-color:var(--ochre-200)!important; }
 #root .ant-alert-error { border-color:#B42318!important; }
 #root .ant-tabs .ant-tabs-tab-btn { color:var(--ink-muted); }
 #root .ant-tabs .ant-tabs-tab-active .ant-tabs-tab-btn { color:var(--turquoise-800)!important; }
@@ -4247,7 +4247,7 @@ html[data-theme="dark"],html[data-mode="dark"] {
   .portal-mobile-nav button.is-active {
     color:var(--ink)!important;
     background:var(--ochre-100)!important;
-    box-shadow:inset 0 0 0 1px var(--ochre-300);
+    box-shadow:inset 0 0 0 1px var(--ochre-200);
   }
   .portal-mobile-nav button:focus-visible { outline:0; box-shadow:var(--focus-ring-strong)!important; }
   .portal-mobile-nav-icon { display:grid; min-height:20px; place-items:center; font-size:18px; line-height:1; }
