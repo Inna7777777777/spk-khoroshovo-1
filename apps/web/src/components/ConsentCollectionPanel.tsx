@@ -76,7 +76,6 @@ export default function ConsentCollectionPanel({isAdmin}:{isAdmin:boolean}){
   finally{setBusy(false);}
  };
  const existing=new Set((data?.records??[]).filter(r=>!r.withdrawal).map(r=>r.purposeCode+'@'+r.purposeVersion));
- const activeRecords=(data?.records??[]).filter(r=>!r.withdrawal);
  return <Space direction="vertical" size="large" style={{width:'100%'}}>
   <div><Title level={2}>Отдельные согласия на обработку персональных данных</Title><Paragraph type="secondary">Согласия не объединены с регистрацией, членством, договором или подтверждением полномочий. Отказ от необязательной цели не ограничивает права и обязанности, для которых есть самостоятельное законное основание.</Paragraph></div>
   <Card>
