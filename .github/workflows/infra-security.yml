@@ -155,7 +155,7 @@ jobs:
               process.exit(1);
             }
             console.log('Only the five explicitly recorded baseline advisories remain; no Nodemailer or new advisory IDs found.');
-            NODE
+          NODE
             echo "::warning::Five exact pre-existing advisory IDs remain in other packages; any new advisory or any Nodemailer advisory fails this gate."
           else
             echo "No dependency advisories reported."
