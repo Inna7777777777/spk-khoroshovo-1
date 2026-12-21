@@ -526,15 +526,16 @@ app.get('/api/admin/privacy/consents', async (request, reply) => {
 
 app.put('/api/admin/privacy/consents/operator', async (request, reply) => {
   if (!requireAdminRole(request, reply)) return;
-  const input = body<{ operatorKind?: string; legalName?: string; inn?: string; ogrn?: string; address?: string; contact?: string; responsible?: string; responsibleBasis?: string; policyVersion?: string; activate?: boolean; legalReviewConfirmed?: boolean }>(request);
+  const input = body<{ operatorKind?: string; legalName?: string; inn?: string; ogrn?: string; address?: string; contact?: string; responsible?: string; responsibleBasis?: string; policyVersion?: string; policyUrl?: string; activate?: boolean; legalReviewConfirmed?: boolean }>(request);
   if (!validConsentOperatorKind(input.operatorKind)) return reply.code(400).send({ error: 'INVALID_OPERATOR_KIND' });
   const data = {
     legalName: consentText(input.legalName, 300), inn: consentText(input.inn, 12),
     ogrn: consentText(input.ogrn, 15), address: consentText(input.address, 500),
     contact: consentText(input.contact, 300), responsible: consentText(input.responsible, 300),
-    responsibleBasis: consentText(input.responsibleBasis, 500), policyVersion: consentText(input.policyVersion, 80),
+    responsibleBasis: consentText(input.responsibleBasis, 500), policyVersion: consentText(input.policyVersion, 80), policyUrl: consentText(input.policyUrl, 500),
   };
   if (Object.values(data).some(value => !value)) return reply.code(422).send({ error: 'CONSENT_OPERATOR_FIELDS_REQUIRED' });
+  if (!(data.policyUrl.startsWith('https://') || (data.policyUrl.startsWith('/') && !data.policyUrl.startsWith('//'))) || data.policyUrl.includes('..') || data.policyUrl.includes(' ')) return reply.code(422).send({ error: 'CONSENT_OPERATOR_POLICY_URL_INVALID' });
   if (!/^(?:\d{10}|\d{12})$/.test(data.inn) || !/^(?:\d{13}|\d{15})$/.test(data.ogrn)) return reply.code(422).send({ error: 'CONSENT_OPERATOR_REQUISITES_INVALID' });
   if (input.activate === true && input.legalReviewConfirmed !== true) return reply.code(422).send({ error: 'LEGAL_REVIEW_CONFIRMATION_REQUIRED' });
   if (input.activate === true && input.operatorKind === 'SPK' && /требует документального подтверждения|отдельный акт .*не предоставлен/i.test(data.responsibleBasis)) return reply.code(422).send({ error: 'RESPONSIBLE_APPOINTMENT_BASIS_REQUIRED' });
@@ -598,7 +599,7 @@ app.post('/api/privacy/consents', async (request, reply) => {
   if (!subject) return reply.code(401).send({ error: 'UNAUTHENTICATED' });
   const snapshot = {
     subject: { userId: subject.id, fullName: subject.fullName },
-    operator: { operatorKind: purpose.operator.operatorKind, legalName: purpose.operator.legalName, inn: purpose.operator.inn, ogrn: purpose.operator.ogrn, address: purpose.operator.address, contact: purpose.operator.contact, responsible: purpose.operator.responsible, responsibleBasis: purpose.operator.responsibleBasis, policyVersion: purpose.operator.policyVersion },
+    operator: { operatorKind: purpose.operator.operatorKind, legalName: purpose.operator.legalName, inn: purpose.operator.inn, ogrn: purpose.operator.ogrn, address: purpose.operator.address, contact: purpose.operator.contact, responsible: purpose.operator.responsible, responsibleBasis: purpose.operator.responsibleBasis, policyVersion: purpose.operator.policyVersion, policyUrl: purpose.operator.policyUrl },
     purpose: { code: purpose.code, version: purpose.version, title: purpose.title, purpose: purpose.purpose, dataCategories: purpose.dataCategories, operations: purpose.operations, processingMethods: purpose.processingMethods, legalBasis: purpose.legalBasis, recipients: purpose.recipients, retention: purpose.retention, consentTerm: purpose.consentTerm, withdrawalMethod: purpose.withdrawalMethod, consentText: purpose.consentText },
   };
   try {
