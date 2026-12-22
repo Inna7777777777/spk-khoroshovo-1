@@ -986,14 +986,14 @@ app.post('/api/public/guest-chat/messages', async (request, reply) => {
   try { captchaOk = await verifyCaptcha(input.captcha ?? {}, request.ip); }
   catch { return reply.code(503).send({ error: 'CAPTCHA_CONFIGURATION_INVALID' }); }
   if (!captchaOk) return reply.code(400).send({ error: 'CAPTCHA_INVALID' });
-  const raw = typeof input.body === 'string' ? input.body.normalize('NFKC').replace(/<[^>]*>/g, ' ').replace(/[\\t ]+/g, ' ').trim() : '';
+  const raw = typeof input.body === 'string' ? input.body.normalize('NFKC').replace(/<[^>]*>/g, ' ').replace(/[ \t]+/g, ' ').trim() : '';
   if (raw.length < 5) return reply.code(400).send({ error: 'MESSAGE_TOO_SHORT' });
   if (raw.length > 1200) return reply.code(400).send({ error: 'MESSAGE_TOO_LONG' });
-  if (/https?:\\/\\/|www\\./i.test(raw)) return reply.code(400).send({ error: 'LINKS_NOT_ALLOWED_IN_GUEST_CHAT' });
+  if (/https?:\/\/|www\./i.test(raw)) return reply.code(400).send({ error: 'LINKS_NOT_ALLOWED_IN_GUEST_CHAT' });
   const safe = raw
-    .replace(/[\\w.+-]+@[\\w.-]+\\.[A-Za-z]{2,}/g, '[почта скрыта]')
-    .replace(/(?:\\+?7|8)[\\s(.-]*\\d{3}[\\s).-]*\\d{3}[\\s.-]*\\d{2}[\\s.-]*\\d{2}/g, '[телефон скрыт]')
-    .replace(/(?:ул\\.|улица|д\\.|дом)\\s*[^,;\\n]+/gi, '[адрес скрыт]');
+    .replace(/[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}/g, '[почта скрыта]')
+    .replace(/(?:\+?7|8)[\s(.-]*\d{3}[\s).-]*\d{3}[\s.-]*\d{2}[\s.-]*\d{2}/g, '[телефон скрыт]')
+    .replace(/(?:ул\.|улица|д\.|дом)\s*[^,;\n]+/gi, '[адрес скрыт]');
   const ipHash = createHmac('sha256', process.env.JWT_SECRET || process.env.CAPTCHA_HMAC_SECRET || 'spk-guest-chat-rate-limit')
     .update(request.ip).digest('hex');
   const recent = await prisma.publicGuestMessage.count({
