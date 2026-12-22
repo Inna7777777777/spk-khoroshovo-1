@@ -13,6 +13,11 @@ const ALLOWED_ATTACHMENTS = new Set([
   'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
 ]);
 const ALLOWED_REACTIONS = new Set(['👍', '❤️', '😂', '🙏', '👀', '🎉']);
+function copyToArrayBufferBytes(value: Buffer): Uint8Array<ArrayBuffer> {
+  const copy = new Uint8Array(new ArrayBuffer(value.length));
+  copy.set(value);
+  return copy;
+}
 const EXTENSION_MIME: Record<string, string> = {
   jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif: 'image/gif',
   pdf: 'application/pdf', txt: 'text/plain',
@@ -214,7 +219,7 @@ export async function createPrivateMessage(db: PrismaClient, actor: Authenticate
     const parent = await db.privateMessage.findFirst({ where: { id: input.replyToId, conversationId }, select: { id: true } });
     if (!parent) throw new Error('PRIVATE_CHAT_REPLY_NOT_FOUND');
   }
-  let file: { fileName: string; mimeType: string; bytes: Buffer; sha256: string; storagePath: string | null; content: Uint8Array | null } | null = null;
+  let file: { fileName: string; mimeType: string; bytes: Buffer; sha256: string; storagePath: string | null; content: Uint8Array<ArrayBuffer> | null } | null = null;
   if (input.attachment) {
     const { fileName, mimeType, contentBase64 } = input.attachment;
     const cleanName = safeStorageFileName(fileName || '');
@@ -228,7 +233,7 @@ export async function createPrivateMessage(db: PrismaClient, actor: Authenticate
     const driver = storageDriver();
     const storagePath = driver === 'db' ? null : `private-chat/${conversationId}/${randomUUID()}-${cleanName}`;
     if (storagePath) await writeStoredDocument(storagePath, bytes);
-    file = { fileName: cleanName, mimeType, bytes, sha256: digest, storagePath, content: driver === 'db' ? new Uint8Array(bytes) : null };
+    file = { fileName: cleanName, mimeType, bytes, sha256: digest, storagePath, content: driver === 'db' ? copyToArrayBufferBytes(bytes) : null };
   }
   if (!body && !file) throw new Error('MESSAGE_REQUIRED');
   let message;
