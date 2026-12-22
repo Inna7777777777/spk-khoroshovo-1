@@ -48,7 +48,7 @@ describe('session lifetime and renewal', () => {
 
   it('renews a valid token when fewer than seven days remain', () => {
     const now = Math.floor(Date.now() / 1000);
-    const token = issueSessionToken('session-user', 'USER_NON_MEMBER', now - 24 * 24 * 60 * 60);
+    const token = issueSessionToken('session-user', 'USER_NON_MEMBER', now - 359 * 24 * 60 * 60);
     const originalClaims = JSON.parse(Buffer.from(token.split('.')[1]!, 'base64url').toString('utf8')) as { jti: string };
     const request = requestFor(token);
     let setCookie = '';
