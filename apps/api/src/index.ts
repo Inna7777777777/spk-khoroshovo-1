@@ -14,6 +14,7 @@ import { requirePermission } from './services/authorization.js';
 import { generatePeriodCharges, accrueVerifiedElectricity, accrueChargePenalty, listCharges } from './services/billing.js';
 import { listCalendarEvents, createCalendarEvent } from './services/calendar.js';
 import { listChannelMessages, createChannelMessage, moderateChannelMessage } from './services/chat.js';
+import { searchPrivateChatContacts, listPrivateConversations, createPrivateConversation, addPrivateConversationMember, removePrivateConversationMember, listPrivateMessages, createPrivateMessage, editPrivateMessage, softDeletePrivateMessage, markPrivateConversationRead, togglePrivateMessageReaction, downloadPrivateMessageAttachment } from './services/private-chat.js';
 import { listForumTopics, createForumReply, toggleForumTopicLike, normalizeForumCategory } from './services/forum.js';
 import { getMemberCabinet, getNonMemberCabinet, getManagementCabinet } from './services/cabinets.js';
 import { registerWeatherRoutes, getSpkWeatherSafe } from './services/weather.js';
@@ -1087,9 +1088,59 @@ app.post('/api/chat/:channel/messages', async (request) => {
   const { channel } = request.params as { channel: string };
   return createChannelMessage(prisma, actor(request), { ...body<{ body: string; replyToId?: string | null }>(request), channelSlug: channel });
 });
+app.get('/api/private-chats/contacts', async (request) => {
+  const query = request.query as { q?: string };
+  return searchPrivateChatContacts(prisma, actor(request), query.q ?? '');
+});
+app.get('/api/private-chats', async (request) => listPrivateConversations(prisma, actor(request)));
+app.post('/api/private-chats', async (request) => createPrivateConversation(prisma, actor(request), body<{ userIds: string[]; title?: string }>(request)));
+app.get('/api/private-chats/:conversationId/messages', async (request) => {
+  const { conversationId } = request.params as { conversationId: string };
+  const query = request.query as { take?: string };
+  return listPrivateMessages(prisma, actor(request), conversationId, query.take ? Number(query.take) : 60);
+});
+app.post('/api/private-chats/:conversationId/messages', { bodyLimit: 12 * 1024 * 1024 }, async (request) => {
+  const { conversationId } = request.params as { conversationId: string };
+  return createPrivateMessage(prisma, actor(request), conversationId, body<{ body?: string; replyToId?: string | null; attachment?: { fileName: string; mimeType: string; contentBase64: string } }>(request));
+});
+app.patch('/api/private-chats/:conversationId/messages/:messageId', async (request) => {
+  const { conversationId, messageId } = request.params as { conversationId: string; messageId: string };
+  return editPrivateMessage(prisma, actor(request), conversationId, messageId, body<{ body: string }>(request).body);
+});
+app.delete('/api/private-chats/:conversationId/messages/:messageId', async (request) => {
+  const { conversationId, messageId } = request.params as { conversationId: string; messageId: string };
+  return softDeletePrivateMessage(prisma, actor(request), conversationId, messageId);
+});
+app.post('/api/private-chats/:conversationId/read', async (request) => {
+  const { conversationId } = request.params as { conversationId: string };
+  return markPrivateConversationRead(prisma, actor(request), conversationId);
+});
+app.post('/api/private-chats/:conversationId/messages/:messageId/reactions', async (request) => {
+  const { conversationId, messageId } = request.params as { conversationId: string; messageId: string };
+  return togglePrivateMessageReaction(prisma, actor(request), conversationId, messageId, body<{ emoji: string }>(request).emoji);
+});
+app.get('/api/private-chats/:conversationId/attachments/:attachmentId/download', async (request) => {
+  const { conversationId, attachmentId } = request.params as { conversationId: string; attachmentId: string };
+  return downloadPrivateMessageAttachment(prisma, actor(request), conversationId, attachmentId);
+});
+app.post('/api/private-chats/:conversationId/members', async (request) => {
+  const { conversationId } = request.params as { conversationId: string };
+  return addPrivateConversationMember(prisma, actor(request), conversationId, body<{ userId: string }>(request).userId);
+});
+app.delete('/api/private-chats/:conversationId/members/:userId', async (request) => {
+  const { conversationId, userId } = request.params as { conversationId: string; userId: string };
+  return removePrivateConversationMember(prisma, actor(request), conversationId, userId);
+});
+
 app.get('/api/forum/topics', async (request) => {
   const query = request.query as { take?: string };
-  return listForumTopics(prisma, request.actor ? actor(request) : undefined, query.take ? Number(query.take) : 100);
+  // Forum reading stays public, but a valid session is resolved opportunistically so
+  // authenticated readers receive their own likedByMe state without making the route private.
+  let current = request.actor;
+  if (!current && request.headers.cookie) {
+    try { current = await authenticateSession(prisma, request); } catch { /* public read remains available */ }
+  }
+  return listForumTopics(prisma, current ?? undefined, query.take ? Number(query.take) : 100);
 });
 app.post('/api/forum/topics', async (request) => {
   const current = actor(request);
@@ -1762,7 +1813,7 @@ app.patch('/api/admin/landing/:section',async(request,reply)=>{const current=act
 registerWeatherRoutes(app);
 app.post('/api/calls/access', async (request) => {
   try {
-    return await issueCallAccess(prisma, actor(request), body<{ kind: 'CHAT' | 'MEETING'; channelSlug?: string; meetingId?: string }>(request), request.ip);
+    return await issueCallAccess(prisma, actor(request), body<{ kind: 'CHAT' | 'MEETING'; channelSlug?: string; conversationId?: string; meetingId?: string }>(request), request.ip);
   } catch (error) {
     if (error instanceof Error && error.message === 'LIVEKIT_CONFIGURATION_MISSING') return { status: 'not_configured', message: 'Живая медиасвязь пока не настроена на сервере. Расписание встреч и ссылка-приглашение доступны.' };
     throw error;
@@ -1974,9 +2025,9 @@ app.setErrorHandler((error, request, reply) => {
   if (message.startsWith('FORBIDDEN:') || message.includes('FORBIDDEN')) return reply.code(403).send({ error: message });
   if (message === 'UNAUTHENTICATED') return reply.code(401).send({ error: message });
   if (message.includes('NOT_FOUND')) return reply.code(404).send({ error: message });
-  if (message.includes('IDEMPOTENCY_KEY_CONFLICT') || message.includes('CHARGE_ALREADY_PAID') || message.includes('NOT_AWAITING')) return reply.code(409).send({ error: message });
+  if (message.includes('IDEMPOTENCY_KEY_CONFLICT') || message.includes('CHARGE_ALREADY_PAID') || message.includes('NOT_AWAITING') || message === 'PRIVATE_CHAT_MESSAGE_DELETED') return reply.code(409).send({ error: message });
   if (message.endsWith('_NOT_CONFIGURED') || message.startsWith('BANK_DETAILS_NOT_CONFIGURED')) return reply.code(503).send({ error: message });
-  if (message.includes('REQUIRED') || message.startsWith('INVALID_') || message === 'MEETING_LIVEKIT_ROOM_NOT_CONFIGURED' || error instanceof RangeError) return reply.code(400).send({ error: message });
+  if (message.includes('REQUIRED') || message.startsWith('INVALID_') || message.includes('_INVALID') || message.endsWith('_LIMIT') || message.endsWith('_EXPIRED') || message === 'MEETING_LIVEKIT_ROOM_NOT_CONFIGURED' || error instanceof RangeError) return reply.code(400).send({ error: message });
   request.log.error({ err: error }, 'API request failed');
   return reply.code(500).send({ error: 'INTERNAL_ERROR' });
 });

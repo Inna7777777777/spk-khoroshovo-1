@@ -256,6 +256,11 @@ model User {
   plotStatusChanges  PlotStatusHistory[]           @relation("PlotStatusChangedBy")
   maxBindingChallenges MaxBindingChallenge[]
   maxConversationLink  MaxConversationLink?
+  privateConversationsCreated PrivateConversation[] @relation("PrivateConversationCreator")
+  privateConversationMemberships PrivateConversationMember[]
+  privateMessages PrivateMessage[] @relation("PrivateMessageSender")
+  privateMessageAttachments PrivateMessageAttachment[] @relation("PrivateAttachmentUploader")
+  privateMessageReactions PrivateMessageReaction[]
 }
 
 model UserRole {
@@ -828,4 +833,80 @@ model MfaLoginChallenge {
   user         User     @relation(fields: [userId], references: [id], onDelete: Restrict)
   @@index([userId, expiresAt])
   @@index([expiresAt, consumedAt])
+}
+
+
+model PrivateConversation {
+  id          String @id @default(cuid())
+  title       String?
+  isGroup     Boolean @default(false)
+  directKey   String? @unique
+  createdById String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  createdBy   User @relation("PrivateConversationCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  members     PrivateConversationMember[]
+  messages    PrivateMessage[]
+  @@index([updatedAt])
+}
+
+model PrivateConversationMember {
+  id             String @id @default(cuid())
+  conversationId String
+  userId         String
+  role           String @default("MEMBER")
+  joinedAt       DateTime @default(now())
+  lastReadAt     DateTime?
+  mutedUntil     DateTime?
+  conversation   PrivateConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  user           User @relation(fields: [userId], references: [id], onDelete: Restrict)
+  @@unique([conversationId, userId])
+  @@index([userId, lastReadAt])
+}
+
+model PrivateMessage {
+  id             String @id @default(cuid())
+  conversationId String
+  senderId       String
+  body           String
+  replyToId      String?
+  createdAt      DateTime @default(now())
+  editedAt       DateTime?
+  deletedAt      DateTime?
+  conversation   PrivateConversation @relation(fields: [conversationId], references: [id], onDelete: Restrict)
+  sender         User @relation("PrivateMessageSender", fields: [senderId], references: [id], onDelete: Restrict)
+  replyTo        PrivateMessage? @relation("PrivateMessageReplies", fields: [replyToId], references: [id], onDelete: Restrict)
+  replies        PrivateMessage[] @relation("PrivateMessageReplies")
+  attachments    PrivateMessageAttachment[]
+  reactions      PrivateMessageReaction[]
+  @@index([conversationId, createdAt])
+  @@index([senderId, createdAt])
+}
+
+model PrivateMessageAttachment {
+  id           String @id @default(cuid())
+  messageId    String
+  uploadedById String
+  fileName     String
+  mimeType     String
+  sizeBytes    Int
+  sha256       String
+  storagePath  String?
+  content      Bytes?
+  createdAt    DateTime @default(now())
+  message      PrivateMessage @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  uploadedBy   User @relation("PrivateAttachmentUploader", fields: [uploadedById], references: [id], onDelete: Restrict)
+  @@index([messageId])
+}
+
+model PrivateMessageReaction {
+  id        String @id @default(cuid())
+  messageId String
+  userId    String
+  emoji     String
+  createdAt DateTime @default(now())
+  message   PrivateMessage @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  user      User @relation(fields: [userId], references: [id], onDelete: Restrict)
+  @@unique([messageId, userId, emoji])
+  @@index([messageId, createdAt])
 }

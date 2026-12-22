@@ -3,7 +3,7 @@ import type { PrismaClient } from '@spk/db';
 import { appendAuditLog } from '@spk/audit';
 import { requirePermission, type AuthenticatedActor } from './authorization.js';
 
-type CallRequest = { kind: 'CHAT' | 'MEETING'; channelSlug?: string; meetingId?: string };
+type CallRequest = { kind: 'CHAT' | 'MEETING'; channelSlug?: string; conversationId?: string; meetingId?: string };
 type CallAccess = { serverUrl: string; token: string; roomName: string; kind: 'CHAT' | 'MEETING'; host: boolean };
 type RecordingResult = { egressId: string; roomName: string };
 
@@ -38,11 +38,21 @@ export async function issueCallAccess(db: PrismaClient, actor: AuthenticatedActo
   let host = false;
   if (input.kind === 'CHAT') {
     requirePermission(actor, 'chat:use');
-    const slug = input.channelSlug ?? 'general';
-    if (!/^[a-z0-9_-]{1,80}$/.test(slug)) throw new Error('INVALID_CHAT_CHANNEL');
-    const channel = await db.chatChannel.findUnique({ where: { slug }, select: { slug: true, allowedRoles: true } });
-    if (!channel || !actor.roles.some((role) => channel.allowedRoles.includes(role))) throw new Error('CHAT_CHANNEL_FORBIDDEN');
-    roomName = roomNameSafe('spk-chat-' + channel.slug);
+    if (input.conversationId) {
+      const membership = await db.privateConversationMember.findUnique({
+        where: { conversationId_userId: { conversationId: input.conversationId, userId: actor.userId } },
+        select: { conversationId: true },
+      });
+      if (!membership) throw new Error('PRIVATE_CHAT_NOT_FOUND');
+      if (!/^[a-zA-Z0-9_-]{1,80}$/.test(input.conversationId)) throw new Error('INVALID_PRIVATE_CHAT');
+      roomName = roomNameSafe('spk-private-' + input.conversationId);
+    } else {
+      const slug = input.channelSlug ?? 'general';
+      if (!/^[a-z0-9_-]{1,80}$/.test(slug)) throw new Error('INVALID_CHAT_CHANNEL');
+      const channel = await db.chatChannel.findUnique({ where: { slug }, select: { slug: true, allowedRoles: true } });
+      if (!channel || !actor.roles.some((role) => channel.allowedRoles.includes(role))) throw new Error('CHAT_CHANNEL_FORBIDDEN');
+      roomName = roomNameSafe('spk-chat-' + channel.slug);
+    }
   } else if (input.kind === 'MEETING') {
     if (!input.meetingId) throw new Error('MEETING_ID_REQUIRED');
     const meeting = await db.meeting.findUnique({ where: { id: input.meetingId }, select: { id: true, livekitRoom: true } });
@@ -54,6 +64,7 @@ export async function issueCallAccess(db: PrismaClient, actor: AuthenticatedActo
     throw new Error('INVALID_CALL_KIND');
   }
   await ensureRoom(db, roomName, ip, actor.userId);
+  if (input.kind === 'CHAT' && input.conversationId) await appendAuditLog(db, { actorId: actor.userId, action: 'PRIVATE_CHAT_CALL_JOINED', entity: 'PrivateConversation', entityId: input.conversationId, meta: { roomName }, ip });
   const token = new AccessToken(config.apiKey, config.apiSecret, { identity: actor.userId, ttl: '20m' });
   token.addGrant({ roomJoin: true, room: roomName, canPublish: true, canSubscribe: true, canPublishData: true, ...(host ? { roomAdmin: true } : {}) });
   if (host && input.kind === 'MEETING') {

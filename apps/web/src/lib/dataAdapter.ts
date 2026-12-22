@@ -22,6 +22,11 @@ export const ATTACHMENT_MIME_BY_EXTENSION: Record<string,string> = {
  gif:'image/gif',bmp:'image/bmp',tif:'image/tiff',tiff:'image/tiff'
 };
 export type AttachmentMetadata = { id:string; fileName:string; mimeType:string; sizeBytes:number; sha256:string; createdAt:string; category?:string };
+export type PrivateChatContact = { id:string; fullName:string };
+export type PrivateChatMember = { id:string; fullName:string; role:string };
+export type PrivateChatConversation = { id:string; title:string|null; displayTitle:string; currentUserId:string; myRole:string; isGroup:boolean; updatedAt:string; members:PrivateChatMember[]; lastMessage:{id:string;body:string;createdAt:string;senderId:string;senderName:string}|null; unreadCount:number };
+export type PrivateChatMessage = { id:string; body:string; createdAt:string; editedAt:string|null; deleted:boolean; editable:boolean; mine:boolean; sender:{id:string;fullName:string}; replyTo:{id:string;body:string;senderName:string}|null; attachments:Array<{id:string;fileName:string;mimeType:string;sizeBytes:number;sha256:string;createdAt:string}>; reactions:Record<string,{count:number;mine:boolean}>; readByCount:number; recipientCount:number };
+
 type StoredAttachment = AttachmentMetadata & { blob?:Blob; contentBase64?:string };
 function bytesToBase64(bytes:Uint8Array):string { let binary=''; for(let i=0;i<bytes.length;i+=0x8000) binary+=String.fromCharCode(...bytes.subarray(i,i+0x8000)); return btoa(binary); }
 function base64ToBlob(value:string,mimeType:string):Blob { const binary=atob(value);const bytes=new Uint8Array(binary.length);for(let i=0;i<binary.length;i++)bytes[i]=binary.charCodeAt(i);return new Blob([bytes],{type:mimeType}); }
@@ -352,6 +357,65 @@ export class DataAdapter {
     const blob=stored.blob??(stored.contentBase64?base64ToBlob(stored.contentBase64,stored.mimeType):null);
     if(!blob) throw new Error('ATTACHMENT_CONTENT_UNAVAILABLE');
     return {fileName:stored.fileName,mimeType:stored.mimeType,blob};
+  }
+  async searchPrivateChatContacts(query:string):Promise<PrivateChatContact[]> {
+    if(this.isStatic) throw new Error('PRIVATE_CHAT_REQUIRES_API_MODE');
+    return this.request<PrivateChatContact[]>('private-chats/contacts?q='+encodeURIComponent(query));
+  }
+  async listPrivateConversations():Promise<PrivateChatConversation[]> {
+    if(this.isStatic) throw new Error('PRIVATE_CHAT_REQUIRES_API_MODE');
+    return this.request<PrivateChatConversation[]>('private-chats');
+  }
+  async createPrivateConversation(userIds:string[],title?:string):Promise<{id:string;existing?:boolean}> {
+    if(this.isStatic) throw new Error('PRIVATE_CHAT_REQUIRES_API_MODE');
+    return this.request('private-chats',{method:'POST',body:JSON.stringify({userIds,title})});
+  }
+  async listPrivateMessages(conversationId:string):Promise<PrivateChatMessage[]> {
+    if(this.isStatic) throw new Error('PRIVATE_CHAT_REQUIRES_API_MODE');
+    return this.request<PrivateChatMessage[]>('private-chats/'+encodeURIComponent(conversationId)+'/messages?take=80');
+  }
+  async sendPrivateMessage(conversationId:string,body:string,file?:File,replyToId?:string|null):Promise<unknown> {
+    if(this.isStatic) throw new Error('PRIVATE_CHAT_REQUIRES_API_MODE');
+    let attachment: {fileName:string;mimeType:string;contentBase64:string}|undefined;
+    if(file){
+      const extension=file.name.split('.').pop()?.toLowerCase()??'';
+      const mimeType=ATTACHMENT_MIME_BY_EXTENSION[extension];
+      const allowed=new Set(['image/jpeg','image/png','image/webp','image/gif','application/pdf','text/plain','application/vnd.openxmlformats-officedocument.wordprocessingml.document','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet']);
+      if(!mimeType||!allowed.has(mimeType))throw new Error('PRIVATE_CHAT_ATTACHMENT_TYPE_INVALID');
+      if(file.type&&file.type!==mimeType)throw new Error('ATTACHMENT_MIME_MISMATCH');
+      if(file.size<=0||file.size>8*1024*1024)throw new Error('PRIVATE_CHAT_ATTACHMENT_SIZE_INVALID');
+      attachment={fileName:file.name,mimeType,contentBase64:bytesToBase64(new Uint8Array(await file.arrayBuffer()))};
+    }
+    return this.request('private-chats/'+encodeURIComponent(conversationId)+'/messages',{method:'POST',body:JSON.stringify({body,replyToId,attachment})});
+  }
+  async editPrivateMessage(conversationId:string,messageId:string,body:string):Promise<unknown> {
+    if(this.isStatic) throw new Error('PRIVATE_CHAT_REQUIRES_API_MODE');
+    return this.request('private-chats/'+encodeURIComponent(conversationId)+'/messages/'+encodeURIComponent(messageId),{method:'PATCH',body:JSON.stringify({body})});
+  }
+  async deletePrivateMessage(conversationId:string,messageId:string):Promise<unknown> {
+    if(this.isStatic) throw new Error('PRIVATE_CHAT_REQUIRES_API_MODE');
+    return this.request('private-chats/'+encodeURIComponent(conversationId)+'/messages/'+encodeURIComponent(messageId),{method:'DELETE'});
+  }
+  async markPrivateConversationRead(conversationId:string):Promise<{lastReadAt:string}> {
+    if(this.isStatic) throw new Error('PRIVATE_CHAT_REQUIRES_API_MODE');
+    return this.request('private-chats/'+encodeURIComponent(conversationId)+'/read',{method:'POST',body:'{}'});
+  }
+  async togglePrivateMessageReaction(conversationId:string,messageId:string,emoji:string):Promise<{emoji:string;active:boolean}> {
+    if(this.isStatic) throw new Error('PRIVATE_CHAT_REQUIRES_API_MODE');
+    return this.request('private-chats/'+encodeURIComponent(conversationId)+'/messages/'+encodeURIComponent(messageId)+'/reactions',{method:'POST',body:JSON.stringify({emoji})});
+  }
+  async downloadPrivateChatAttachment(conversationId:string,attachmentId:string):Promise<{fileName:string;mimeType:string;blob:Blob}> {
+    if(this.isStatic) throw new Error('PRIVATE_CHAT_REQUIRES_API_MODE');
+    const item=await this.request<{fileName:string;mimeType:string;contentBase64:string}>('private-chats/'+encodeURIComponent(conversationId)+'/attachments/'+encodeURIComponent(attachmentId)+'/download');
+    return {fileName:item.fileName,mimeType:item.mimeType,blob:base64ToBlob(item.contentBase64,item.mimeType)};
+  }
+  async addPrivateChatMember(conversationId:string,userId:string):Promise<unknown> {
+    if(this.isStatic) throw new Error('PRIVATE_CHAT_REQUIRES_API_MODE');
+    return this.request('private-chats/'+encodeURIComponent(conversationId)+'/members',{method:'POST',body:JSON.stringify({userId})});
+  }
+  async removePrivateChatMember(conversationId:string,userId:string):Promise<unknown> {
+    if(this.isStatic) throw new Error('PRIVATE_CHAT_REQUIRES_API_MODE');
+    return this.request('private-chats/'+encodeURIComponent(conversationId)+'/members/'+encodeURIComponent(userId),{method:'DELETE'});
   }
   async listForumTopics<T>(): Promise<T[]> {
     if (this.isStatic) return (await readOverlay<T[]>('public-community-forum-v1')) ?? [];
