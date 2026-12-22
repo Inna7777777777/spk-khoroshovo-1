@@ -82,7 +82,7 @@ sha256sum "$BACKUP_DIR/web-dist.tar.gz" "$BACKUP_DIR/database.dump" > "$BACKUP_D
 
 ## Внешнее облачное хранилище резервных копий
 
-Для backup используется отдельный файл `/opt/spk-khoroshovo-1/.env.backup` с правами `0600`; он не хранится в Git. В GitHub Environment `vps` создай/обнови пять secrets и пропиши те же значения в `.env.backup` на VPS: Файл также должен содержать существующие DATABASE_URL, BACKUP_AGE_RECIPIENT, BACKUP_AGE_IDENTITY и, при необходимости, BACKUP_RETENTION_DAYS; синхронизация пяти S3-параметров их не перезаписывает.
+Для backup используется отдельный файл `/opt/spk-khoroshovo-1/.env.backup` с правами `0600`; workflow создаёт его при первом запуске, извлекая `DATABASE_URL` из основного `.env`, и не перезаписывает уже заданные значения. S3-реквизиты выбираются автоматически: сначала `BACKUP_S3_*`, затем существующие `YC_S3_*` secrets и `vars.YC_BUCKET`; ручное дублирование ключей в новые secrets не требуется. Для Yandex по умолчанию используются endpoint `https://storage.yandexcloud.net` и region `ru-central1`. Все объекты резервных копий пишутся в отдельный префикс `db-backups/`, не в корень bucket со статикой. Файл также должен содержать существующие DATABASE_URL, BACKUP_AGE_RECIPIENT, BACKUP_AGE_IDENTITY и, при необходимости, BACKUP_RETENTION_DAYS; синхронизация пяти S3-параметров их не перезаписывает.
 
 | Переменная | Yandex Object Storage |
 |---|---|
