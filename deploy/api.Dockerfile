@@ -1,7 +1,7 @@
 FROM node:22-bookworm-slim
 
 WORKDIR /app
-RUN apt-get update -y && apt-get install -y --no-install-recommends openssl tesseract-ocr tesseract-ocr-rus tesseract-ocr-eng poppler-utils && rm -rf /var/lib/apt/lists/*
+RUN apt-get update -y \\\n && apt-get install -y --no-install-recommends openssl tesseract-ocr tesseract-ocr-rus tesseract-ocr-eng poppler-utils \\\n && tesseract --list-langs | grep -Fxq rus \\\n && tesseract --list-langs | grep -Fxq eng \\\n && command -v pdftoppm >/dev/null \\\n && command -v pdfinfo >/dev/null \\\n && rm -rf /var/lib/apt/lists/*
 RUN corepack enable && corepack prepare pnpm@9.15.0 --activate
 
 COPY . .
