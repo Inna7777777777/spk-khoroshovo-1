@@ -196,7 +196,7 @@ export async function sendMaxAgendaNotification(
         'Content-Type': 'application/json',
         'Idempotency-Key': input.idempotencyKey,
       },
-      body: JSON.stringify({ text: '**' + input.subject + '**\n\n' + input.text }),
+      body: JSON.stringify({ text: '**' + safeSubject + '**\n\n' + safeText }),
       signal: AbortSignal.timeout(10000),
     });
     if (!response.ok) throw new Error('MAX_API_REJECTED:' + response.status);
