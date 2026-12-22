@@ -273,8 +273,10 @@ jobs:
           identity="$(read_env_value BACKUP_AGE_IDENTITY)"
           if [[ -z "$recipient" && -z "$identity" ]]; then
             umask 077
-            age-keygen -o "$identity_file" >/dev/null 2>&1
-            chmod 600 "$identity_file"
+            if [[ ! -s "$identity_file" ]]; then
+              age-keygen -o "$identity_file" >/dev/null 2>&1
+              chmod 600 "$identity_file"
+            fi
             identity="$(cat "$identity_file")"
             recipient="$(age-keygen -y "$identity_file" 2>/dev/null)"
             export GENERATED_AGE_RECIPIENT="$recipient" GENERATED_AGE_IDENTITY="$identity"
