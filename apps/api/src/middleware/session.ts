@@ -46,9 +46,9 @@ function safeEqual(left: Buffer, right: Buffer): boolean {
   return left.length === right.length && timingSafeEqual(left, right);
 }
 
-export function issueSessionToken(userId: string, activeRole: RoleCode, now = Math.floor(Date.now() / 1000)): string {
+export function issueSessionToken(userId: string, activeRole: RoleCode, now = Math.floor(Date.now() / 1000), jti = randomUUID()): string {
   const header = encode({ alg: 'HS256', typ: 'JWT' });
-  const payload = encode({ sub: userId, activeRole, iat: now, exp: now + SESSION_TTL_SECONDS, jti: randomUUID() } satisfies SessionClaims);
+  const payload = encode({ sub: userId, activeRole, iat: now, exp: now + SESSION_TTL_SECONDS, jti } satisfies SessionClaims);
   const unsigned = header + '.' + payload;
   return unsigned + '.' + sign(unsigned).toString('base64url');
 }
@@ -101,7 +101,7 @@ export function refreshSessionCookie(reply: FastifyReply, request: FastifyReques
   const claims = verifySessionToken(token);
   const now = Math.floor(Date.now() / 1000);
   if (claims.exp - now > SESSION_REFRESH_WINDOW_SECONDS) return false;
-  setSessionCookie(reply, issueSessionToken(actor.userId, actor.activeRole, now));
+  setSessionCookie(reply, issueSessionToken(actor.userId, actor.activeRole, now, claims.jti));
   return true;
 }
 
