@@ -37,6 +37,7 @@ import {LANDING_SECTIONS,canEditLandingSection,validateLandingSectionPayload,sav
 import { sendExternalNotification } from './services/notifications.js';
 import { registerIdempotencyHooks } from './services/idempotency.js';
 import { accountantDocumentAccessWhere, auditorDocumentUploadError, documentAccessByIdWhere } from './services/document-access.js';
+import { answerAssistant, assistantProviderStatus } from './services/assistant.js';
 
 async function bcryptHash(value: string, rounds = 12): Promise<string> {
   const mod = await import('bcryptjs');
@@ -2017,6 +2018,17 @@ app.post('/api/meetings/:meetingId/agenda/:agendaItemId/ballots', async (request
   } catch (error) {
     if (error && typeof error === 'object' && 'code' in error && error.code === 'P2002') return reply.code(409).send({ error: 'ONE_MEMBER_ONE_VOTE' });
     throw error;
+  }
+});
+
+app.get('/api/assistant/status', async () => { const providers = assistantProviderStatus(); return { enabled: providers.gigachat || providers.deepseek || providers.alice, providers, privacyMode: 'best-effort-pii-filter' }; });
+app.post('/api/assistant/chat', async (request, reply) => {
+  const input = body<{ provider?: 'auto' | 'gigachat' | 'deepseek' | 'alice'; message?: string; history?: Array<{role:'user'|'assistant';content:string}> }>(request);
+  try { return await answerAssistant(input); }
+  catch (error) {
+    const code = error instanceof Error ? error.message : 'ASSISTANT_ERROR';
+    const status = code === 'ASSISTANT_PERSONAL_DATA_BLOCKED' ? 422 : code.includes('NOT_CONFIGURED') ? 503 : code === 'ASSISTANT_RATE_LIMITED' ? 429 : 400;
+    return reply.code(status).send({ error: code });
   }
 });
 
