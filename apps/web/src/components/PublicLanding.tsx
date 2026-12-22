@@ -301,7 +301,7 @@ export async function loadPublicData(force = false): Promise<LoadedPublicData> {
   const periodPairs = await Promise.all((Object.keys(BUDGET_PERIODS) as BudgetPeriodId[]).map(async periodId => [periodId,{membership:await dataAdapter.getBudgetPeriod('membershipBudget',periodId),target:await dataAdapter.getBudgetPeriod('targetBudget',periodId)}] as const));
   const budgetPeriods = Object.fromEntries(periodPairs) as PublicContent['budgetPeriods'];
   const result: LoadedPublicData = {
-    content: { ...landing, infrastructure, budget, targetBudget, budgetPeriods, accessPoints, messengerLinks: messengers },
+    content: { ...landing, infrastructure, budget, targetBudget, budgetPeriods, accessPoints, messengerLinks: messengers.filter(link => link.id !== 'max' && link.id !== 'whatsapp') },
     announcements:withPaymentAnnouncement(announcements),
     meetings: normaliseMeetings(meetings),
     weather: null,
