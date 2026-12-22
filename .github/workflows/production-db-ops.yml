@@ -1,3 +1,19 @@
+      - name: Check required VPS SSH configuration
+        id: preflight
+        shell: bash
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          VPS_KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          for name in VPS_HOST VPS_USER VPS_SSH_KEY VPS_KNOWN_HOSTS; do
+            test -n "${!name:-}" || { echo "Required Environment vps setting is missing: $name"; exit 1; }
+          done
+          echo "ready=true" >> "$GITHUB_OUTPUT"
+          echo "VPS_SSH_PREFLIGHT_OK operation=encrypted_backup"
+
 name: Production PostgreSQL operations
 
 on:
@@ -354,40 +370,8 @@ jobs:
     environment: vps
     timeout-minutes: 30
     steps:
-      - name: Check database environment configuration (skip safely when incomplete)
+      - name: Check required VPS SSH configuration
         id: preflight
-        shell: bash
-        run: |
-          set -euo pipefail
-          echo "ready=false" >> "$GITHUB_OUTPUT"
-          echo "Local runner path is retired; operation is executed over SSH on the VPS."
-
-      - name: Check out exact SHA-256 commit
-        if: ${{ steps.preflight.outputs.ready == 'true' }}
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          set -euo pipefail
-          git init --object-format=sha256 .
-          git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
-          git fetch --depth=1 origin "${GITHUB_SHA}"
-          git checkout --force FETCH_HEAD
-          test "$(git rev-parse HEAD)" = "${GITHUB_SHA}"
-      - name: Configure private temporary operation directory
-        if: ${{ steps.preflight.outputs.ready == 'true' }}
-        run: |
-          set -euo pipefail
-          install -d -m 700 "$RUNNER_TEMP/spk-production-db-ops"
-          echo "PROD_DB_WORK_DIR=$RUNNER_TEMP/spk-production-db-ops" >> "$GITHUB_ENV"
-      - name: Run read-only production audit
-        if: ${{ steps.preflight.outputs.ready == 'true' }}
-        run: |
-          set -euo pipefail
-          test -n "$DATABASE_URL" || { echo "Environment database secret BACKUP_DATABASE_URL is required"; exit 1; }
-          bash deploy/scripts/production-db-ops.sh audit
-
-      - name: Prepare VPS SSH credentials
-        if: ${{ steps.preflight.outputs.ready == 'true' }}
         shell: bash
         env:
           VPS_HOST: ${{ secrets.VPS_HOST }}
@@ -399,11 +383,8 @@ jobs:
           for name in VPS_HOST VPS_USER VPS_SSH_KEY VPS_KNOWN_HOSTS; do
             test -n "${!name:-}" || { echo "Required Environment vps setting is missing: $name"; exit 1; }
           done
-          install -d -m 700 "$HOME/.ssh"
-          printf '%s\n' "$VPS_SSH_KEY" > "$HOME/.ssh/id_ed25519"
-          chmod 600 "$HOME/.ssh/id_ed25519"
-          printf '%s\n' "$VPS_KNOWN_HOSTS" > "$HOME/.ssh/known_hosts"
-          chmod 600 "$HOME/.ssh/known_hosts"
+          echo "ready=true" >> "$GITHUB_OUTPUT"
+          echo "VPS_SSH_PREFLIGHT_OK operation=read_only_audit"
 
       - name: Check out exact operation script revision
         env:
