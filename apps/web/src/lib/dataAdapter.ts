@@ -31,7 +31,7 @@ export function isValidAccessPointCoordinates(lat: unknown, lon: unknown): lat i
 export type BudgetLine = { id: string; label: string; planRub: number | null; spentRub: number | null; note?: string };
 export type BudgetPeriod = { periodId: BudgetPeriodId; label: string; ownerPlots: number; months: number; lines: BudgetLine[]; yearTotalRub: number; periodTotalRub: number; monthTotalRub: number; perPlotYearRub: number; perPlotPeriodRub: number };
 export const BUDGET_PERIODS: Record<BudgetPeriodId, Omit<BudgetPeriod, 'lines' | 'yearTotalRub' | 'periodTotalRub' | 'monthTotalRub' | 'perPlotYearRub' | 'perPlotPeriodRub'>> = {
-  '2025-2026': { periodId: '2025-2026', label: '2025–2026 гг.', ownerPlots: 273, months: 12 },
+  '2025-2026': { periodId: '2025-2026', label: '2025–2026 гг.', ownerPlots: 267, months: 12 },
   '2026-2027': { periodId: '2026-2027', label: '2026–2027 гг.', ownerPlots: 267, months: 17 },
 };
 export function calculateBudgetPeriod(periodId: BudgetPeriodId, lines: BudgetLine[], annualFallbackRub = 0, periodFallbackRub = 0, ownerPlots = BUDGET_PERIODS[periodId].ownerPlots): BudgetPeriod {
@@ -44,12 +44,12 @@ export function calculateBudgetPeriod(periodId: BudgetPeriodId, lines: BudgetLin
 }
 export type CaptchaProvider = 'hmac'|'smartcaptcha'|'turnstile';
 export type CaptchaChallenge = { provider:CaptchaProvider; question?:string; token?:string; expiresAt?:string; localAnswer?:string; siteKey?:string };
-export type RegistrationInput = { plotNumber:string; phone:string; email:string; password:string; requestedRole:'GARDENER_MEMBER'|'USER_NON_MEMBER'|'BOARD'|'CHAIRMAN'|'AUDITOR'|'ACCOUNTANT'; consentAccepted:boolean; captcha?:{token?:string;answer?:string;response?:string} };
+export type RegistrationInput = { fullName?:string; plotNumber:string; membershipStatus?:'MEMBER'|'NON_MEMBER'; plotRelation?:'OWNER'|'TENANT'|'FAMILY_MEMBER'|'GARDENER'; phone:string; email:string; password:string; requestedRole?:'GARDENER_MEMBER'|'USER_NON_MEMBER'; consentAccepted:boolean; captcha?:{token?:string;answer?:string;response?:string} };
 export type RegistrationResult = { requestId:string; approvalStatus:string; delivery:{email:string;phone:string} };
 export type AdminRoleCode = 'ADMIN'|'CHAIRMAN'|'BOARD'|'ACCOUNTANT'|'AUDITOR'|'GARDENER_MEMBER'|'USER_NON_MEMBER';
 export type AdminUser = {id:string;phone:string;fullName:string;activeRole:AdminRoleCode;roles:AdminRoleCode[];createdAt:string};
 export type AdminUserInput = {phone:string;fullName:string;password?:string;activeRole:AdminRoleCode;roles:AdminRoleCode[]};
-export type RegistrationAdminItem = { id:string; plotNumber:string; requestedRole:string; emailVerifiedAt:string|null; phoneVerifiedAt:string|null; esiaVerifiedAt:string|null; approvalStatus:string; createdAt:string; phone?:string; email?:string; localOnly?:boolean; deliveryStatus?:'local_demo'; phoneCode?:string; emailCode?:string };
+export type RegistrationAdminItem = { id:string; fullName?:string|null; plotNumber:string; membershipStatus?:string; plotRelation?:string; requestedRole:string; emailVerifiedAt:string|null; phoneVerifiedAt:string|null; esiaVerifiedAt:string|null; approvalStatus:string; createdAt:string; phone?:string; email?:string; localOnly?:boolean; deliveryStatus?:'local_demo'; phoneCode?:string; emailCode?:string };
 type RuntimeConfig = { dataSource?: DataMode; apiUrl?: string; captchaProvider?:CaptchaProvider; captchaSiteKey?:string; esiaOptional?:boolean };
 declare global { interface Window { __SPK_RUNTIME_CONFIG__?: RuntimeConfig } }
 let MODE: DataMode = (typeof window !== 'undefined' ? window.__SPK_RUNTIME_CONFIG__?.dataSource : undefined) ?? (import.meta.env.VITE_DATA_SOURCE === 'api' ? 'api' : import.meta.env.VITE_DATA_SOURCE === 'static' ? 'static' : import.meta.env.VITE_USE_API !== 'false' ? 'api' : 'static');
@@ -172,7 +172,7 @@ export class DataAdapter {
     if (!response.ok) {
       const payload = await response.json().catch(() => null) as { error?: string; message?: string } | null;
       if (response.status === 401) {
-        if (relative === 'auth/login') throw new Error(payload?.error ?? payload?.message ?? 'INVALID_CREDENTIALS');
+        if (relative === 'auth/login' || relative === 'auth/mfa/verify') throw new Error(payload?.error ?? payload?.message ?? 'INVALID_CREDENTIALS');
         throw new Error('SESSION_EXPIRED');
       }
       if (response.status === 403) throw new Error('ACCESS_DENIED');
@@ -208,7 +208,7 @@ export class DataAdapter {
   }
   async saveLocalRegistration(input:RegistrationInput):Promise<{requestId:string;phoneCode:string;emailCode:string}>{
     if(!this.isStatic)throw new Error('LOCAL_REGISTRATION_ONLY_IN_STATIC_MODE');
-    return localRegistrationStore.save(input);
+    return localRegistrationStore.save({...input,requestedRole:input.requestedRole??'USER_NON_MEMBER'});
   }
   async verifyLocalRegistration(requestId:string,channel:'phone'|'email',code:string):Promise<boolean>{
     return this.isStatic ? localRegistrationStore.verify(requestId,channel,code) : false;

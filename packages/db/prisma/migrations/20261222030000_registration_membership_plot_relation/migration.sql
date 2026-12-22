@@ -1,0 +1,3 @@
+ALTER TABLE "RegistrationRequest"
+  ADD COLUMN "membershipStatus" TEXT NOT NULL DEFAULT 'UNKNOWN',
+  ADD COLUMN "plotRelation" TEXT NOT NULL DEFAULT 'UNKNOWN';

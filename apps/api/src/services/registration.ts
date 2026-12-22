@@ -2,7 +2,7 @@ import { createHash, randomInt } from 'node:crypto';
 import bcrypt from 'bcryptjs';
 import type { PrismaClient } from '@spk/db';
 import { appendAuditLog } from '@spk/audit';
-import { ROLE_CODES, type RoleCode } from '@spk/permissions';
+import type { RoleCode } from '@spk/permissions';
 import { requirePermission, type AuthenticatedActor } from './authorization.js';
 import { sendExternalNotification } from './notifications.js';
 
@@ -39,13 +39,13 @@ async function deliverPhone(to: string, code: string): Promise<DeliveryStatus> {
 
 export async function createRegistration(
   db: PrismaClient,
-  input: { plotNumber?: string; phone?: string; email?: string; password?: string; requestedRole?: string; consentAccepted?: boolean },
+  input: { fullName?: string; plotNumber?: string; membershipStatus?: string; plotRelation?: string; phone?: string; email?: string; password?: string; requestedRole?: string; consentAccepted?: boolean },
   ip?: string,
   runtime: RegistrationRuntime = {},
 ) {
-  const plotNumber = input.plotNumber?.trim() ?? '', phone = input.phone?.trim() ?? '', email = input.email?.trim().toLowerCase() ?? '', requestedRole = input.requestedRole as RoleCode;
+  const fullName = input.fullName?.trim().replace(/\s+/g, ' ') ?? '', plotNumber = input.plotNumber?.trim() ?? '', membershipStatus = input.membershipStatus ?? 'UNKNOWN', plotRelation = input.plotRelation ?? 'UNKNOWN', phone = input.phone?.trim() ?? '', email = input.email?.trim().toLowerCase() ?? '', requestedRole: RoleCode = 'USER_NON_MEMBER';
   if (input.consentAccepted !== true) throw new Error('PDN_CONSENT_REQUIRED');
-  if (!plotNumber || plotNumber.length > 32 || !phonePattern.test(phone) || !emailPattern.test(email) || email.length > 254 || !input.password || input.password.length < 12 || input.password.length > 128 || !ROLE_CODES.includes(requestedRole)) throw new Error('REGISTRATION_INPUT_INVALID');
+  if (!fullName || fullName.length < 5 || fullName.length > 160 || !/^[\p{L}][\p{L}\s.'’-]+$/u.test(fullName) || !plotNumber || plotNumber.length > 32 || !['MEMBER','NON_MEMBER'].includes(membershipStatus) || !['OWNER','TENANT','FAMILY_MEMBER','GARDENER'].includes(plotRelation) || !phonePattern.test(phone) || !emailPattern.test(email) || email.length > 254 || !input.password || input.password.length < 12 || input.password.length > 128) throw new Error('REGISTRATION_INPUT_INVALID');
   if (!selfAssignable.has(requestedRole)) throw new Error('REGISTRATION_ROLE_NOT_SELF_ASSIGNABLE');
   const plot = await db.plot.findUnique({ where: { plotNumber }, select: { id: true } });
   if (!plot) throw new Error('REGISTRATION_PLOT_NOT_FOUND');
@@ -55,7 +55,7 @@ export async function createRegistration(
   const passwordHash = await bcrypt.hash(input.password, 12);
   const acceptedAt = (runtime.now ?? (() => new Date()))();
   const request = await db.$transaction(async tx => {
-    const created = await tx.registrationRequest.create({ data: { plotNumber, phone, email, passwordHash, requestedRole, consentAcceptedAt: acceptedAt, consentPolicyVersion: PDN_POLICY_VERSION, consentSource: 'registration' } });
+    const created = await tx.registrationRequest.create({ data: { fullName, plotNumber, membershipStatus, plotRelation, phone, email, passwordHash, requestedRole, consentAcceptedAt: acceptedAt, consentPolicyVersion: PDN_POLICY_VERSION, consentSource: 'registration' } });
     await appendAuditLog(tx, { action: 'PDN_CONSENT_GRANTED', entity: 'RegistrationRequest', entityId: created.id, meta: { policyVersion: PDN_POLICY_VERSION, source: 'registration' }, ip });
     return created;
   });
@@ -67,7 +67,7 @@ export async function createRegistration(
     (runtime.deliverEmail ?? deliverEmail)(email, emailCode),
     (runtime.deliverPhone ?? deliverPhone)(phone, phoneCode),
   ]);
-  await appendAuditLog(db, { action: 'AUTH_REGISTRATION_REQUESTED', entity: 'RegistrationRequest', entityId: request.id, meta: { requestedRole, emailDelivery, phoneDelivery }, ip });
+  await appendAuditLog(db, { action: 'AUTH_REGISTRATION_REQUESTED', entity: 'RegistrationRequest', entityId: request.id, meta: { requestedRole, membershipStatus, plotRelation, emailDelivery, phoneDelivery }, ip });
   await sendExternalNotification({ event: 'registration.submitted', entityId: request.id, summary: 'Поступила новая заявка на регистрацию; требуется проверка администратором.' });
   // Verification codes are deliberately never included in the public API result.
   return { requestId: request.id, approvalStatus: 'pending_approval' as const, delivery: { email: emailDelivery, phone: phoneDelivery } };
@@ -94,7 +94,7 @@ export async function verifyRegistrationContact(db: PrismaClient, input: { reque
 
 export async function listRegistrationRequests(db: PrismaClient, actor: AuthenticatedActor) {
   requirePermission(actor, 'users:manage');
-  return db.registrationRequest.findMany({ orderBy: { createdAt: 'desc' }, take: 200, select: { id: true, plotNumber: true, phone: true, email: true, requestedRole: true, emailVerifiedAt: true, phoneVerifiedAt: true, esiaVerifiedAt: true, approvalStatus: true, createdAt: true } });
+  return db.registrationRequest.findMany({ orderBy: { createdAt: 'desc' }, take: 200, select: { id: true, fullName: true, plotNumber: true, membershipStatus: true, plotRelation: true, phone: true, email: true, requestedRole: true, emailVerifiedAt: true, phoneVerifiedAt: true, esiaVerifiedAt: true, approvalStatus: true, createdAt: true } });
 }
 
 export async function decideRegistration(db: PrismaClient, actor: AuthenticatedActor, requestId: string, decision: 'approve'|'reject', ip?: string) {
@@ -110,7 +110,7 @@ export async function decideRegistration(db: PrismaClient, actor: AuthenticatedA
     const role: RoleCode = 'USER_NON_MEMBER';
     const user = await db.$transaction(async tx => {
       const plot = await tx.plot.findUnique({where:{plotNumber:request.plotNumber},select:{id:true,ownerPhone:true,ownerFullName:true,ownerUserId:true}});
-      const created = await tx.user.create({ data: { email: request.email, phone: request.phone, fullName: plot?.ownerPhone===request.phone&&plot.ownerFullName?.trim()?plot.ownerFullName:`Участник участка ${request.plotNumber}`, passwordHash: request.passwordHash, activeRole: role, consentAcceptedAt: request.consentAcceptedAt, consentPolicyVersion: request.consentPolicyVersion, consentSource: request.consentSource } });
+      const created = await tx.user.create({ data: { email: request.email, phone: request.phone, fullName: request.fullName?.trim() || (plot?.ownerPhone===request.phone&&plot.ownerFullName?.trim()?plot.ownerFullName:`Участник участка ${request.plotNumber}`), passwordHash: request.passwordHash, activeRole: role, consentAcceptedAt: request.consentAcceptedAt, consentPolicyVersion: request.consentPolicyVersion, consentSource: request.consentSource } });
       if(plot&&plot.ownerPhone===request.phone&&!plot.ownerUserId){
         await tx.plot.update({where:{id:plot.id},data:{ownerUserId:created.id}});
         const activeTenure=await tx.plotTenure.findFirst({where:{plotId:plot.id,validTo:null},select:{id:true}});

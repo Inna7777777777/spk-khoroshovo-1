@@ -24,6 +24,7 @@ import { createAppeal, listMyAppeals, listAppealsInbox, getAppeal, replyToAppeal
 import { createPaymentReceipt, confirmManualPayment, applyAcquiringWebhook, importRshb1CClientBankExchange, configureAcquiringProvider } from './services/receipts.js';
 import { createAcquiringProvider } from './services/acquiring/index.js';
 import { createVotingReceipt } from './services/voting-receipts.js';
+import { mfaStatus, beginMfaSetup, confirmMfaSetup, disableMfa, createMfaLoginChallenge, verifyMfaLoginChallenge } from './services/mfa.js';
 import { queueMeetingAgendaNotice, generateMeetingProtocolDraft, deliverAgendaNotice, type AgendaNoticeQueue } from './services/meeting-docs.js';
 import { handleMaxWebhook, createMaxBindingChallenge, configureMaxConversationLinkStore } from './services/max-notifier.js';
 import { getPublicMessengerBotConfig } from './services/messengers.js';
@@ -177,7 +178,7 @@ app.addHook('onRequest', async (request, reply) => {
   }
 });
 
-const publicPaths = new Set(['/api/public/landing','/api/forum/topics','/api/public/guest-chat/messages','/api/health','/api/ready','/health', '/ready', '/api/auth/login', '/api/auth/register', '/api/auth/verify-contact', '/api/auth/captcha', '/api/auth/logout', '/api/auth/esia/status', '/api/auth/esia/start', '/api/auth/esia/callback', '/api/integrations/max/webhook', '/api/payments/mock/checkout', '/api/payments/mock/complete', '/api/payments/provider/webhook']);
+const publicPaths = new Set(['/api/public/landing','/api/weather','/api/forum/topics','/api/public/guest-chat/messages','/api/health','/api/ready','/health', '/ready', '/api/auth/login', '/api/auth/mfa/verify', '/api/auth/register', '/api/auth/verify-contact', '/api/auth/captcha', '/api/auth/logout', '/api/auth/esia/status', '/api/auth/esia/start', '/api/auth/esia/callback', '/api/integrations/max/webhook', '/api/payments/mock/checkout', '/api/payments/mock/complete', '/api/payments/provider/webhook']);
 app.addHook('preHandler', async (request, reply) => {
   if (publicPaths.has(request.url.split('?')[0] ?? '')) return;
   try { request.actor = await authenticateSession(prisma, request); }
@@ -196,6 +197,7 @@ const IDEMPOTENT_MUTATION_PATHS = [
   /^\/api\/privacy\/staff-acknowledgements$/,
   /^\/api\/privacy\/own-data-consent$/,
   /^\/api\/privacy\/own-data-consent\/withdraw$/,
+  /^\/api\/documents\/upload$/,
 ] as const;
 registerIdempotencyHooks(app, prisma, IDEMPOTENT_MUTATION_PATHS);
 
@@ -237,7 +239,7 @@ app.get('/api/auth/captcha', async (request, reply) => {
 });
 
 app.post('/api/auth/register', async (request, reply) => {
-  const input = body<{ plotNumber?: string; phone?: string; email?: string; password?: string; requestedRole?: string; consentAccepted?: boolean; captcha?: { token?: string; answer?: string; response?: string } }>(request);
+  const input = body<{ fullName?: string; plotNumber?: string; membershipStatus?: string; plotRelation?: string; phone?: string; email?: string; password?: string; requestedRole?: string; consentAccepted?: boolean; captcha?: { token?: string; answer?: string; response?: string } }>(request);
   try {
     if (input.consentAccepted !== true) return reply.code(422).send({ error: 'PDN_CONSENT_REQUIRED', message: 'Для регистрации необходимо согласие на обработку персональных данных.' });
     try { if (!await verifyCaptcha(input.captcha ?? {}, request.ip)) return reply.code(400).send({ error: 'CAPTCHA_INVALID' }); }
@@ -828,18 +830,57 @@ app.post('/api/auth/login', async (request, reply) => {
   if ((input.captcha || process.env.SMARTCAPTCHA_SERVER_KEY || process.env.TURNSTILE_SECRET_KEY) && !await verifyCaptcha(input.captcha ?? {}, request.ip)) return reply.code(400).send({ error: 'CAPTCHA_INVALID' });
   if (!input.login || !input.password) return reply.code(400).send({ error: 'LOGIN_AND_PASSWORD_REQUIRED' });
   const user = await prisma.user.findFirst({
-    where: { OR: [{ email: input.login }, { phone: input.login }] },
-    select: { id: true, passwordHash: true, activeRole: true, roles: { select: { role: true }, orderBy: { assignedAt: 'asc' } } },
+    where: { OR: [{ email: input.login.trim().toLowerCase() }, { phone: input.login.trim() }] },
+    select: { id: true, passwordHash: true, activeRole: true, totpEnabled: true, roles: { select: { role: true }, orderBy: { assignedAt: 'asc' } } },
   });
   if (!user || !user.roles.length || !(await validateLoginPassword(input.password, user.passwordHash))) {
     return reply.code(401).send({ error: 'INVALID_CREDENTIALS' });
   }
   const roles = user.roles.map((item) => item.role);
   const activeRole = roles.includes(user.activeRole) ? user.activeRole : roles[0]!;
+  if (user.totpEnabled) {
+    const challengeToken = await createMfaLoginChallenge(prisma, user.id);
+    await appendAuditLog(prisma, { actorId: user.id, action: 'MFA_LOGIN_CHALLENGE_ISSUED', entity: 'User', entityId: user.id, ip: request.ip });
+    return { mfaRequired: true, challengeToken, expiresInSeconds: 300 };
+  }
   if (activeRole !== user.activeRole) await prisma.user.update({ where: { id: user.id }, data: { activeRole } });
   setSessionCookie(reply, issueSessionToken(user.id, activeRole));
   await appendAuditLog(prisma, { actorId: user.id, action: 'AUTH_LOGIN', entity: 'User', entityId: user.id, ip: request.ip });
   return { userId: user.id, assignedRoles: roles, activeRole };
+});
+
+app.post('/api/auth/mfa/verify', async (request, reply) => {
+  const input = body<{ challengeToken?: string; code?: string }>(request);
+  try {
+    const result = await verifyMfaLoginChallenge(prisma, input.challengeToken ?? '', input.code ?? '', request.ip);
+    if (!result.roles.length) return reply.code(401).send({ error: 'INVALID_CREDENTIALS' });
+    const activeRole = result.roles.includes(result.activeRole) ? result.activeRole : result.roles[0]!;
+    setSessionCookie(reply, issueSessionToken(result.userId, activeRole));
+    await appendAuditLog(prisma, { actorId: result.userId, action: 'AUTH_LOGIN', entity: 'User', entityId: result.userId, meta: { mfa: true }, ip: request.ip });
+    return { userId: result.userId, assignedRoles: result.roles, activeRole };
+  } catch (error) {
+    return reply.code(401).send({ error: error instanceof Error ? error.message : 'MFA_VERIFICATION_FAILED' });
+  }
+});
+
+app.get('/api/auth/mfa/status', async (request) => mfaStatus(prisma, actor(request).userId));
+app.post('/api/auth/mfa/setup', async (request, reply) => {
+  const input = body<{ password?: string }>(request);
+  try { return await beginMfaSetup(prisma, actor(request).userId, input.password ?? ''); }
+  catch (error) {
+    const message = error instanceof Error ? error.message : 'MFA_SETUP_FAILED';
+    return reply.code(message === 'MFA_ENCRYPTION_KEY_MISSING_OR_INVALID' ? 503 : 400).send({ error: message });
+  }
+});
+app.post('/api/auth/mfa/confirm', async (request, reply) => {
+  const input = body<{ code?: string }>(request);
+  try { return await confirmMfaSetup(prisma, actor(request).userId, input.code ?? '', request.ip); }
+  catch (error) { return reply.code(400).send({ error: error instanceof Error ? error.message : 'MFA_CONFIRM_FAILED' }); }
+});
+app.post('/api/auth/mfa/disable', async (request, reply) => {
+  const input = body<{ password?: string; code?: string }>(request);
+  try { return await disableMfa(prisma, actor(request).userId, input.password ?? '', input.code ?? '', request.ip); }
+  catch (error) { return reply.code(400).send({ error: error instanceof Error ? error.message : 'MFA_DISABLE_FAILED' }); }
 });
 
 app.post('/api/auth/logout', async (request, reply) => {
@@ -876,6 +917,8 @@ app.get('/api/auth/esia/callback', async (request, reply) => {
   }
   try {
     const linked = await completeEsiaLogin(prisma, { code: query.code, state: query.state, ip: request.ip });
+    const linkedUser = await prisma.user.findUnique({ where: { id: linked.userId }, select: { totpEnabled: true } });
+    if (linkedUser?.totpEnabled) return reply.code(401).send({ error: 'MFA_REQUIRED_USE_PASSWORD_LOGIN' });
     const activeRole = linked.roles[0]!;
     await prisma.user.update({ where: { id: linked.userId }, data: { activeRole } });
     setSessionCookie(reply, issueSessionToken(linked.userId, activeRole));
@@ -1116,7 +1159,10 @@ const DOCUMENT_STATUSES = ['DRAFT','IN_REVIEW','APPROVED','SIGNED','ARCHIVED'];
 async function documentAccessWhere(current: ReturnType<typeof actor>): Promise<Record<string, unknown>> {
   const roles = current.roles;
   if (roles.includes('ADMIN')) return {};
-  if (roles.includes('CHAIRMAN') || roles.includes('BOARD')) return { visibleRoles: { hasSome: roles } };
+  if (roles.includes('CHAIRMAN') || roles.includes('BOARD')) return { OR: [
+    { visibleRoles: { hasSome: roles } },
+    { category: { in: PERSONAL_DOCUMENT_CATEGORIES }, ownerUserId: current.userId, workflowStatus: { in: [...PUBLIC_DOCUMENT_STATUSES, 'DRAFT', 'IN_REVIEW'] } },
+  ] };
   if (roles.includes('AUDITOR')) return { category: { in: AUDIT_DOCUMENT_CATEGORIES } };
   if (roles.includes('ACCOUNTANT')) return accountantDocumentAccessWhere();
   const [tenures, ownedPlots] = await Promise.all([
@@ -1130,17 +1176,15 @@ async function documentAccessWhere(current: ReturnType<typeof actor>): Promise<R
   const ownPrivate = {
     category: { in: PERSONAL_DOCUMENT_CATEGORIES },
     OR: [
-      { ownerUserId: current.userId },
-      ...(ownPlots.length ? [{ ownerUserId: null, plotNumber: { in: ownPlots } }] : []),
+      { ownerUserId: current.userId, workflowStatus: { in: [...PUBLIC_DOCUMENT_STATUSES, 'DRAFT', 'IN_REVIEW'] } },
+      ...(ownPlots.length ? [{ ownerUserId: null, plotNumber: { in: ownPlots }, workflowStatus: { in: PUBLIC_DOCUMENT_STATUSES } }] : []),
     ],
-    workflowStatus: { in: PUBLIC_DOCUMENT_STATUSES },
   };
   return {
     AND: [
-      { workflowStatus: { in: PUBLIC_DOCUMENT_STATUSES } },
       {
         OR: [
-          { AND: [{ category: { notIn: PERSONAL_DOCUMENT_CATEGORIES } }, { visibleRoles: { has: 'GARDENER_MEMBER' } }] },
+          { AND: [{ workflowStatus: { in: PUBLIC_DOCUMENT_STATUSES } }, { category: { notIn: PERSONAL_DOCUMENT_CATEGORIES } }, { visibleRoles: { has: 'GARDENER_MEMBER' } }] },
           ownPrivate,
         ],
       },
@@ -1181,13 +1225,16 @@ app.post('/api/documents/upload', async (request, reply) => {
   const current = actor(request);
   const input = body<{ title: string; category: string; fileName: string; mimeType: string; contentBase64: string; documentId?: string; visibleRoles?: string[]; documentYear?: number; plotNumber?: string; ownerUserId?: string }>(request);
   const auditorUpload = current.roles.includes('AUDITOR') && !canManageDocuments(current);
+  const selfApplicationUpload = input.category === 'APPLICATION' && !canManageDocuments(current) &&
+    (current.roles.includes('USER_NON_MEMBER') || current.roles.includes('GARDENER_MEMBER'));
   if (auditorUpload) requirePermission(current, 'revision:upload_act');
-  else requirePermission(current, 'docs:write');
+  else if (!selfApplicationUpload) requirePermission(current, 'docs:write');
   if (auditorUpload) {
     const restriction = auditorDocumentUploadError(input.category, input.documentId);
     if (restriction) return reply.code(403).send({ error: restriction });
   }
-  if (!canManageDocuments(current) && !auditorUpload) return reply.code(403).send({ error: 'FORBIDDEN:documents_write' });
+  if (!canManageDocuments(current) && !auditorUpload && !selfApplicationUpload) return reply.code(403).send({ error: 'FORBIDDEN:documents_write' });
+  if (selfApplicationUpload && (input.documentId || (input.ownerUserId && input.ownerUserId !== current.userId))) return reply.code(403).send({ error: 'APPLICATION_DOCUMENT_OWNER_MISMATCH' });
   const fileName = input.fileName?.split(/[\\/]/).pop()?.trim() ?? '';
   const ext = fileName.split('.').pop()?.toLowerCase() ?? '';
   const mimeByExt: Record<string, string> = { pdf: 'application/pdf', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', doc: 'application/msword', xls: 'application/vnd.ms-excel' };
@@ -1199,11 +1246,11 @@ app.post('/api/documents/upload', async (request, reply) => {
   if (!DOCUMENT_CATEGORIES.includes(input.category)) return reply.code(400).send({ error: 'DOCUMENT_CATEGORY_INVALID' });
   if (input.documentYear !== undefined && (!Number.isInteger(input.documentYear) || input.documentYear < 1900 || input.documentYear > 2200)) return reply.code(400).send({ error: 'DOCUMENT_YEAR_INVALID' });
   const plotNumber = input.plotNumber?.trim() || null;
-  const ownerUserId = input.ownerUserId?.trim() || null;
+  const ownerUserId = selfApplicationUpload ? current.userId : (input.ownerUserId?.trim() || null);
   if ((plotNumber || ownerUserId) && !PERSONAL_DOCUMENT_CATEGORIES.includes(input.category)) return reply.code(400).send({ error: 'OWNERSHIP_FIELDS_NOT_ALLOWED_FOR_CATEGORY' });
   if (ownerUserId && !await prisma.user.findUnique({ where: { id: ownerUserId }, select: { id: true } })) return reply.code(400).send({ error: 'DOCUMENT_OWNER_NOT_FOUND' });
   if (plotNumber && !await prisma.plot.findUnique({ where: { plotNumber }, select: { id: true } })) return reply.code(400).send({ error: 'DOCUMENT_PLOT_NOT_FOUND' });
-  if (ownerUserId && plotNumber && !await prisma.plotTenure.findFirst({ where: { userId: ownerUserId, plot: { plotNumber }, OR: [{ validTo: null }, { validTo: { gt: new Date() } }] }, select: { id: true } })) return reply.code(400).send({ error: 'DOCUMENT_OWNER_PLOT_MISMATCH' });
+  if (ownerUserId && plotNumber && !selfApplicationUpload && !await prisma.plotTenure.findFirst({ where: { userId: ownerUserId, plot: { plotNumber }, OR: [{ validTo: null }, { validTo: { gt: new Date() } }] }, select: { id: true } })) return reply.code(400).send({ error: 'DOCUMENT_OWNER_PLOT_MISMATCH' });
   const textPrefix = bytes.subarray(0, Math.min(bytes.length, 8192)).toString('utf8').replace(/^\uFEFF/, '').trimStart();
   if ((bytes[0] === 0x4d && bytes[1] === 0x5a) || textPrefix.startsWith('#!') || /^<(?:!doctype\s+html|html\b|script\b|svg\b)/i.test(textPrefix)) return reply.code(400).send({ error: 'DOCUMENT_CONTENT_NOT_ALLOWED' });
   const sha256 = createHash('sha256').update(bytes).digest('hex');
@@ -1218,7 +1265,7 @@ app.post('/api/documents/upload', async (request, reply) => {
         : await tx.document.create({ data: {
             title: input.title.trim(), category: input.category as never, workflowStatus: 'DRAFT',
             documentYear: input.documentYear ?? new Date().getFullYear(), plotNumber, ownerUserId,
-            visibleRoles: visibleRoles.length ? visibleRoles : [...current.roles],
+            visibleRoles: selfApplicationUpload ? [] : (visibleRoles.length ? visibleRoles : [...current.roles]),
             searchText: input.title.trim() + ' ' + fileName + ' ' + (plotNumber ?? ''),
           } });
       if (!document) throw new Error('DOCUMENT_NOT_FOUND');

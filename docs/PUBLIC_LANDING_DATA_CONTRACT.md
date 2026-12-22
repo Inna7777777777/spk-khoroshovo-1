@@ -1,0 +1,51 @@
+# Public landing data contract
+
+The public homepage uses an explicit hybrid contract. It is not a demo mode.
+
+## Source of truth
+
+- `GET /api/public/landing` supplies live database-backed public sections, weather, upcoming meetings, plot statistics and configured public messenger endpoints.
+- `apps/web/public/data/landing.json` supplies stable public organization/legal/territory metadata and the published historical accounting note. It is a static reference layer, not a replacement for live budget or meeting data.
+- Public editable sections (including membership budget, target budget, announcements, access points, infrastructure and documents) are loaded from the API-backed `publicLandingSection` records. Missing budget sections mean empty arrays and the homepage must show the premium “not published” state.
+- Meetings displayed as upcoming meetings must originate from actual future `prisma.meeting` records. An empty query must remain an honest empty-state; seasonal help/calendar information is not a scheduled meeting.
+- Plot baseline is 283 total, 267 with rights and 16 without confirmed rights. The API also reports `registryComplete`; do not imply the full private register is complete while it is false.
+
+## Production build mode
+
+The VPS web image uses `deploy/web.Dockerfile` defaults:
+- `VITE_BASE_PATH=/`
+- `VITE_USE_API=true`
+- `VITE_DATA_SOURCE=api`
+- `VITE_API_URL=/api`
+
+The dual-deployment workflow explicitly sets the same values for its same-origin build. GitHub Pages is a separate static preview and must not be treated as the production portal.
+
+In API mode, failure of `/api/public/landing` is surfaced as a page loading error. The frontend must not silently replace failed production API data with stale static JSON. Static JSON fallback is reserved for an explicitly static build.
+
+## Budget semantics
+
+- An absent or unpublished budget is represented by an empty-state, not invented rows or totals.
+- `planRub: null` and `spentRub: null` remain unknown; neither is rendered as zero.
+- A displayed execution percentage requires numeric plan and fact values and a positive plan.
+- Budget CSV/JSON/print actions operate only on the rows currently loaded from the selected published period.
+
+## Smoke checks before a release
+
+Run from the repository root after building the production web image:
+
+```bash
+pnpm install --frozen-lockfile
+pnpm --filter @spk/web build
+pnpm --filter @spk/api build
+curl -fsS https://YOUR_HOST/ >/dev/null
+curl -fsS https://YOUR_HOST/health
+curl -fsS https://YOUR_HOST/ready
+curl -fsS https://YOUR_HOST/api/ready
+curl -fsS https://YOUR_HOST/api/public/landing
+curl -sS -o /dev/null -w '%{http_code}\n' https://YOUR_HOST/images/logo-khoroshovo-1-256.webp
+curl -sS -o /dev/null -w '%{http_code}\n' https://YOUR_HOST/images/territory-plan-800.webp
+```
+
+Then verify in a browser: public landing, `#budget`, `#meetings`, login, `/api/auth/me` after login and after refresh, and permission-denied behavior for a role without the relevant permission. Never use a real user's password in CI or logs.
+
+Production database role setup and migrations remain separate protected operations requiring backup/restore verification and explicit authorization.

@@ -329,7 +329,7 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
   const [meetings, setMeetings] = useState<PublicMeeting[]>(initialData?.meetings ?? []);
   const [plotStats, setPlotStats] = useState<LoadedPublicData['plotStats']>(initialData?.plotStats ?? null);
   const [budgetMode, setBudgetMode] = useState<'membership' | 'target'>('membership');
-  const [budgetPeriodId, setBudgetPeriodId] = useState<BudgetPeriodId>('2025-2026');
+  const [budgetPeriodId, setBudgetPeriodId] = useState<BudgetPeriodId>('2026-2027');
   const [budgetQuery, setBudgetQuery] = useState('');
   const [budgetSort, setBudgetSort] = useState<'label' | 'plan'>('label');
   const [selectedPoint, setSelectedPoint] = useState(-1);
@@ -481,7 +481,8 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
   const savedBudgetPeriod = content?.budgetPeriods?.[budgetPeriodId];
   const budgetLines = (budgetMode === 'membership' ? savedBudgetPeriod?.membership?.lines : savedBudgetPeriod?.target?.lines) ?? [];
   const displayedBudgetLines = useMemo(() => budgetLines.filter(item => (item.label + ' ' + (item.note ?? '')).toLocaleLowerCase('ru-RU').includes(budgetQuery.trim().toLocaleLowerCase('ru-RU'))).sort((a,b) => budgetSort === 'label' ? a.label.localeCompare(b.label,'ru') : (b.planRub ?? -1) - (a.planRub ?? -1)), [budgetLines,budgetQuery,budgetSort]);
-  const budgetPeriodTotal = budgetLines.length ? budgetLines.reduce((sum,line)=>sum+(Number(line.planRub)||0),0) : null;
+  const hasPublishedPlanAmounts = budgetLines.some(line => typeof line.planRub === 'number' && Number.isFinite(line.planRub));
+  const budgetPeriodTotal = hasPublishedPlanAmounts ? budgetLines.reduce((sum,line)=>sum+(typeof line.planRub === 'number' && Number.isFinite(line.planRub) ? line.planRub : 0),0) : null;
   const budgetYearTotal = budgetPeriodTotal === null ? null : budgetPeriodId === '2026-2027' ? budgetPeriodTotal * 12 / 17 : budgetPeriodTotal;
   const exportBudget = (format: 'csv' | 'json') => {
     const title = budgetMode === 'membership' ? 'Смета по членским взносам' : 'Смета по целевым взносам';
@@ -574,13 +575,13 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
 
     <section className="public-section public-reveal" id="open-info">
       <div className="public-section-heading"><div><Text className="public-eyebrow">ЖИЗНЬ КООПЕРАТИВА</Text><Title level={2}>Что происходит</Title></div><Text type="secondary">Публичные сведения и полезные обновления</Text></div>
-      <div className="public-open-info-stack">      <Card className="public-info-card" title={<><SafetyCertificateOutlined /> Технический администратор платформы</>}>
-        <Paragraph>Технического администратора информационной системы избирает Общее собрание членов СПК отдельным решением и на установленный срок. Он получает полный доступ ко всем кабинетам и документам для технического сопровождения и контроля данных. Председатель не назначает и не снимает администратора единолично.</Paragraph>
-        <Paragraph>Администратор действует в пределах поручения Общего собрания: технические права не дают ему права подменять решения собрания, утверждать сметы или распоряжаться средствами кооператива.</Paragraph>
-        <Text type="secondary">Порядок назначения должен быть закреплён отдельным решением Общего собрания и проверен по действующей редакции Устава.</Text>
-      </Card>
-
-        <Card className="public-info-card public-infrastructure-card" title={<><ThunderboltOutlined /> Инфраструктура</>}>
+      <div className="public-open-info-stack">
+        <Card className="public-info-card public-legal-details" title={<><SafetyCertificateOutlined /> Сведения о кооперативе · ЕГРЮЛ</>}>
+          <div className="public-status-row"><div><strong>САДОВОДЧЕСКИЙ ПОТРЕБИТЕЛЬСКИЙ КООПЕРАТИВ «ХОРОШОВО-1»</strong><p>Полное наименование юридического лица</p></div></div>
+          <div className="public-status-row"><div><strong>ИНН 7720352009</strong><p>КПП 772401001 · ОГРН 1167746829579</p></div></div>
+          <p className="public-source-note">Для проверки актуального статуса и получения электронной выписки используй официальный сервис ФНС России.</p>
+          <a href="https://egrul.nalog.ru/index.html?inn=7720352009" target="_blank" rel="noreferrer">Проверить сведения и получить выписку из ЕГРЮЛ на сайте ФНС</a>
+        </Card>        <Card className="public-info-card public-infrastructure-card" title={<><ThunderboltOutlined /> Инфраструктура</>}>
           {content.infrastructure.map(item => <div className="public-status-row" key={item.id}>
             <div><strong>{item.title}</strong><p>{item.detail}</p></div>
             <span className="public-evidence-label">По опубликованным материалам: {item.stateLabel}</span>
