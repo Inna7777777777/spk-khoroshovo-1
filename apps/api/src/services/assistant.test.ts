@@ -6,12 +6,22 @@ const saved = {
   ollamaEnabled: process.env.OLLAMA_ENABLED,
   ollamaUrl: process.env.OLLAMA_BASE_URL,
   ollamaModel: process.env.OLLAMA_MODEL,
+  gigachatKey: process.env.GIGACHAT_AUTH_KEY,
+  deepseekKey: process.env.DEEPSEEK_API_KEY,
+  yandexKey: process.env.YANDEX_AI_API_KEY,
+  yandexFolder: process.env.YANDEX_FOLDER_ID,
+  defaultProvider: process.env.ASSISTANT_DEFAULT_PROVIDER,
   fetch: globalThis.fetch,
 };
 afterEach(() => {
   if (saved.ollamaEnabled === undefined) delete process.env.OLLAMA_ENABLED; else process.env.OLLAMA_ENABLED = saved.ollamaEnabled;
   if (saved.ollamaUrl === undefined) delete process.env.OLLAMA_BASE_URL; else process.env.OLLAMA_BASE_URL = saved.ollamaUrl;
   if (saved.ollamaModel === undefined) delete process.env.OLLAMA_MODEL; else process.env.OLLAMA_MODEL = saved.ollamaModel;
+  if (saved.gigachatKey === undefined) delete process.env.GIGACHAT_AUTH_KEY; else process.env.GIGACHAT_AUTH_KEY = saved.gigachatKey;
+  if (saved.deepseekKey === undefined) delete process.env.DEEPSEEK_API_KEY; else process.env.DEEPSEEK_API_KEY = saved.deepseekKey;
+  if (saved.yandexKey === undefined) delete process.env.YANDEX_AI_API_KEY; else process.env.YANDEX_AI_API_KEY = saved.yandexKey;
+  if (saved.yandexFolder === undefined) delete process.env.YANDEX_FOLDER_ID; else process.env.YANDEX_FOLDER_ID = saved.yandexFolder;
+  if (saved.defaultProvider === undefined) delete process.env.ASSISTANT_DEFAULT_PROVIDER; else process.env.ASSISTANT_DEFAULT_PROVIDER = saved.defaultProvider;
   globalThis.fetch = saved.fetch;
 });
 
@@ -39,7 +49,7 @@ describe('SPK assistant local provider', () => {
     process.env.OLLAMA_MODEL = 'llama3.2:3b';
     let requestUrl = '';
     let requestInit: RequestInit | undefined;
-    globalThis.fetch = (async (input: any, init?: RequestInit) => {
+    globalThis.fetch = (async (input: Parameters<typeof fetch>[0], init?: RequestInit) => {
       requestUrl = String(input);
       requestInit = init;
       return new Response(JSON.stringify({ choices: [{ message: { content: 'Ответ локальной модели' } }] }), {
@@ -56,5 +66,78 @@ describe('SPK assistant local provider', () => {
     const payload = JSON.parse(String(requestInit?.body));
     assert.equal(payload.model, 'llama3.2:3b');
     assert.equal(payload.messages[0].role, 'system');
+  });
+
+  it('falls back to the next configured provider when Ollama is unreachable', async () => {
+    process.env.OLLAMA_ENABLED = 'true';
+    process.env.OLLAMA_BASE_URL = 'http://ollama.internal:11434';
+    process.env.DEEPSEEK_API_KEY = 'test-deepseek-key';
+    delete process.env.GIGACHAT_AUTH_KEY;
+    delete process.env.YANDEX_AI_API_KEY;
+    delete process.env.YANDEX_FOLDER_ID;
+    const calls: string[] = [];
+    globalThis.fetch = (async (input: Parameters<typeof fetch>[0]) => {
+      const url = String(input);
+      calls.push(url);
+      if (url.includes('ollama.internal')) throw new TypeError('connect ECONNREFUSED http://ollama.internal:11434');
+      return new Response(JSON.stringify({ choices: [{ message: { content: 'Резервный ответ' } }] }), { status: 200 });
+    }) as typeof fetch;
+
+    const result = await answerAssistant({ provider: 'auto', message: 'Как пользоваться форумом?' });
+    assert.equal(result.provider, 'deepseek');
+    assert.equal(result.answer, 'Резервный ответ');
+    assert.equal(calls.length, 2);
+    assert.equal(calls[0], 'http://ollama.internal:11434/v1/chat/completions');
+    assert.equal(calls[1], 'https://api.deepseek.com/chat/completions');
+  });
+
+  it('falls back after an Ollama timeout without exposing the internal URL', async () => {
+    process.env.OLLAMA_ENABLED = 'true';
+    process.env.OLLAMA_BASE_URL = 'http://ollama.internal:11434';
+    process.env.DEEPSEEK_API_KEY = 'test-deepseek-key';
+    delete process.env.GIGACHAT_AUTH_KEY;
+    delete process.env.YANDEX_AI_API_KEY;
+    delete process.env.YANDEX_FOLDER_ID;
+    globalThis.fetch = (async (input: Parameters<typeof fetch>[0]) => {
+      if (String(input).includes('ollama.internal')) throw new DOMException('timeout at http://ollama.internal:11434', 'TimeoutError');
+      return new Response(JSON.stringify({ choices: [{ message: { content: 'Ответ после таймаута' } }] }), { status: 200 });
+    }) as typeof fetch;
+
+    const result = await answerAssistant({ provider: 'auto', message: 'Как пользоваться форумом?' });
+    assert.equal(result.provider, 'deepseek');
+    assert.equal(result.answer, 'Ответ после таймаута');
+    assert.equal(JSON.stringify(result).includes('ollama.internal'), false);
+  });
+
+  it('falls back when Ollama reports that the requested model is not installed', async () => {
+    process.env.OLLAMA_ENABLED = 'true';
+    process.env.OLLAMA_BASE_URL = 'http://ollama.internal:11434';
+    process.env.DEEPSEEK_API_KEY = 'test-deepseek-key';
+    delete process.env.GIGACHAT_AUTH_KEY;
+    delete process.env.YANDEX_AI_API_KEY;
+    delete process.env.YANDEX_FOLDER_ID;
+    globalThis.fetch = (async (input: Parameters<typeof fetch>[0]) => {
+      if (String(input).includes('ollama.internal')) return new Response('model not found', { status: 404 });
+      return new Response(JSON.stringify({ choices: [{ message: { content: 'Ответ резервной модели' } }] }), { status: 200 });
+    }) as typeof fetch;
+
+    const result = await answerAssistant({ provider: 'auto', message: 'Как пользоваться форумом?' });
+    assert.equal(result.provider, 'deepseek');
+    assert.equal(result.answer, 'Ответ резервной модели');
+  });
+
+  it('returns a controlled response when no provider is configured or reachable', async () => {
+    process.env.OLLAMA_ENABLED = 'true';
+    process.env.OLLAMA_BASE_URL = 'http://ollama.internal:11434';
+    delete process.env.DEEPSEEK_API_KEY;
+    delete process.env.GIGACHAT_AUTH_KEY;
+    delete process.env.YANDEX_AI_API_KEY;
+    delete process.env.YANDEX_FOLDER_ID;
+    globalThis.fetch = (async () => { throw new TypeError('network failure'); }) as typeof fetch;
+
+    const result = await answerAssistant({ provider: 'auto', message: 'Как пользоваться форумом?' });
+    assert.equal(result.provider, 'unavailable');
+    assert.match(result.answer, /временно недоступен/);
+    assert.equal(JSON.stringify(result).includes('ollama.internal'), false);
   });
 });

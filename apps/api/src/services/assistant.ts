@@ -25,4 +25,55 @@ async function deepseek(messages:ChatMessage[]){const k=process.env.DEEPSEEK_API
 async function alice(messages:ChatMessage[]){const k=process.env.YANDEX_AI_API_KEY?.trim(),folder=process.env.YANDEX_FOLDER_ID?.trim();if(!k||!folder)throw new Error('ALICE_NOT_CONFIGURED');return requestChat('https://ai.api.cloud.yandex.net/v1/chat/completions',k,process.env.YANDEX_AI_MODEL||'gpt://'+folder+'/aliceai-llm/latest',messages,{'OpenAI-Project':folder,Authorization:'Api-Key '+k});}
 async function ollama(messages:ChatMessage[]){let base=(process.env.OLLAMA_BASE_URL||'http://ollama:11434').trim();while(base.endsWith('/'))base=base.slice(0,-1);const model=(process.env.OLLAMA_MODEL||'llama3.2:3b').trim();if(!base||!model)throw new Error('OLLAMA_NOT_CONFIGURED');const endpoint=base.endsWith('/v1/chat/completions')?base:base+'/v1/chat/completions';return requestChat(endpoint,'ollama',model,messages);}
 export function assistantProviderStatus(){return {ollama:Boolean(process.env.OLLAMA_ENABLED==='true'),gigachat:Boolean(process.env.GIGACHAT_AUTH_KEY)&&['GIGACHAT_API_B2B','GIGACHAT_API_CORP'].includes(process.env.GIGACHAT_SCOPE||'GIGACHAT_API_B2B'),deepseek:Boolean(process.env.DEEPSEEK_API_KEY),alice:Boolean(process.env.YANDEX_AI_API_KEY&&process.env.YANDEX_FOLDER_ID),defaultProvider:process.env.ASSISTANT_DEFAULT_PROVIDER||'auto'};}
-export async function answerAssistant(input:{provider?:AssistantProvider;message?:string;history?:ChatMessage[]}){const message=typeof input.message==='string'?input.message.trim():'';if(!message||message.length>4000)throw new Error('ASSISTANT_MESSAGE_INVALID');if(containsPersonalData(message))throw new Error('ASSISTANT_PERSONAL_DATA_BLOCKED');const p=input.provider||'auto';if(!['auto','gigachat','deepseek','alice','ollama'].includes(p))throw new Error('ASSISTANT_PROVIDER_INVALID');const context=retrieveKnowledge(message);const rawHistory=Array.isArray(input.history)?input.history.slice(-8):[];if(rawHistory.length>8||rawHistory.some(x=>!x||!['user','assistant'].includes(x.role)||typeof x.content!=='string'||x.content.length>2000)||rawHistory.reduce((n,x)=>n+(typeof x?.content==='string'?x.content.length:0),0)>10000)throw new Error('ASSISTANT_HISTORY_INVALID');const history=rawHistory as ChatMessage[];if(history.some(x=>containsPersonalData(x.content)))throw new Error('ASSISTANT_PERSONAL_DATA_BLOCKED');const m:ChatMessage[]=[...(context?[{role:'assistant' as const,content:'Открытые справочные сведения (используй только если релевантны):\n'+context}]:[]),...history,{role:'user',content:message}];if(p==='alice')return{provider:p,answer:await alice(m)};if(p==='gigachat')return{provider:p,answer:await giga(m)};if(p==='deepseek')return{provider:p,answer:await deepseek(m)};if(p==='ollama')return{provider:p,answer:await ollama(m)};if(process.env.OLLAMA_ENABLED==='true')return{provider:'ollama',answer:await ollama(m)};const preferred:AssistantProvider=process.env.ASSISTANT_DEFAULT_PROVIDER==='deepseek'?'deepseek':process.env.ASSISTANT_DEFAULT_PROVIDER==='alice'?'alice':'gigachat';const sequence=preferred==='deepseek'?[['deepseek',deepseek],['gigachat',giga],['alice',alice]] as const:preferred==='alice'?[['alice',alice],['gigachat',giga],['deepseek',deepseek]] as const:[['gigachat',giga],['deepseek',deepseek],['alice',alice]] as const;let last:unknown;for(const [name,fn] of sequence){try{return{provider:name,answer:await fn(m)};}catch(e){last=e;}}if(last instanceof Error)throw last;throw new Error('ASSISTANT_NOT_CONFIGURED');}
+function providerConfigured(provider: 'gigachat' | 'deepseek' | 'alice') {
+  if (provider === 'gigachat') return Boolean(process.env.GIGACHAT_AUTH_KEY?.trim()) && ['GIGACHAT_API_B2B', 'GIGACHAT_API_CORP'].includes(process.env.GIGACHAT_SCOPE || 'GIGACHAT_API_B2B');
+  if (provider === 'deepseek') return Boolean(process.env.DEEPSEEK_API_KEY?.trim());
+  return Boolean(process.env.YANDEX_AI_API_KEY?.trim() && process.env.YANDEX_FOLDER_ID?.trim());
+}
+
+const ASSISTANT_UNAVAILABLE_ANSWER = 'Сейчас ассистент временно недоступен: локальная модель и настроенные резервные сервисы не ответили. Попробуй немного позже.';
+const OLLAMA_UNAVAILABLE_ANSWER = 'Локальная модель сейчас недоступна. Проверь её запуск и наличие выбранной модели либо выбери автоматический режим.';
+
+export async function answerAssistant(input:{provider?:AssistantProvider;message?:string;history?:ChatMessage[]}) {
+  const message = typeof input.message === 'string' ? input.message.trim() : '';
+  if (!message || message.length > 4000) throw new Error('ASSISTANT_MESSAGE_INVALID');
+  if (containsPersonalData(message)) throw new Error('ASSISTANT_PERSONAL_DATA_BLOCKED');
+  const p = input.provider || 'auto';
+  if (!['auto','gigachat','deepseek','alice','ollama'].includes(p)) throw new Error('ASSISTANT_PROVIDER_INVALID');
+  const context = retrieveKnowledge(message);
+  const rawHistory = Array.isArray(input.history) ? input.history.slice(-8) : [];
+  if (rawHistory.length > 8 || rawHistory.some(x => !x || !['user','assistant'].includes(x.role) || typeof x.content !== 'string' || x.content.length > 2000) || rawHistory.reduce((n,x) => n + (typeof x?.content === 'string' ? x.content.length : 0), 0) > 10000) throw new Error('ASSISTANT_HISTORY_INVALID');
+  const history = rawHistory as ChatMessage[];
+  if (history.some(x => containsPersonalData(x.content))) throw new Error('ASSISTANT_PERSONAL_DATA_BLOCKED');
+  const messages: ChatMessage[] = [...(context ? [{role:'assistant' as const,content:'Открытые справочные сведения (используй только если релевантны):\n'+context}] : []), ...history, {role:'user',content:message}];
+
+  if (p === 'alice') return {provider:p, answer:await alice(messages)};
+  if (p === 'gigachat') return {provider:p, answer:await giga(messages)};
+  if (p === 'deepseek') return {provider:p, answer:await deepseek(messages)};
+  if (p === 'ollama') {
+    try { return {provider:p, answer:await ollama(messages)}; }
+    catch { return {provider:p, answer:OLLAMA_UNAVAILABLE_ANSWER}; }
+  }
+
+  const preferred = process.env.ASSISTANT_DEFAULT_PROVIDER;
+  const remoteOrder: Array<'gigachat' | 'deepseek' | 'alice'> =
+    preferred === 'deepseek' ? ['deepseek','gigachat','alice'] :
+    preferred === 'alice' ? ['alice','gigachat','deepseek'] :
+    ['gigachat','deepseek','alice'];
+  const sequence: Array<'ollama' | 'gigachat' | 'deepseek' | 'alice'> = [
+    ...(process.env.OLLAMA_ENABLED === 'true' ? ['ollama' as const] : []),
+    ...remoteOrder.filter(providerConfigured),
+  ];
+  for (const provider of sequence) {
+    try {
+      const answer = provider === 'ollama' ? await ollama(messages) :
+        provider === 'gigachat' ? await giga(messages) :
+        provider === 'deepseek' ? await deepseek(messages) : await alice(messages);
+      return {provider, answer};
+    } catch {
+      // Provider errors are intentionally not returned to clients: they may contain
+      // internal URLs, upstream response bodies, or credential-related diagnostics.
+    }
+  }
+  return {provider:'unavailable', answer:ASSISTANT_UNAVAILABLE_ANSWER};
+}
