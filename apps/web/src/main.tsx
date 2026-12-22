@@ -34,7 +34,7 @@ const application = (
         Button: { fontWeight: 800, primaryShadow: '0 8px 20px rgba(26,122,130,.18)', controlHeight: 48, defaultColor: '#0B3B45', defaultBorderColor: '#D89E36', defaultBg: '#FFFFFF' },
         Card: { headerFontSize: 18 },
         Segmented: { itemSelectedBg: '#E6F7F8', itemSelectedColor: '#0B3B45' },
-        Menu: { itemSelectedBg: '#F6D884', itemSelectedColor: '#0A3D42', itemHoverColor: '#19B5C8' },
+        Menu: { itemSelectedBg: '#F6D884', itemSelectedColor: '#0B3B45', itemHoverColor: '#19B5C8' },
         Tabs: { itemSelectedColor: '#1A7A82', itemHoverColor: '#2A9AA3', inkBarColor: '#D4A03C' }
       }
     }}><App /></ConfigProvider>
