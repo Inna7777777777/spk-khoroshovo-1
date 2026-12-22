@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Room, RoomEvent, Track } from 'livekit-client';
 import { Button, Card, Empty, Input, Select, Space, Tabs, Tag, Typography, message } from 'antd';
 import { dataAdapter, FORUM_CATEGORIES, type ForumCategory, type LocalForumReply, type LocalForumState } from '../lib/dataAdapter';
 
@@ -13,6 +14,20 @@ function dateLabel(value?:string){if(!value)return 'Только что';const d
 function topicTitle(body:string){return body.split('\n')[0]?.trim()||'Тема без названия';}
 function makeId(){return globalThis.crypto?.randomUUID?.()??String(Date.now())+'-'+Math.random().toString(36).slice(2,8);}
 
+function LiveKitTrackView({track,local}:{track:Track;local:boolean}){
+ const host=useRef<HTMLDivElement>(null);
+ useEffect(()=>{
+  if(local&&track.kind===Track.Kind.Audio)return;
+  const node=host.current;if(!node)return;
+  const media=track.attach();media.autoplay=true;
+  if(media instanceof HTMLVideoElement){media.playsInline=true;media.muted=local;}
+  node.appendChild(media);
+  return()=>{track.detach(media);media.remove();};
+ },[track,local]);
+ if(local&&track.kind===Track.Kind.Audio)return null;
+ return <div ref={host} className={track.kind===Track.Kind.Video?'community-call-video':'community-call-audio'}/>;
+}
+
 export default function PublicCommunity({onLogin}:Props){
  const [tab,setTab]=useState<'chat'|'forum'|'guest'>('chat'),[chat,setChat]=useState<Entry[]>([]),[topics,setTopics]=useState<Entry[]>([]);
  const [query,setQuery]=useState(''),[draft,setDraft]=useState(''),[topicTitleDraft,setTopicTitleDraft]=useState(''),[replyTo,setReplyTo]=useState<Entry|null>(null);
@@ -20,6 +35,7 @@ export default function PublicCommunity({onLogin}:Props){
  const [category,setCategory]=useState<ForumCategory>(FORUM_CATEGORIES[0]),[categoryFilter,setCategoryFilter]=useState('all');
  const [sort,setSort]=useState<'newest'|'activity'>('newest'),[replyDraft,setReplyDraft]=useState('');
  const [forumState,setForumState]=useState<LocalForumState>(emptyForumState),[loading,setLoading]=useState(false),[needsAuth,setNeedsAuth]=useState(false);
+ const [callRoom,setCallRoom]=useState<Room|null>(null),[callMode,setCallMode]=useState<'audio'|'video'|null>(null),[callBusy,setCallBusy]=useState(false),[micEnabled,setMicEnabled]=useState(false),[cameraEnabled,setCameraEnabled]=useState(false),[callRevision,setCallRevision]=useState(0);
  const [guestMessages,setGuestMessages]=useState<Array<{id:string;body:string;createdAt:string}>>([]),[guestDraft,setGuestDraft]=useState(''),[guestCaptcha,setGuestCaptcha]=useState<{question:string;token:string}|null>(null),[guestAnswer,setGuestAnswer]=useState(''),[guestNotice,setGuestNotice]=useState(''),[guestBusy,setGuestBusy]=useState(false);
  const local=dataAdapter.isStatic;
  const persistForumState=useCallback(async(next:LocalForumState)=>{await dataAdapter.saveSnapshot(FORUM_LOCAL_KEY,next);setForumState(next);},[]);
@@ -32,9 +48,31 @@ export default function PublicCommunity({onLogin}:Props){
   finally{setLoading(false);}
  },[local]);
  useEffect(()=>{void load();},[load]);
+ useEffect(()=>()=>{if(callRoom)void callRoom.disconnect();},[callRoom]);
+
  const loadGuest=useCallback(async()=>{try{const rows=await dataAdapter.request<Array<{id:string;body:string;createdAt:string}>>('public/guest-chat/messages?take=50');setGuestMessages(Array.isArray(rows)?rows:[]);}catch{setGuestNotice('Открытый чат временно недоступен.');}},[]);
  const refreshGuestCaptcha=useCallback(async()=>{try{const c=await dataAdapter.request<{question?:string;token?:string}>('auth/captcha');setGuestCaptcha(c.question&&c.token?{question:c.question,token:c.token}:null);}catch{setGuestCaptcha(null);}},[]);
  useEffect(()=>{void loadGuest();void refreshGuestCaptcha();},[loadGuest,refreshGuestCaptcha]);
+ async function startCall(mode:'audio'|'video'){
+  if(local||needsAuth||callBusy||callRoom)return;
+  setCallBusy(true);let room:Room|undefined;
+  try{
+   const access=await dataAdapter.request<{status?:string;message?:string;serverUrl?:string;token?:string}>('calls/access',{method:'POST',body:JSON.stringify({kind:'CHAT',channelSlug:'general'})});
+   if(access.status==='not_configured'||!access.serverUrl||!access.token){message.warning(access.message??'Медиасвязь пока не настроена на сервере.');return;}
+   room=new Room({adaptiveStream:true,dynacast:true});
+   const refresh=()=>setCallRevision(value=>value+1);
+   room.on(RoomEvent.TrackSubscribed,refresh);room.on(RoomEvent.TrackUnsubscribed,refresh);room.on(RoomEvent.ParticipantConnected,refresh);room.on(RoomEvent.ParticipantDisconnected,refresh);room.on(RoomEvent.LocalTrackPublished,refresh);room.on(RoomEvent.LocalTrackUnpublished,refresh);
+   await room.connect(access.serverUrl,access.token);
+   await room.localParticipant.setMicrophoneEnabled(true);
+   if(mode==='video')await room.localParticipant.setCameraEnabled(true);
+   setMicEnabled(true);setCameraEnabled(mode==='video');setCallMode(mode);setCallRoom(room);
+  }catch(error){await room?.disconnect().catch(()=>undefined);message.error(error instanceof Error?error.message:'Не удалось подключиться к звонку.');}
+  finally{setCallBusy(false);}
+ }
+ async function endCall(){const current=callRoom;setCallRoom(null);setCallMode(null);setMicEnabled(false);setCameraEnabled(false);if(current)await current.disconnect();}
+ async function toggleMicrophone(){if(!callRoom)return;const next=!micEnabled;try{await callRoom.localParticipant.setMicrophoneEnabled(next);setMicEnabled(next);}catch{message.error('Не удалось изменить микрофон.');}}
+ async function toggleCamera(){if(!callRoom)return;const next=!cameraEnabled;try{await callRoom.localParticipant.setCameraEnabled(next);setCameraEnabled(next);setCallRevision(value=>value+1);}catch{message.error('Не удалось изменить камеру.');}}
+ const callParticipants=callRoom?[callRoom.localParticipant,...Array.from(callRoom.remoteParticipants.values())]:[];
  async function submitGuest(){const body=guestDraft.trim();if(body.length<5||!guestCaptcha||!guestAnswer.trim()||guestBusy)return;setGuestBusy(true);setGuestNotice('');try{await dataAdapter.request('public/guest-chat/messages',{method:'POST',body:JSON.stringify({body,captcha:{token:guestCaptcha.token,answer:guestAnswer}})});setGuestDraft('');setGuestAnswer('');setGuestNotice('Сообщение отправлено на предварительную модерацию. После проверки оно появится в открытом чате.');await refreshGuestCaptcha();}catch(error){setGuestNotice(error instanceof Error?error.message:'Не удалось отправить сообщение.');await refreshGuestCaptcha();}finally{setGuestBusy(false);}}
 
  useEffect(()=>{const stopForum=dataAdapter.subscribe(FORUM_KEY,()=>void load(),15_000);const stopLocal=dataAdapter.subscribe(FORUM_LOCAL_KEY,()=>void load(),0);const stopChat=dataAdapter.subscribe(CHAT_KEY,()=>void load(),5_000);return()=>{stopForum();stopLocal();stopChat();};},[load]);
@@ -47,7 +85,7 @@ export default function PublicCommunity({onLogin}:Props){
  async function addReply(){if(!replyDraft.trim()||!selectedTopic)return;try{if(local){const reply:LocalForumReply={id:makeId(),topicId:selectedTopic.id,body:replyDraft.trim(),createdAt:new Date().toISOString()};await persistForumState({...forumState,replies:[...forumState.replies,reply]});}else{await dataAdapter.createForumReply(selectedTopic.id,replyDraft.trim());await load();}setReplyDraft('');}catch(error){if(error instanceof Error&&['SESSION_EXPIRED','UNAUTHENTICATED','ACCESS_DENIED'].includes(error.message))setNeedsAuth(true);else message.error(local?'Не удалось сохранить ответ в этом браузере.':'Не удалось отправить ответ.');}}
  async function toggleUseful(){if(!selectedTopic)return;try{if(local)await persistForumState({...forumState,helpful:{...forumState.helpful,[helpfulKey]:!selectedUseful}});else{await dataAdapter.toggleForumTopicLike(selectedTopic.id);await load();}}catch(error){if(error instanceof Error&&['SESSION_EXPIRED','UNAUTHENTICATED','ACCESS_DENIED'].includes(error.message))setNeedsAuth(true);else message.error('Не удалось сохранить отметку.');}}
  const pinnedMessage=chatRows.find(item=>item.pinned);
- const chatContent=<div className="community-chat-layout"><div className="community-chat-header"><div><strong>Общий чат участников</strong><span>Сообщения доступны после входа · автоматическое обновление каждые 5 секунд</span></div><Tag color="cyan">{chatRows.length} сообщений</Tag></div>{pinnedMessage&&<div className="community-pinned-banner"><strong>Закреплённое сообщение</strong><span>{safeText(pinnedMessage.body).slice(0,220)}</span></div>}<div className="community-chat-feed" aria-live="polite">{chatRows.length?chatRows.map(item=><article key={item.id} className={'community-message '+(item.mine?'is-own':'is-other')}><div className="community-message-stack"><div className="community-message-meta"><strong>{item.mine?'Вы':item.author?.fullName??'Участник'}</strong><time>{dateLabel(item.createdAt)}</time></div><div className="community-message-bubble">{safeText(item.body)}</div><Button type="link" size="small" className="community-reply-action" onClick={()=>setReplyTo(item)}>Ответить</Button></div></article>):<Empty description={query?'Совпадений не найдено':'Пока нет сообщений'}/>}</div><div className="community-composer">{replyTo&&<div className="community-replying-to"><span>Ответ на сообщение: {safeText(replyTo.body).slice(0,100)}</span><Button type="text" size="small" onClick={()=>setReplyTo(null)}>Отмена</Button></div>}<Input.TextArea value={draft} onChange={e=>setDraft(e.target.value)} autoSize={{minRows:2,maxRows:5}} maxLength={3000} placeholder="Напишите сообщение соседям… (Enter — отправить, Shift+Enter — новая строка)" onKeyDown={event=>{if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();void submitChat();}}}/><Button type="primary" loading={loading} disabled={!draft.trim()||needsAuth} onClick={()=>void submitChat()}>Отправить</Button></div></div>;
+ const chatContent=<div className="community-chat-layout"><div className="community-chat-header"><div><strong>Общий чат участников</strong><span>Сообщения доступны после входа · автоматическое обновление каждые 5 секунд</span></div><Space wrap><Tag color="cyan">{chatRows.length} сообщений</Tag>{!local&&!needsAuth&&!callRoom&&<><Button size="small" loading={callBusy} onClick={()=>void startCall('audio')}>Аудиозвонок</Button><Button size="small" type="primary" loading={callBusy} onClick={()=>void startCall('video')}>Видеозвонок</Button></>}</Space></div>{callRoom&&<div className="community-call-panel"><div className="community-call-panel-head"><div><strong>{callMode==='video'?'Видеозвонок':'Аудиозвонок'} · общий чат</strong><span>Участников: {callParticipants.length}</span></div><Space wrap><Button size="small" onClick={()=>void toggleMicrophone()}>{micEnabled?'Выключить микрофон':'Включить микрофон'}</Button>{callMode==='video'&&<Button size="small" onClick={()=>void toggleCamera()}>{cameraEnabled?'Выключить камеру':'Включить камеру'}</Button>}<Button danger size="small" onClick={()=>void endCall()}>Завершить</Button></Space></div><div className="community-call-grid">{callParticipants.map(participant=><div className="community-call-participant" key={participant.identity}><strong>{participant===callRoom.localParticipant?'Вы':'Участник'}</strong>{Array.from(participant.trackPublications.values()).map(publication=>publication.track?<LiveKitTrackView key={publication.track.sid} track={publication.track} local={participant===callRoom.localParticipant}/>:null)}</div>)}</div></div>}{pinnedMessage&&<div className="community-pinned-banner"><strong>Закреплённое сообщение</strong><span>{safeText(pinnedMessage.body).slice(0,220)}</span></div>}<div className="community-chat-feed" aria-live="polite">{chatRows.length?chatRows.map(item=><article key={item.id} className={'community-message '+(item.mine?'is-own':'is-other')}><div className="community-message-stack"><div className="community-message-meta"><strong>{item.mine?'Вы':item.author?.fullName??'Участник'}</strong><time>{dateLabel(item.createdAt)}</time></div><div className="community-message-bubble">{safeText(item.body)}</div><Button type="link" size="small" className="community-reply-action" onClick={()=>setReplyTo(item)}>Ответить</Button></div></article>):<Empty description={query?'Совпадений не найдено':'Пока нет сообщений'}/>}</div><div className="community-composer">{replyTo&&<div className="community-replying-to"><span>Ответ на сообщение: {safeText(replyTo.body).slice(0,100)}</span><Button type="text" size="small" onClick={()=>setReplyTo(null)}>Отмена</Button></div>}<Input.TextArea value={draft} onChange={e=>setDraft(e.target.value)} autoSize={{minRows:2,maxRows:5}} maxLength={3000} placeholder="Напишите сообщение соседям… (Enter — отправить, Shift+Enter — новая строка)" onKeyDown={event=>{if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();void submitChat();}}}/><Button type="primary" loading={loading} disabled={!draft.trim()||needsAuth} onClick={()=>void submitChat()}>Отправить</Button></div></div>;
 
  const guestContent=<div className="community-guest-chat">
   <div className="community-guest-intro"><strong>Открытый чат соседей</strong><span>Можно задать вопрос без регистрации. Сообщения публикуются после проверки модератором. Не указывай телефон, адрес и другие личные данные.</span></div>
