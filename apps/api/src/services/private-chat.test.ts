@@ -15,6 +15,7 @@ function mockDb(overrides: Record<string, any> = {}) {
       findUnique: async () => null,
     },
     privateConversationMember: {
+      findMany: async () => [{ userId: 'user-a', lastReadAt: new Date('2026-12-20T10:05:00Z') }, { userId: 'user-b', lastReadAt: new Date('2026-12-20T10:06:00Z') }],
       findUnique: async () => ({ id: 'membership-a', role: 'ADMIN', conversation: { id: 'conversation-a', isGroup: true, title: 'Соседи', createdById: 'user-a' } }),
     },
     privateMessage: {
@@ -70,6 +71,8 @@ describe('private chat access and persistence', () => {
     assert.equal(messages[0]!.mine, true);
     assert.equal(messages[0]!.reactions['👍']!.count, 2);
     assert.equal(messages[0]!.reactions['👍']!.mine, true);
+    assert.equal(messages[0]!.readByCount, 1);
+    assert.equal(messages[0]!.recipientCount, 1);
     assert.equal(JSON.stringify(messages).includes('phone'), false);
   });
   it('rejects unsupported reactions', async () => {
