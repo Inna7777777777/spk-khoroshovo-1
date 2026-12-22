@@ -49,12 +49,16 @@ describe('session lifetime and renewal', () => {
   it('renews a valid token when fewer than seven days remain', () => {
     const now = Math.floor(Date.now() / 1000);
     const token = issueSessionToken('session-user', 'USER_NON_MEMBER', now - 24 * 24 * 60 * 60);
+    const originalClaims = JSON.parse(Buffer.from(token.split('.')[1]!, 'base64url').toString('utf8')) as { jti: string };
     const request = requestFor(token);
     let setCookie = '';
     const reply = { header: (_name: string, value: string) => { setCookie = value; } } as unknown as FastifyReply;
     const renewed = refreshSessionCookie(reply, request, { userId: 'session-user', roles: ['USER_NON_MEMBER'], activeRole: 'USER_NON_MEMBER' });
     assert.equal(renewed, true);
     assert.match(setCookie, /Max-Age=2592000/);
+    const renewedToken = decodeURIComponent(setCookie.split(';')[0]!.split('=').slice(1).join('='));
+    const renewedClaims = JSON.parse(Buffer.from(renewedToken.split('.')[1]!, 'base64url').toString('utf8')) as { jti: string };
+    assert.equal(renewedClaims.jti, originalClaims.jti);
   });
 });
 
