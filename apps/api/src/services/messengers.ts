@@ -320,7 +320,9 @@ async function sendExternal(
       await recordAudit({ channel, userId, action: 'MESSENGER_NOTICE_REFUSED', reason: 'NO_ACTIVE_VOLUNTARY_LINK' });
       return { channel, status: 'NOT_LINKED' };
     }
-    const safeText = safeMessengerNotice(text);\n    if (safeText === null) { await recordAudit({ channel, userId, action: 'MESSENGER_NOTICE_REFUSED', reason: 'PERSONAL_DATA_BLOCKED' }); return { channel, status: 'FAILED', reason: 'PERSONAL_DATA_BLOCKED' }; }\n    const result = await adapter.send(link.recipientExternalId, safeText, idempotencyKey);
+    const safeText = safeMessengerNotice(text);
+    if (safeText === null) { await recordAudit({ channel, userId, action: 'MESSENGER_NOTICE_REFUSED', reason: 'PERSONAL_DATA_BLOCKED' }); return { channel, status: 'FAILED', reason: 'PERSONAL_DATA_BLOCKED' }; }
+    const result = await adapter.send(link.recipientExternalId, safeText, idempotencyKey);
     if (result.status === 'SENT') {
       await recordAudit({
         channel, userId, recipientExternalId: link.recipientExternalId, idempotencyKey,
