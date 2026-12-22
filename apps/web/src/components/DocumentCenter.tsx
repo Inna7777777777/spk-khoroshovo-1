@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Alert, Button, Card, Col, Input, List, Row, Select, Space, Spin, Tag, Typography, message } from 'antd';
+import { Alert, Button, Card, Col, Input, List, Row, Select, Space, Spin, Switch, Tag, Typography, message } from 'antd';
 import { QRCodeSVG } from 'qrcode.react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { api } from '../lib/api';
