@@ -891,7 +891,8 @@ model PrivateMessageAttachment {
   mimeType     String
   sizeBytes    Int
   sha256       String
-  storagePath  String
+  storagePath  String?
+  content      Bytes?
   createdAt    DateTime @default(now())
   message      PrivateMessage @relation(fields: [messageId], references: [id], onDelete: Cascade)
   uploadedBy   User @relation("PrivateAttachmentUploader", fields: [uploadedById], references: [id], onDelete: Restrict)
