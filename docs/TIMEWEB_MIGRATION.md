@@ -25,8 +25,11 @@ set -euo pipefail
 BACKUP_DIR="/opt/spk-backups/$(date -u +%Y%m%dT%H%M%SZ)"
 mkdir -p "$BACKUP_DIR"
 chmod 700 "$BACKUP_DIR"
-# Сохранить dist без изменения текущего каталога:
-tar -czf "$BACKUP_DIR/web-dist.tar.gz" -C /opt/spk-khoroshovo-1/apps/web dist
+# В production dist находится внутри nginx-контейнера web:
+WEB_CONTAINER="$(docker compose -p spk-khoroshovo1 -f deploy/docker-compose.prod.yml ps -q web)"
+test -n "$WEB_CONTAINER"
+docker cp "$WEB_CONTAINER:/usr/share/nginx/html" "$BACKUP_DIR/dist"
+tar -czf "$BACKUP_DIR/web-dist.tar.gz" -C "$BACKUP_DIR" dist
 # Custom-format dump PostgreSQL 16:
 docker compose -p spk-khoroshovo1 -f deploy/docker-compose.prod.yml exec -T postgres \
   sh -lc 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc' \
