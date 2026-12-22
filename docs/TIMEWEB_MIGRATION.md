@@ -2,6 +2,14 @@
 
 Этот документ — короткий чек-лист переноса универсального Docker Compose-стека. Полный технический runbook, включая восстановление файлового volume и сценарий отката, находится в [deploy/TIMEWEB-MIGRATION.md](../deploy/TIMEWEB-MIGRATION.md). Перед переносом обязательно сверить его с фактическим production Compose и текущим состоянием VPS.
 
+
+## Минимальный firewall и защита SSH
+
+Базовая политика UFW: deny incoming, allow outgoing; разрешить TCP 22, 80 и 443. Включить Fail2ban для jail `sshd`; SSH настроить только по ключам (`PasswordAuthentication no`, `KbdInteractiveAuthentication no`, `PermitRootLogin no`) после проверки отдельной ключевой сессии и `sshd -t`. Полные проверяемые команды приведены в [расширенном runbook](../deploy/TIMEWEB-MIGRATION.md#сетевой-периметр-ufw-и-ssh).
+
+PostgreSQL, API и web не должны иметь host port mappings; только Caddy публикует HTTP(S). MinIO не входит в текущий production Compose. В текущем Compose отдельно публикуются LiveKit/WebRTC и MediaMTX media ports для звонков/камер — это сознательное исключение для медиатрафика, а не порты БД/API. Поэтому фактическое правило сейчас — 80/443 для web, плюс необходимые медиапорты. Не закрывать media ports без предварительного TURN/TLS design и теста звонков: это нарушит медиасвязь. Для строгого режима только 80/443 потребуется отдельная реализация TURN/TLS через 443 и проверка WebRTC перед удалением прямых публикаций.
+
+
 ## Архитектура
 
 - Docker Compose: web, Fastify API, Caddy (или nginx), PostgreSQL 16, LiveKit/MediaMTX при включённых звонках/камерах.
