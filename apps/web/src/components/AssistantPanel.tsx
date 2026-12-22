@@ -17,7 +17,6 @@ export default function AssistantPanel(){
  function stopVoice(){recognition.current?.stop();setListening(false);}
  function speak(text:string){if(!('speechSynthesis'in window)){setErr('Озвучивание не поддерживается этим браузером.');return;}window.speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(text);u.lang='ru-RU';u.onstart=()=>setSpeaking(true);u.onend=()=>setSpeaking(false);u.onerror=()=>setSpeaking(false);window.speechSynthesis.speak(u);}
  function clearHistory(){setTurns([]);window.speechSynthesis?.cancel();setSpeaking(false);}
- const providerLabel=(v:string)=>v==='alice'?'Алиса · Yandex AI':v==='gigachat'?'GigaChat':'DeepSeek';
  return <Card title="СПК-Ассистент" extra={<Tag color="cyan">AI · русский язык</Tag>}>
   <Paragraph>Помощник по общим вопросам и навигации по порталу. Не вводи персональные данные, пароли, платёжные реквизиты или сведения из закрытых документов. История хранится только в этом браузере.</Paragraph>
   <Space wrap style={{marginBottom:12}}>
