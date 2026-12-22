@@ -1050,8 +1050,9 @@ app.get('/api/forum/topics', async (request) => {
 });
 app.post('/api/forum/topics', async (request) => {
   const current = actor(request);
-  const created = await createChannelMessage(prisma, current, { ...body<{ body: string }>(request), channelSlug: 'general' });
-  return { id: created.id, body: created.body, createdAt: created.createdAt, author: { displayName: 'Участник', role: current.roles[0] ?? 'USER_NON_MEMBER' }, replies: [], repliesCount: 0, likesCount: 0, likedByMe: false };
+  const input = body<{ body: string; category?: string }>(request);
+  const created = await createChannelMessage(prisma, current, { ...input, forumCategory: normalizeForumCategory(input.category), channelSlug: 'general' });
+  return { id: created.id, body: created.body, category: normalizeForumCategory(input.category), createdAt: created.createdAt, author: { displayName: 'Участник', role: current.roles[0] ?? 'USER_NON_MEMBER' }, replies: [], repliesCount: 0, likesCount: 0, likedByMe: false };
 });
 app.post('/api/forum/topics/:topicId/replies', async (request) => {
   const { topicId } = request.params as { topicId: string };
@@ -1154,9 +1155,11 @@ function canManageDocuments(current: ReturnType<typeof actor>): boolean {
 app.get('/api/documents', async (request) => {
   const current = actor(request);
   requirePermission(current, 'docs:read');
-  const query = request.query as { category?: string; year?: string; status?: string; plotNumber?: string; q?: string };
+  const query = request.query as { category?: string; year?: string; status?: string; plotNumber?: string; q?: string; includeDeleted?: string };
   const where: Record<string, any> = await documentAccessWhere(current);
   const and = Array.isArray(where.AND) ? [...where.AND] : [];
+  if (query.includeDeleted === 'true' && !canManageDocuments(current)) throw new Error('FORBIDDEN:documents_manage');
+  if (query.includeDeleted !== 'true') and.push({ deletedAt: null });
   if (query.category && DOCUMENT_CATEGORIES.includes(query.category)) and.push({ category: query.category });
   if (query.year && /^\d{4}$/.test(query.year)) and.push({ documentYear: Number(query.year) });
   if (query.status && DOCUMENT_STATUSES.includes(query.status)) and.push({ workflowStatus: query.status });
