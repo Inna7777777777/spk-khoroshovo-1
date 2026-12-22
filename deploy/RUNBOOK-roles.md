@@ -173,12 +173,16 @@ Before changing ownership or switching either API:
   Node runs as PID 1. The image/Compose startup does not run Prisma
   migrations; the workflow's single `migrate` job is the only automated
   production migration step.
-- The API service in `deploy/docker-compose.prod.yml` receives
-  `DATABASE_URL` from the deployment environment. The workflow maps the
-  repository secret `SHARED_DATABASE_URL` into that Compose variable.
-  The secret must contain the URL for `spk_runtime`, not
-  `spk_migrator`. Both VPS and Yandex API instances use the same shared
-  database and runtime role.
+- The API service in `deploy/docker-compose.prod.yml` maps
+  `RUNTIME_DATABASE_URL` into Prisma's internal `DATABASE_URL` variable.
+  The value must authenticate as `spk_runtime`, never `spk_migrator`.
+  The legacy `DATABASE_URL` fallback is retained only for backwards
+  compatibility while an existing VPS `.env` is being rotated; new
+  production environments must set `RUNTIME_DATABASE_URL` explicitly.
+  The dedicated migration runner alone receives `MIGRATOR_DATABASE_URL`
+  (or the GitHub Environment migration secret); it is never passed to the
+  API container. Both VPS and Yandex API instances use the same shared
+  database and restricted runtime role.
 - The former local PostgreSQL service and its `postgres_data` Docker volume
   remain under the opt-in Compose profile `legacy-db`. It is for export,
   backup and controlled rollback only. It is not the normal API database;
