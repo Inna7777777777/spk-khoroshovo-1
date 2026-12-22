@@ -916,6 +916,8 @@ app.get('/api/auth/esia/callback', async (request, reply) => {
   }
   try {
     const linked = await completeEsiaLogin(prisma, { code: query.code, state: query.state, ip: request.ip });
+    const linkedUser = await prisma.user.findUnique({ where: { id: linked.userId }, select: { totpEnabled: true } });
+    if (linkedUser?.totpEnabled) return reply.code(401).send({ error: 'MFA_REQUIRED_USE_PASSWORD_LOGIN' });
     const activeRole = linked.roles[0]!;
     await prisma.user.update({ where: { id: linked.userId }, data: { activeRole } });
     setSessionCookie(reply, issueSessionToken(linked.userId, activeRole));
