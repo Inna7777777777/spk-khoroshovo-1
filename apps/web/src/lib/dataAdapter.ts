@@ -388,6 +388,14 @@ export class DataAdapter {
     }
     return this.request('private-chats/'+encodeURIComponent(conversationId)+'/messages',{method:'POST',body:JSON.stringify({body,replyToId,attachment})});
   }
+  async editPrivateMessage(conversationId:string,messageId:string,body:string):Promise<unknown> {
+    if(this.isStatic) throw new Error('PRIVATE_CHAT_REQUIRES_API_MODE');
+    return this.request('private-chats/'+encodeURIComponent(conversationId)+'/messages/'+encodeURIComponent(messageId),{method:'PATCH',body:JSON.stringify({body})});
+  }
+  async deletePrivateMessage(conversationId:string,messageId:string):Promise<unknown> {
+    if(this.isStatic) throw new Error('PRIVATE_CHAT_REQUIRES_API_MODE');
+    return this.request('private-chats/'+encodeURIComponent(conversationId)+'/messages/'+encodeURIComponent(messageId),{method:'DELETE'});
+  }
   async markPrivateConversationRead(conversationId:string):Promise<{lastReadAt:string}> {
     if(this.isStatic) throw new Error('PRIVATE_CHAT_REQUIRES_API_MODE');
     return this.request('private-chats/'+encodeURIComponent(conversationId)+'/read',{method:'POST',body:'{}'});
