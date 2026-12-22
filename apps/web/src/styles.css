@@ -4502,3 +4502,322 @@ html[data-theme="dark"],html[data-mode="dark"] {
   .public-hero-copy { padding:22px!important; }
   .portal-content { padding-bottom:calc(88px + env(safe-area-inset-bottom))!important; }
 }
+
+
+/* Final pass: public neighbour community + every authenticated cabinet surface. */
+#root .public-community-section {
+  color:var(--ink);
+  background:transparent;
+}
+#root .public-community-section .community-shell {
+  color:var(--ink)!important;
+  background:var(--grad-hero)!important;
+  border:1px solid rgba(19,96,104,.14)!important;
+  border-radius:24px!important;
+  box-shadow:var(--shadow-md)!important;
+}
+#root .public-community-section .community-toolbar,
+#root .public-community-section .community-forum-filters {
+  color:var(--ink);
+}
+#root .public-community-section .community-message-meta,
+#root .public-community-section .community-topic-topline,
+#root .public-community-section .community-topic-preview-head,
+#root .public-community-section .community-topic-preview-footer,
+#root .public-community-section .community-topic-author,
+#root .public-community-section .community-topic-replies {
+  color:var(--ink-muted)!important;
+}
+#root .public-community-section .community-message-meta strong,
+#root .public-community-section .community-topic-card>strong,
+#root .public-community-section .community-topic-preview h3 {
+  color:var(--turquoise-800)!important;
+}
+#root .public-community-section .community-message-bubble,
+#root .public-community-section .community-topic-card,
+#root .public-community-section .community-topic-preview,
+#root .public-community-section .community-reply {
+  color:var(--ink)!important;
+  background:var(--surface-card)!important;
+  border:1px solid var(--turquoise-200)!important;
+  border-radius:16px;
+  box-shadow:var(--shadow-sm);
+}
+#root .public-community-section .community-message.is-own .community-message-bubble {
+  background:linear-gradient(145deg,#FFFFFF 0%,#FBF3E4 100%)!important;
+  border-color:var(--ochre-200)!important;
+}
+#root .public-community-section .community-topic-card:hover,
+#root .public-community-section .community-topic-card.is-selected {
+  color:var(--ink)!important;
+  background:var(--grad-hero)!important;
+  border-color:var(--ochre-400)!important;
+  box-shadow:var(--shadow-md);
+  transform:translateY(-1px);
+}
+#root .public-community-section .community-topic-preview p,
+#root .public-community-section .community-reply p,
+#root .public-community-section .community-message-bubble,
+#root .public-community-section .community-auth-panel :where(strong,span),
+#root .public-community-section .community-new-topic :where(h1,h2,h3,h4,p,span) {
+  color:var(--ink)!important;
+}
+#root .public-community-section .community-composer {
+  background:rgba(243,251,252,.96)!important;
+  border-top:1px solid var(--turquoise-200)!important;
+  backdrop-filter:blur(10px);
+}
+#root .public-community-section .community-local-note,
+#root .public-community-section .community-local-note-inline {
+  color:var(--ochre-800)!important;
+  background:var(--ochre-100);
+  border-color:var(--ochre-200)!important;
+}
+#root .public-community-section .ant-tabs .ant-tabs-tab-btn,
+#root .public-community-section .ant-input,
+#root .public-community-section .ant-select-selection-item,
+#root .public-community-section .ant-select-selection-placeholder {
+  color:var(--ink)!important;
+}
+#root .public-community-section .ant-tabs .ant-tabs-ink-bar { background:var(--ochre-500)!important; }
+#root .public-community-section .ant-input,
+#root .public-community-section .ant-input-affix-wrapper,
+#root .public-community-section .ant-select-selector {
+  border-color:var(--turquoise-200)!important;
+  background:#FFFFFF!important;
+  border-radius:12px!important;
+}
+#root .public-community-section .ant-btn-primary {
+  color:var(--ochre-900)!important;
+  background:var(--grad-cta)!important;
+  border-color:var(--ochre-600)!important;
+}
+#root .public-community-section a { color:var(--turquoise-700)!important; }
+#root .public-community-section a:hover { color:var(--turquoise-600)!important; }
+#root .portal-shell,
+#root .portal-shell .ant-layout,
+#root .portal-content,
+#root .local-cabinet,
+#root .accounting-cabinet {
+  color:var(--ink);
+  background:var(--grad-page);
+}
+#root .portal-shell .ant-card,
+#root .portal-content .ant-table-wrapper,
+#root .portal-content .ant-tabs-content-holder,
+#root .portal-content .ant-collapse {
+  color:var(--ink);
+  border-color:var(--turquoise-200);
+}
+#root .portal-shell .ant-card-head,
+#root .portal-shell .ant-table-thead>tr>th {
+  color:var(--ink)!important;
+  background:var(--turquoise-50)!important;
+  border-color:var(--turquoise-200)!important;
+}
+#root .portal-shell :where(.ant-card-body,.ant-table-cell,.ant-form-item-label>label,.ant-descriptions-item-label,.ant-descriptions-item-content,.ant-statistic-title,.ant-statistic-content,.ant-empty-description) {
+  color:var(--ink);
+}
+#root .portal-shell a:not(.ant-btn) { color:var(--turquoise-700); }
+#root .portal-shell a:not(.ant-btn):hover { color:var(--turquoise-600); }
+#root .portal-shell .ant-tag-green,
+#root .portal-shell .ant-tag-success,
+#root .public-landing .ant-tag-green,
+#root .public-landing .ant-tag-success {
+  color:var(--turquoise-900)!important;
+  background:var(--turquoise-100)!important;
+  border-color:var(--turquoise-200)!important;
+}
+#root .portal-shell .ant-badge-status-success .ant-badge-status-dot,
+#root .public-landing .ant-badge-status-success .ant-badge-status-dot {
+  background:var(--turquoise-600)!important;
+}
+#root .portal-shell .ant-switch-checked { background:var(--turquoise-600)!important; }
+#root .portal-shell .ant-checkbox-checked .ant-checkbox-inner,
+#root .portal-shell .ant-radio-checked .ant-radio-inner {
+  background:var(--turquoise-600)!important;
+  border-color:var(--turquoise-600)!important;
+}
+#root .portal-shell .ant-progress-bg { background:var(--grad-progress)!important; }
+html[data-contrast="high"] #root .public-community-section :where(p,span,strong,h1,h2,h3,h4,time,.ant-typography) {
+  color:var(--ink)!important;
+}
+html[data-contrast="high"] #root .public-community-section .community-message-bubble,
+html[data-contrast="high"] #root .public-community-section .community-topic-card,
+html[data-contrast="high"] #root .public-community-section .community-topic-preview {
+  color:var(--ink)!important;
+  background:#FFFFFF!important;
+  border:2px solid var(--turquoise-900)!important;
+}
+html[data-contrast="high"] #root .portal-shell .ant-menu-dark .ant-menu-item-selected {
+  color:var(--ochre-200)!important;
+  background:rgba(212,160,60,.22)!important;
+  border-inline-start:4px solid var(--ochre-500);
+}
+html[data-contrast="high"] .community-reply { border:2px solid var(--turquoise-900)!important; }
+
+
+/* Normalize every legacy public/SPK alias to the two-colour brand. */
+:root {
+  --pub-paper:var(--surface);
+  --pub-card:var(--surface-card);
+  --pub-pine:var(--turquoise-950);
+  --pub-pine-2:var(--turquoise-900);
+  --pub-forest:var(--turquoise-950);
+  --pub-green:var(--turquoise-700);
+  --pub-green-bright:var(--turquoise-600);
+  --pub-teal:var(--turquoise-700);
+  --pub-indigo:var(--turquoise-800);
+  --pub-clay:var(--ochre-700);
+  --pub-gold:var(--ochre-500);
+  --pub-sand:var(--ochre-100);
+  --pub-ink:var(--ink);
+  --pub-muted:var(--ink-muted);
+  --pub-line:var(--turquoise-200);
+  --pub-border:var(--turquoise-200);
+  --spk-paper:var(--surface);
+  --spk-ink:var(--ink);
+  --spk-muted:var(--ink-muted);
+  --spk-border:var(--turquoise-200);
+  --spk-turquoise:var(--turquoise-700);
+  --spk-turquoise-deep:var(--turquoise-950);
+  --spk-turquoise-soft:var(--turquoise-100);
+  --spk-turquoise-dark:var(--turquoise-900);
+  --spk-ochre:var(--ochre-500);
+  --spk-ochre-deep:var(--ochre-900);
+  --spk-ochre-soft:var(--ochre-100);
+  --spk-gold:var(--ochre-600);
+}
+#root .public-landing {
+  --pub-paper:var(--surface)!important;
+  --pub-card:var(--surface-card)!important;
+  --pub-pine:var(--turquoise-950)!important;
+  --pub-pine-2:var(--turquoise-900)!important;
+  --pub-forest:var(--turquoise-950)!important;
+  --pub-green:var(--turquoise-700)!important;
+  --pub-green-bright:var(--turquoise-600)!important;
+  --pub-teal:var(--turquoise-700)!important;
+  --pub-indigo:var(--turquoise-800)!important;
+  --pub-clay:var(--ochre-700)!important;
+  --pub-gold:var(--ochre-500)!important;
+  --pub-sand:var(--ochre-100)!important;
+  --pub-ink:var(--ink)!important;
+  --pub-muted:var(--ink-muted)!important;
+  --pub-line:var(--turquoise-200)!important;
+  --pub-border:var(--turquoise-200)!important;
+  --spk-paper:var(--surface)!important;
+  --spk-ink:var(--ink)!important;
+  --spk-muted:var(--ink-muted)!important;
+  --spk-border:var(--turquoise-200)!important;
+  --spk-turquoise:var(--turquoise-700)!important;
+  --spk-turquoise-deep:var(--turquoise-950)!important;
+  --spk-turquoise-soft:var(--turquoise-100)!important;
+  --spk-turquoise-dark:var(--turquoise-900)!important;
+  --spk-ochre:var(--ochre-500)!important;
+  --spk-ochre-deep:var(--ochre-900)!important;
+  --spk-ochre-soft:var(--ochre-100)!important;
+  --spk-gold:var(--ochre-600)!important;
+}
+
+
+/* High-contrast typography keeps the same ink/link/ochre language. */
+html[data-contrast="high"] #root .public-landing :where(
+  h1,h2,h3,h4,h5,h6,p,li,dd,dt,label,span,strong,small,time,
+  .ant-typography,.ant-statistic-title,.ant-statistic-content,
+  .public-muted,.public-footer,.public-location,.public-weather-stats
+):not(a):not(.ant-btn):not(.anticon) {
+  color:var(--ink)!important;
+}
+html[data-contrast="high"] #root .public-landing a:not(.ant-btn) {
+  color:var(--turquoise-800)!important;
+}
+html[data-contrast="high"] #root .public-landing .ant-btn-primary,
+html[data-contrast="high"] #root .public-landing .ant-btn-primary span {
+  color:var(--ochre-900)!important;
+  background:var(--grad-cta)!important;
+  border-color:var(--ochre-700)!important;
+}
+html[data-contrast="high"] #root .portal-shell .portal-content :where(
+  h1,h2,h3,h4,h5,h6,p,li,dd,dt,label,span,strong,small,time,
+  .ant-typography,.ant-statistic-title,.ant-statistic-content
+):not(a):not(.ant-btn):not(.anticon) {
+  color:var(--ink)!important;
+}
+html[data-contrast="high"] #root .portal-shell .portal-content a:not(.ant-btn) {
+  color:var(--turquoise-800)!important;
+}
+
+
+/* Mobile legacy hero rules and large-text CTA overrides must not restore dark blocks. */
+#root .public-landing .public-hero,
+#root .public-landing .public-hero-copy,
+#root .public-landing .public-help {
+  color:var(--ink)!important;
+  background:var(--grad-hero)!important;
+  border-color:rgba(19,96,104,.14)!important;
+}
+#root .public-landing .public-hero :where(h1,h2,h3,p,span,strong,.ant-typography),
+#root .public-landing .public-help :where(h1,h2,h3,h4,p,span,strong,.ant-typography) {
+  color:var(--ink)!important;
+  text-shadow:none!important;
+}
+html:is([data-contrast="high"],[data-large-text="true"]) #root .public-landing .ant-btn-primary,
+html:is([data-contrast="high"],[data-large-text="true"]) #root .public-landing .public-help-shortcuts .ant-btn-primary,
+html:is([data-contrast="high"],[data-large-text="true"]) #root .public-community-section .ant-btn-primary {
+  color:var(--ochre-900)!important;
+  background:var(--grad-cta)!important;
+  background-color:var(--ochre-500)!important;
+  border:2px solid var(--ochre-700)!important;
+}
+html:is([data-contrast="high"],[data-large-text="true"]) #root .public-landing .ant-btn-primary span,
+html:is([data-contrast="high"],[data-large-text="true"]) #root .public-community-section .ant-btn-primary span {
+  color:var(--ochre-900)!important;
+}
+
+
+/* Sidebar: светлая бирюзовая поверхность и контрастная типографика. */
+#root .portal-shell .ant-layout-sider,
+#root .portal-shell .ant-menu-dark,
+#root .portal-shell .ant-menu-dark>.ant-menu {
+  background:linear-gradient(180deg,#E6F7F8 0%,#D8F1F2 58%,#F7F0E2 100%)!important;
+}
+#root .portal-shell .portal-brand,
+#root .portal-shell .portal-brand-title {
+  color:#0A3D42!important;
+}
+#root .portal-shell .portal-brand-subtitle {
+  color:#35666B!important;
+}
+#root .portal-shell .portal-mark {
+  color:#8A5D16!important;
+  border-color:#C99532!important;
+  background:rgba(255,255,255,.68);
+}
+#root .portal-shell .ant-menu-dark .ant-menu-item,
+#root .portal-shell .ant-menu-dark .ant-menu-submenu-title,
+#root .portal-shell .ant-menu-dark .ant-menu-item .anticon,
+#root .portal-shell .ant-menu-dark .ant-menu-submenu-title .anticon {
+  color:#164F55!important;
+}
+#root .portal-shell .ant-menu-dark .ant-menu-item:hover,
+#root .portal-shell .ant-menu-dark .ant-menu-submenu-title:hover {
+  color:#0A3D42!important;
+  background:rgba(255,255,255,.72)!important;
+}
+#root .portal-shell .ant-menu-dark .ant-menu-item-selected {
+  color:#68450F!important;
+  background:linear-gradient(90deg,#F5E4BD 0%,#FDF7E9 100%)!important;
+  border-inline-start:3px solid #C99532!important;
+}
+#root .portal-shell .ant-menu-dark .ant-menu-item-selected .anticon {
+  color:#68450F!important;
+}
+html[data-contrast="high"] #root .portal-shell .ant-layout-sider,
+html[data-contrast="high"] #root .portal-shell .ant-menu-dark,
+html[data-contrast="high"] #root .portal-shell .ant-menu-dark>.ant-menu {
+  background:#FFFFFF!important;
+}
+html[data-contrast="high"] #root .portal-shell .ant-menu-dark .ant-menu-item,
+html[data-contrast="high"] #root .portal-shell .ant-menu-dark .ant-menu-submenu-title {
+  color:#0A3D42!important;
+}
