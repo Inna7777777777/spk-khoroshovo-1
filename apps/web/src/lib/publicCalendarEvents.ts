@@ -1,7 +1,6 @@
 export type PublicCalendarMeeting = { id:string; title:string; date?:string; startsAt?:string; detail?:string; form?:string };
 export type PublicCalendarItem = { id:string; title:string; date:string; category:string; description:string; target:'calendar'|'meetings'|'billing'|'contacts' };
 
-const monthIndex:Record<string,number>={января:0,февраля:1,марта:2,апреля:3,мая:4,июня:5,июля:6,августа:7,сентября:8,октября:9,ноября:10,декабря:11};
 function meetingDate(item:PublicCalendarMeeting):string {
  if(item.date)return item.date;
  if(item.startsAt){const time=Date.parse(item.startsAt);if(Number.isFinite(time))return new Intl.DateTimeFormat('ru-RU',{dateStyle:'short',timeStyle:'short',timeZone:'Europe/Moscow'}).format(new Date(time));}
