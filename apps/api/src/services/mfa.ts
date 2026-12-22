@@ -7,9 +7,16 @@ const sha = (value: string) => createHash('sha256').update(value).digest('hex');
 const normalizeRecovery = (value: string) => value.toUpperCase().replace(/[^A-Z0-9]/g, '');
 function encryptionKey(): Buffer {
   const raw = process.env.MFA_ENCRYPTION_KEY?.trim() ?? '';
-  const key = /^[a-f0-9]{64}$/i.test(raw) ? Buffer.from(raw, 'hex') : Buffer.from(raw, 'base64');
-  if (key.length !== 32) throw new Error('MFA_ENCRYPTION_KEY_MISSING_OR_INVALID');
-  return key;
+  if (raw) {
+    const key = /^[a-f0-9]{64}$/i.test(raw) ? Buffer.from(raw, 'hex') : Buffer.from(raw, 'base64');
+    if (key.length !== 32) throw new Error('MFA_ENCRYPTION_KEY_MISSING_OR_INVALID');
+    return key;
+  }
+  // Transitional fallback: derive a purpose-specific key from the existing high-entropy JWT secret.
+  // A dedicated MFA_ENCRYPTION_KEY is preferred and must be kept stable across deployments.
+  const jwtSecret = process.env.JWT_SECRET ?? '';
+  if (Buffer.byteLength(jwtSecret, 'utf8') < 32) throw new Error('MFA_ENCRYPTION_KEY_MISSING_OR_INVALID');
+  return createHmac('sha256', jwtSecret).update('spk-mfa-totp-encryption-v1').digest();
 }
 function encodeBase32(input: Buffer): string {
   const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
