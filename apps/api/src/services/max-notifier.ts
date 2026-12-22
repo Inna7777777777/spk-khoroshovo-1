@@ -1,3 +1,4 @@
+import { safeMessengerNotice } from './messenger-privacy.js';
 import { buildMaxCommandReply } from './max-bot-commands.js';
 import { timingSafeEqual } from 'node:crypto';
 import { appendAuditLog } from '@spk/audit';
@@ -182,6 +183,9 @@ export async function sendMaxAgendaNotification(
       !(link.consentedAt instanceof Date) || !Number.isFinite(link.consentedAt.getTime()) || link.revokedAt) {
     throw new Error('MAX_USER_HAS_NO_ACTIVE_VOLUNTARY_LINK');
   }
+  const safeSubject = safeMessengerNotice(input.subject);
+  const safeText = safeMessengerNotice(input.text);
+  if (safeSubject === null || safeText === null) throw new Error('MESSENGER_PERSONAL_DATA_BLOCKED');
   const endpoint = new URL('/messages', config.baseUrl);
   endpoint.searchParams.set('chat_id', link.chatId);
   try {
