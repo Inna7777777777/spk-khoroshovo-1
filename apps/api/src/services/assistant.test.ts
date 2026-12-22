@@ -39,7 +39,7 @@ describe('SPK assistant local provider', () => {
     process.env.OLLAMA_MODEL = 'llama3.2:3b';
     let requestUrl = '';
     let requestInit: RequestInit | undefined;
-    globalThis.fetch = (async (input: URL | RequestInfo, init?: RequestInit) => {
+    globalThis.fetch = (async (input: any, init?: RequestInit) => {
       requestUrl = String(input);
       requestInit = init;
       return new Response(JSON.stringify({ choices: [{ message: { content: 'Ответ локальной модели' } }] }), {
