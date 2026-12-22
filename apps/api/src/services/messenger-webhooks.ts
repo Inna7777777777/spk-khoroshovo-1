@@ -57,18 +57,18 @@ async function claimEvent(db: PrismaClient, channel: Channel, eventId: string) {
   }
 }
 function containsSensitiveMessage(value: string) {
-  return /\\+?\\d[\\d\\s().-]{8,}\\d/.test(value) ||
-    /[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}/i.test(value) ||
-    /\\b\\d{2}\\s?\\d{2}\\s?\\d{6}\\b/.test(value) ||
-    /\\b\\d{2}:\\d{2}:\\d{1,}:\\d{1,}\\b/.test(value) ||
-    /\\b[А-ЯЁ][а-яё-]{2,}\\s+[А-ЯЁ][а-яё-]{2,}\\s+[А-ЯЁ][а-яё-]{2,}\\b/.test(value) ||
+  return /\+?\d[\d\s().-]{8,}\d/.test(value) ||
+    /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i.test(value) ||
+    /\b\d{2}\s?\d{2}\s?\d{6}\b/.test(value) ||
+    /\b\d{2}:\d{2}:\d{1,}:\d{1,}\b/.test(value) ||
+    /\b[А-ЯЁ][а-яё-]{2,}\s+[А-ЯЁ][а-яё-]{2,}\s+[А-ЯЁ][а-яё-]{2,}\b/.test(value) ||
     /(?:долг|задолженн|начислен)[^\\n]{0,60}\\d/i.test(value);
 }
 function safeReplyText(value: string) {
-  return value.replace(/[\\r\\n\\t]+/g, ' ')
-    .replace(/\\+?\\d[\\d\\s().-]{6,}\\d/g, '[скрыто]')
-    .replace(/\\b\\d{2}:\\d{2}:\\d{1,}:\\d{1,}\\b/g, '[скрыто]')
-    .replace(/\\b[А-ЯЁ][а-яё-]{2,}\\s+[А-ЯЁ][а-яё-]{2,}\\s+[А-ЯЁ][а-яё-]{2,}\\b/g, '[скрыто]')
+  return value.replace(/[\r\n\t]+/g, ' ')
+    .replace(/\+?\d[\d\s().-]{6,}\d/g, '[скрыто]')
+    .replace(/\b\d{2}:\d{2}:\d{1,}:\d{1,}\b/g, '[скрыто]')
+    .replace(/\b[А-ЯЁ][а-яё-]{2,}\s+[А-ЯЁ][а-яё-]{2,}\s+[А-ЯЁ][а-яё-]{2,}\b/g, '[скрыто]')
     .slice(0, 1500);
 }
 async function sendMax(recipient: string, text: string) {
@@ -108,7 +108,7 @@ async function publicReply(db: PrismaClient, text: string): Promise<string> {
     return items.length ? 'Публичные платёжные реквизиты:\\n' + items.map((x: any) => '• ' + String(x.label ?? '').slice(0, 60) + ': ' + String(x.value ?? '').slice(0, 120)).join('\\n') : 'Реквизиты опубликованы на официальном сайте. Проверьте актуальный документ: ' + publicSite();
   }
   if (command === '/contacts') return 'Официальный контакт СПК: spk.horoshovo-1@yandex.ru. Другие контакты проверяйте на официальном сайте: ' + publicSite();
-  if (/^(?:bind|привязать)\\s+/i.test(text.trim())) return 'Код привязки принимается только после запуска бота по одноразовой ссылке, созданной в личном кабинете. Не публикуйте код в группах.';
+  if (/^(?:bind|привязать)\s+/i.test(text.trim())) return 'Код привязки принимается только после запуска бота по одноразовой ссылке, созданной в личном кабинете. Не публикуйте код в группах.';
   if (text.length > 1000) return 'Вопрос слишком длинный. Сформулируйте его короче и не включайте персональные данные.';
   if (containsSensitiveMessage(text)) return 'Не отправляйте боту ФИО, телефоны, паспортные или кадастровые данные и суммы задолженностей. Задайте общий вопрос без персональных сведений.';
   try {
@@ -150,7 +150,7 @@ export async function handleMessengerWebhook(db: PrismaClient, channel: Channel,
   if (!claimed) return { status: 'DUPLICATE' };
   if (!event.text || !event.sender) return { status: 'IGNORED' };
   if (channel === 'whatsapp') {
-    const linkMatch = event.text.trim().match(/^LINK\\s+([A-Za-z0-9_-]{32,128})$/i);
+    const linkMatch = event.text.trim().match(/^LINK\s+([A-Za-z0-9_-]{32,128})$/i);
     if (linkMatch && bindingStore) {
       const binding = await bindingStore.consumeChallenge('whatsapp', linkMatch[1]!, event.sender);
       if (binding) {
@@ -163,6 +163,6 @@ export async function handleMessengerWebhook(db: PrismaClient, channel: Channel,
   const reply = await publicReply(db, event.text);
   if (channel === 'max') await sendMax(event.recipient || event.sender, reply);
   else await sendWhatsApp(event.sender, reply);
-  await appendAuditLog(db, { action: 'MESSENGER_INBOUND_PROCESSED', entity: 'MessengerWebhook', entityId: channel + ':' + event.id, meta: { channel, eventId: event.id, command: /^\\//.test(event.text) ? event.text.trim().split(/\\s+/, 1)[0].slice(0, 32) : 'assistant_question' } });
+  await appendAuditLog(db, { action: 'MESSENGER_INBOUND_PROCESSED', entity: 'MessengerWebhook', entityId: channel + ':' + event.id, meta: { channel, eventId: event.id, command: /^\//.test(event.text) ? event.text.trim().split(/\s+/, 1)[0].slice(0, 32) : 'assistant_question' } });
   return { status: 'PROCESSED' };
 }
