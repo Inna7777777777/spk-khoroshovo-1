@@ -6,7 +6,6 @@ export const SPK_REQUISITES = {
   ogrn: '1167746829579',
   parentMassifCadastral: '50:34:0010510:677',
   baseAreaSotka: 12,
-  phone: '+7 977 828 50 15',
 } as const;
 
 export const UNVERIFIED_EMPTY_PLOTS_COUNT = 16;
