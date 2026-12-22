@@ -2025,7 +2025,7 @@ app.setErrorHandler((error, request, reply) => {
   if (message.startsWith('FORBIDDEN:') || message.includes('FORBIDDEN')) return reply.code(403).send({ error: message });
   if (message === 'UNAUTHENTICATED') return reply.code(401).send({ error: message });
   if (message.includes('NOT_FOUND')) return reply.code(404).send({ error: message });
-  if (message.includes('IDEMPOTENCY_KEY_CONFLICT') || message.includes('CHARGE_ALREADY_PAID') || message.includes('NOT_AWAITING')) return reply.code(409).send({ error: message });
+  if (message.includes('IDEMPOTENCY_KEY_CONFLICT') || message.includes('CHARGE_ALREADY_PAID') || message.includes('NOT_AWAITING') || message === 'PRIVATE_CHAT_MESSAGE_DELETED') return reply.code(409).send({ error: message });
   if (message.endsWith('_NOT_CONFIGURED') || message.startsWith('BANK_DETAILS_NOT_CONFIGURED')) return reply.code(503).send({ error: message });
   if (message.includes('REQUIRED') || message.startsWith('INVALID_') || message.includes('_INVALID') || message.endsWith('_LIMIT') || message.endsWith('_EXPIRED') || message === 'MEETING_LIVEKIT_ROOM_NOT_CONFIGURED' || error instanceof RangeError) return reply.code(400).send({ error: message });
   request.log.error({ err: error }, 'API request failed');
