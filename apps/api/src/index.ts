@@ -1158,7 +1158,10 @@ const DOCUMENT_STATUSES = ['DRAFT','IN_REVIEW','APPROVED','SIGNED','ARCHIVED'];
 async function documentAccessWhere(current: ReturnType<typeof actor>): Promise<Record<string, unknown>> {
   const roles = current.roles;
   if (roles.includes('ADMIN')) return {};
-  if (roles.includes('CHAIRMAN') || roles.includes('BOARD')) return { visibleRoles: { hasSome: roles } };
+  if (roles.includes('CHAIRMAN') || roles.includes('BOARD')) return { OR: [
+    { visibleRoles: { hasSome: roles } },
+    { category: { in: PERSONAL_DOCUMENT_CATEGORIES }, ownerUserId: current.userId, workflowStatus: { in: [...PUBLIC_DOCUMENT_STATUSES, 'DRAFT', 'IN_REVIEW'] } },
+  ] };
   if (roles.includes('AUDITOR')) return { category: { in: AUDIT_DOCUMENT_CATEGORIES } };
   if (roles.includes('ACCOUNTANT')) return accountantDocumentAccessWhere();
   const [tenures, ownedPlots] = await Promise.all([
