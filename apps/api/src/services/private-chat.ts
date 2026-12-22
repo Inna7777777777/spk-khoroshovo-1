@@ -1,0 +1,249 @@
+import { randomUUID, createHash } from 'node:crypto';
+import { appendAuditLog } from '@spk/audit';
+import type { PrismaClient } from '@spk/db';
+import { requirePermission, type AuthenticatedActor } from './authorization.js';
+import { readStoredDocument, safeStorageFileName, writeStoredDocument } from './document-storage.js';
+
+const MAX_MESSAGE_LENGTH = 10_000;
+const MAX_ATTACHMENT_BYTES = 8 * 1024 * 1024;
+const ALLOWED_ATTACHMENTS = new Set([
+  'image/jpeg', 'image/png', 'image/webp', 'image/gif',
+  'application/pdf', 'text/plain',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+]);
+const ALLOWED_REACTIONS = new Set(['👍', '❤️', '😂', '🙏', '👀', '🎉']);
+
+function assertChatAccess(actor: AuthenticatedActor) { requirePermission(actor, 'chat:use'); }
+async function requireConversationMember(db: PrismaClient, actor: AuthenticatedActor, conversationId: string) {
+  assertChatAccess(actor);
+  const member = await db.privateConversationMember.findUnique({
+    where: { conversationId_userId: { conversationId, userId: actor.userId } },
+    include: { conversation: { select: { id: true, isGroup: true, title: true, createdById: true } } },
+  });
+  if (!member) throw new Error('PRIVATE_CHAT_NOT_FOUND');
+  return member;
+}
+
+export async function searchPrivateChatContacts(db: PrismaClient, actor: AuthenticatedActor, query: string) {
+  assertChatAccess(actor);
+  const needle = query.trim().replace(/[\u0000-\u001f]/g, '').slice(0, 80);
+  if (needle.length < 2) return [];
+  return db.user.findMany({
+    where: { id: { not: actor.userId }, fullName: { contains: needle, mode: 'insensitive' } },
+    select: { id: true, fullName: true },
+    orderBy: { fullName: 'asc' },
+    take: 20,
+  });
+}
+
+export async function listPrivateConversations(db: PrismaClient, actor: AuthenticatedActor) {
+  assertChatAccess(actor);
+  const memberships = await db.privateConversationMember.findMany({
+    where: { userId: actor.userId },
+    include: {
+      conversation: {
+        include: {
+          members: { include: { user: { select: { id: true, fullName: true } } }, orderBy: { joinedAt: 'asc' } },
+          messages: { orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: 1, include: { sender: { select: { id: true, fullName: true } } } },
+        },
+      },
+    },
+    orderBy: { conversation: { updatedAt: 'desc' } },
+    take: 100,
+  });
+  return Promise.all(memberships.map(async membership => {
+    const conversation = membership.conversation;
+    const unreadCount = await db.privateMessage.count({
+      where: {
+        conversationId: conversation.id,
+        senderId: { not: actor.userId },
+        createdAt: { gt: membership.lastReadAt ?? membership.joinedAt },
+        deletedAt: null,
+      },
+    });
+    const last = conversation.messages[0];
+    return {
+      id: conversation.id,
+      title: conversation.title,
+      isGroup: conversation.isGroup,
+      updatedAt: conversation.updatedAt,
+      members: conversation.members.map(member => ({ id: member.user.id, fullName: member.user.fullName, role: member.role })),
+      lastMessage: last ? { id: last.id, body: last.deletedAt ? 'Сообщение удалено' : last.body, createdAt: last.createdAt, senderId: last.senderId, senderName: last.sender.fullName } : null,
+      unreadCount,
+    };
+  }));
+}
+
+export async function createPrivateConversation(db: PrismaClient, actor: AuthenticatedActor, input: { userIds: string[]; title?: string }) {
+  assertChatAccess(actor);
+  const ids = [...new Set([actor.userId, ...(Array.isArray(input.userIds) ? input.userIds : [])])];
+  if (ids.length < 2) throw new Error('PRIVATE_CHAT_REQUIRES_ANOTHER_MEMBER');
+  if (ids.length > 50) throw new Error('PRIVATE_CHAT_MEMBER_LIMIT');
+  const users = await db.user.findMany({ where: { id: { in: ids } }, select: { id: true } });
+  if (users.length !== ids.length) throw new Error('PRIVATE_CHAT_MEMBER_NOT_FOUND');
+  const isGroup = ids.length > 2;
+  const directKey = isGroup ? null : [...ids].sort().join(':');
+  if (directKey) {
+    const existing = await db.privateConversation.findUnique({ where: { directKey }, select: { id: true } });
+    if (existing) {
+      const membership = await db.privateConversationMember.findUnique({ where: { conversationId_userId: { conversationId: existing.id, userId: actor.userId } }, select: { id: true } });
+      if (membership) return { id: existing.id, existing: true };
+    }
+  }
+  const conversation = await db.$transaction(async tx => {
+    const created = await tx.privateConversation.create({
+      data: {
+        title: isGroup ? (input.title?.trim().slice(0, 80) || null) : null,
+        isGroup,
+        directKey,
+        createdById: actor.userId,
+        members: { create: ids.map(userId => ({ userId, role: userId === actor.userId ? 'ADMIN' : 'MEMBER' })) },
+      },
+      select: { id: true, title: true, isGroup: true },
+    });
+    await appendAuditLog(tx, { actorId: actor.userId, action: 'PRIVATE_CHAT_CREATED', entity: 'PrivateConversation', entityId: created.id, meta: { isGroup, memberCount: ids.length } });
+    return created;
+  }).catch(async error => {
+    if (directKey && typeof error === 'object' && error !== null && 'code' in error && error.code === 'P2002') {
+      const existing = await db.privateConversation.findUnique({ where: { directKey }, select: { id: true } });
+      if (existing) return { id: existing.id, title: null, isGroup: false };
+    }
+    throw error;
+  });
+  return { ...conversation, existing: false };
+}
+
+export async function addPrivateConversationMember(db: PrismaClient, actor: AuthenticatedActor, conversationId: string, userId: string) {
+  const current = await requireConversationMember(db, actor, conversationId);
+  if (!current.conversation.isGroup || current.role !== 'ADMIN') throw new Error('PRIVATE_CHAT_GROUP_ADMIN_REQUIRED');
+  const user = await db.user.findUnique({ where: { id: userId }, select: { id: true } });
+  if (!user) throw new Error('PRIVATE_CHAT_MEMBER_NOT_FOUND');
+  const member = await db.privateConversationMember.upsert({
+    where: { conversationId_userId: { conversationId, userId } },
+    create: { conversationId, userId },
+    update: {},
+    select: { id: true, userId: true, role: true, joinedAt: true },
+  });
+  await appendAuditLog(db, { actorId: actor.userId, action: 'PRIVATE_CHAT_MEMBER_ADDED', entity: 'PrivateConversation', entityId: conversationId, meta: { memberId: userId } });
+  return member;
+}
+
+export async function removePrivateConversationMember(db: PrismaClient, actor: AuthenticatedActor, conversationId: string, userId: string) {
+  const current = await requireConversationMember(db, actor, conversationId);
+  if (!current.conversation.isGroup || (current.role !== 'ADMIN' && userId !== actor.userId)) throw new Error('PRIVATE_CHAT_GROUP_ADMIN_REQUIRED');
+  const target = await db.privateConversationMember.findUnique({ where: { conversationId_userId: { conversationId, userId } } });
+  if (!target) throw new Error('PRIVATE_CHAT_MEMBER_NOT_FOUND');
+  if (target.role === 'ADMIN' && userId !== actor.userId) throw new Error('PRIVATE_CHAT_ADMIN_CANNOT_BE_REMOVED');
+  await db.privateConversationMember.delete({ where: { id: target.id } });
+  await appendAuditLog(db, { actorId: actor.userId, action: 'PRIVATE_CHAT_MEMBER_REMOVED', entity: 'PrivateConversation', entityId: conversationId, meta: { memberId: userId, selfLeave: userId === actor.userId } });
+  return { removed: true };
+}
+
+export async function listPrivateMessages(db: PrismaClient, actor: AuthenticatedActor, conversationId: string, take = 60) {
+  await requireConversationMember(db, actor, conversationId);
+  const messages = await db.privateMessage.findMany({
+    where: { conversationId },
+    orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+    take: Math.min(Math.max(Math.trunc(take), 1), 100),
+    include: {
+      sender: { select: { id: true, fullName: true } },
+      attachments: { select: { id: true, fileName: true, mimeType: true, sizeBytes: true, sha256: true, createdAt: true } },
+      reactions: { select: { id: true, userId: true, emoji: true } },
+      replyTo: { select: { id: true, body: true, sender: { select: { fullName: true } } } },
+    },
+  });
+  return messages.reverse().map(message => ({
+    id: message.id,
+    body: message.deletedAt ? 'Сообщение удалено' : message.body,
+    createdAt: message.createdAt,
+    editedAt: message.editedAt,
+    deleted: Boolean(message.deletedAt),
+    mine: message.senderId === actor.userId,
+    sender: message.sender,
+    replyTo: message.replyTo ? { id: message.replyTo.id, body: message.replyTo.body, senderName: message.replyTo.sender.fullName } : null,
+    attachments: message.attachments,
+    reactions: message.reactions.reduce<Record<string, { count: number; mine: boolean }>>((result, reaction) => {
+      const value = result[reaction.emoji] ?? { count: 0, mine: false };
+      value.count += 1;
+      value.mine ||= reaction.userId === actor.userId;
+      result[reaction.emoji] = value;
+      return result;
+    }, {}),
+  }));
+}
+
+export async function createPrivateMessage(db: PrismaClient, actor: AuthenticatedActor, conversationId: string, input: {
+  body?: string; replyToId?: string | null;
+  attachment?: { fileName: string; mimeType: string; contentBase64: string };
+}) {
+  await requireConversationMember(db, actor, conversationId);
+  const body = (input.body ?? '').trim();
+  if (body.length > MAX_MESSAGE_LENGTH) throw new Error('MESSAGE_TOO_LONG');
+  let file: { fileName: string; mimeType: string; bytes: Buffer; sha256: string; storagePath: string } | null = null;
+  if (input.attachment) {
+    const { fileName, mimeType, contentBase64 } = input.attachment;
+    if (!fileName || fileName.length > 180 || !ALLOWED_ATTACHMENTS.has(mimeType)) throw new Error('PRIVATE_CHAT_ATTACHMENT_TYPE_INVALID');
+    if (!/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(contentBase64)) throw new Error('PRIVATE_CHAT_ATTACHMENT_ENCODING_INVALID');
+    const bytes = Buffer.from(contentBase64, 'base64');
+    if (!bytes.length || bytes.length > MAX_ATTACHMENT_BYTES) throw new Error('PRIVATE_CHAT_ATTACHMENT_SIZE_INVALID');
+    const digest = createHash('sha256').update(bytes).digest('hex');
+    const storagePath = `private-chat/${conversationId}/${randomUUID()}-${safeStorageFileName(fileName)}`;
+    await writeStoredDocument(storagePath, bytes);
+    file = { fileName: safeStorageFileName(fileName), mimeType, bytes, sha256: digest, storagePath };
+  }
+  if (!body && !file) throw new Error('MESSAGE_REQUIRED');
+  if (input.replyToId) {
+    const parent = await db.privateMessage.findFirst({ where: { id: input.replyToId, conversationId }, select: { id: true } });
+    if (!parent) throw new Error('PRIVATE_CHAT_REPLY_NOT_FOUND');
+  }
+  const message = await db.$transaction(async tx => {
+    const created = await tx.privateMessage.create({
+      data: {
+        conversationId, senderId: actor.userId, body, replyToId: input.replyToId ?? null,
+        ...(file ? { attachments: { create: { uploadedById: actor.userId, fileName: file.fileName, mimeType: file.mimeType, sizeBytes: file.bytes.length, sha256: file.sha256, storagePath: file.storagePath } } } : {}),
+      },
+      include: { sender: { select: { id: true, fullName: true } }, attachments: { select: { id: true, fileName: true, mimeType: true, sizeBytes: true, sha256: true, createdAt: true } } },
+    });
+    await tx.privateConversation.update({ where: { id: conversationId }, data: { updatedAt: new Date() } });
+    await appendAuditLog(tx, { actorId: actor.userId, action: 'PRIVATE_CHAT_MESSAGE_CREATED', entity: 'PrivateMessage', entityId: created.id, meta: { conversationId, hasAttachment: Boolean(file) } });
+    return created;
+  });
+  return { ...message, mine: true };
+}
+
+export async function markPrivateConversationRead(db: PrismaClient, actor: AuthenticatedActor, conversationId: string) {
+  await requireConversationMember(db, actor, conversationId);
+  const member = await db.privateConversationMember.update({
+    where: { conversationId_userId: { conversationId, userId: actor.userId } },
+    data: { lastReadAt: new Date() },
+    select: { lastReadAt: true },
+  });
+  return member;
+}
+
+export async function togglePrivateMessageReaction(db: PrismaClient, actor: AuthenticatedActor, conversationId: string, messageId: string, emoji: string) {
+  await requireConversationMember(db, actor, conversationId);
+  if (!ALLOWED_REACTIONS.has(emoji)) throw new Error('PRIVATE_CHAT_REACTION_INVALID');
+  const message = await db.privateMessage.findFirst({ where: { id: messageId, conversationId }, select: { id: true } });
+  if (!message) throw new Error('PRIVATE_CHAT_MESSAGE_NOT_FOUND');
+  const existing = await db.privateMessageReaction.findUnique({ where: { messageId_userId_emoji: { messageId, userId: actor.userId, emoji } } });
+  if (existing) {
+    await db.privateMessageReaction.delete({ where: { id: existing.id } });
+    return { emoji, active: false };
+  }
+  await db.privateMessageReaction.create({ data: { messageId, userId: actor.userId, emoji } });
+  return { emoji, active: true };
+}
+
+export async function downloadPrivateMessageAttachment(db: PrismaClient, actor: AuthenticatedActor, conversationId: string, attachmentId: string) {
+  await requireConversationMember(db, actor, conversationId);
+  const attachment = await db.privateMessageAttachment.findFirst({
+    where: { id: attachmentId, message: { conversationId } },
+    select: { id: true, fileName: true, mimeType: true, sizeBytes: true, sha256: true, storagePath: true },
+  });
+  if (!attachment) throw new Error('PRIVATE_CHAT_ATTACHMENT_NOT_FOUND');
+  const bytes = await readStoredDocument(attachment.storagePath);
+  if (bytes.length !== attachment.sizeBytes || createHash('sha256').update(bytes).digest('hex') !== attachment.sha256) throw new Error('PRIVATE_CHAT_ATTACHMENT_CHECKSUM_MISMATCH');
+  return { fileName: attachment.fileName, mimeType: attachment.mimeType, contentBase64: bytes.toString('base64') };
+}
