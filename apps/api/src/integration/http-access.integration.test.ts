@@ -396,3 +396,52 @@ test('forum topics, replies and moderation are authorized and audited', async ()
   assert.ok(replyAudit >= 1);
   assert.ok(moderationAudit >= 1);
 });
+
+
+test('LiveKit call access issues participant-scoped tokens and rejects private-chat outsiders', async () => {
+  assert.ok(process.env.LIVEKIT_API_KEY && process.env.LIVEKIT_API_SECRET && process.env.LIVEKIT_URL, 'CI-only LiveKit credentials must be present');
+  const bcrypt = (await import('bcryptjs')).default;
+  const password = 'CI-call-password-Only-42!';
+  const passwordHash = await bcrypt.hash(password, 4);
+  const now = new Date();
+  const createParticipant = async (suffix: string) => {
+    const user = await prisma.user.create({ data: {
+      email: `ci-call-${suffix}@integration.invalid`,
+      phone: `+7999444${String([...suffix].reduce((sum, char) => sum + char.charCodeAt(0), 0)).padStart(4, '0')}`,
+      fullName: `CI Call ${suffix}`,
+      passwordHash,
+      consentAcceptedAt: now,
+      consentPolicyVersion: 'ci-v1',
+      consentSource: 'ci',
+      activeRole: 'GARDENER_MEMBER',
+      roles: { create: { role: 'GARDENER_MEMBER' } },
+      memberships: { create: { status: 'ACTIVE', joinedAt: now, entryObligationsCleared: true } },
+    }, select: { id: true } });
+    const login = await app.inject({ method: 'POST', url: '/api/auth/login', payload: { login: `ci-call-${suffix}@integration.invalid`, password } });
+    assert.equal(login.statusCode, 200, login.body);
+    return { id: user.id, cookie: String(login.headers['set-cookie']).split(';', 1)[0]! };
+  };
+  const [alice, bob, outsider] = await Promise.all([createParticipant('alice'), createParticipant('bob'), createParticipant('outsider')]);
+  const conversation = await app.inject({ method: 'POST', url: '/api/private-chats', headers: { cookie: alice.cookie }, payload: { userIds: [bob.id] } });
+  assert.equal(conversation.statusCode, 200, conversation.body);
+  const conversationId = conversation.json().id as string;
+  const issue = async (cookie: string) => app.inject({
+    method: 'POST', url: '/api/calls/access', headers: { cookie },
+    payload: { kind: 'CHAT', conversationId },
+  });
+  const [aliceAccess, bobAccess] = await Promise.all([issue(alice.cookie), issue(bob.cookie)]);
+  assert.equal(aliceAccess.statusCode, 200, aliceAccess.body);
+  assert.equal(bobAccess.statusCode, 200, bobAccess.body);
+  for (const [response, participant] of [[aliceAccess, alice], [bobAccess, bob]] as const) {
+    const result = response.json();
+    assert.equal(result.roomName, `spk-private-${conversationId}`);
+    const tokenPayload = JSON.parse(Buffer.from(result.token.split('.')[1]!, 'base64url').toString('utf8'));
+    assert.equal(tokenPayload.sub, participant.id);
+    assert.equal(tokenPayload.video.roomJoin, true);
+    assert.equal(tokenPayload.video.room, result.roomName);
+  }
+  const denied = await issue(outsider.cookie);
+  assert.equal(denied.statusCode, 404, denied.body);
+  const audit = await prisma.auditLog.count({ where: { action: 'PRIVATE_CHAT_CALL_JOINED', entityId: conversationId } });
+  assert.equal(audit, 2);
+});
