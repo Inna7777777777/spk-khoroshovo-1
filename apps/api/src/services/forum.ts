@@ -4,6 +4,31 @@ import { requirePermission, type AuthenticatedActor } from './authorization.js';
 
 const CHANNEL = 'general';
 const MAX_REPLY_LENGTH = 2000;
+export const FORUM_CATEGORIES = [
+  'Общие вопросы СПК',
+  'Объявления и решения правления',
+  'Документы и собрания',
+  'Взносы, сметы и платежи',
+  'Дороги, сети и инфраструктура',
+  'Электроснабжение и счётчики',
+  'Вода, отходы и экология',
+  'Земля, границы и кадастр',
+  'Безопасность и охрана',
+  'Благоустройство и общие работы',
+  'Садоводство: посадки и уход',
+  'Почва, удобрения и компост',
+  'Болезни растений и вредители',
+  'Урожай, хранение и переработка',
+  'Теплицы, полив и инструменты',
+  'Соседская помощь и обмен',
+  'Предложения и инициативы',
+] as const;
+export type ForumCategory = typeof FORUM_CATEGORIES[number];
+export function normalizeForumCategory(value: unknown): ForumCategory {
+  return typeof value === 'string' && (FORUM_CATEGORIES as readonly string[]).includes(value)
+    ? value as ForumCategory
+    : FORUM_CATEGORIES[0];
+}
 const safeAuthor = (role: string) => ({ displayName: 'Участник' as const, role });
 
 export async function listForumTopics(db: PrismaClient, actor: AuthenticatedActor | undefined, take = 100) {
@@ -15,14 +40,14 @@ export async function listForumTopics(db: PrismaClient, actor: AuthenticatedActo
     orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
     take: Math.min(Math.max(Math.trunc(take) || 100, 1), 100),
     select: {
-      id: true, body: true, createdAt: true, author: { select: { activeRole: true } },
+      id: true, body: true, forumCategory: true, createdAt: true, author: { select: { activeRole: true } },
       forumReplies: { orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], select: { id: true, topicId: true, body: true, createdAt: true, author: { select: { activeRole: true } } } },
       _count: { select: { forumLikes: true } },
       forumLikes: { where: { userId: actor?.userId ?? '__public_reader__' }, select: { id: true }, take: 1 },
     },
   });
   return topics.map(topic => ({
-    id: topic.id, body: topic.body, createdAt: topic.createdAt,
+    id: topic.id, body: topic.body, category: normalizeForumCategory(topic.forumCategory), createdAt: topic.createdAt,
     author: safeAuthor(topic.author.activeRole),
     repliesCount: topic.forumReplies.length,
     replies: topic.forumReplies.map(reply => ({ id: reply.id, topicId: reply.topicId, body: reply.body, createdAt: reply.createdAt, author: safeAuthor(reply.author.activeRole) })),
