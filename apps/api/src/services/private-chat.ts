@@ -99,7 +99,7 @@ export async function createPrivateConversation(db: PrismaClient, actor: Authent
   const ids = [...new Set([actor.userId, ...(Array.isArray(input.userIds) ? input.userIds : [])])];
   if (ids.length < 2) throw new Error('PRIVATE_CHAT_MEMBER_REQUIRED');
   if (ids.length > 50) throw new Error('PRIVATE_CHAT_MEMBER_LIMIT');
-  const users = await db.user.findMany({ where: { id: { in: ids } }, select: { id: true } });
+  const users = await db.user.findMany({ where: { id: { in: ids }, OR: [{ id: actor.userId }, { consentAcceptedAt: { not: null } }] }, select: { id: true } });
   if (users.length !== ids.length) throw new Error('PRIVATE_CHAT_MEMBER_NOT_FOUND');
   const isGroup = ids.length > 2;
   const directKey = isGroup ? null : [...ids].sort().join(':');
@@ -136,7 +136,7 @@ export async function createPrivateConversation(db: PrismaClient, actor: Authent
 export async function addPrivateConversationMember(db: PrismaClient, actor: AuthenticatedActor, conversationId: string, userId: string) {
   const current = await requireConversationMember(db, actor, conversationId);
   if (!current.conversation.isGroup || current.role !== 'ADMIN') throw new Error('FORBIDDEN:PRIVATE_CHAT_GROUP_ADMIN');
-  const user = await db.user.findUnique({ where: { id: userId }, select: { id: true } });
+  const user = await db.user.findFirst({ where: { id: userId, consentAcceptedAt: { not: null } }, select: { id: true } });
   if (!user) throw new Error('PRIVATE_CHAT_MEMBER_NOT_FOUND');
   const member = await db.privateConversationMember.upsert({
     where: { conversationId_userId: { conversationId, userId } },
