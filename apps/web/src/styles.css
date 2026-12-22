@@ -5854,3 +5854,10 @@ html,body,#root,.portal-shell,.portal-content,.public-landing{color:var(--ink)!i
 html[data-contrast=high] .public-landing,html[data-contrast=high] .portal-shell,html[data-contrast=high] .portal-content{background:#fff!important;color:#071F24!important}
 html[data-contrast=high] .public-landing :where(.ant-card,.ant-table,.ant-table-container,.ant-form,.ant-input,.ant-select-selector,.ant-picker,.ant-tabs-tab,.ant-collapse,.ant-collapse-content,.ant-alert,.ant-descriptions){background:#fff!important;color:#071F24!important;border-color:#071F24!important}
 html[data-contrast=high] .public-landing :where(p,span,div,label,th,td,.ant-typography,.ant-form-item-label>label){color:#071F24!important}
+
+/* High-contrast mode applies to every authenticated and public surface. */
+html[data-contrast="high"] #root :where(.ant-card,.ant-table,.ant-table-container,.ant-table-thead>tr>th,.ant-table-tbody>tr>td,.ant-form,.ant-input,.ant-input-affix-wrapper,.ant-select-selector,.ant-picker,.ant-tabs-tab,.ant-collapse,.ant-collapse-content,.ant-alert,.ant-descriptions,.ant-modal-content,.ant-drawer-content,.ant-list-item){background:#fff!important;color:#071F24!important;border-color:#071F24!important;}
+html[data-contrast="high"] #root :where(p,span,div,label,th,td,.ant-typography,.ant-form-item-label>label,.ant-card-head-title,.ant-menu-title-content){color:#071F24!important;}
+html[data-contrast="high"] #root :where(.ant-btn){border:2px solid #071F24!important;color:#071F24!important;background:#fff!important;}
+html[data-contrast="high"] #root :where(.ant-btn-primary){background:#071F24!important;color:#fff!important;border-color:#071F24!important;}
+html[data-contrast="high"] #root a:not(.ant-btn){color:#005D6A!important;text-decoration:underline!important;}
