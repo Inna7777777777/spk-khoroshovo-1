@@ -177,7 +177,7 @@ app.addHook('onRequest', async (request, reply) => {
   }
 });
 
-const publicPaths = new Set(['/api/public/landing','/api/forum/topics','/api/public/guest-chat/messages','/api/health','/api/ready','/health', '/ready', '/api/auth/login', '/api/auth/register', '/api/auth/verify-contact', '/api/auth/captcha', '/api/auth/logout', '/api/auth/esia/status', '/api/auth/esia/start', '/api/auth/esia/callback', '/api/integrations/max/webhook', '/api/payments/mock/checkout', '/api/payments/mock/complete', '/api/payments/provider/webhook']);
+const publicPaths = new Set(['/api/public/landing','/api/weather','/api/forum/topics','/api/public/guest-chat/messages','/api/health','/api/ready','/health', '/ready', '/api/auth/login', '/api/auth/register', '/api/auth/verify-contact', '/api/auth/captcha', '/api/auth/logout', '/api/auth/esia/status', '/api/auth/esia/start', '/api/auth/esia/callback', '/api/integrations/max/webhook', '/api/payments/mock/checkout', '/api/payments/mock/complete', '/api/payments/provider/webhook']);
 app.addHook('preHandler', async (request, reply) => {
   if (publicPaths.has(request.url.split('?')[0] ?? '')) return;
   try { request.actor = await authenticateSession(prisma, request); }
