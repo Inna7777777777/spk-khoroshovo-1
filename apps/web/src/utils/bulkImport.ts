@@ -135,8 +135,16 @@ export async function parseBulkFile(file:File,role='RESIDENT',recognize?: (file:
   }
   else if(ext==='pdf') {
     text=await extractPdfText(await file.arrayBuffer());
-    if(!text.trim())warnings.push({code:'PDF_SCAN',message:'В PDF не найден текстовый слой. Вероятно, это скан: нужен OCR или исходный DOCX/TXT.'});
-  } else throw new Error('Формат не поддерживается. Используй XLSX, CSV, DOCX, TXT, MD, текстовый PDF или JSON.');
+    if(!text.trim()) {
+      if(!recognize)throw new Error('Для распознавания скана требуется подключение к серверному OCR.');
+      const ocr=await recognize(file); text=ocr.text;
+      if(!text.trim())warnings.push({code:'OCR_EMPTY',message:'OCR завершился, но текст распознать не удалось. Проверь качество скана.'});
+    }
+  } else if(['jpg','jpeg','png','webp'].includes(ext)) {
+    if(!recognize)throw new Error('Для распознавания изображения требуется подключение к серверному OCR.');
+    const ocr=await recognize(file); text=ocr.text;
+    if(!text.trim())warnings.push({code:'OCR_EMPTY',message:'OCR завершился, но текст распознать не удалось. Проверь качество скана.'});
+  } else throw new Error('Формат не поддерживается. Используй XLSX, CSV, DOCX, TXT, MD, PDF или изображение JPG/PNG/WEBP.');
   if(text.trim()&&!Object.keys(sections).length)sections=splitSections(text);
   if(Array.isArray((sections.accessPoints as {items?:unknown[]}|undefined)?.items)&&((sections.accessPoints as {items:unknown[]}).items.length!==6))warnings.push({code:'ACCESS_POINTS_COUNT',message:'Для серверного сохранения раздела «Точки доступа» требуется ровно 6 структурированных строк. Проверь раздел или импортируй JSON.'});
   if(text.trim()) {
