@@ -170,22 +170,68 @@ jobs:
       - name: Sync external S3 credentials into the private backup environment
         shell: bash
         env:
-          BACKUP_S3_ENDPOINT: ${{ secrets.BACKUP_S3_ENDPOINT }}
-          BACKUP_S3_REGION: ${{ secrets.BACKUP_S3_REGION }}
-          BACKUP_S3_BUCKET: ${{ secrets.BACKUP_S3_BUCKET }}
-          BACKUP_S3_ACCESS_KEY_ID: ${{ secrets.BACKUP_S3_ACCESS_KEY_ID }}
-          BACKUP_S3_SECRET_ACCESS_KEY: ${{ secrets.BACKUP_S3_SECRET_ACCESS_KEY }}
+          BACKUP_S3_ENDPOINT: ${{ secrets.BACKUP_S3_ENDPOINT || vars.BACKUP_S3_ENDPOINT || 'https://storage.yandexcloud.net' }}
+          BACKUP_S3_REGION: ${{ secrets.BACKUP_S3_REGION || vars.BACKUP_S3_REGION || 'ru-central1' }}
+          BACKUP_S3_BUCKET: ${{ secrets.BACKUP_S3_BUCKET || vars.BACKUP_S3_BUCKET || vars.YC_BUCKET }}
+          BACKUP_S3_ACCESS_KEY_ID: ${{ secrets.BACKUP_S3_ACCESS_KEY_ID || secrets.YC_S3_ACCESS_KEY_ID }}
+          BACKUP_S3_SECRET_ACCESS_KEY: ${{ secrets.BACKUP_S3_SECRET_ACCESS_KEY || secrets.YC_S3_SECRET_ACCESS_KEY }}
+          BACKUP_S3_PREFIX: db-backups/
           VPS_HOST: ${{ secrets.VPS_HOST }}
           VPS_USER: ${{ secrets.VPS_USER }}
           VPS_PORT: ${{ vars.VPS_PORT }}
         run: |
+          set +x
           set -euo pipefail
           for name in BACKUP_S3_ENDPOINT BACKUP_S3_REGION BACKUP_S3_BUCKET BACKUP_S3_ACCESS_KEY_ID BACKUP_S3_SECRET_ACCESS_KEY; do
-            test -n "${!name:-}" || { echo "Required Environment vps secret is missing: $name"; exit 1; }
+            test -n "${!name:-}" || { echo "Required Yandex S3 setting unavailable after fallback: $name"; exit 1; }
           done
-          python3 -c 'import json,os,sys; json.dump({k:os.environ[k] for k in ("BACKUP_S3_ENDPOINT","BACKUP_S3_REGION","BACKUP_S3_BUCKET","BACKUP_S3_ACCESS_KEY_ID","BACKUP_S3_SECRET_ACCESS_KEY")},sys.stdout)' | \
-            ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$HOME/.ssh/known_hosts" -p "${VPS_PORT:-22}" "$VPS_USER@$VPS_HOST" \
-            'python3 -c '\''import json,os,sys,tempfile; p="/opt/spk-khoroshovo-1/.env.backup"; assert os.path.isfile(p), "private .env.backup must be provisioned first"; d=json.load(sys.stdin); old=open(p,encoding="utf-8").readlines(); names=[line.partition("=")[0].strip() for line in old]; keys=set(d); out=[(name+"="+d[name]+chr(10)) if name in keys else line for name,line in zip(names,old)]; seen=set(names)&keys; out.extend(k+"="+v+chr(10) for k,v in d.items() if k not in seen); fd,tmp=tempfile.mkstemp(prefix=".env.backup.",dir=os.path.dirname(p)); os.fchmod(fd,0o600); os.write(fd,"".join(out).encode()); os.close(fd); os.replace(tmp,p); os.chmod(p,0o600); print("BACKUP_S3_ENV_SYNC_OK keys=5 values=redacted")'\'''
+          python3 -c 'import json,os,sys; json.dump({k:os.environ[k] for k in ("BACKUP_S3_ENDPOINT","BACKUP_S3_REGION","BACKUP_S3_BUCKET","BACKUP_S3_ACCESS_KEY_ID","BACKUP_S3_SECRET_ACCESS_KEY","BACKUP_S3_PREFIX")},sys.stdout)' | \
+            ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$HOME/.ssh/known_hosts" -p "${VPS_PORT:-22}" "$VPS_USER@$VPS_HOST" 'bash -s' <<'REMOTE_ENV_INIT'
+          set +x
+          set -Eeuo pipefail
+          umask 077
+          python3 - <<'PY'
+          import os, re, tempfile
+          root = "/opt/spk-khoroshovo-1"
+          source = os.path.join(root, ".env")
+          target = os.path.join(root, ".env.backup")
+          with open(source, encoding="utf-8") as stream:
+              source_lines = stream.readlines()
+          def value(lines, key):
+              found = ""
+              for raw in lines:
+                  line = raw.strip()
+                  if line.startswith("export "): line = line[7:].lstrip()
+                  name, sep, val = line.partition("=")
+                  if sep and name.strip() == key:
+                      val = val.strip()
+                      if len(val) >= 2 and val[0] == val[-1] and val[0] in "'\"": val = val[1:-1]
+                      found = val
+              return found
+          if not os.path.exists(target):
+              db = value(source_lines, "DATABASE_URL")
+              if not db: raise SystemExit("BACKUP_ENV_INIT_FAILED reason=DATABASE_URL_missing_from_main_env")
+              lines = ["DATABASE_URL=" + db + "\n"]
+          else:
+              with open(target, encoding="utf-8") as stream: lines = stream.readlines()
+              if not value(lines, "DATABASE_URL"):
+                  db = value(source_lines, "DATABASE_URL")
+                  if not db: raise SystemExit("BACKUP_ENV_INIT_FAILED reason=DATABASE_URL_missing_from_main_env")
+                  lines.append("DATABASE_URL=" + db + "\n")
+          import json, sys
+          incoming = json.load(sys.stdin)
+          names = [line.partition("=")[0].strip() for line in lines]
+          keys = set(incoming)
+          lines = [(name + "=" + incoming[name] + "\n") if name in keys else line for name,line in zip(names,lines)]
+          seen = set(names) & keys
+          lines.extend(k + "=" + v + "\n" for k,v in incoming.items() if k not in seen)
+          fd, tmp = tempfile.mkstemp(prefix=".env.backup.", dir=root)
+          os.fchmod(fd, 0o600)
+          with os.fdopen(fd, "w", encoding="utf-8") as stream: stream.writelines(lines)
+          os.replace(tmp, target); os.chmod(target, 0o600)
+          print("BACKUP_ENV_INIT_OK mode=created_or_updated permissions=0600 values=redacted")
+          PY
+          REMOTE_ENV_INIT
       - name: Initialize or verify encrypted-backup age identity on VPS
         if: ${{ steps.preflight.outputs.ready == 'true' }}
         shell: bash
