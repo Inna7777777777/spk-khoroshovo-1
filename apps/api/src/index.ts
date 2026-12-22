@@ -197,6 +197,7 @@ const IDEMPOTENT_MUTATION_PATHS = [
   /^\/api\/privacy\/staff-acknowledgements$/,
   /^\/api\/privacy\/own-data-consent$/,
   /^\/api\/privacy\/own-data-consent\/withdraw$/,
+  /^\/api\/documents\/upload$/,
 ] as const;
 registerIdempotencyHooks(app, prisma, IDEMPOTENT_MUTATION_PATHS);
 
