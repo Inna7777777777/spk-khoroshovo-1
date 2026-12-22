@@ -178,7 +178,7 @@ export async function listPrivateMessages(db: PrismaClient, actor: Authenticated
       sender: { select: { id: true, fullName: true } },
       attachments: { select: { id: true, fileName: true, mimeType: true, sizeBytes: true, sha256: true, createdAt: true } },
       reactions: { select: { id: true, userId: true, emoji: true } },
-      replyTo: { select: { id: true, body: true, sender: { select: { fullName: true } } } },
+      replyTo: { select: { id: true, body: true, deletedAt: true, sender: { select: { fullName: true } } } },
     },
   });
   return messages.reverse().map(message => ({
@@ -189,7 +189,7 @@ export async function listPrivateMessages(db: PrismaClient, actor: Authenticated
     deleted: Boolean(message.deletedAt),
     mine: message.senderId === actor.userId,
     sender: message.sender,
-    replyTo: message.replyTo ? { id: message.replyTo.id, body: message.replyTo.body, senderName: message.replyTo.sender.fullName } : null,
+    replyTo: message.replyTo ? { id: message.replyTo.id, body: message.replyTo.deletedAt ? 'Сообщение удалено' : message.replyTo.body, senderName: message.replyTo.sender.fullName } : null,
     attachments: message.deletedAt ? [] : message.attachments,
     reactions: message.deletedAt ? {} : message.reactions.reduce<Record<string, { count: number; mine: boolean }>>((result, reaction) => {
       const value = result[reaction.emoji] ?? { count: 0, mine: false };
