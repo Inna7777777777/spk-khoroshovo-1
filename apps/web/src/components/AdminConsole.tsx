@@ -68,6 +68,7 @@ export default function AdminConsole({onOpen}:{onOpen:(key:string)=>void}){
   Modal.confirm({title:decision==='approve'?'Одобрить заявку?':'Отклонить заявку?',content:decision==='approve'?(high?'Заявка запрашивает повышенную роль «'+(roleLabels[item.requestedRole]??item.requestedRole)+'». Подтверди, что выдача этой роли проверена и разрешена. При одобрении сервер выдаст роль только после подтверждения телефона и e-mail.':'После одобрения будет создана учётная запись с ролью «'+(roleLabels[item.requestedRole]??item.requestedRole)+'».'):'Заявка будет отклонена. Это действие нельзя отменить автоматически.',okText:decision==='approve'?(high?'Подтвердить выдачу роли':'Одобрить'):'Отклонить',cancelText:'Отмена',okButtonProps:{danger:decision==='reject'},onOk:async()=>{try{await dataAdapter.decideRegistration(item.id,decision);message.success(decision==='approve'?'Заявка одобрена':'Заявка отклонена');await refresh();}catch(e){message.error(e instanceof Error?e.message:'Не удалось обработать заявку');}}});
  }
  const columns:ColumnsType<RegistrationAdminItem>=[
+  {title:'ФИО',dataIndex:'fullName',key:'fullName',render:(value:string|null|undefined)=>value||'Не указано'},
   {title:'Участок',dataIndex:'plotNumber',key:'plotNumber'},
   {title:'Желаемый кабинет',dataIndex:'requestedRole',key:'requestedRole',render:(v:string)=><Text strong>{roleLabels[v]??v}</Text>},
   {title:'Телефон',dataIndex:'phoneVerifiedAt',key:'phone',render:verification},
