@@ -2,7 +2,7 @@ import { createHash, randomInt } from 'node:crypto';
 import bcrypt from 'bcryptjs';
 import type { PrismaClient } from '@spk/db';
 import { appendAuditLog } from '@spk/audit';
-import { ROLE_CODES, type RoleCode } from '@spk/permissions';
+import type { RoleCode } from '@spk/permissions';
 import { requirePermission, type AuthenticatedActor } from './authorization.js';
 import { sendExternalNotification } from './notifications.js';
 
