@@ -118,7 +118,7 @@ export async function createPrivateConversation(db: PrismaClient, actor: Authent
   const conversation = await db.$transaction(async tx => {
     const created = await tx.privateConversation.create({
       data: {
-        title: isGroup ? (input.title?.trim().slice(0, 80) || null) : null,
+        title: isGroup ? (typeof input.title === 'string' ? input.title.trim().slice(0, 80) || null : null) : null,
         isGroup,
         directKey,
         createdById: actor.userId,
@@ -140,6 +140,7 @@ export async function createPrivateConversation(db: PrismaClient, actor: Authent
 
 export async function addPrivateConversationMember(db: PrismaClient, actor: AuthenticatedActor, conversationId: string, userId: string) {
   const current = await requireConversationMember(db, actor, conversationId);
+  if (typeof userId !== 'string' || !userId.trim() || userId.length > 128) throw new Error('PRIVATE_CHAT_MEMBER_REQUIRED');
   if (!current.conversation.isGroup || current.role !== 'ADMIN') throw new Error('FORBIDDEN:PRIVATE_CHAT_GROUP_ADMIN');
   const user = await db.user.findFirst({ where: { id: userId, consentAcceptedAt: { not: null } }, select: { id: true } });
   if (!user) throw new Error('PRIVATE_CHAT_MEMBER_NOT_FOUND');
@@ -157,6 +158,7 @@ export async function addPrivateConversationMember(db: PrismaClient, actor: Auth
 
 export async function removePrivateConversationMember(db: PrismaClient, actor: AuthenticatedActor, conversationId: string, userId: string) {
   const current = await requireConversationMember(db, actor, conversationId);
+  if (typeof userId !== 'string' || !userId.trim() || userId.length > 128) throw new Error('PRIVATE_CHAT_MEMBER_REQUIRED');
   if (!current.conversation.isGroup || (current.role !== 'ADMIN' && userId !== actor.userId)) throw new Error('PRIVATE_CHAT_GROUP_ADMIN_REQUIRED');
   const target = await db.privateConversationMember.findUnique({ where: { conversationId_userId: { conversationId, userId } } });
   if (!target) throw new Error('PRIVATE_CHAT_MEMBER_NOT_FOUND');
@@ -214,7 +216,7 @@ export async function createPrivateMessage(db: PrismaClient, actor: Authenticate
   attachment?: { fileName: string; mimeType: string; contentBase64: string };
 }) {
   await requireConversationMember(db, actor, conversationId);
-  const body = (input.body ?? '').trim();
+  const body = (typeof input.body === 'string' ? input.body : '').trim();
   if (body.length > MAX_MESSAGE_LENGTH) throw new Error('MESSAGE_TOO_LONG');
   if (input.replyToId) {
     const parent = await db.privateMessage.findFirst({ where: { id: input.replyToId, conversationId }, select: { id: true } });
@@ -223,6 +225,7 @@ export async function createPrivateMessage(db: PrismaClient, actor: Authenticate
   let file: { fileName: string; mimeType: string; bytes: Buffer; sha256: string; storagePath: string | null; content: Uint8Array<ArrayBuffer> | null } | null = null;
   if (input.attachment) {
     const { fileName, mimeType, contentBase64 } = input.attachment;
+    if (typeof fileName !== 'string' || typeof mimeType !== 'string' || typeof contentBase64 !== 'string') throw new Error('PRIVATE_CHAT_ATTACHMENT_TYPE_INVALID');
     const cleanName = safeStorageFileName(fileName || '');
     const extension = cleanName.split('.').pop()?.toLowerCase() ?? '';
     if (!fileName || fileName.length > 180 || !ALLOWED_ATTACHMENTS.has(mimeType) || EXTENSION_MIME[extension] !== mimeType) throw new Error('PRIVATE_CHAT_ATTACHMENT_TYPE_INVALID');
@@ -260,7 +263,7 @@ export async function createPrivateMessage(db: PrismaClient, actor: Authenticate
 
 export async function editPrivateMessage(db: PrismaClient, actor: AuthenticatedActor, conversationId: string, messageId: string, bodyInput: string) {
   await requireConversationMember(db, actor, conversationId);
-  const body = bodyInput.trim();
+  const body = (typeof bodyInput === 'string' ? bodyInput : '').trim();
   if (!body) throw new Error('MESSAGE_REQUIRED');
   if (body.length > MAX_MESSAGE_LENGTH) throw new Error('MESSAGE_TOO_LONG');
   const existing = await db.privateMessage.findFirst({ where: { id: messageId, conversationId }, select: { id: true, senderId: true, createdAt: true, deletedAt: true } });
