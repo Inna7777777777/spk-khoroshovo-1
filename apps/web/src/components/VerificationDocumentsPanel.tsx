@@ -37,7 +37,7 @@ export default function VerificationDocumentsPanel(){
   <Space direction="vertical" style={{width:'100%'}}>
    <Input value={title} onChange={e=>setTitle(e.target.value)} placeholder="Что подтверждает документ (например, выписка ЕГРН)"/>
    <Input value={plotNumber} onChange={e=>setPlotNumber(e.target.value)} placeholder="Номер участка"/>
-   <input type="file" accept=".pdf,.doc,.docx,.xls,.xlsx" onChange={e=>setFile(e.target.files?.[0]??null)}/>
+   <input key={file?file.name:'empty'} type="file" accept=".pdf,.doc,.docx,.xls,.xlsx" onChange={e=>setFile(e.target.files?.[0]??null)}/>
    {file&&<Text type="secondary">{file.name} · {(file.size/1024/1024).toFixed(2)} МБ</Text>}
    <Button type="primary" loading={busy} disabled={!file||!title.trim()||!plotNumber.trim()} onClick={()=>void upload()}>Загрузить для проверки</Button>
   </Space>
