@@ -141,8 +141,8 @@ const RATE_WINDOWS = {
   general: { limit: 240, windowMs: 60 * 1000 },
 } as const;
 function rateClass(path: string) {
-  if (/^\\/api\\/auth\\/(?:login|mfa\\/verify|mfa\\/challenge)$/.test(path)) return 'auth';
-  if (/^\\/api\\/auth\\/(?:register|verify-contact)$/.test(path)) return 'register';
+  if (/^\/api\/auth\/(?:login|mfa\/verify|mfa\/challenge)$/.test(path)) return 'auth';
+  if (/^\/api\/auth\/(?:register|verify-contact)$/.test(path)) return 'register';
   return 'general';
 }
 app.addHook('preValidation', async (request, reply) => {
@@ -1401,7 +1401,7 @@ app.post('/api/documents/upload', async (request, reply) => {
   }
   if (!canManageDocuments(current) && !auditorUpload && !selfApplicationUpload) return reply.code(403).send({ error: 'FORBIDDEN:documents_write' });
   if (selfApplicationUpload && (input.documentId || (input.ownerUserId && input.ownerUserId !== current.userId))) return reply.code(403).send({ error: 'APPLICATION_DOCUMENT_OWNER_MISMATCH' });
-  const fileName = input.fileName?.split(/[\\/]/).pop()?.trim() ?? '';
+  const fileName = input.fileName?.split(/[\/]/).pop()?.trim() ?? '';
   const ext = fileName.split('.').pop()?.toLowerCase() ?? '';
   const mimeByExt: Record<string, string> = { pdf: 'application/pdf', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', doc: 'application/msword', xls: 'application/vnd.ms-excel' };
   if (!input.title?.trim() || !fileName || !mimeByExt[ext]) return reply.code(400).send({ error: 'DOCUMENT_EXTENSION_NOT_ALLOWED' });
