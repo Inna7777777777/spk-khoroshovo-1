@@ -132,39 +132,47 @@ export const app = Fastify({
 
 // In-memory per-client throttling. Reverse proxy addresses are honored only through
 // Fastify's trustProxy setting; keep limits conservative for a single API process.
-type RateBucket = { startedAt: number; count: number };
-const requestRateBuckets = new Map<string, RateBucket>();
+type RateBucket = { startedAt: number; count: number; windowMs: number };
 const RATE_WINDOWS = {
   auth: { limit: 8, windowMs: 15 * 60 * 1000 },
+  authIp: { limit: 40, windowMs: 15 * 60 * 1000 },
   register: { limit: 5, windowMs: 15 * 60 * 1000 },
+  registerIp: { limit: 20, windowMs: 15 * 60 * 1000 },
   general: { limit: 240, windowMs: 60 * 1000 },
 } as const;
 function rateClass(path: string) {
-  if (/^\/api\/auth\/(?:login|mfa\/verify|mfa\/challenge)$/.test(path)) return 'auth';
-  if (/^\/api\/auth\/(?:register|verify-contact)$/.test(path)) return 'register';
+  if (/^\\/api\\/auth\\/(?:login|mfa\\/verify|mfa\\/challenge)$/.test(path)) return 'auth';
+  if (/^\\/api\\/auth\\/(?:register|verify-contact)$/.test(path)) return 'register';
   return 'general';
 }
-app.addHook('onRequest', async (request, reply) => {
+app.addHook('preValidation', async (request, reply) => {
   const path = request.url.split('?')[0] ?? '/';
   const group = rateClass(path);
-  const policy = RATE_WINDOWS[group];
+  const body = request.body && typeof request.body === 'object' ? request.body as Record<string, unknown> : {};
+  const identity = String(group === 'auth' ? body.login ?? body.phone ?? 'unknown' : body.phone ?? body.email ?? 'unknown').trim().toLowerCase().slice(0, 160);
+  const policies = group === 'auth'
+    ? [[`auth-ip:${request.ip}`, RATE_WINDOWS.authIp], [`auth-account:${request.ip}:${identity}`, RATE_WINDOWS.auth]] as const
+    : group === 'register'
+      ? [[`register-ip:${request.ip}`, RATE_WINDOWS.registerIp], [`register-account:${request.ip}:${identity}`, RATE_WINDOWS.register]] as const
+      : [[`general:${request.ip}`, RATE_WINDOWS.general]] as const;
   const now = Date.now();
-  const key = group + ':' + request.ip;
-  let bucket = requestRateBuckets.get(key);
-  if (!bucket || now - bucket.startedAt >= policy.windowMs) {
-    bucket = { startedAt: now, count: 0 };
-    requestRateBuckets.set(key, bucket);
-  }
-  bucket.count += 1;
-  if (requestRateBuckets.size > 10000) {
-    for (const [entryKey, entry] of requestRateBuckets) {
-      if (now - entry.startedAt >= RATE_WINDOWS[entryKey.startsWith('general:') ? 'general' : entryKey.startsWith('register:') ? 'register' : 'auth'].windowMs) requestRateBuckets.delete(entryKey);
+  for (const [key, policy] of policies) {
+    let bucket = requestRateBuckets.get(key);
+    if (!bucket || now - bucket.startedAt >= policy.windowMs) {
+      bucket = { startedAt: now, count: 0, windowMs: policy.windowMs };
+      requestRateBuckets.set(key, bucket);
+    }
+    bucket.count += 1;
+    if (bucket.count > policy.limit) {
+      const retryAfter = Math.max(1, Math.ceil((policy.windowMs - (now - bucket.startedAt)) / 1000));
+      reply.header('Retry-After', String(retryAfter));
+      return reply.code(429).send({ error: 'RATE_LIMITED', retryAfterSeconds: retryAfter });
     }
   }
-  if (bucket.count > policy.limit) {
-    const retryAfter = Math.max(1, Math.ceil((policy.windowMs - (now - bucket.startedAt)) / 1000));
-    reply.header('Retry-After', String(retryAfter));
-    return reply.code(429).send({ error: 'RATE_LIMITED', retryAfterSeconds: retryAfter });
+  if (requestRateBuckets.size > 10000) {
+    for (const [key, bucket] of requestRateBuckets) {
+      if (now - bucket.startedAt >= bucket.windowMs) requestRateBuckets.delete(key);
+    }
   }
 });
 app.addHook('onSend', async (request, reply, payload) => {
