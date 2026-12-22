@@ -188,14 +188,14 @@ export async function listPrivateMessages(db: PrismaClient, actor: Authenticated
     mine: message.senderId === actor.userId,
     sender: message.sender,
     replyTo: message.replyTo ? { id: message.replyTo.id, body: message.replyTo.body, senderName: message.replyTo.sender.fullName } : null,
-    attachments: message.attachments,
+    attachments: message.deletedAt ? [] : message.attachments,
     reactions: message.reactions.reduce<Record<string, { count: number; mine: boolean }>>((result, reaction) => {
       const value = result[reaction.emoji] ?? { count: 0, mine: false };
       value.count += 1;
       value.mine ||= reaction.userId === actor.userId;
       result[reaction.emoji] = value;
       return result;
-    }, {}),
+    }, message.deletedAt ? {} : {}),
     readByCount: readerStates.filter(member => member.userId !== message.senderId && member.lastReadAt && member.lastReadAt >= message.createdAt).length,
     recipientCount: Math.max(0, readerStates.length - 1),
   }));
@@ -241,6 +241,32 @@ export async function createPrivateMessage(db: PrismaClient, actor: Authenticate
     return created;
   });
   return { ...message, mine: true };
+}
+
+export async function editPrivateMessage(db: PrismaClient, actor: AuthenticatedActor, conversationId: string, messageId: string, bodyInput: string) {
+  await requireConversationMember(db, actor, conversationId);
+  const body = bodyInput.trim();
+  if (!body) throw new Error('MESSAGE_REQUIRED');
+  if (body.length > MAX_MESSAGE_LENGTH) throw new Error('MESSAGE_TOO_LONG');
+  const existing = await db.privateMessage.findFirst({ where: { id: messageId, conversationId }, select: { id: true, senderId: true, createdAt: true, deletedAt: true } });
+  if (!existing) throw new Error('PRIVATE_CHAT_MESSAGE_NOT_FOUND');
+  if (existing.senderId !== actor.userId) throw new Error('FORBIDDEN:PRIVATE_CHAT_MESSAGE_EDIT');
+  if (existing.deletedAt) throw new Error('PRIVATE_CHAT_MESSAGE_DELETED');
+  if (Date.now() - existing.createdAt.getTime() > 15 * 60_000) throw new Error('PRIVATE_CHAT_EDIT_WINDOW_EXPIRED');
+  const updated = await db.privateMessage.update({ where: { id: messageId }, data: { body, editedAt: new Date() }, select: { id: true, body: true, editedAt: true } });
+  await appendAuditLog(db, { actorId: actor.userId, action: 'PRIVATE_CHAT_MESSAGE_EDITED', entity: 'PrivateMessage', entityId: messageId, meta: { conversationId } });
+  return updated;
+}
+
+export async function softDeletePrivateMessage(db: PrismaClient, actor: AuthenticatedActor, conversationId: string, messageId: string) {
+  await requireConversationMember(db, actor, conversationId);
+  const existing = await db.privateMessage.findFirst({ where: { id: messageId, conversationId }, select: { id: true, senderId: true, deletedAt: true } });
+  if (!existing) throw new Error('PRIVATE_CHAT_MESSAGE_NOT_FOUND');
+  if (existing.deletedAt) return { deleted: true };
+  if (existing.senderId !== actor.userId) requirePermission(actor, 'chat:moderate');
+  const updated = await db.privateMessage.update({ where: { id: messageId }, data: { deletedAt: new Date() }, select: { id: true, deletedAt: true } });
+  await appendAuditLog(db, { actorId: actor.userId, action: 'PRIVATE_CHAT_MESSAGE_SOFT_DELETED', entity: 'PrivateMessage', entityId: messageId, meta: { conversationId, ownMessage: existing.senderId === actor.userId } });
+  return { deleted: Boolean(updated.deletedAt) };
 }
 
 export async function markPrivateConversationRead(db: PrismaClient, actor: AuthenticatedActor, conversationId: string) {
