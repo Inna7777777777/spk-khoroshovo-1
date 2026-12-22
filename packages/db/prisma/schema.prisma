@@ -556,6 +556,8 @@ model Document {
   ownerUserId     String?
   visibleRoles    RoleCode[]
   searchText      String
+  deletedAt       DateTime?
+  deletedById     String?
   owner           User?                  @relation("DocumentOwner", fields: [ownerUserId], references: [id], onDelete: Restrict)
   versions        DocumentVersion[]
 
@@ -605,6 +607,7 @@ model ChatMessage {
   channelId   String
   authorId    String
   body        String
+  forumCategory String      @default("Общие вопросы")
   replyToId   String?
   attachment  String?
   pinned      Boolean      @default(false)
@@ -674,6 +677,19 @@ model MaxConversationLink {
 
   @@unique([chatId, maxUserId])
   @@index([revokedAt])
+}
+
+
+model PublicGuestMessage {
+  id          String   @id @default(cuid())
+  body        String
+  ipHash      String
+  status      String   @default("PENDING")
+  createdAt   DateTime @default(now())
+  moderatedAt DateTime?
+  moderatedById String?
+  @@index([status, createdAt])
+  @@index([ipHash, createdAt])
 }
 
 model ForumReply {
