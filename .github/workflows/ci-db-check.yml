@@ -118,7 +118,7 @@ jobs:
           END
           $$;
 
-          DO $
+          DO $guard$
           DECLARE
             truncate_guard_enabled boolean;
           BEGIN
@@ -138,7 +138,8 @@ jobs:
               RAISE EXCEPTION 'audit_logs TRUNCATE guard is missing or disabled';
             END IF;
           END
-          $;
+          $guard$;
+
           SQL
 
       - name: Generate Prisma Client for API integration tests
