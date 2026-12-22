@@ -6,7 +6,8 @@ export async function listChannelMessages(db: PrismaClient, actor: Authenticated
   requirePermission(actor, 'chat:use');
   const channel = await db.chatChannel.findUnique({ where: { slug: channelSlug }, select: { id: true, allowedRoles: true } });
   if (!channel || !actor.roles.some((role) => channel.allowedRoles.includes(role))) return [];
-  const messages = await db.chatMessage.findMany({ where: { channelId: channel.id }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: Math.min(Math.max(Math.trunc(take), 1), 100), include: { author: { select: { id: true, fullName: true } } } });\n  return messages.reverse().map(message => ({ ...message, mine: message.authorId === actor.userId }));
+  const messages = await db.chatMessage.findMany({ where: { channelId: channel.id }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: Math.min(Math.max(Math.trunc(take), 1), 100), include: { author: { select: { id: true, fullName: true } } } });
+  return messages.reverse().map(message => ({ ...message, mine: message.authorId === actor.userId }));
 }
 
 export async function createChannelMessage(db: PrismaClient, actor: AuthenticatedActor, input: { channelSlug?: string; body: string; replyToId?: string | null; forumCategory?: string }) {
