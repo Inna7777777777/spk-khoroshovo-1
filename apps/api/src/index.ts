@@ -250,8 +250,9 @@ app.addHook('preHandler', async (request, reply) => {
   const requestPath = request.url.split('?')[0] ?? '';
   if (publicPaths.has(requestPath) && !(requestPath === '/api/forum/topics' && request.method !== 'GET')) return;
   try {
-    request.actor = await authenticateSession(prisma, request);
-    refreshSessionCookie(reply, request, request.actor);
+    const authenticatedActor = await authenticateSession(prisma, request);
+    request.actor = authenticatedActor;
+    refreshSessionCookie(reply, request, authenticatedActor);
   } catch (error) {
     request.log.warn({ err: error }, 'Session authentication failed');
     await sendExternalNotification({ event: 'security.incident', entityId: request.id, summary: 'Отклонена попытка доступа с недействительной или отсутствующей сессией.' });
