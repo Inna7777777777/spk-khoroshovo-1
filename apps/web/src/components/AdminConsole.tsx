@@ -30,13 +30,17 @@ export default function AdminConsole({onOpen}:{onOpen:(key:string)=>void}){
  const [items,setItems]=useState<RegistrationAdminItem[]>([]);const [loading,setLoading]=useState(false);const [error,setError]=useState('');
  const [users,setUsers]=useState<AdminUser[]>([]);const [usersLoading,setUsersLoading]=useState(false);const [userSaving,setUserSaving]=useState(false);
  const [editingUser,setEditingUser]=useState<AdminUser|null>(null);const [userPhone,setUserPhone]=useState('');const [userName,setUserName]=useState('');const [userPassword,setUserPassword]=useState('');
- const [userRoles,setUserRoles]=useState<AdminRoleCode[]>(['GARDENER_MEMBER']);const [userActiveRole,setUserActiveRole]=useState<AdminRoleCode>('GARDENER_MEMBER');
+ const [userRoles,setUserRoles]=useState<AdminRoleCode[]>(['GARDENER_MEMBER']);const [userActiveRole,setUserActiveRole]=useState<AdminRoleCode>('GARDENER_MEMBER');\n const [guestQueue,setGuestQueue]=useState<Array<{id:string;body:string;createdAt:string}>>([]);const [guestQueueLoading,setGuestQueueLoading]=useState(false);
  const allRoles:AdminRoleCode[]=['ADMIN','CHAIRMAN','BOARD','ACCOUNTANT','AUDITOR','GARDENER_MEMBER','USER_NON_MEMBER'];
 
  const refresh=useCallback(async()=>{setLoading(true);setError('');try{setItems(await dataAdapter.listRegistrationRequests());}catch(e){setError(e instanceof Error?e.message:'Не удалось загрузить заявки');}finally{setLoading(false);}},[]);
  useEffect(()=>{void refresh();return dataAdapter.subscribe('registration-requests',()=>void refresh(),30_000);},[refresh]);
  const refreshUsers=useCallback(async()=>{setUsersLoading(true);try{setUsers(await dataAdapter.listAdminUsers());}catch(e){message.error(e instanceof Error?e.message:'Не удалось загрузить пользователей');}finally{setUsersLoading(false);}},[]);
  useEffect(()=>{void refreshUsers();return dataAdapter.subscribe('admin-users',()=>void refreshUsers(),30_000);},[refreshUsers]);
+ const refreshGuestQueue=useCallback(async()=>{setGuestQueueLoading(true);try{setGuestQueue(await dataAdapter.request<Array<{id:string;body:string;createdAt:string}>>('admin/guest-chat/messages'));}catch(e){message.error(e instanceof Error?e.message:'Не удалось загрузить очередь гостевого чата');}finally{setGuestQueueLoading(false);}},[]);
+ useEffect(()=>{void refreshGuestQueue();},[refreshGuestQueue]);
+ async function moderateGuestMessage(id:string,status:'APPROVED'|'REJECTED'){try{await dataAdapter.request('admin/guest-chat/messages/'+encodeURIComponent(id),{method:'PATCH',body:JSON.stringify({status})});message.success(status==='APPROVED'?'Сообщение опубликовано':'Сообщение отклонено');await refreshGuestQueue();}catch(e){message.error(e instanceof Error?e.message:'Не удалось обработать сообщение');}}
+
  function resetUserForm(){setEditingUser(null);setUserPhone('');setUserName('');setUserPassword('');setUserRoles(['GARDENER_MEMBER']);setUserActiveRole('GARDENER_MEMBER');}
  function editUser(user:AdminUser){setEditingUser(user);setUserPhone(user.phone);setUserName(user.fullName);setUserPassword('');setUserRoles(user.roles);setUserActiveRole(user.activeRole);}
  async function saveUser(){
@@ -97,6 +101,10 @@ export default function AdminConsole({onOpen}:{onOpen:(key:string)=>void}){
    <Table rowKey="id" size="small" loading={loading} columns={columns} dataSource={items} scroll={{x:1050}} pagination={{pageSize:10}}/>
   </Card>
   <Card className="local-nav" title="Просмотр кабинетов и разделов"><Row gutter={[12,12]}>{targets.map(target=><Col xs={24} sm={12} lg={8} key={target.key}><Card size="small" title={target.label} extra={<Button type="link" onClick={()=>onOpen(target.key)}>Открыть</Button>}><Text type="secondary">{target.description}</Text></Card></Col>)}</Row></Card>
+  <Card title="Модерация открытого чата" extra={<Button onClick={()=>void refreshGuestQueue()} loading={guestQueueLoading}>Обновить</Button>}>
+   <Alert type="info" showIcon message="Гостевые сообщения" description="Сообщения посетителей не публикуются автоматически: сначала проверь содержание, затем одобри или отклони. Внутренние чаты и документы гостям недоступны." style={{marginBottom:12}}/>
+   {guestQueue.length===0&&!guestQueueLoading?<Text type="secondary">Новых сообщений на модерации нет.</Text>:guestQueue.map(item=><Card key={item.id} size="small" style={{marginBottom:10}}><Text type="secondary">{new Date(item.createdAt).toLocaleString('ru-RU')}</Text><Typography.Paragraph style={{whiteSpace:'pre-wrap',marginTop:8}}>{item.body}</Typography.Paragraph><Space wrap><Button type="primary" size="small" onClick={()=>void moderateGuestMessage(item.id,'APPROVED')}>Опубликовать</Button><Button danger size="small" onClick={()=>void moderateGuestMessage(item.id,'REJECTED')}>Отклонить</Button></Space></Card>)}
+  </Card>
   <Card title="Камеры Центральных и Пожарных ворот"><GateCameras editable/></Card>
   <CabinetWeatherCalendar/>
   <Alert type="info" showIcon message="Административный режим" description="Переключение кабинета не подменяет личность другого пользователя. Серверные операции проходят через проверки полномочий и журнал аудита."/><SiteContacts editable/>
