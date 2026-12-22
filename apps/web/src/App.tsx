@@ -165,7 +165,7 @@ function Overview() {
    <Col xs={24} xl={12}><Card className="overview-content-card" title="Последние объявления"><List loading={r.loading} dataSource={announcements.slice(0,5)} locale={{emptyText:'Новых объявлений пока нет'}} renderItem={item=><List.Item><List.Item.Meta title={item.title} description={<><span>{item.body}</span>{item.publishedAt&&<div className="portal-muted">{item.publishedAt}</div>}</>}/></List.Item>}/></Card></Col>
   </Row>
   <Row gutter={[16,16]} style={{marginTop:16}}><Col xs={24} xl={12}><WeatherWidget/></Col><Col xs={24} xl={12}><CallsPanel/></Col></Row>
-  <Card style={{marginTop:16}} title="Реквизиты кооператива"><Paragraph>{SPK_REQUISITES.fullName}</Paragraph><Paragraph>ИНН {SPK_REQUISITES.inn} · КПП {SPK_REQUISITES.kpp} · ОГРН {SPK_REQUISITES.ogrn}</Paragraph><Paragraph>Кадастровый номер массива: {SPK_REQUISITES.parentMassifCadastral} · Телефон: {SPK_REQUISITES.phone}</Paragraph><Text type="secondary">Статусы участков отображаются по подтверждённым сведениям реестра. Неустановленные права не приравниваются к отсутствию правообладателя.</Text></Card>
+  <Card style={{marginTop:16}} title="Реквизиты кооператива"><Paragraph>{SPK_REQUISITES.fullName}</Paragraph><Paragraph>ИНН {SPK_REQUISITES.inn} · КПП {SPK_REQUISITES.kpp} · ОГРН {SPK_REQUISITES.ogrn}</Paragraph><Paragraph>Кадастровый номер массива: {SPK_REQUISITES.parentMassifCadastral}</Paragraph><Text type="secondary">Статусы участков отображаются по подтверждённым сведениям реестра. Неустановленные права не приравниваются к отсутствию правообладателя.</Text></Card>
  </>;
 }
 type Appeal = { id:string; subject:string; recipient:'CHAIRMAN'|'BOARD'; status:string; createdAt:string; entries:Array<{id:string;authorId:string;body:string;createdAt:string}> };
@@ -491,7 +491,6 @@ function ContactsPage({session,onEdit}:{session:Session;onEdit:()=>void}){
  const publishedChannels=(channels.data??[]).filter(channel=>safeExternal(channel.url));
  return <><Title level={2}>Контакты СПК «ХОРОШОВО-1»</Title>
  <Row gutter={[16,16]}>
- <Col xs={24} md={12}><Card title="Телефон для связи"><Title level={4}><a href={'tel:'+SPK_REQUISITES.phone.replace(/[^\d+]/g,'')}>{SPK_REQUISITES.phone}</a></Title><Text type="secondary">Контактный телефон, указанный в реквизитах СПК.</Text></Card></Col>
  <Col xs={24} md={12}><Card title="Электронная почта"><Title level={4}><a href="mailto:spk.horoshovo-1@yandex.ru">spk.horoshovo-1@yandex.ru</a></Title><Text type="secondary">Официальный адрес СПК «ХОРОШОВО-1».</Text></Card></Col>
  
  <Col xs={24} md={12}><Card title="Местоположение"><a href="https://yandex.ru/maps/?ll=38.8144%2C55.1417&z=14" target="_blank" rel="noopener noreferrer">Открыть карту территории <ArrowRightOutlined/></a></Card></Col>
