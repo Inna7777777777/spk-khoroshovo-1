@@ -307,12 +307,15 @@ type ManagementData = {
  recentAudit:Array<{id:string;action:string;entity:string;createdAt:string}>;
 };
 function ManagementCabinet({title,path}:{title:string;path:string}) {
- const r=useResource<ManagementData>(path);
+ const [refresh,setRefresh]=useState(0);
+ const r=useResource<ManagementData>(path+'?refresh='+refresh);
+ const open=(key:NavKey)=>window.dispatchEvent(new CustomEvent('spk:navigate',{detail:key}));
  if(r.loading)return <Spin size="large"/>;
  if(r.error)return <Alert type="error" showIcon message="Не удалось загрузить кабинет" description={r.error}/>;
  const d=r.data;if(!d)return <Empty description="Нет данных"/>;
  return <Space direction="vertical" size="large" style={{width:'100%'}}>
-  <Title level={2}>{title}</Title>
+  <Space wrap style={{width:'100%',justifyContent:'space-between'}}><Title level={2}>{title}</Title><Button onClick={()=>setRefresh(v=>v+1)}>Обновить данные</Button></Space>
+  <Card title="Рабочие разделы"><Space wrap><Button onClick={()=>open('plots')}>Реестр участков</Button><Button onClick={()=>open('meetings')}>Собрания и голосования</Button><Button onClick={()=>open('calendar')}>Календарь и события</Button><Button onClick={()=>open('documents')}>Документы</Button><Button onClick={()=>open('claims')}>Уведомления и претензии</Button><Button onClick={()=>open('appeals')}>Обращения участников</Button><Button onClick={()=>open('chat')}>Чат</Button><Button onClick={()=>open('calls')}>Аудио и видео</Button></Space><Text type="secondary">Рабочие разделы используют серверные API и проверяют полномочия текущей роли.</Text></Card>
   <Row gutter={[16,16]}>
    <Col xs={12} md={6}><Card><Statistic title="Участки в выборке" value={d.plots.length}/></Card></Col>
    <Col xs={12} md={6}><Card><Statistic title="Записи о членстве" value={d.memberships.length}/></Card></Col>
