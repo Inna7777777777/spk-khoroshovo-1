@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Alert, Button, Card, message, Modal, Progress, Segmented, Skeleton, Space, Tag, Typography } from 'antd';
 import { BUDGET_PERIODS, calculateBudgetPeriod, dataAdapter, isValidAccessPointCoordinates, type AccessPoint, type BudgetPeriod, type BudgetPeriodId } from '../lib/dataAdapter';
+import { buildPublicCalendarItems } from '../lib/publicCalendarEvents';
 import PublicCalendarRadio from './PublicCalendarRadio';
 import SiteContacts from './SiteContacts';
 import MoscowClock from './MoscowClock';
@@ -517,17 +518,7 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
   const upcomingMeetings = useMemo(() => meetings
     .filter(item => item.startsAt && Date.parse(item.startsAt) >= Date.now())
     .sort((a, b) => Date.parse(a.startsAt!) - Date.parse(b.startsAt!)), [meetings]);
-  const publicCalendarItems = useMemo(() => {
-    const seasonal = [
-      {id:'public-snow-retention',title:'Снегозадержание',date:'15 января 2027',category:'Сезонные работы',description:'Проверить снегозадерживающие щиты, крепления и распределение снега; убедиться, что снег не перекрывает водоотводы, проезды и доступ к общему имуществу.',target:'calendar' as const},
-      {id:'public-winter-pruning',title:'Зимняя обрезка',date:'15 февраля 2027',category:'Сезонные работы',description:'Санитарная обрезка сухих и повреждённых ветвей с соблюдением требований безопасности и сезонных ограничений.',target:'calendar' as const},
-      {id:'public-tko',title:'Вывоз ТКО — зимний график',date:'По сезонному графику',category:'ТКО',description:'Зимний график вывоза: по понедельникам. Актуальное время и возможные изменения уточняются у регионального оператора.',target:'contacts' as const},
-    ];
-    const now = new Date(); const due = new Date(now.getFullYear(), now.getMonth() + (now.getDate() > 10 ? 1 : 0), 10);
-    const dues = {id:'public-dues',title:'Срок оплаты взносов',date:due.toLocaleDateString('ru-RU'),category:'Платежи',description:'Срок оплаты членского взноса — не позднее 10-го числа следующего месяца в соответствии с п. 6.3 Устава.',target:'billing' as const};
-    const meetingsList = upcomingMeetings.map(item=>({id:'meeting-'+item.id,title:item.title,date:item.date,category:'Собрание',description:item.detail??'Информация о повестке и документах доступна в личном кабинете.',target:'meetings' as const}));
-    return [...meetingsList,...seasonal,dues];
-  }, [upcomingMeetings]);
+  const publicCalendarItems = useMemo(() => buildPublicCalendarItems(upcomingMeetings), [upcomingMeetings]);
 
   if (!content) {
     return <main className="public-landing public-loading-page" id="main-content" aria-busy={loading}>
