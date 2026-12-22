@@ -132,6 +132,13 @@ jobs:
           $$;
           SQL
 
+      - name: Run Fastify HTTP integration tests against isolated PostgreSQL
+        env:
+          API_DISABLE_LISTEN: 'true'
+          JWT_SECRET: ci-only-integration-secret-with-at-least-32-bytes
+          NODE_ENV: test
+        run: node --import tsx --test apps/api/src/integration/*.integration.test.ts
+
       - name: Verify full PostgreSQL dump and isolated restore
         run: bash deploy/scripts/test-postgres-backup-restore.sh
 
