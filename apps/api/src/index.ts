@@ -1888,6 +1888,11 @@ app.get('/api/public/landing',async()=>{const [stored,weather,meetings,plotsWith
  prisma.plot.count({where:{OR:[{ownerUserId:{not:null}},{ownerPhone:{not:null}},{ownerFullName:{not:null}},{tenures:{some:{OR:[{validTo:null},{validTo:{gt:new Date()}}]}}}]}}),
  prisma.plot.count(),
 ]);const content=Object.fromEntries(stored.map(x=>[x.section,x.content])) as Record<string,any>;
+content.organization??='СПК «ХОРОШОВО-1»';
+content.legal??={fullName:'Садоводческий потребительский кооператив «ХОРОШОВО-1»',ogrn:'1167746829579',registeredAt:'05.09.2016',inn:'7720352009',kpp:'772401001',okpo:'04404906',okved:'68.32.2',cadastralArray:'50:34:0010510:677',planningOrder:'Распоряжение Минстройкомплекса МО от 13.11.2015 № П09/2075'};
+content.location??='Московская область, Коломенский округ, вблизи с. Чанки и с. Нижнее Хорошово';
+content.territoryStats??={arrayAreaHa:94.5,siteAreaHa:47.96,commonLandSqm:140022,individualLandSqm:339600,plotAreaSqm:'1 200 ± 24 м²',plannedPlots:283,ownedPlots:267,unownedPlots:16};
+content.localHelpers??={items:[{id:'snow',role:'Расчистка проездов от снега',contact:'Телефон через правление',note:'Плановая смена по ФЭО: подача техники + 4 часа работы (13 500 ₽/смена)'},{id:'guard',role:'Круглосуточная охрана (сторожка)',contact:'Контакт не опубликован',note:'2 ставки, сменный график 15/15'}]};
 if(Array.isArray(content.documents))content.documents=content.documents.filter((document:any)=>document?.isPublic===true);
 else if(Array.isArray(content.documents?.items))content.documents={...content.documents,items:content.documents.items.filter((document:any)=>document?.isPublic===true)};
 if(!content.gateCameras){content.gateCameras={items:[{id:'central',label:'Центральные ворота',mode:'hls',url:safePublicHttpsUrl(process.env.CAM_CENTRAL_GATE_URL)},{id:'fire',label:'Пожарные ворота',mode:'hls',url:safePublicHttpsUrl(process.env.CAM_FIRE_GATE_URL)}]};}if(!content.contacts||!Array.isArray(content.contacts.items)||content.contacts.items.length===0)content.contacts={items:[{id:'chair',role:'Председатель правления',email:'SPK_HOROSHOVO-1@MAIL.RU'}]};
@@ -1907,7 +1912,7 @@ const budgetTotals={membership:summarizeBudget(budgetPeriod.membership),target:s
 const published=Object.values(budgetTotals.membership).some((item:any)=>item.published)||Object.values(budgetTotals.target).some((item:any)=>item.published);
 const sectionItems=(section:string)=>Array.isArray(content[section]?.items)?content[section].items:[];
 return {
- content,organization:content.organization??null,legal:content.legal??null,location:content.location??null,
+ content,organization:content.organization,legal:content.legal,location:content.location,territoryStats:content.territoryStats,
  budget:content.membershipBudget??null,targetBudget:content.targetBudget??null,budgetTotals,budgetPeriod,published,
  announcements:sectionItems('announcements'),infrastructure:sectionItems('infrastructure'),
  documents:sectionItems('documents').filter((document:any)=>document.isPublic===true),
