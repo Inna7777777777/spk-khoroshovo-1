@@ -1923,7 +1923,7 @@ app.post('/api/meetings/:meetingId/agenda/:agendaItemId/ballots', async (request
   }
 });
 
-app.get('/api/assistant/status', async () => ({ enabled: true, providers: assistantProviderStatus(), privacyMode: 'no-personal-data' }));
+app.get('/api/assistant/status', async () => { const providers = assistantProviderStatus(); return { enabled: providers.gigachat || providers.deepseek || providers.alice, providers, privacyMode: 'best-effort-pii-filter' }; });
 app.post('/api/assistant/chat', async (request, reply) => {
   const input = body<{ provider?: 'auto' | 'gigachat' | 'deepseek' | 'alice'; message?: string; history?: Array<{role:'user'|'assistant';content:string}> }>(request);
   try { return await answerAssistant(input); }
