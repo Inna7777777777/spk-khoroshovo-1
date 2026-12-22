@@ -208,7 +208,7 @@ export class DataAdapter {
   }
   async saveLocalRegistration(input:RegistrationInput):Promise<{requestId:string;phoneCode:string;emailCode:string}>{
     if(!this.isStatic)throw new Error('LOCAL_REGISTRATION_ONLY_IN_STATIC_MODE');
-    return localRegistrationStore.save(input);
+    return localRegistrationStore.save({...input,requestedRole:input.requestedRole??'USER_NON_MEMBER'});
   }
   async verifyLocalRegistration(requestId:string,channel:'phone'|'email',code:string):Promise<boolean>{
     return this.isStatic ? localRegistrationStore.verify(requestId,channel,code) : false;
