@@ -2,7 +2,7 @@ import { randomUUID, createHash } from 'node:crypto';
 import { appendAuditLog } from '@spk/audit';
 import type { PrismaClient } from '@spk/db';
 import { requirePermission, type AuthenticatedActor } from './authorization.js';
-import { readStoredDocument, safeStorageFileName, writeStoredDocument } from './document-storage.js';
+import { readStoredDocument, removeStoredDocument, safeStorageFileName, storageDriver, writeStoredDocument } from './document-storage.js';
 
 const MAX_MESSAGE_LENGTH = 10_000;
 const MAX_ATTACHMENT_BYTES = 8 * 1024 * 1024;
@@ -208,7 +208,7 @@ export async function createPrivateMessage(db: PrismaClient, actor: Authenticate
   await requireConversationMember(db, actor, conversationId);
   const body = (input.body ?? '').trim();
   if (body.length > MAX_MESSAGE_LENGTH) throw new Error('MESSAGE_TOO_LONG');
-  let file: { fileName: string; mimeType: string; bytes: Buffer; sha256: string; storagePath: string } | null = null;
+  let file: { fileName: string; mimeType: string; bytes: Buffer; sha256: string; storagePath: string | null; content: Uint8Array | null } | null = null;
   if (input.attachment) {
     const { fileName, mimeType, contentBase64 } = input.attachment;
     const cleanName = safeStorageFileName(fileName || '');
@@ -219,27 +219,34 @@ export async function createPrivateMessage(db: PrismaClient, actor: Authenticate
     if (!bytes.length || bytes.length > MAX_ATTACHMENT_BYTES) throw new Error('PRIVATE_CHAT_ATTACHMENT_SIZE_INVALID');
     if (!attachmentSignatureValid(bytes, mimeType)) throw new Error('PRIVATE_CHAT_ATTACHMENT_SIGNATURE_INVALID');
     const digest = createHash('sha256').update(bytes).digest('hex');
-    const storagePath = `private-chat/${conversationId}/${randomUUID()}-${safeStorageFileName(fileName)}`;
-    await writeStoredDocument(storagePath, bytes);
-    file = { fileName: cleanName, mimeType, bytes, sha256: digest, storagePath };
+    const driver = storageDriver();
+    const storagePath = driver === 'db' ? null : `private-chat/${conversationId}/${randomUUID()}-${cleanName}`;
+    if (storagePath) await writeStoredDocument(storagePath, bytes);
+    file = { fileName: cleanName, mimeType, bytes, sha256: digest, storagePath, content: driver === 'db' ? new Uint8Array(bytes) : null };
   }
   if (!body && !file) throw new Error('MESSAGE_REQUIRED');
   if (input.replyToId) {
     const parent = await db.privateMessage.findFirst({ where: { id: input.replyToId, conversationId }, select: { id: true } });
     if (!parent) throw new Error('PRIVATE_CHAT_REPLY_NOT_FOUND');
   }
-  const message = await db.$transaction(async tx => {
+  let message;
+  try {
+    message = await db.$transaction(async tx => {
     const created = await tx.privateMessage.create({
       data: {
         conversationId, senderId: actor.userId, body, replyToId: input.replyToId ?? null,
-        ...(file ? { attachments: { create: { uploadedById: actor.userId, fileName: file.fileName, mimeType: file.mimeType, sizeBytes: file.bytes.length, sha256: file.sha256, storagePath: file.storagePath } } } : {}),
+        ...(file ? { attachments: { create: { uploadedById: actor.userId, fileName: file.fileName, mimeType: file.mimeType, sizeBytes: file.bytes.length, sha256: file.sha256, storagePath: file.storagePath, content: file.content } } } : {}),
       },
       include: { sender: { select: { id: true, fullName: true } }, attachments: { select: { id: true, fileName: true, mimeType: true, sizeBytes: true, sha256: true, createdAt: true } } },
     });
     await tx.privateConversation.update({ where: { id: conversationId }, data: { updatedAt: new Date() } });
     await appendAuditLog(tx, { actorId: actor.userId, action: 'PRIVATE_CHAT_MESSAGE_CREATED', entity: 'PrivateMessage', entityId: created.id, meta: { conversationId, hasAttachment: Boolean(file) } });
     return created;
-  });
+    });
+  } catch (error) {
+    if (file?.storagePath && storageDriver() !== 's3') await removeStoredDocument(file.storagePath).catch(() => undefined);
+    throw error;
+  }
   return { ...message, mine: true };
 }
 
@@ -297,10 +304,11 @@ export async function downloadPrivateMessageAttachment(db: PrismaClient, actor: 
   await requireConversationMember(db, actor, conversationId);
   const attachment = await db.privateMessageAttachment.findFirst({
     where: { id: attachmentId, message: { conversationId } },
-    select: { id: true, fileName: true, mimeType: true, sizeBytes: true, sha256: true, storagePath: true },
+    select: { id: true, fileName: true, mimeType: true, sizeBytes: true, sha256: true, storagePath: true, content: true },
   });
   if (!attachment) throw new Error('PRIVATE_CHAT_ATTACHMENT_NOT_FOUND');
-  const bytes = await readStoredDocument(attachment.storagePath);
+  const bytes = attachment.content ? Buffer.from(attachment.content) : attachment.storagePath ? await readStoredDocument(attachment.storagePath) : null;
+  if (!bytes) throw new Error('PRIVATE_CHAT_ATTACHMENT_CONTENT_UNAVAILABLE');
   if (bytes.length !== attachment.sizeBytes || createHash('sha256').update(bytes).digest('hex') !== attachment.sha256) throw new Error('PRIVATE_CHAT_ATTACHMENT_CHECKSUM_MISMATCH');
   return { fileName: attachment.fileName, mimeType: attachment.mimeType, contentBase64: bytes.toString('base64') };
 }
