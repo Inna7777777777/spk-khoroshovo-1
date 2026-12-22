@@ -140,6 +140,7 @@ export const ROLE_PERMISSIONS: Record<RoleCode, readonly Permission[]> = {
     'calendar:read',
     'chat:use',
     'calls:join',
+    'landing:edit_budget',
   ],
   AUDITOR: [
     'cabinet:auditor',
