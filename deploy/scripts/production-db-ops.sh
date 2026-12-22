@@ -408,12 +408,12 @@ backup() {
   echo "ENCRYPTED_BACKUP_PREFLIGHT_START"
   # Never create a plaintext dump when encryption is not configured.
   if [[ -z "${BACKUP_AGE_RECIPIENT:-}" ]]; then
-    echo "ENCRYPTED_BACKUP_SKIPPED reason=BACKUP_AGE_RECIPIENT_not_configured; no database dump was created."
-    return 0
+    echo "ENCRYPTED_BACKUP_FAILED reason=BACKUP_AGE_RECIPIENT_not_configured; no database dump was created." >&2
+    return 1
   fi
   if [[ -z "${BACKUP_AGE_IDENTITY:-}" ]]; then
-    echo "ENCRYPTED_BACKUP_SKIPPED reason=BACKUP_AGE_IDENTITY_not_configured_for_restore_verification; no database dump was created."
-    return 0
+    echo "ENCRYPTED_BACKUP_FAILED reason=BACKUP_AGE_IDENTITY_not_configured_for_restore_verification; no database dump was created." >&2
+    return 1
   fi
   if [[ -n "${BACKUP_DATABASE_URL:-}" ]]; then DATABASE_URL="$(route_database_url "$(normalize_database_url "$BACKUP_DATABASE_URL")")"; fi
   local retention_days="${BACKUP_RETENTION_DAYS:-90}"
