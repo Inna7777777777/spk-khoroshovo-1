@@ -1,6 +1,7 @@
 name: Production PostgreSQL operations
 
 on:
+  pull_request:
   push:
     branches:
       - main
@@ -34,7 +35,7 @@ concurrency:
 jobs:
   automatic-dry-run:
     name: Automatic migration and environment dry-run (no production connection)
-    if: ${{ github.event_name == 'push' || github.event_name == 'workflow_dispatch' }}
+    if: ${{ github.event_name == 'pull_request' || github.event_name == 'push' || github.event_name == 'workflow_dispatch' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
