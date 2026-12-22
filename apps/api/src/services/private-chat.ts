@@ -192,6 +192,7 @@ export async function listPrivateMessages(db: PrismaClient, actor: Authenticated
     createdAt: message.createdAt,
     editedAt: message.editedAt,
     deleted: Boolean(message.deletedAt),
+    editable: message.senderId === actor.userId && !message.deletedAt && Date.now() - message.createdAt.getTime() <= 15 * 60_000,
     mine: message.senderId === actor.userId,
     sender: message.sender,
     replyTo: message.replyTo ? { id: message.replyTo.id, body: message.replyTo.deletedAt ? 'Сообщение удалено' : message.replyTo.body, senderName: message.replyTo.sender.fullName } : null,
