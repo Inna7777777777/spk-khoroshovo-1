@@ -130,28 +130,32 @@ export async function verifyMfaLoginChallenge(db:PrismaClient,token:string,code:
   if(!token||token.length>128||!code||code.length>32)throw new Error('MFA_CHALLENGE_INVALID');
   const found=await db.mfaLoginChallenge.findUnique({where:{challengeHash:sha(token)},select:{id:true}});
   if(!found)throw new Error('MFA_CHALLENGE_INVALID');
-  return db.$transaction(async tx=>{
+  const outcome=await db.$transaction(async tx=>{
     await tx.$queryRaw`SELECT "id" FROM "MfaLoginChallenge" WHERE "id" = ${found.id} FOR UPDATE`;
     const challenge=await tx.mfaLoginChallenge.findUnique({where:{id:found.id}});
-    if(!challenge||challenge.consumedAt||challenge.expiresAt<=new Date()||challenge.attempts>=5)throw new Error('MFA_CHALLENGE_EXPIRED_OR_LOCKED');
+    if(!challenge||challenge.consumedAt||challenge.expiresAt<=new Date()||challenge.attempts>=5)return {error:'MFA_CHALLENGE_EXPIRED_OR_LOCKED' as const};
     const user=await tx.user.findUnique({where:{id:challenge.userId},select:{id:true,activeRole:true,roles:{select:{role:true},orderBy:{assignedAt:'asc'}},totpEnabled:true,totpSecret:true,totpLastUsedStep:true}});
-    if(!user||!user.totpEnabled||!user.totpSecret)throw new Error('MFA_NOT_ENABLED');
+    if(!user||!user.totpEnabled||!user.totpSecret)return {error:'MFA_NOT_ENABLED' as const};
     const step=matchedTotpStep(decryptSecret(user.totpSecret),code);
     const recovery=step===null?await tx.mfaRecoveryCode.findFirst({where:{userId:user.id,codeHash:recoveryHash(code),consumedAt:null},select:{id:true}}):null;
     if(step===null&&!recovery){
       const attempts=challenge.attempts+1;
       await tx.mfaLoginChallenge.update({where:{id:challenge.id},data:{attempts,...(attempts>=5?{consumedAt:new Date()}:{})}});
       await appendAuditLog(tx,{actorId:user.id,action:'MFA_LOGIN_FAILED',entity:'User',entityId:user.id,meta:{attempts},ip});
-      throw new Error('MFA_CODE_INVALID');
+      return {error:'MFA_CODE_INVALID' as const};
     }
     if(step!==null&&user.totpLastUsedStep!==null&&step<=user.totpLastUsedStep){
-      await tx.mfaLoginChallenge.update({where:{id:challenge.id},data:{attempts:{increment:1}}});
-      throw new Error('MFA_CODE_ALREADY_USED');
+      const attempts=challenge.attempts+1;
+      await tx.mfaLoginChallenge.update({where:{id:challenge.id},data:{attempts,...(attempts>=5?{consumedAt:new Date()}:{})}});
+      await appendAuditLog(tx,{actorId:user.id,action:'MFA_LOGIN_REPLAY_REJECTED',entity:'User',entityId:user.id,meta:{attempts},ip});
+      return {error:'MFA_CODE_ALREADY_USED' as const};
     }
     if(recovery)await tx.mfaRecoveryCode.update({where:{id:recovery.id},data:{consumedAt:new Date()}});
     await tx.mfaLoginChallenge.update({where:{id:challenge.id},data:{consumedAt:new Date()}});
     if(step!==null)await tx.user.update({where:{id:user.id},data:{totpLastUsedStep:step}});
     await appendAuditLog(tx,{actorId:user.id,action:'MFA_LOGIN_VERIFIED',entity:'User',entityId:user.id,meta:{usedRecoveryCode:Boolean(recovery)},ip});
-    return {userId:user.id,activeRole:user.activeRole,roles:user.roles.map(item=>item.role)};
+    return {result:{userId:user.id,activeRole:user.activeRole,roles:user.roles.map(item=>item.role)}};
   });
+  if('error' in outcome)throw new Error(outcome.error);
+  return outcome.result;
 }
