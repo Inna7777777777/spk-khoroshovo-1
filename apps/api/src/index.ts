@@ -1175,10 +1175,9 @@ async function documentAccessWhere(current: ReturnType<typeof actor>): Promise<R
   const ownPrivate = {
     category: { in: PERSONAL_DOCUMENT_CATEGORIES },
     OR: [
-      { ownerUserId: current.userId },
-      ...(ownPlots.length ? [{ ownerUserId: null, plotNumber: { in: ownPlots } }] : []),
+      { ownerUserId: current.userId, workflowStatus: { in: [...PUBLIC_DOCUMENT_STATUSES, 'DRAFT', 'IN_REVIEW'] } },
+      ...(ownPlots.length ? [{ ownerUserId: null, plotNumber: { in: ownPlots }, workflowStatus: { in: PUBLIC_DOCUMENT_STATUSES } }] : []),
     ],
-    workflowStatus: { in: [...PUBLIC_DOCUMENT_STATUSES, ...(roles.includes('USER_NON_MEMBER') || roles.includes('GARDENER_MEMBER') ? ['DRAFT', 'IN_REVIEW'] : [])] },
   };
   return {
     AND: [
