@@ -4,6 +4,12 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      confirm_production_deploy:
+        description: "Разрешить обновление VPS api + web (миграции БД не запускаются)"
+        required: true
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -120,7 +126,7 @@ jobs:
     needs: [ci-build, ci-db, migrate]
     # always() is required to evaluate the intentional migrate=skipped path.
     # Repository/org vars are evaluated at job level; environment-level vars are not available here.
-    if: ${{ always() && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && vars.DEPLOY_VPS != 'false' && needs.ci-build.result == 'success' && needs.ci-db.result == 'success' && (needs.migrate.result == 'success' || needs.migrate.result == 'skipped') }}
+    if: ${{ always() && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.confirm_production_deploy == true && vars.DEPLOY_VPS != 'false' && needs.ci-build.result == 'success' && needs.ci-db.result == 'success' && (needs.migrate.result == 'success' || needs.migrate.result == 'skipped') }}
     runs-on: ubuntu-latest
     environment: vps
     steps:
