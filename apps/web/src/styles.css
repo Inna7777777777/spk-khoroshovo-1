@@ -5467,3 +5467,214 @@ html[data-contrast="high"] #root .public-place-card { border-width:2px!important
 .community-private-members { display:flex;flex-wrap:wrap;gap:5px;margin-top:5px; }
 .community-private-members>span { display:inline-flex;align-items:center;gap:2px;padding:2px 7px;border:1px solid #D8E8E5;border-radius:99px;background:#F6FBFA;color:#527071;font-size:10px; }
 .community-private-replying { display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 10px;border-left:3px solid var(--spk-ochre);border-radius:8px;background:#FBF3E4;color:#745018;font-size:11px; }
+
+/* Final design tokens: premium turquoise + ochre. Keep after legacy overrides. */
+:root {
+  --spk-ink: #0A3D42;
+  --spk-ink-muted: #315F64;
+  --spk-link: #1A7A82;
+  --spk-link-hover: #2A9AA3;
+  --spk-ochre-500: #D4A03C;
+  --spk-ochre-600: #B8832A;
+  --spk-surface: #F3FBFC;
+  --spk-card: #FFFFFF;
+  --spk-line: #D4E7E8;
+  --spk-focus: rgba(61,184,192,.45);
+}
+html, body { color:var(--spk-ink); }
+body, .portal-shell, .portal-content {
+  background:radial-gradient(ellipse at 8% 4%, rgba(61,184,192,.12), transparent 42%),
+             radial-gradient(ellipse at 92% 10%, rgba(224,184,92,.10), transparent 38%),
+             #F7F8F4 !important;
+}
+.portal-shell .ant-layout-sider,
+.portal-shell .ant-menu-dark,
+.portal-shell .ant-menu-dark>.ant-menu { background:#0A3D42 !important; }
+.portal-shell .ant-menu-dark .ant-menu-item-selected {
+  background:rgba(224,184,92,.18) !important;
+  border-inline-start:3px solid #E0B85C;
+}
+.portal-shell .ant-menu-dark .ant-menu-item-selected .ant-menu-title-content,
+.portal-shell .ant-menu-dark .ant-menu-item-selected .anticon { color:#FFF !important; }
+.portal-header {
+  background:rgba(255,255,255,.88) !important;
+  border-bottom:1px solid rgba(10,61,66,.12) !important;
+  backdrop-filter:blur(14px);
+}
+.portal-content { background:transparent !important; }
+.public-landing {
+  --pub-paper:#F7F8F4;
+  --pub-card:#FFFFFF;
+  --pub-pine:#0A3D42;
+  --pub-pine-2:#0A3D42;
+  --pub-clay:#B8832A;
+  --pub-gold:#D4A03C;
+  --pub-ink:#0A3D42;
+  --pub-muted:#315F64;
+  --pub-link:#1A7A82;
+  --pub-link-hover:#2A9AA3;
+  --pub-line:#D4E7E8;
+  --pub-shadow:0 14px 38px rgba(10,61,66,.09);
+  color:var(--pub-ink) !important;
+  background:
+    radial-gradient(ellipse at 8% 4%, rgba(61,184,192,.13), transparent 42%),
+    radial-gradient(ellipse at 92% 8%, rgba(224,184,92,.11), transparent 38%),
+    var(--pub-paper) !important;
+}
+.public-desktop-nav a,
+.public-mobile-nav a,
+.public-landing a:not(.public-cta-primary):not(.public-skip-link),
+.public-landing .public-external-link {
+  color:#1A7A82 !important;
+  text-decoration-color:rgba(26,122,130,.45);
+}
+.public-desktop-nav a:hover,
+.public-mobile-nav a:hover,
+.public-landing a:not(.public-cta-primary):not(.public-skip-link):hover,
+.public-landing .public-external-link:hover {
+  color:#2A9AA3 !important;
+  text-decoration:underline;
+  text-underline-offset:3px;
+}
+.public-landing .public-hero {
+  border-radius:0 0 30px 30px;
+}
+.public-landing .public-hero-copy {
+  position:relative;
+}
+.public-landing .public-cta-primary,
+.public-landing .ant-btn-primary.public-cta-primary,
+.public-landing .public-hero-actions .ant-btn-primary {
+  color:#0A3D42 !important;
+  background:linear-gradient(110deg,#E0B85C 0%,#D4A03C 58%,#B8832A 100%) !important;
+  border:1px solid #B8832A !important;
+  box-shadow:0 9px 22px rgba(184,131,42,.20);
+}
+.public-landing .public-cta-primary:hover,
+.public-landing .ant-btn-primary.public-cta-primary:hover,
+.public-landing .public-hero-actions .ant-btn-primary:hover {
+  filter:brightness(1.04);
+  box-shadow:0 12px 26px rgba(184,131,42,.25);
+}
+.public-landing .ant-card,
+.public-landing .public-info-card,
+.public-landing .public-place-card,
+.public-landing .public-budget-card {
+  background:#fff;
+  border-color:#D4E7E8;
+  box-shadow:var(--pub-shadow);
+  transition:box-shadow .18s ease, border-color .18s ease;
+}
+.public-landing .ant-card:hover {
+  border-color:rgba(26,122,130,.35);
+  box-shadow:0 18px 40px rgba(10,61,66,.12);
+}
+.public-landing :focus-visible,
+.portal-shell :focus-visible {
+  outline:3px solid rgba(61,184,192,.85) !important;
+  outline-offset:3px !important;
+  box-shadow:0 0 0 3px rgba(255,255,255,.95),0 0 0 6px rgba(61,184,192,.35) !important;
+}
+.public-landing .public-cta-primary:focus-visible,
+.public-landing .ant-btn-primary:focus-visible {
+  outline-color:#B8832A !important;
+  box-shadow:0 0 0 3px #fff,0 0 0 6px #B8832A !important;
+}
+
+/* High-contrast mode: preserve surfaces and readable content, not faded sections. */
+html[data-contrast="high"] {
+  color-scheme:light;
+  --color-paper:#FFFFFF;
+  --color-ink:#0A3D42;
+  --color-muted:#244F54;
+  --color-line:#0A3D42;
+}
+html[data-contrast="high"] body,
+html[data-contrast="high"] .public-landing,
+html[data-contrast="high"] .portal-shell,
+html[data-contrast="high"] .portal-content {
+  color:#0A3D42 !important;
+  background:#FFFFFF !important;
+  filter:none !important;
+}
+html[data-contrast="high"] .public-landing *,
+html[data-contrast="high"] .portal-content * {
+  text-shadow:none !important;
+  opacity:1 !important;
+}
+html[data-contrast="high"] .public-landing .ant-card,
+html[data-contrast="high"] .public-landing section,
+html[data-contrast="high"] .public-landing .public-help,
+html[data-contrast="high"] .public-landing .public-budget-card,
+html[data-contrast="high"] .public-landing .public-place-card,
+html[data-contrast="high"] .portal-content .ant-card {
+  color:#0A3D42 !important;
+  background:#FFFFFF !important;
+  border:2px solid #0A3D42 !important;
+  box-shadow:none !important;
+}
+html[data-contrast="high"] .public-landing h1,
+html[data-contrast="high"] .public-landing h2,
+html[data-contrast="high"] .public-landing h3,
+html[data-contrast="high"] .public-landing p,
+html[data-contrast="high"] .public-landing span,
+html[data-contrast="high"] .public-landing small,
+html[data-contrast="high"] .public-landing label,
+html[data-contrast="high"] .public-landing .ant-typography,
+html[data-contrast="high"] .portal-content,
+html[data-contrast="high"] .portal-content .ant-typography {
+  color:#0A3D42 !important;
+}
+html[data-contrast="high"] .public-landing a,
+html[data-contrast="high"] .public-landing .public-desktop-nav a,
+html[data-contrast="high"] .public-landing .public-mobile-nav a {
+  color:#075B63 !important;
+  text-decoration:underline !important;
+  text-underline-offset:3px;
+}
+html[data-contrast="high"] .public-landing .public-cta-primary,
+html[data-contrast="high"] .public-landing .ant-btn-primary {
+  color:#0A3D42 !important;
+  background:#E0B85C !important;
+  border:2px solid #0A3D42 !important;
+  box-shadow:none !important;
+}
+html[data-contrast="high"] .public-landing .public-hero-art,
+html[data-contrast="high"] .public-landing .public-help-meadow-image,
+html[data-contrast="high"] .public-landing .public-nature-image {
+  display:none !important;
+}
+html[data-contrast="high"] .public-landing .public-kicker,
+html[data-contrast="high"] .public-landing .public-eyebrow,
+html[data-contrast="high"] .public-landing .ant-tag {
+  color:#0A3D42 !important;
+  background:#FFFFFF !important;
+  border:1px solid #0A3D42 !important;
+}
+html[data-contrast="high"] .portal-shell .ant-layout-sider,
+html[data-contrast="high"] .portal-shell .ant-menu-dark,
+html[data-contrast="high"] .portal-shell .ant-menu-dark>.ant-menu {
+  color:#FFFFFF !important;
+  background:#0A3D42 !important;
+}
+html[data-contrast="high"] .portal-shell .ant-menu-item,
+html[data-contrast="high"] .portal-shell .ant-menu-item-selected {
+  color:#FFFFFF !important;
+  background:#0A3D42 !important;
+}
+html[data-contrast="high"] .portal-shell .ant-menu-item-selected {
+  border:2px solid #E0B85C !important;
+}
+html[data-contrast="high"] .public-landing :focus-visible,
+html[data-contrast="high"] .portal-shell :focus-visible {
+  outline:3px solid #075B63 !important;
+  outline-offset:3px !important;
+  box-shadow:0 0 0 2px #FFFFFF !important;
+}
+@media (prefers-reduced-motion:reduce) {
+  .public-landing *, .portal-shell * {
+    scroll-behavior:auto !important;
+    animation-duration:.01ms !important;
+    transition-duration:.01ms !important;
+  }
+}
