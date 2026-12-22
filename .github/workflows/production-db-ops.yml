@@ -112,7 +112,7 @@ jobs:
 
   scheduled-or-requested-backup:
     name: Encrypted production backup and isolated restore test
-    if: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'workflow_dispatch' && inputs.operation == 'backup') }}
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.operation == 'backup' }}
     runs-on: ubuntu-latest
     environment: vps
     timeout-minutes: 45
@@ -167,6 +167,7 @@ jobs:
         run: bash deploy/scripts/production-db-ops.sh backup
 
       - name: Prepare VPS SSH credentials
+        if: ${{ steps.preflight.outputs.ready == 'true' }}
         shell: bash
         env:
           VPS_HOST: ${{ secrets.VPS_HOST }}
@@ -197,6 +198,7 @@ jobs:
           test -s deploy/scripts/production-db-ops.sh
 
       - name: Initialize or verify encrypted-backup age identity on VPS
+        if: ${{ steps.preflight.outputs.ready == 'true' }}
         shell: bash
         env:
           VPS_HOST: ${{ secrets.VPS_HOST }}
@@ -331,6 +333,7 @@ jobs:
           REMOTE_AGE_INIT
 
       - name: Run production operation on VPS using its private .env
+        if: ${{ steps.preflight.outputs.ready == 'true' }}
         shell: bash
         env:
           VPS_HOST: ${{ secrets.VPS_HOST }}
@@ -346,7 +349,7 @@ jobs:
 
   requested-audit:
     name: Read-only production database audit
-    if: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'workflow_dispatch' && inputs.operation == 'audit') }}
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.operation == 'audit' }}
     runs-on: ubuntu-latest
     environment: vps
     timeout-minutes: 30
@@ -414,6 +417,7 @@ jobs:
           test -s deploy/scripts/production-db-ops.sh
 
       - name: Run production operation on VPS using its private .env
+        if: ${{ steps.preflight.outputs.ready == 'true' }}
         shell: bash
         env:
           VPS_HOST: ${{ secrets.VPS_HOST }}
@@ -428,6 +432,7 @@ jobs:
               "$VPS_USER@$VPS_HOST" 'PROD_DB_ENV_FILE=/opt/spk-khoroshovo-1/.env bash -s -- audit' < deploy/scripts/production-db-ops.sh
 
       - name: Read-only live website and image checks from VPS
+        if: ${{ steps.preflight.outputs.ready == 'true' }}
         shell: bash
         env:
           VPS_HOST: ${{ secrets.VPS_HOST }}
