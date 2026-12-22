@@ -1,7 +1,37 @@
-import {useEffect,useState} from 'react';
-import {Alert,Button,Card,Input,Select,Space,Tag,Typography} from 'antd';
+import {useEffect,useRef,useState} from 'react';
+import {Alert,Button,Card,Input,Select,Space,Tag,Typography,List,Tooltip} from 'antd';
+import {AudioOutlined,ClearOutlined,SoundOutlined,StopOutlined} from '@ant-design/icons';
 import {api} from '../lib/api';
 const {Paragraph,Text}=Typography;
-type P='auto'|'gigachat'|'deepseek';
-type S={providers:{gigachat:boolean;deepseek:boolean}};
-export default function AssistantPanel(){const[p,setP]=useState<P>('auto'),[q,setQ]=useState(''),[a,setA]=useState(''),[used,setUsed]=useState(''),[err,setErr]=useState(''),[busy,setBusy]=useState(false),[s,setS]=useState<S|null>(null);useEffect(()=>{api<S>('assistant/status').then(setS).catch(()=>setS(null));},[]);async function ask(){if(!q.trim()||busy)return;setBusy(true);setErr('');setA('');try{const r=await api<{provider:string;answer:string}>('assistant/chat',{method:'POST',body:JSON.stringify({provider:p,message:q.trim()})});setA(r.answer);setUsed(r.provider);}catch(e){const m=e instanceof Error?e.message:'';setErr(m.includes('PERSONAL_DATA')?'Не отправляй телефоны, адреса, email, паспортные данные и другие персональные сведения.':m.includes('NOT_CONFIGURED')?'Провайдер ещё не настроен на сервере.':'Не удалось получить ответ. Проверь настройки и подключение.');}finally{setBusy(false);}}return <Card title="СПК-Ассистент" extra={<Tag color="cyan">AI</Tag>}><Paragraph>Справочный помощник. Не вводи персональные данные или сведения из закрытых документов.</Paragraph><Space wrap style={{marginBottom:12}}><Select value={p} onChange={setP} style={{width:190}} options={[{value:'auto',label:'Автовыбор модели'},{value:'gigachat',label:'GigaChat'},{value:'deepseek',label:'DeepSeek'}]}/><Text type="secondary">GigaChat: {s?.providers.gigachat?'готов':'не настроен'} · DeepSeek: {s?.providers.deepseek?'готов':'не настроен'}</Text></Space><Input.TextArea value={q} onChange={e=>setQ(e.target.value)} rows={4} maxLength={4000} placeholder="Задай вопрос..."/><Button type="primary" onClick={()=>void ask()} loading={busy} disabled={!q.trim()} style={{marginTop:12}}>Спросить</Button>{err&&<Alert type="warning" message={err} style={{marginTop:12}}/>}{a&&<Card size="small" title={'Ответ · '+used} style={{marginTop:16}}><Paragraph style={{whiteSpace:'pre-wrap'}}>{a}</Paragraph></Card>}</Card>}
+type P='auto'|'gigachat'|'deepseek'|'alice';
+type S={providers:{gigachat:boolean;deepseek:boolean;alice:boolean}};
+type Turn={role:'user'|'assistant';content:string};
+const HISTORY_KEY='spk-assistant-history-v1';
+export default function AssistantPanel(){
+ const[p,setP]=useState<P>('auto'),[q,setQ]=useState(''),[turns,setTurns]=useState<Turn[]>([]),[err,setErr]=useState(''),[busy,setBusy]=useState(false),[s,setS]=useState<S|null>(null),[listening,setListening]=useState(false),[speaking,setSpeaking]=useState(false);
+ const recognition=useRef<any>(null);
+ useEffect(()=>{api<S>('assistant/status').then(setS).catch(()=>setS(null));try{const saved=localStorage.getItem(HISTORY_KEY);if(saved){const parsed=JSON.parse(saved);if(Array.isArray(parsed))setTurns(parsed.slice(-40));}}catch{}},[]);
+ useEffect(()=>{try{localStorage.setItem(HISTORY_KEY,JSON.stringify(turns.slice(-40)));}catch{}},[turns]);
+ async function ask(){const text=q.trim();if(!text||busy)return;const history=turns.slice(-8);setBusy(true);setErr('');setQ('');setTurns(v=>[...v,{role:'user',content:text}]);try{const r=await api<{provider:string;answer:string}>('assistant/chat',{method:'POST',body:JSON.stringify({provider:p,message:text,history})});setTurns(v=>[...v,{role:'assistant',content:r.answer}]);}catch(e){const m=e instanceof Error?e.message:'';setErr(m.includes('PERSONAL_DATA')?'Не отправляй телефоны, адреса, email, паспортные данные и другие персональные сведения.':m.includes('NOT_CONFIGURED')?'Выбранный провайдер ещё не настроен на сервере.':m.includes('RATE_LIMITED')?'Превышен лимит запросов. Попробуй позже.':'Не удалось получить ответ. Проверь настройки и подключение.');}finally{setBusy(false);}}
+ function startVoice(){const w=window as any;const C=w.SpeechRecognition||w.webkitSpeechRecognition;if(!C){setErr('Голосовой ввод не поддерживается этим браузером. Можно использовать клавиатуру.');return;}const rec=new C();rec.lang='ru-RU';rec.interimResults=false;rec.maxAlternatives=1;rec.onresult=(e:any)=>setQ((v:string)=>v+(v?' ':'')+e.results[0][0].transcript);rec.onerror=()=>setErr('Не удалось распознать речь. Проверь разрешение микрофона.');rec.onend=()=>setListening(false);recognition.current=rec;setListening(true);rec.start();}
+ function stopVoice(){recognition.current?.stop();setListening(false);}
+ function speak(text:string){if(!('speechSynthesis'in window)){setErr('Озвучивание не поддерживается этим браузером.');return;}window.speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(text);u.lang='ru-RU';u.onstart=()=>setSpeaking(true);u.onend=()=>setSpeaking(false);u.onerror=()=>setSpeaking(false);window.speechSynthesis.speak(u);}
+ function clearHistory(){setTurns([]);window.speechSynthesis?.cancel();setSpeaking(false);}
+ const providerLabel=(v:string)=>v==='alice'?'Алиса · Yandex AI':v==='gigachat'?'GigaChat':'DeepSeek';
+ return <Card title="СПК-Ассистент" extra={<Tag color="cyan">AI · русский язык</Tag>}>
+  <Paragraph>Помощник по общим вопросам и навигации по порталу. Не вводи персональные данные, пароли, платёжные реквизиты или сведения из закрытых документов. История хранится только в этом браузере.</Paragraph>
+  <Space wrap style={{marginBottom:12}}>
+   <Select value={p} onChange={setP} style={{width:210}} options={[{value:'auto',label:'Автовыбор модели'},{value:'alice',label:'Алиса / YandexGPT'},{value:'gigachat',label:'GigaChat'},{value:'deepseek',label:'DeepSeek'}]}/>
+   <Text type="secondary">Алиса: {s?.providers.alice?'готова':'не настроена'} · GigaChat: {s?.providers.gigachat?'готов':'не настроен'} · DeepSeek: {s?.providers.deepseek?'готов':'не настроен'}</Text>
+  </Space>
+  <List dataSource={turns} locale={{emptyText:'Начни диалог с вопроса'}} renderItem={(t,i)=><List.Item key={i}><div style={{width:'100%'}}><Text strong>{t.role==='user'?'Ты':'СПК-Ассистент'}</Text><Paragraph style={{whiteSpace:'pre-wrap',marginBottom:4}}>{t.content}</Paragraph>{t.role==='assistant'&&<Button size="small" icon={<SoundOutlined/>} onClick={()=>speak(t.content)}>Озвучить</Button>}</div></List.Item>}/>
+  <Input.TextArea value={q} onChange={e=>setQ(e.target.value)} rows={3} maxLength={4000} placeholder="Задай вопрос..." onPressEnter={e=>{if(!e.shiftKey){e.preventDefault();void ask();}}}/>
+  <Space wrap style={{marginTop:12}}>
+   <Button type="primary" onClick={()=>void ask()} loading={busy} disabled={!q.trim()}>Отправить</Button>
+   <Button icon={listening?<StopOutlined/>:<AudioOutlined/>} onClick={listening?stopVoice:startVoice}>{listening?'Остановить запись':'Голосовой ввод'}</Button>
+   <Button icon={speaking?<StopOutlined/>:<SoundOutlined/>} onClick={()=>{if(speaking){window.speechSynthesis.cancel();setSpeaking(false);}else{const last=[...turns].reverse().find(x=>x.role==='assistant');if(last)speak(last.content);}}}>{speaking?'Остановить озвучивание':'Прочитать ответ'}</Button>
+   <Tooltip title="Очистить историю на этом устройстве"><Button icon={<ClearOutlined/>} onClick={clearHistory}>Очистить историю</Button></Tooltip>
+  </Space>
+  {err&&<Alert type="warning" message={err} style={{marginTop:12}}/>}
+ </Card>;
+}
