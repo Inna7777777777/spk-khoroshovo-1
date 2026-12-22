@@ -9,6 +9,8 @@ const HEADINGS = [
   { key:'agendaProjects', names:['Повестка'] },
   { key:'accessPoints', names:['Точки доступа'] },
   { key:'revisionNotes', names:['Ревизия'] },
+  { key:'membershipBudget', names:['Членская смета','Смета членских взносов','Членский бюджет'] },
+  { key:'targetBudget', names:['Целевая смета','Смета целевых взносов','Целевой бюджет'] },
 ] as const;
 const asArrayBuffer = (value:Uint8Array):ArrayBuffer => value.buffer.slice(value.byteOffset,value.byteOffset+value.byteLength) as ArrayBuffer;
 const clean = (value:unknown) => String(value ?? '').replace(/\u0000/g,'').trim();
@@ -77,7 +79,7 @@ export function detectPersonalData(text:string):ImportWarning[] {
   ];
   return patterns.filter(([,re])=>re.test(text)).map(([code,,message])=>({code,message}));
 }
-export function splitSections(text:string):Record<string,unknown> {
+export function splitSections(text:string,role='RESIDENT'):Record<string,unknown> {
   const sections:Record<string,unknown>={};
   const lines=text.split(/\r?\n/); let active:string|null=null; let buffer:string[]=[];
   const flush=()=>{if(!active)return;const body=buffer.join('\n').trim();const title=HEADINGS.find(h=>h.key===active)?.names[0]??active;
@@ -145,7 +147,7 @@ export async function parseBulkFile(file:File,role='RESIDENT',recognize?: (file:
     const ocr=await recognize(file); text=ocr.text;
     if(!text.trim())warnings.push({code:'OCR_EMPTY',message:'OCR завершился, но текст распознать не удалось. Проверь качество скана.'});
   } else throw new Error('Формат не поддерживается. Используй XLSX, CSV, DOCX, TXT, MD, PDF или изображение JPG/PNG/WEBP.');
-  if(text.trim()&&!Object.keys(sections).length)sections=splitSections(text);
+  if(text.trim()&&!Object.keys(sections).length)sections=splitSections(text,role);
   if(Array.isArray((sections.accessPoints as {items?:unknown[]}|undefined)?.items)&&((sections.accessPoints as {items:unknown[]}).items.length!==6))warnings.push({code:'ACCESS_POINTS_COUNT',message:'Для серверного сохранения раздела «Точки доступа» требуется ровно 6 структурированных строк. Проверь раздел или импортируй JSON.'});
   if(text.trim()) {
     warnings.push(...detectPersonalData(text));
