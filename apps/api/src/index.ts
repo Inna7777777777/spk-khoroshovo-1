@@ -14,6 +14,7 @@ import { requirePermission } from './services/authorization.js';
 import { generatePeriodCharges, accrueVerifiedElectricity, accrueChargePenalty, listCharges } from './services/billing.js';
 import { listCalendarEvents, createCalendarEvent } from './services/calendar.js';
 import { listChannelMessages, createChannelMessage, moderateChannelMessage } from './services/chat.js';
+import { searchPrivateChatContacts, listPrivateConversations, createPrivateConversation, addPrivateConversationMember, removePrivateConversationMember, listPrivateMessages, createPrivateMessage, markPrivateConversationRead, togglePrivateMessageReaction, downloadPrivateMessageAttachment } from './services/private-chat.js';
 import { listForumTopics, createForumReply, toggleForumTopicLike, normalizeForumCategory } from './services/forum.js';
 import { getMemberCabinet, getNonMemberCabinet, getManagementCabinet } from './services/cabinets.js';
 import { registerWeatherRoutes, getSpkWeatherSafe } from './services/weather.js';
@@ -1087,6 +1088,42 @@ app.post('/api/chat/:channel/messages', async (request) => {
   const { channel } = request.params as { channel: string };
   return createChannelMessage(prisma, actor(request), { ...body<{ body: string; replyToId?: string | null }>(request), channelSlug: channel });
 });
+app.get('/api/private-chats/contacts', async (request) => {
+  const query = request.query as { q?: string };
+  return searchPrivateChatContacts(prisma, actor(request), query.q ?? '');
+});
+app.get('/api/private-chats', async (request) => listPrivateConversations(prisma, actor(request)));
+app.post('/api/private-chats', async (request) => createPrivateConversation(prisma, actor(request), body<{ userIds: string[]; title?: string }>(request)));
+app.get('/api/private-chats/:conversationId/messages', async (request) => {
+  const { conversationId } = request.params as { conversationId: string };
+  const query = request.query as { take?: string };
+  return listPrivateMessages(prisma, actor(request), conversationId, query.take ? Number(query.take) : 60);
+});
+app.post('/api/private-chats/:conversationId/messages', { bodyLimit: 12 * 1024 * 1024 }, async (request) => {
+  const { conversationId } = request.params as { conversationId: string };
+  return createPrivateMessage(prisma, actor(request), conversationId, body<{ body?: string; replyToId?: string | null; attachment?: { fileName: string; mimeType: string; contentBase64: string } }>(request));
+});
+app.post('/api/private-chats/:conversationId/read', async (request) => {
+  const { conversationId } = request.params as { conversationId: string };
+  return markPrivateConversationRead(prisma, actor(request), conversationId);
+});
+app.post('/api/private-chats/:conversationId/messages/:messageId/reactions', async (request) => {
+  const { conversationId, messageId } = request.params as { conversationId: string; messageId: string };
+  return togglePrivateMessageReaction(prisma, actor(request), conversationId, messageId, body<{ emoji: string }>(request).emoji);
+});
+app.get('/api/private-chats/:conversationId/attachments/:attachmentId/download', async (request) => {
+  const { conversationId, attachmentId } = request.params as { conversationId: string; attachmentId: string };
+  return downloadPrivateMessageAttachment(prisma, actor(request), conversationId, attachmentId);
+});
+app.post('/api/private-chats/:conversationId/members', async (request) => {
+  const { conversationId } = request.params as { conversationId: string };
+  return addPrivateConversationMember(prisma, actor(request), conversationId, body<{ userId: string }>(request).userId);
+});
+app.delete('/api/private-chats/:conversationId/members/:userId', async (request) => {
+  const { conversationId, userId } = request.params as { conversationId: string; userId: string };
+  return removePrivateConversationMember(prisma, actor(request), conversationId, userId);
+});
+
 app.get('/api/forum/topics', async (request) => {
   const query = request.query as { take?: string };
   // Forum reading stays public, but a valid session is resolved opportunistically so
