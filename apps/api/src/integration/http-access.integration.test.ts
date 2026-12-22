@@ -301,7 +301,7 @@ test('documents enforce accountant CLAIM exclusion by list and direct ID and aud
   const now = new Date();
   const reviewer = await prisma.user.create({ data: {
     email: 'ci-doc-reviewer@integration.invalid', phone: '+79992229999',
-    fullName: 'CI Document Evidence Reviewer', passwordHash, activeRole: 'ADMIN',
+    fullName: 'CI Document Evidence Reviewer', passwordHash, activeRole: 'USER_NON_MEMBER',
   }, select: { id: true } });
   const makeUser = async (suffix: string, role: 'ADMIN' | 'ACCOUNTANT' | 'AUDITOR') => {
     const data: Record<string, unknown> = {
@@ -318,8 +318,8 @@ test('documents enforce accountant CLAIM exclusion by list and direct ID and aud
     if (role === 'ADMIN' || role === 'ACCOUNTANT' || role === 'AUDITOR') {
       data.roleAppointments = { create: { role, status: 'APPROVED', basisDocument: 'CI fixture', protocolDate: now, reviewedAt: now, reviewedById: reviewer.id, evidenceType: 'CERTIFIED_COPY', evidenceCheckedAt: now, validFrom: new Date(now.getTime() - 60000), validTo: new Date(now.getTime() + 86400000) } };
       data.staffAcknowledgements = { create: [
-        { type: 'PDN_POLICY', version: 'ci-v1', source: 'ci' },
-        { type: 'CONFIDENTIALITY', version: 'ci-v1', source: 'ci' },
+        { type: 'PDN_POLICY', version: '2026-12-v1', source: 'ci' },
+        { type: 'CONFIDENTIALITY', version: '2026-12-v1', source: 'ci' },
       ] };
     }
     const user = await prisma.user.create({ data: data as never, select: { id: true } });
@@ -327,7 +327,12 @@ test('documents enforce accountant CLAIM exclusion by list and direct ID and aud
     assert.equal(login.statusCode, 200, login.body);
     return { id: user.id, cookie: String(login.headers['set-cookie']).split(';', 1)[0]! };
   };
-  const [admin, accountant, auditor] = await Promise.all([makeUser('admin', 'ADMIN'), makeUser('accountant', 'ACCOUNTANT'), makeUser('auditor', 'AUDITOR')]);
+  const existingAdmin = await prisma.user.findUnique({ where: { email: 'ci-admin@integration.invalid' }, select: { id: true } });
+  assert.ok(existingAdmin, 'role matrix ADMIN fixture must exist before document access tests');
+  const adminLogin = await app.inject({ method: 'POST', url: '/api/auth/login', payload: { login: 'ci-admin@integration.invalid', password: 'CI-only-password-NotForProduction-42!' } });
+  assert.equal(adminLogin.statusCode, 200, adminLogin.body);
+  const admin = { id: existingAdmin.id, cookie: String(adminLogin.headers['set-cookie']).split(';', 1)[0]! };
+  const [accountant, auditor] = await Promise.all([makeUser('accountant', 'ACCOUNTANT'), makeUser('auditor', 'AUDITOR')]);
   const pdf = Buffer.from('%PDF-1.4\\nCI integration document').toString('base64');
   const upload = async (cookie: string, payload: Record<string, unknown>) => app.inject({ method: 'POST', url: '/api/documents/upload', headers: { cookie }, payload: { title: 'CI fixture document', fileName: 'fixture.pdf', mimeType: 'application/pdf', contentBase64: pdf, ...payload } });
   const claim = await upload(admin.cookie, { category: 'CLAIM', visibleRoles: ['ACCOUNTANT'] });
@@ -361,7 +366,7 @@ test('forum topics, replies and moderation are authorized and audited', async ()
   const now = new Date();
   const reviewer = await prisma.user.create({ data: {
     email: 'ci-forum-reviewer@integration.invalid', phone: '+79993339999',
-    fullName: 'CI Forum Evidence Reviewer', passwordHash, activeRole: 'ADMIN',
+    fullName: 'CI Forum Evidence Reviewer', passwordHash, activeRole: 'USER_NON_MEMBER',
   }, select: { id: true } });
   const makeUser = async (suffix: string, role: 'GARDENER_MEMBER' | 'BOARD') => {
     const user = await prisma.user.create({ data: {
