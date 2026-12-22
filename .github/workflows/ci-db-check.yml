@@ -132,6 +132,9 @@ jobs:
           $$;
           SQL
 
+      - name: Generate Prisma Client for API integration tests
+        run: pnpm --filter @spk/db exec prisma generate --schema prisma/schema.prisma
+
       - name: Run Fastify HTTP integration tests against isolated PostgreSQL
         env:
           API_DISABLE_LISTEN: 'true'
