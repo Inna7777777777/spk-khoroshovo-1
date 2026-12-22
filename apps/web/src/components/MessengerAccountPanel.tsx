@@ -47,13 +47,13 @@ export default function MessengerAccountPanel() {
         <Text strong>MAX</Text>
         <Paragraph>{max.linked ? 'Аккаунт привязан.' : 'Аккаунт не привязан.'}</Paragraph>
         {max.linked ? <Button danger loading={busy} onClick={() => void unlink('max')}>Отвязать MAX</Button> : <Button type="primary" loading={busy} disabled={!urls.max} onClick={() => void createMax()}>Создать одноразовую ссылку</Button>}
-        {maxCode && <Alert type="success" showIcon message="Код создан на 10 минут" description={<><Paragraph code>{maxCode}</Paragraph>{urls.max ? <a href={urls.max + (urls.max.includes('?') ? '&' : '?') + 'start=' + encodeURIComponent(maxCode)} target="_blank" rel="noreferrer">Открыть бота MAX для привязки</a> : null}</>}/>}
+        {maxCode && <Alert type="success" showIcon message="Код создан на 10 минут" description={<><Text code>{maxCode}</Text>{urls.max ? <a href={urls.max + (urls.max.includes('?') ? '&' : '?') + 'start=' + encodeURIComponent(maxCode)} target="_blank" rel="noreferrer">Открыть бота MAX для привязки</a> : null}</>}/>}
       </div>
       <div>
         <Text strong>WhatsApp</Text>
         <Paragraph>{whatsapp.linked ? 'Аккаунт привязан.' : 'Аккаунт не привязан.'}</Paragraph>
         {whatsapp.linked ? <Button danger loading={busy} onClick={() => void unlink('whatsapp')}>Отвязать WhatsApp</Button> : <Button type="primary" loading={busy} disabled={!urls.whatsapp} onClick={() => void createWhatsApp()}>Создать одноразовый код</Button>}
-        {whatsappCode && <Alert type="success" showIcon message="Код создан на 10 минут" description={<><Paragraph code>LINK {whatsappCode}</Paragraph><Text>Открой официальный чат WhatsApp и отправь эту команду боту в личном диалоге.</Text>{urls.whatsapp && <Paragraph><a href={urls.whatsapp} target="_blank" rel="noreferrer">Открыть WhatsApp</a></Paragraph>}</>}/>}
+        {whatsappCode && <Alert type="success" showIcon message="Код создан на 10 минут" description={<><Text code>LINK {whatsappCode}</Text><Text>Открой официальный чат WhatsApp и отправь эту команду боту в личном диалоге.</Text>{urls.whatsapp && <Paragraph><a href={urls.whatsapp} target="_blank" rel="noreferrer">Открыть WhatsApp</a></Paragraph>}</>}/>}
       </div>
     </Space>
   </Card>;
