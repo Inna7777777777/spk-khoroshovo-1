@@ -48,7 +48,7 @@ export default function PublicCommunity({onLogin}:Props){
   finally{setLoading(false);}
  },[local]);
  useEffect(()=>{void load();},[load]);
- useEffect(()=>()=>{if(callRoom)void callRoom.disconnect();},[callRoom]);
+ useEffect(()=>()=>{void callRoomRef.current?.disconnect();},[]);
 
  const loadGuest=useCallback(async()=>{try{const rows=await dataAdapter.request<Array<{id:string;body:string;createdAt:string}>>('public/guest-chat/messages?take=50');setGuestMessages(Array.isArray(rows)?rows:[]);}catch{setGuestNotice('Открытый чат временно недоступен.');}},[]);
  const refreshGuestCaptcha=useCallback(async()=>{try{const c=await dataAdapter.request<{question?:string;token?:string}>('auth/captcha');setGuestCaptcha(c.question&&c.token?{question:c.question,token:c.token}:null);}catch{setGuestCaptcha(null);}},[]);
@@ -65,11 +65,11 @@ export default function PublicCommunity({onLogin}:Props){
    await room.connect(access.serverUrl,access.token);
    await room.localParticipant.setMicrophoneEnabled(true);
    if(mode==='video')await room.localParticipant.setCameraEnabled(true);
-   setMicEnabled(true);setCameraEnabled(mode==='video');setCallMode(mode);setCallRoom(room);
+   setMicEnabled(true);setCameraEnabled(mode==='video');setCallMode(mode);callRoomRef.current=room;setCallRoom(room);
   }catch(error){await room?.disconnect().catch(()=>undefined);message.error(error instanceof Error?error.message:'Не удалось подключиться к звонку.');}
   finally{setCallBusy(false);}
  }
- async function endCall(){const current=callRoom;setCallRoom(null);setCallMode(null);setMicEnabled(false);setCameraEnabled(false);if(current)await current.disconnect();}
+ async function endCall(){const current=callRoom;callRoomRef.current=null;setCallRoom(null);setCallMode(null);setMicEnabled(false);setCameraEnabled(false);if(current)await current.disconnect();}
  async function toggleMicrophone(){if(!callRoom)return;const next=!micEnabled;try{await callRoom.localParticipant.setMicrophoneEnabled(next);setMicEnabled(next);}catch{message.error('Не удалось изменить микрофон.');}}
  async function toggleCamera(){if(!callRoom)return;const next=!cameraEnabled;try{await callRoom.localParticipant.setCameraEnabled(next);setCameraEnabled(next);setCallRevision(value=>value+1);}catch{message.error('Не удалось изменить камеру.');}}
  const callParticipants=callRoom?[callRoom.localParticipant,...Array.from(callRoom.remoteParticipants.values())]:[];
