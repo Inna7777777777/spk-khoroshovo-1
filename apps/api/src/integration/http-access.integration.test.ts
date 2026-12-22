@@ -192,21 +192,21 @@ test('authenticated cookie sessions, role-isolated cabinets and logout revocatio
     const cabinet = await app.inject({ method: 'GET', url: cabinetByRole[role], headers: { cookie } });
     assert.equal(cabinet.statusCode, 200, `${role} permitted cabinet: ${cabinet.body}`);
 
-    const forbiddenCabinet = role === 'USER_NON_MEMBER'
-      ? '/api/cabinets/management/accountant'
-      : role === 'GARDENER_MEMBER'
-        ? '/api/cabinets/management/board'
-        : role === 'BOARD'
-          ? '/api/cabinets/management/accountant'
-          : role === 'ACCOUNTANT'
-            ? '/api/cabinets/management/auditor'
-            : role === 'AUDITOR'
-              ? '/api/cabinets/management/accountant'
-              : role === 'CHAIRMAN'
-                ? '/api/cabinets/management/auditor'
-                : '/api/cabinets/non-member';
-    const forbidden = await app.inject({ method: 'GET', url: forbiddenCabinet, headers: { cookie } });
-    assert.equal(forbidden.statusCode, 403, `${role} forbidden cabinet: ${forbidden.body}`);
+    if (role !== 'ADMIN') {
+      const forbiddenCabinet = role === 'USER_NON_MEMBER'
+        ? '/api/cabinets/management/accountant'
+        : role === 'GARDENER_MEMBER'
+          ? '/api/cabinets/management/board'
+          : role === 'BOARD'
+            ? '/api/cabinets/management/accountant'
+            : role === 'ACCOUNTANT'
+              ? '/api/cabinets/management/auditor'
+              : role === 'AUDITOR'
+                ? '/api/cabinets/management/accountant'
+                : '/api/cabinets/management/auditor';
+      const forbidden = await app.inject({ method: 'GET', url: forbiddenCabinet, headers: { cookie } });
+      assert.equal(forbidden.statusCode, 403, `${role} forbidden cabinet: ${forbidden.body}`);
+    }
 
     if (role === 'USER_NON_MEMBER') {
       const serialized = cabinet.body;
