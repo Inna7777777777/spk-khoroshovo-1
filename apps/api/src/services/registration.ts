@@ -94,7 +94,7 @@ export async function verifyRegistrationContact(db: PrismaClient, input: { reque
 
 export async function listRegistrationRequests(db: PrismaClient, actor: AuthenticatedActor) {
   requirePermission(actor, 'users:manage');
-  return db.registrationRequest.findMany({ orderBy: { createdAt: 'desc' }, take: 200, select: { id: true, plotNumber: true, phone: true, email: true, requestedRole: true, emailVerifiedAt: true, phoneVerifiedAt: true, esiaVerifiedAt: true, approvalStatus: true, createdAt: true } });
+  return db.registrationRequest.findMany({ orderBy: { createdAt: 'desc' }, take: 200, select: { id: true, fullName: true, plotNumber: true, phone: true, email: true, requestedRole: true, emailVerifiedAt: true, phoneVerifiedAt: true, esiaVerifiedAt: true, approvalStatus: true, createdAt: true } });
 }
 
 export async function decideRegistration(db: PrismaClient, actor: AuthenticatedActor, requestId: string, decision: 'approve'|'reject', ip?: string) {
