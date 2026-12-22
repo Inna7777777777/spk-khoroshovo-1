@@ -5,7 +5,8 @@ import { SESSION_COOKIE_NAME, buildSessionCookieOptions } from '@spk/auth';
 import type { PrismaClient } from '@spk/db';
 import type { AuthenticatedActor } from '../services/authorization.js';
 
-const SESSION_TTL_SECONDS = 60 * 60 * 8;
+export const SESSION_TTL_SECONDS = 60 * 60 * 24 * 30;
+const SESSION_REFRESH_WINDOW_SECONDS = 60 * 60 * 24 * 7;
 
 export interface SessionActor extends AuthenticatedActor {
   activeRole: RoleCode;
@@ -92,6 +93,16 @@ export function setSessionCookie(reply: FastifyReply, token: string): void {
   const options = buildSessionCookieOptions(SESSION_TTL_SECONDS);
   reply.header('Set-Cookie',
     `${SESSION_COOKIE_NAME}=${encodeURIComponent(token)}; Path=${options.path}; Max-Age=${options.maxAge}; HttpOnly; Secure; SameSite=Lax`);
+}
+
+export function refreshSessionCookie(reply: FastifyReply, request: FastifyRequest, actor: SessionActor): boolean {
+  const token = parseCookie(request);
+  if (!token) return false;
+  const claims = verifySessionToken(token);
+  const now = Math.floor(Date.now() / 1000);
+  if (claims.exp - now > SESSION_REFRESH_WINDOW_SECONDS) return false;
+  setSessionCookie(reply, issueSessionToken(actor.userId, actor.activeRole, now));
+  return true;
 }
 
 export function clearSessionCookie(reply: FastifyReply): void {
