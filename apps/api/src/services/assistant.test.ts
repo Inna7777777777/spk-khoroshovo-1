@@ -49,7 +49,7 @@ describe('SPK assistant local provider', () => {
     process.env.OLLAMA_MODEL = 'llama3.2:3b';
     let requestUrl = '';
     let requestInit: RequestInit | undefined;
-    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    globalThis.fetch = (async (input: Parameters<typeof fetch>[0], init?: RequestInit) => {
       requestUrl = String(input);
       requestInit = init;
       return new Response(JSON.stringify({ choices: [{ message: { content: 'Ответ локальной модели' } }] }), {
@@ -76,7 +76,7 @@ describe('SPK assistant local provider', () => {
     delete process.env.YANDEX_AI_API_KEY;
     delete process.env.YANDEX_FOLDER_ID;
     const calls: string[] = [];
-    globalThis.fetch = (async (input: RequestInfo | URL) => {
+    globalThis.fetch = (async (input: Parameters<typeof fetch>[0]) => {
       const url = String(input);
       calls.push(url);
       if (url.includes('ollama.internal')) throw new TypeError('connect ECONNREFUSED http://ollama.internal:11434');
@@ -98,7 +98,7 @@ describe('SPK assistant local provider', () => {
     delete process.env.GIGACHAT_AUTH_KEY;
     delete process.env.YANDEX_AI_API_KEY;
     delete process.env.YANDEX_FOLDER_ID;
-    globalThis.fetch = (async (input: RequestInfo | URL) => {
+    globalThis.fetch = (async (input: Parameters<typeof fetch>[0]) => {
       if (String(input).includes('ollama.internal')) throw new DOMException('timeout at http://ollama.internal:11434', 'TimeoutError');
       return new Response(JSON.stringify({ choices: [{ message: { content: 'Ответ после таймаута' } }] }), { status: 200 });
     }) as typeof fetch;
@@ -116,7 +116,7 @@ describe('SPK assistant local provider', () => {
     delete process.env.GIGACHAT_AUTH_KEY;
     delete process.env.YANDEX_AI_API_KEY;
     delete process.env.YANDEX_FOLDER_ID;
-    globalThis.fetch = (async (input: RequestInfo | URL) => {
+    globalThis.fetch = (async (input: Parameters<typeof fetch>[0]) => {
       if (String(input).includes('ollama.internal')) return new Response('model not found', { status: 404 });
       return new Response(JSON.stringify({ choices: [{ message: { content: 'Ответ резервной модели' } }] }), { status: 200 });
     }) as typeof fetch;
