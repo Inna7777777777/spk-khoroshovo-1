@@ -263,7 +263,8 @@ test('private direct and group chats enforce participant isolation and persist a
   const [alice, bob, carol, outsider] = await Promise.all([
     createParticipant('alice'), createParticipant('bob'), createParticipant('carol'), createParticipant('outsider'),
   ]);
-  const beforeAudit = await prisma.auditLog.count();
+  const auditActions = ['PRIVATE_CHAT_CREATED', 'PRIVATE_CHAT_MESSAGE_CREATED'];
+  const beforeAudit = await prisma.auditLog.count({ where: { action: { in: auditActions } } });
   const direct = await app.inject({ method: 'POST', url: '/api/private-chats', headers: { cookie: alice.cookie }, payload: { userIds: [bob.id] } });
   assert.equal(direct.statusCode, 200, direct.body);
   const directId = direct.json().id as string;
@@ -286,7 +287,7 @@ test('private direct and group chats enforce participant isolation and persist a
   assert.equal(groupRead.statusCode, 200, groupRead.body);
   assert.ok(groupRead.json().some((message: { body: string }) => message.body === 'group participant message'));
   const [afterAudit, created] = await Promise.all([
-    prisma.auditLog.count({ where: { action: { in: ['PRIVATE_CHAT_CREATED', 'PRIVATE_CHAT_MESSAGE_CREATED'] } } }),
+    prisma.auditLog.count({ where: { action: { in: auditActions } } }),
     prisma.privateMessage.count({ where: { conversationId: { in: [directId, groupId] } } }),
   ]);
   assert.ok(afterAudit >= beforeAudit + 4);
