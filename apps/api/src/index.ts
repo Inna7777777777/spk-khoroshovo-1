@@ -1089,7 +1089,13 @@ app.post('/api/chat/:channel/messages', async (request) => {
 });
 app.get('/api/forum/topics', async (request) => {
   const query = request.query as { take?: string };
-  return listForumTopics(prisma, request.actor ? actor(request) : undefined, query.take ? Number(query.take) : 100);
+  // Forum reading stays public, but a valid session is resolved opportunistically so
+  // authenticated readers receive their own likedByMe state without making the route private.
+  let current = request.actor;
+  if (!current && request.headers.cookie) {
+    try { current = await authenticateSession(prisma, request); } catch { /* public read remains available */ }
+  }
+  return listForumTopics(prisma, current ?? undefined, query.take ? Number(query.take) : 100);
 });
 app.post('/api/forum/topics', async (request) => {
   const current = actor(request);
