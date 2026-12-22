@@ -3,6 +3,9 @@ import type { PrismaClient } from '@spk/db';
 import { answerAssistant } from './assistant.js';
 import { appendAuditLog } from '@spk/audit';
 import { handleMaxWebhook } from './max-notifier.js';
+import type { PrismaMessengerBindingStore } from './messenger-binding-store.js';
+let bindingStore: PrismaMessengerBindingStore | null = null;
+export function configureMessengerWebhookStore(store: PrismaMessengerBindingStore) { bindingStore = store; }
 
 type Channel = 'max' | 'whatsapp';
 type Headers = Record<string, string | string[] | undefined>;
@@ -134,6 +137,17 @@ export async function handleMessengerWebhook(db: PrismaClient, channel: Channel,
   const claimed = await claimEvent(db, channel, event.id);
   if (!claimed) return { status: 'DUPLICATE' };
   if (!event.text || !event.sender) return { status: 'IGNORED' };
+  if (channel === 'whatsapp') {
+    const linkMatch = event.text.trim().match(/^LINK\\s+([A-Za-z0-9_-]{32,128})$/i);
+    if (linkMatch && bindingStore) {
+      const binding = await bindingStore.consumeChallenge('whatsapp', linkMatch[1]!, event.sender);
+      if (binding) {
+        await appendAuditLog(db, { actorId: binding.userId, action: 'MESSENGER_ACCOUNT_LINKED', entity: 'User', entityId: binding.userId, meta: { channel, consentedAt: binding.consentedAt.toISOString(), initiatedByUser: true } });
+        await sendWhatsApp(event.sender, 'Аккаунт привязан. Отвязать его можно в один клик в личном кабинете.');
+      } else await sendWhatsApp(event.sender, 'Код привязки недействителен, истёк или уже использован. Создайте новый код в личном кабинете.');
+      return { status: 'PROCESSED' };
+    }
+  }
   const reply = await publicReply(db, event.text);
   if (channel === 'max') await sendMax(event.recipient || event.sender, reply);
   else await sendWhatsApp(event.sender, reply);
