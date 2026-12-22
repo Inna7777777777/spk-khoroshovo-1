@@ -473,10 +473,21 @@ backup() {
   export AWS_CONFIG_FILE="$WORK_DIR/aws-config"
   printf '[default]\nregion = %s\ns3 =\n  addressing_style = path\n' "$BACKUP_S3_REGION" > "$AWS_CONFIG_FILE"
   chmod 600 "$AWS_CONFIG_FILE"
-  case "$s3_endpoint_url" in
-    http://localhost*|https://localhost*|http://127.*|https://127.*|http://\[::1\]*|https://\[::1\]*)
-      echo "BACKUP_EXTERNAL_S3_REQUIRED endpoint_must_not_be_loopback" >&2; return 1 ;;
-  esac
+  python3 - "$s3_endpoint_url" <<'PY'
+import ipaddress
+import socket
+import sys
+from urllib.parse import urlsplit
+endpoint = urlsplit(sys.argv[1])
+if endpoint.scheme != "https" or not endpoint.hostname or endpoint.username or endpoint.password or endpoint.query or endpoint.fragment:
+    raise SystemExit("BACKUP_EXTERNAL_S3_REQUIRED endpoint_must_be_https_without_credentials")
+try:
+    addresses = {item[4][0] for item in socket.getaddrinfo(endpoint.hostname, endpoint.port or 443, type=socket.SOCK_STREAM)}
+except OSError:
+    raise SystemExit("BACKUP_EXTERNAL_S3_REQUIRED endpoint_dns_resolution_failed")
+if not addresses or any(not ipaddress.ip_address(address).is_global for address in addresses):
+    raise SystemExit("BACKUP_EXTERNAL_S3_REQUIRED endpoint_must_resolve_only_to_public_addresses")
+PY
   CURRENT_PHASE=backup-upload
   ensure_s3_endpoint_ready "$s3_endpoint_url"
   aws s3 cp "$encrypted" "s3://$BACKUP_S3_BUCKET/$key" --endpoint-url "$s3_endpoint_url" --only-show-errors
