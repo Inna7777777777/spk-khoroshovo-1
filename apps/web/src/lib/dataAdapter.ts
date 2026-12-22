@@ -44,7 +44,7 @@ export function calculateBudgetPeriod(periodId: BudgetPeriodId, lines: BudgetLin
 }
 export type CaptchaProvider = 'hmac'|'smartcaptcha'|'turnstile';
 export type CaptchaChallenge = { provider:CaptchaProvider; question?:string; token?:string; expiresAt?:string; localAnswer?:string; siteKey?:string };
-export type RegistrationInput = { fullName:string; plotNumber:string; membershipStatus:'MEMBER'|'NON_MEMBER'; plotRelation:'OWNER'|'TENANT'|'FAMILY_MEMBER'|'GARDENER'; phone:string; email:string; password:string; requestedRole:'GARDENER_MEMBER'|'USER_NON_MEMBER'|'BOARD'|'CHAIRMAN'|'AUDITOR'|'ACCOUNTANT'; consentAccepted:boolean; captcha?:{token?:string;answer?:string;response?:string} };
+export type RegistrationInput = { fullName?:string; plotNumber:string; membershipStatus?:'MEMBER'|'NON_MEMBER'; plotRelation?:'OWNER'|'TENANT'|'FAMILY_MEMBER'|'GARDENER'; phone:string; email:string; password:string; requestedRole?:'GARDENER_MEMBER'|'USER_NON_MEMBER'; consentAccepted:boolean; captcha?:{token?:string;answer?:string;response?:string} };
 export type RegistrationResult = { requestId:string; approvalStatus:string; delivery:{email:string;phone:string} };
 export type AdminRoleCode = 'ADMIN'|'CHAIRMAN'|'BOARD'|'ACCOUNTANT'|'AUDITOR'|'GARDENER_MEMBER'|'USER_NON_MEMBER';
 export type AdminUser = {id:string;phone:string;fullName:string;activeRole:AdminRoleCode;roles:AdminRoleCode[];createdAt:string};
