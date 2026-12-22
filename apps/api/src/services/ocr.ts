@@ -54,7 +54,7 @@ export async function recognizeDocumentOcr(fileName: string, mimeType: string, b
     if (!Number.isInteger(pages) || pages < 1) throw new Error('OCR_PDF_PAGE_COUNT_UNAVAILABLE');
     if (pages > MAX_OCR_PDF_PAGES) throw new Error('OCR_PDF_TOO_MANY_PAGES');
     const prefix = join(directory, 'page');
-    await run('pdftoppm', ['-png', '-r', '200', '-for', '1', '-l', String(pages), pdfPath, prefix], 180_000);
+    await run('pdftoppm', ['-png', '-r', '200', '-f', '1', '-l', String(pages), pdfPath, prefix], 180_000);
     const pageTexts: string[] = [];
     for (let page = 1; page <= pages; page++) {
       const imagePath = prefix + '-' + page + '.png';
