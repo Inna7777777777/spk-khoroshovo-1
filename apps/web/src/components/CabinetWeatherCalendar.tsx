@@ -3,21 +3,60 @@ import { Alert, Button, Card, Select, Space, Tag, Typography } from 'antd';
 import { dataAdapter } from '../lib/dataAdapter';
 import { mondayFirstIndex, parseCalendarDate } from '../utils/calendarDate';
 const { Text, Title } = Typography;
-type EventItem={id:string;date:string;title:string;description?:string};
+type EventKind='work'|'meeting'|'event';
+type EventItem={id:string;date:string;title:string;description?:string;kind:EventKind};
 const months=['Январь','Февраль','Март','Апрель','Май','Июнь','Июль','Август','Сентябрь','Октябрь','Ноябрь','Декабрь'];
 function key(d:Date){return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
-export default function CabinetWeatherCalendar({events=[]}:{events?:EventItem[]}) {
+function asRecord(value:unknown):Record<string,any>|null{return value&&typeof value==='object'&&!Array.isArray(value)?value as Record<string,any>:null;}
+function collectPublicEvents(content:unknown):EventItem[]{
+ const result:EventItem[]=[];
+ const seen=new Set<string>();
+ const visit=(value:unknown,section='event',depth=0):void=>{
+  if(depth>6||!value)return;
+  if(Array.isArray(value)){value.forEach(item=>visit(item,section,depth+1));return;}
+  const row=asRecord(value);if(!row)return;
+  const rawDate=row.date??row.startsAt??row.startAt??row.dateFrom??row.startDate??row.scheduledAt??row.plannedAt;
+  if(rawDate){
+   const date=String(rawDate);
+   const label=String(row.title??row.name??row.label??row.subject??'Событие кооператива');
+   const marker=(section+' '+String(row.type??row.kind??row.category??'')).toLowerCase();
+   const kind:EventKind=/meeting|собран|голосован/.test(marker)?'meeting':/work|работ|отключ|обслуж|ремонт|электр/.test(marker)?'work':'event';
+   if(row.published!==false&&row.isPublished!==false){
+    const id=String(row.id??section+'-'+date+'-'+label);
+    if(!seen.has(id)){seen.add(id);result.push({id,date,title:label,description:String(row.description??row.detail??row.note??row.status??''),kind});}
+   }
+  }
+  for(const [name,child] of Object.entries(row))if(child&&typeof child==='object')visit(child,name,depth+1);
+ };
+ visit(content);
+ return result;
+}
+export default function CabinetWeatherCalendar({events=[]}:{events?:Array<Omit<EventItem,'kind'>&{kind?:EventKind}>}) {
  const now=new Date(); const [weather,setWeather]=useState<any>(null); const [weatherError,setWeatherError]=useState(''); const [remoteEvents,setRemoteEvents]=useState<EventItem[]>([]);
  const [view,setView]=useState(new Date(now.getFullYear(),now.getMonth(),1)); const [selected,setSelected]=useState(key(now)); const [active,setActive]=useState<EventItem|null>(null);
  const years=Array.from({length:9},(_,i)=>now.getFullYear()-3+i);
  async function refreshWeather(){setWeatherError('');try{const result:any=await dataAdapter.request<any>('weather');if(result?.status!=='available'||!result.current){setWeather(null);setWeatherError('Данные погоды временно недоступны');return;}setWeather(result.current);}catch{setWeather(null);setWeatherError('Данные погоды временно недоступны');}}
- async function refreshEvents(){try{const rows=await dataAdapter.list<any>('meetings');setRemoteEvents(rows.map((e:any,i:number)=>({id:String(e.id??'meeting-'+i),date:String(e.date??e.startsAt??''),title:String(e.title??'Событие'),description:Array.isArray(e.points)?e.points.join('; '):String(e.description??'')})).filter((e:EventItem)=>Boolean(e.date)));}catch{/* use supplied local events */}}
+ async function refreshEvents(){
+  try{
+   const [landing,meetings]=await Promise.all([
+    dataAdapter.request<any>('public/landing').catch(()=>null),
+    dataAdapter.list<any>('meetings').catch(()=>[]),
+   ]);
+   const publicEvents=collectPublicEvents(landing?.content??landing);
+   const publicMeetings=(Array.isArray(landing?.meetings)?landing.meetings:[]).map((e:any,i:number)=>({id:String(e.id??'public-meeting-'+i),date:String(e.startsAt??e.date??''),title:String(e.title??'Собрание'),description:String(e.description??e.form??''),kind:'meeting' as const}));
+   const privateMeetings=(Array.isArray(meetings)?meetings:[]).map((e:any,i:number)=>({id:String(e.id??'meeting-'+i),date:String(e.date??e.startsAt??''),title:String(e.title??'Событие'),description:Array.isArray(e.points)?e.points.join('; '):String(e.description??''),kind:'meeting' as const}));
+   const merged=new Map<string,EventItem>();
+   [...publicEvents,...publicMeetings,...privateMeetings].filter(e=>e.date).forEach(e=>merged.set(e.id,e));
+   setRemoteEvents([...merged.values()]);
+  }catch{/* Keep last known events and supplied events when the network is unavailable. */}
+ }
  useEffect(()=>{void refreshWeather();void refreshEvents();const timer=window.setInterval(()=>{void refreshWeather();void refreshEvents();},20*60*1000);const unsubscribe=dataAdapter.subscribe('meetings',()=>void refreshEvents(),60000);return()=>{window.clearInterval(timer);unsubscribe();};},[]);
- const byDate=useMemo(()=>{const map=new Map<string,EventItem[]>();[...events,...remoteEvents].forEach(e=>{const d=parseCalendarDate(e.date);if(d){const k=key(d);map.set(k,[...(map.get(k)??[]),e]);}});return map;},[events,remoteEvents]);
+ const normalizedEvents=useMemo(()=>events.map((e,i)=>({...e,id:e.id||'supplied-'+i,kind:e.kind??'event'} as EventItem)),[events]);
+ const byDate=useMemo(()=>{const map=new Map<string,EventItem[]>();[...normalizedEvents,...remoteEvents].forEach(e=>{const d=parseCalendarDate(e.date);if(d){const k=key(d);map.set(k,[...(map.get(k)??[]),e]);}});return map;},[normalizedEvents,remoteEvents]);
  const y=view.getFullYear(),m=view.getMonth(),offset=mondayFirstIndex(new Date(y,m,1).getDay()),days=new Date(y,m+1,0).getDate(),cells=Array.from({length:Math.ceil((offset+days)/7)*7},(_,i)=>i-offset+1),picked=byDate.get(selected)??[];
  const temp=weather?.temperature_2m??weather?.temperatureC??weather?.temperature??weather?.temp_c, feels=weather?.apparent_temperature??weather?.feelsLike, wind=weather?.wind_speed_10m??weather?.windSpeed??weather?.windSpeedKmh, windUnit=weather?.windSpeedKmh!==undefined?'км/ч':'м/с';
  return <div className="cabinet-widgets"><div className="cabinet-widget cabinet-weather-widget"><Card title="Погода · Хорошово" extra={<Button size="small" onClick={()=>void refreshWeather()}>Обновить</Button>}>{weather?<><Title level={2}>{temp!==undefined?Math.round(Number(temp))+' °C':'—'}</Title><Space wrap><Tag color="cyan">Влажность: {weather.relative_humidity_2m??weather.humidity??'—'}%</Tag><Tag color="cyan">Ветер: {wind??'—'} {windUnit}</Tag></Space><Text type="secondary">Ощущается как {feels!==undefined?Math.round(Number(feels))+' °C':'—'} · 55.1417, 38.8144</Text></>:<Text type="secondary">Загружаем текущую погоду…</Text>}{weatherError&&<Alert type="warning" showIcon message={weatherError}/>}</Card></div>
- <div className="cabinet-widget cabinet-calendar-widget"><Card title="Календарь событий"><Space wrap style={{marginBottom:12}}><Button onClick={()=>setView(new Date(y,m-1,1))}>‹</Button><Select value={m} onChange={v=>setView(new Date(y,v,1))} options={months.map((label,value)=>({label,value}))}/><Select value={y} onChange={v=>setView(new Date(v,m,1))} options={years.map(value=>({label:String(value),value}))}/><Button onClick={()=>{setView(new Date(now.getFullYear(),now.getMonth(),1));setSelected(key(now));setActive(null);}}>Сегодня</Button></Space>
- <div className="cabinet-calendar-grid">{['Пн','Вт','Ср','Чт','Пт','Сб','Вс'].map(d=><b key={d}>{d}</b>)}{cells.map((day,i)=>{const valid=day>0&&day<=days,k=valid?key(new Date(y,m,day)):'';return <button key={i} disabled={!valid} className={k===selected?'selected':''} onClick={()=>{setSelected(k);setActive(null);}}>{valid?day:''}{valid&&(byDate.get(k)?.length??0)>0?' •':''}</button>;})}</div>
- <div className="cabinet-calendar-events"><Text strong>{new Date(selected+'T12:00:00').toLocaleDateString('ru-RU',{dateStyle:'long'})}</Text>{picked.length?picked.map(e=><Button key={e.id} type="link" onClick={()=>setActive(e)}>{e.title}</Button>):<Text type="secondary">Опубликованных событий на эту дату нет.</Text>}{active&&<Alert type="info" message={active.title} description={active.description??active.date}/>}</div></Card></div></div>;
+ <div className="cabinet-widget cabinet-calendar-widget"><Card title="Календарь событий" extra={<Space size={6}><Tag color="cyan">Работы</Tag><Tag color="gold">Собрания и события</Tag></Space>}><Space wrap style={{marginBottom:12}}><Button onClick={()=>setView(new Date(y,m-1,1))}>‹</Button><Select value={m} onChange={v=>setView(new Date(y,v,1))} options={months.map((label,value)=>({label,value}))}/><Select value={y} onChange={v=>setView(new Date(v,m,1))} options={years.map(value=>({label:String(value),value}))}/><Button onClick={()=>{setView(new Date(now.getFullYear(),now.getMonth(),1));setSelected(key(now));setActive(null);}}>Сегодня</Button></Space>
+ <div className="cabinet-calendar-grid">{['Пн','Вт','Ср','Чт','Пт','Сб','Вс'].map(d=><b key={d}>{d}</b>)}{cells.map((day,i)=>{const valid=day>0&&day<=days,k=valid?key(new Date(y,m,day)):'';const dayEvents=valid?(byDate.get(k)??[]):[];const hasWork=dayEvents.some(e=>e.kind==='work'),hasMeeting=dayEvents.some(e=>e.kind!=='work');return <button key={i} disabled={!valid} className={[k===selected?'selected':'',hasWork?'has-work':'',hasMeeting?'has-meeting':''].filter(Boolean).join(' ')} onClick={()=>{setSelected(k);setActive(null);}} title={dayEvents.map(e=>e.title).join(' · ')}>{valid?day:''}{dayEvents.length>0?<span className="cabinet-calendar-day-count">{dayEvents.length}</span>:null}</button>;})}</div>
+ <div className="cabinet-calendar-events"><Text strong>{new Date(selected+'T12:00:00').toLocaleDateString('ru-RU',{dateStyle:'long'})}</Text>{picked.length?picked.map(e=><Button key={e.id} type="link" className="cabinet-calendar-event-link" onClick={()=>setActive(e)}><Tag color={e.kind==='work'?'cyan':e.kind==='meeting'?'gold':'blue'}>{e.kind==='work'?'Работы':e.kind==='meeting'?'Собрание':'Событие'}</Tag>{e.title}</Button>):<Text type="secondary">Опубликованных событий на эту дату нет.</Text>}{active&&<Alert type="info" message={active.title} description={active.description||active.date}/>}</div></Card></div></div>;
 }
