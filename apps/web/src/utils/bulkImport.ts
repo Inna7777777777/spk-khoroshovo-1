@@ -85,6 +85,10 @@ export function splitSections(text:string,role='RESIDENT'):Record<string,unknown
   const flush=()=>{if(!active)return;const body=buffer.join('\n').trim();const title=HEADINGS.find(h=>h.key===active)?.names[0]??active;
     if(active==='infrastructure')sections[active]={items:[{id:'import-infrastructure',title,status:'pending',stateLabel:'Требует проверки',detail:body}]};
     else if(active==='accessPoints')sections[active]={items:buffer.map(line=>line.trim()).filter(Boolean).map((line,index)=>{const parts=line.split(/\s+[—–-]\s+|:\s*/);return {id:'import-access-'+index,name:parts[0]??line,detail:parts.slice(1).join(' — ')||line};})};
+    else if(active==='membershipBudget'||active==='targetBudget') {
+      const rows=buffer.map(line=>line.trim()).filter(Boolean).map(line=>{const parts=line.split(/\t+|\s{2,}|[;|]/).map(value=>value.trim()).filter(Boolean);return {name:parts[0]??'',plan:parts[1]??'',note:parts.slice(2).join(' ')};}).filter(row=>row.name&&!/^(?:статья|наименование|расход)$/i.test(row.name));
+      const parsed=parseBudgetRows(rows,role); sections[active]={lines:parsed.lines,ownerPlots:parsed.ownerPlots};
+    }
     else sections[active]={items:[{id:'import-'+active,title,body}]};
   };
   for(const line of lines){const heading=HEADINGS.find(h=>h.names.some(n=>new RegExp('^\\s{0,3}#{0,3}\\s*'+n+'\\s*:?\\s*$','i').test(line)));if(heading){flush();active=heading.key;buffer=[];}else if(active)buffer.push(line);}
