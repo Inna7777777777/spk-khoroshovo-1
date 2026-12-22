@@ -4821,3 +4821,138 @@ html[data-contrast="high"] #root .portal-shell .ant-menu-dark .ant-menu-item,
 html[data-contrast="high"] #root .portal-shell .ant-menu-dark .ant-menu-submenu-title {
   color:#0A3D42!important;
 }
+
+
+/* Responsive cabinet frame: keep the SPK identity visible at every breakpoint. */
+#root .portal-shell,
+#root .portal-shell > .ant-layout,
+#root .portal-shell .ant-layout-content,
+#root .portal-content {
+  min-width:0;
+  max-width:100%;
+}
+#root .portal-shell .ant-layout-sider-children {
+  display:flex;
+  flex-direction:column;
+  min-height:100%;
+}
+#root .portal-shell .portal-brand {
+  flex:0 0 auto;
+  min-height:82px;
+  padding:18px 16px;
+}
+#root .portal-shell .portal-brand-title {
+  white-space:normal;
+  overflow-wrap:anywhere;
+  word-break:normal;
+  line-height:1.25;
+}
+#root .portal-shell .ant-menu {
+  min-width:0;
+  flex:1 1 auto;
+}
+#root .portal-header {
+  height:auto!important;
+  min-height:68px;
+  flex-wrap:wrap;
+  align-items:center;
+  gap:10px 18px;
+  padding:12px clamp(12px,2vw,26px);
+}
+#root .portal-header-brand {
+  display:flex;
+  flex:0 1 auto;
+  min-width:0;
+  flex-direction:column;
+  gap:2px;
+  line-height:1.25;
+}
+#root .portal-header-brand .ant-typography:first-child {
+  color:var(--ink)!important;
+  font-weight:800;
+  overflow-wrap:anywhere;
+}
+#root .portal-header-brand .ant-typography:last-child {
+  color:var(--ink-muted)!important;
+  font-size:12px;
+}
+#root .portal-header-actions {
+  display:flex;
+  flex:1 1 360px;
+  min-width:0;
+  justify-content:flex-end;
+  align-items:center;
+  gap:8px 12px;
+}
+#root .portal-header-user {
+  min-width:0;
+  max-width:min(28vw,260px);
+  overflow-wrap:anywhere;
+}
+#root .portal-content {
+  overflow-x:hidden;
+  padding:clamp(14px,2vw,26px);
+}
+#root .portal-content .ant-row,
+#root .portal-content .ant-col,
+#root .portal-content .ant-card,
+#root .portal-content .ant-card-body {
+  min-width:0;
+}
+#root .portal-content .ant-table-wrapper {
+  max-width:100%;
+  overflow-x:auto;
+}
+@media (max-width:991px) {
+  #root .portal-header-actions { flex-basis:100%; justify-content:space-between; }
+  #root .portal-header-user { max-width:42vw; }
+  #root .portal-content { padding:16px; }
+}
+@media (max-width:600px) {
+  #root .portal-header { align-items:flex-start; gap:8px; padding:12px; }
+  #root .portal-header-brand { flex-basis:100%; }
+  #root .portal-header-actions { flex-basis:100%; justify-content:space-between; gap:6px; }
+  #root .portal-header-user { max-width:34vw; font-size:12px; }
+  #root .portal-header-actions .ant-btn { padding-inline:8px; }
+  #root .portal-content { padding:12px!important; padding-bottom:92px!important; }
+  #root .portal-content .ant-card-body { padding:14px; }
+  #root .portal-content .ant-space { max-width:100%; }
+  #root .portal-content .ant-space-compact { max-width:100%; }
+  #root .portal-content .ant-input,
+  #root .portal-content .ant-select,
+  #root .portal-content .ant-picker,
+  #root .portal-content .ant-input-number { max-width:100%; }
+}
+@media (max-width:380px) {
+  #root .portal-header-actions { flex-wrap:wrap; }
+  #root .portal-header-user { max-width:calc(100vw - 150px); }
+  #root .portal-mobile-nav { left:5px; right:5px; gap:1px; }
+  #root .portal-mobile-nav button { min-width:0; padding-inline:2px; }
+  #root .portal-mobile-nav-label { overflow-wrap:anywhere; }
+}
+
+/* Large-text mode uses turquoise and ochre selected states, never green. */
+html[data-large-text="true"] #root .public-topbar [aria-pressed="true"],
+html[data-contrast="high"] #root .public-topbar [aria-pressed="true"] {
+  color:var(--ochre-900)!important;
+  background:linear-gradient(110deg,var(--ochre-100),#F7E7C5)!important;
+  background-color:var(--ochre-100)!important;
+  border:2px solid var(--ochre-600)!important;
+  box-shadow:0 0 0 2px rgba(212,160,60,.14)!important;
+}
+html[data-large-text="true"] #root .public-landing :where(.ant-segmented-item-selected,.ant-tabs-tab-active .ant-tabs-tab-btn,.is-active,[aria-current="page"]),
+html[data-contrast="high"] #root .public-landing :where(.ant-segmented-item-selected,.ant-tabs-tab-active .ant-tabs-tab-btn,.is-active,[aria-current="page"]) {
+  color:var(--ochre-900)!important;
+  background:var(--ochre-100)!important;
+  border-color:var(--ochre-600)!important;
+}
+html[data-large-text="true"] #root .portal-shell .ant-menu-dark .ant-menu-item-selected,
+html[data-large-text="true"] #root .portal-mobile-nav .is-active {
+  color:var(--ochre-900)!important;
+  background:linear-gradient(90deg,#F5E4BD 0%,#FDF7E9 100%)!important;
+  border-color:var(--ochre-600)!important;
+}
+html[data-large-text="true"] #root .portal-shell .ant-menu-dark .ant-menu-item-selected *,
+html[data-large-text="true"] #root .portal-mobile-nav .is-active * {
+  color:var(--ochre-900)!important;
+}

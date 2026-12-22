@@ -385,6 +385,7 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
 
   useEffect(() => {
     document.documentElement.dataset.contrast = contrast ? 'high' : 'normal';
+    return () => { document.documentElement.dataset.contrast = 'normal'; };
   }, [contrast]);
 
   useEffect(() => {
