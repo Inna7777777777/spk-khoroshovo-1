@@ -14,7 +14,7 @@ import { requirePermission } from './services/authorization.js';
 import { generatePeriodCharges, accrueVerifiedElectricity, accrueChargePenalty, listCharges } from './services/billing.js';
 import { listCalendarEvents, createCalendarEvent } from './services/calendar.js';
 import { listChannelMessages, createChannelMessage, moderateChannelMessage } from './services/chat.js';
-import { searchPrivateChatContacts, listPrivateConversations, createPrivateConversation, addPrivateConversationMember, removePrivateConversationMember, listPrivateMessages, createPrivateMessage, markPrivateConversationRead, togglePrivateMessageReaction, downloadPrivateMessageAttachment } from './services/private-chat.js';
+import { searchPrivateChatContacts, listPrivateConversations, createPrivateConversation, addPrivateConversationMember, removePrivateConversationMember, listPrivateMessages, createPrivateMessage, editPrivateMessage, softDeletePrivateMessage, markPrivateConversationRead, togglePrivateMessageReaction, downloadPrivateMessageAttachment } from './services/private-chat.js';
 import { listForumTopics, createForumReply, toggleForumTopicLike, normalizeForumCategory } from './services/forum.js';
 import { getMemberCabinet, getNonMemberCabinet, getManagementCabinet } from './services/cabinets.js';
 import { registerWeatherRoutes, getSpkWeatherSafe } from './services/weather.js';
@@ -1103,6 +1103,14 @@ app.post('/api/private-chats/:conversationId/messages', { bodyLimit: 12 * 1024 *
   const { conversationId } = request.params as { conversationId: string };
   return createPrivateMessage(prisma, actor(request), conversationId, body<{ body?: string; replyToId?: string | null; attachment?: { fileName: string; mimeType: string; contentBase64: string } }>(request));
 });
+app.patch('/api/private-chats/:conversationId/messages/:messageId', async (request) => {
+  const { conversationId, messageId } = request.params as { conversationId: string; messageId: string };
+  return editPrivateMessage(prisma, actor(request), conversationId, messageId, body<{ body: string }>(request).body);
+});
+app.delete('/api/private-chats/:conversationId/messages/:messageId', async (request) => {
+  const { conversationId, messageId } = request.params as { conversationId: string; messageId: string };
+  return softDeletePrivateMessage(prisma, actor(request), conversationId, messageId);
+});
 app.post('/api/private-chats/:conversationId/read', async (request) => {
   const { conversationId } = request.params as { conversationId: string };
   return markPrivateConversationRead(prisma, actor(request), conversationId);
@@ -2019,7 +2027,7 @@ app.setErrorHandler((error, request, reply) => {
   if (message.includes('NOT_FOUND')) return reply.code(404).send({ error: message });
   if (message.includes('IDEMPOTENCY_KEY_CONFLICT') || message.includes('CHARGE_ALREADY_PAID') || message.includes('NOT_AWAITING')) return reply.code(409).send({ error: message });
   if (message.endsWith('_NOT_CONFIGURED') || message.startsWith('BANK_DETAILS_NOT_CONFIGURED')) return reply.code(503).send({ error: message });
-  if (message.includes('REQUIRED') || message.startsWith('INVALID_') || message.includes('_INVALID') || message.endsWith('_LIMIT') || message === 'MEETING_LIVEKIT_ROOM_NOT_CONFIGURED' || error instanceof RangeError) return reply.code(400).send({ error: message });
+  if (message.includes('REQUIRED') || message.startsWith('INVALID_') || message.includes('_INVALID') || message.endsWith('_LIMIT') || message.endsWith('_EXPIRED') || message === 'MEETING_LIVEKIT_ROOM_NOT_CONFIGURED' || error instanceof RangeError) return reply.code(400).send({ error: message });
   request.log.error({ err: error }, 'API request failed');
   return reply.code(500).send({ error: 'INTERNAL_ERROR' });
 });
