@@ -5461,3 +5461,5 @@ html[data-contrast="high"] #root .public-place-card { border-width:2px!important
  .community-private-thread-header .ant-btn { flex:1; }
  .community-private-message { max-width:94%; }
 }
+
+.community-private-read-receipt { color:#557B7B;font-size:10px;text-align:right; }
