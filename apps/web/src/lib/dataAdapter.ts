@@ -34,18 +34,18 @@ function base64ToBlob(value:string,mimeType:string):Blob { const binary=atob(val
 export type AccessPoint = { id: string; name: string; detail: string; lat?: number | null; lon?: number | null; xPercent?: number | null; yPercent?: number | null; approximate?: boolean; coordinateNote?: string };
 export function isValidAccessPointCoordinates(lat: unknown, lon: unknown): lat is number { return typeof lat === 'number' && Number.isFinite(lat) && lat >= -90 && lat <= 90 && typeof lon === 'number' && Number.isFinite(lon) && lon >= -180 && lon <= 180; }
 export type BudgetLine = { id: string; label: string; planRub: number | null; spentRub: number | null; note?: string };
-export type BudgetPeriod = { periodId: BudgetPeriodId; label: string; ownerPlots: number; months: number; lines: BudgetLine[]; yearTotalRub: number; periodTotalRub: number; monthTotalRub: number; perPlotYearRub: number; perPlotPeriodRub: number };
+export type BudgetPeriod = { periodId: BudgetPeriodId; label: string; ownerPlots: number; months: number; lines: BudgetLine[]; yearTotalRub: number; periodTotalRub: number; monthTotalRub: number; perPlotYearRub: number; perPlotPeriodRub: number; published?: boolean };
 export const BUDGET_PERIODS: Record<BudgetPeriodId, Omit<BudgetPeriod, 'lines' | 'yearTotalRub' | 'periodTotalRub' | 'monthTotalRub' | 'perPlotYearRub' | 'perPlotPeriodRub'>> = {
   '2025-2026': { periodId: '2025-2026', label: '2025–2026 гг.', ownerPlots: 267, months: 12 },
   '2026-2027': { periodId: '2026-2027', label: '2026–2027 гг.', ownerPlots: 267, months: 17 },
 };
-export function calculateBudgetPeriod(periodId: BudgetPeriodId, lines: BudgetLine[], annualFallbackRub = 0, periodFallbackRub = 0, ownerPlots = BUDGET_PERIODS[periodId].ownerPlots): BudgetPeriod {
+export function calculateBudgetPeriod(periodId: BudgetPeriodId, lines: BudgetLine[], annualFallbackRub = 0, periodFallbackRub = 0, ownerPlots = BUDGET_PERIODS[periodId].ownerPlots, published?: boolean): BudgetPeriod {
   const meta = BUDGET_PERIODS[periodId];
   const lineTotal = lines.reduce((sum, line) => sum + (Number.isFinite(line.planRub) ? Number(line.planRub) : 0), 0);
   const periodTotalRub = lines.length ? lineTotal : periodFallbackRub || annualFallbackRub * meta.months / 12;
   const yearTotalRub = meta.months === 17 ? (lines.length ? lineTotal * 12 / 17 : annualFallbackRub || periodTotalRub * 12 / 17) : (lines.length ? lineTotal : annualFallbackRub || periodTotalRub);
   const monthTotalRub = meta.months === 17 ? periodTotalRub / 17 : yearTotalRub / 12;
-  return { ...meta, ownerPlots, lines, yearTotalRub, periodTotalRub, monthTotalRub, perPlotYearRub: yearTotalRub / ownerPlots, perPlotPeriodRub: periodTotalRub / ownerPlots };
+  return { ...meta, ownerPlots, lines, yearTotalRub, periodTotalRub, monthTotalRub, perPlotYearRub: yearTotalRub / ownerPlots, perPlotPeriodRub: periodTotalRub / ownerPlots, published: published ?? lines.some(line => typeof line.planRub === 'number' && Number.isFinite(line.planRub)) };
 }
 export type CaptchaProvider = 'hmac'|'smartcaptcha'|'turnstile';
 export type CaptchaChallenge = { provider:CaptchaProvider; question?:string; token?:string; expiresAt?:string; localAnswer?:string; siteKey?:string };
@@ -274,10 +274,10 @@ export class DataAdapter {
     }
     const saved = periods[periodId] as Partial<BudgetPeriod> | undefined;
     const lines = Array.isArray(saved?.lines) ? saved.lines : [];
-    return calculateBudgetPeriod(periodId, lines, Number(saved?.yearTotalRub ?? 0), Number(saved?.periodTotalRub ?? 0), Number(saved?.ownerPlots ?? BUDGET_PERIODS[periodId].ownerPlots));
+    return calculateBudgetPeriod(periodId, lines, Number(saved?.yearTotalRub ?? 0), Number(saved?.periodTotalRub ?? 0), Number(saved?.ownerPlots ?? BUDGET_PERIODS[periodId].ownerPlots), saved?.published);
   }
   async saveBudgetPeriod(section: 'membershipBudget' | 'targetBudget', period: BudgetPeriod): Promise<BudgetPeriod> {
-    const normalized = calculateBudgetPeriod(period.periodId, period.lines, period.yearTotalRub, period.periodTotalRub, period.ownerPlots);
+    const normalized = calculateBudgetPeriod(period.periodId, period.lines, period.yearTotalRub, period.periodTotalRub, period.ownerPlots, period.published);
     if (this.isStatic) {
       const periods = (await readOverlay<Record<string, BudgetPeriod>>(section + ':periods')) ?? {};
       await writeOverlay(section + ':periods', { ...periods, [period.periodId]: normalized });
