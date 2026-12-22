@@ -130,7 +130,7 @@ test('authenticated cookie sessions, role-isolated cabinets and logout revocatio
         ...(['CHAIRMAN', 'BOARD', 'ACCOUNTANT', 'AUDITOR'].includes(role) || role === 'ADMIN' ? {
           roleAppointments: { create: {
             role, status: 'APPROVED', basisDocument: 'CI fixture only',
-            protocolDate: now, validFrom: new Date(now.getTime() - 60_000), validTo,
+            protocolDate: now, reviewedAt: now, evidenceType: 'CERTIFIED_COPY', evidenceCheckedAt: now, validFrom: new Date(now.getTime() - 60_000), validTo,
           } },
           staffAcknowledgements: { create: [
             { type: 'PDN_POLICY', version: '2026-12-v1', source: 'ci' },
@@ -306,8 +306,8 @@ test('documents enforce accountant CLAIM exclusion by list and direct ID and aud
       activeRole: role,
       roles: { create: { role } },
     };
-    if (role === 'AUDITOR') {
-      data.roleAppointments = { create: { role, status: 'APPROVED', basisDocument: 'CI fixture', protocolDate: now, validFrom: new Date(now.getTime() - 60000), validTo: new Date(now.getTime() + 86400000) } };
+    if (role === 'ADMIN' || role === 'ACCOUNTANT' || role === 'AUDITOR') {
+      data.roleAppointments = { create: { role, status: 'APPROVED', basisDocument: 'CI fixture', protocolDate: now, reviewedAt: now, evidenceType: 'CERTIFIED_COPY', evidenceCheckedAt: now, validFrom: new Date(now.getTime() - 60000), validTo: new Date(now.getTime() + 86400000) } };
       data.staffAcknowledgements = { create: [
         { type: 'PDN_POLICY', version: 'ci-v1', source: 'ci' },
         { type: 'CONFIDENTIALITY', version: 'ci-v1', source: 'ci' },
@@ -362,7 +362,7 @@ test('forum topics, replies and moderation are authorized and audited', async ()
       activeRole: role,
       roles: { create: { role } },
       ...(role === 'GARDENER_MEMBER' ? { memberships: { create: { status: 'ACTIVE', joinedAt: now, entryObligationsCleared: true } } } : {
-        roleAppointments: { create: { role, status: 'APPROVED', basisDocument: 'CI fixture', protocolDate: now, validFrom: new Date(now.getTime() - 60000), validTo: new Date(now.getTime() + 86400000) } },
+        roleAppointments: { create: { role, status: 'APPROVED', basisDocument: 'CI fixture', protocolDate: now, reviewedAt: now, evidenceType: 'CERTIFIED_COPY', evidenceCheckedAt: now, validFrom: new Date(now.getTime() - 60000), validTo: new Date(now.getTime() + 86400000) } },
         staffAcknowledgements: { create: [
           { type: 'PDN_POLICY', version: 'ci-v1', source: 'ci' },
           { type: 'CONFIDENTIALITY', version: 'ci-v1', source: 'ci' },
