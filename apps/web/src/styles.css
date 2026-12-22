@@ -5906,3 +5906,104 @@ html[data-contrast="high"] #root .public-kicker,
 html[data-contrast="high"] #root .public-cta-secondary { color:var(--ink)!important; background:#FFFFFF!important; border:2px solid var(--ink)!important; }
 html[data-contrast="high"] #root :where(.ant-btn,button,.ant-menu-item) { min-height:44px; }
 @media(prefers-reduced-motion:reduce){#root *{transition-duration:.01ms!important;animation-duration:.01ms!important;}}
+
+
+/* Visual acceptance fixes: authoritative premium controls and accessible branding. */
+#root .public-topbar .public-brand,
+#root .public-topbar .public-brand:link,
+#root .public-topbar .public-brand:visited,
+#root .public-topbar .public-brand:hover,
+#root .public-topbar .public-brand:focus,
+#root .public-topbar .public-brand strong,
+#root .public-topbar .public-brand small {
+  text-decoration:none!important;
+  border-bottom:0!important;
+}
+#root .public-topbar .public-brand strong {
+  color:#0FA4B8!important;
+  background:linear-gradient(100deg,#0E8FA3 0%,#19C6DC 72%,#0E8FA3 100%);
+  background-clip:text;
+  -webkit-background-clip:text;
+  -webkit-text-fill-color:transparent;
+  font-size:clamp(20px,2.3vw,27px)!important;
+  font-weight:800!important;
+  letter-spacing:.015em;
+}
+#root .public-topbar .public-brand small {
+  color:#0D5463!important;
+  font-size:12px!important;
+  font-weight:600;
+}
+#root .public-landing :where(.btn-secondary,.btn-ghost,.public-cta-secondary,.ant-btn-default,.ant-btn-ghost,a.btn-primary,a.btn-secondary,a.btn-ghost),
+#root .public-landing :where(.public-help,.public-hero,.public-section) :where(.ant-btn-default,.ant-btn-ghost) {
+  color:#0E8FA3!important;
+  background:rgba(255,255,255,.96)!important;
+  border:1.5px solid #D89E36!important;
+  font-weight:700!important;
+}
+#root .public-landing :where(.btn-secondary,.btn-ghost,.public-cta-secondary,.ant-btn-default,.ant-btn-ghost,a.btn-primary,a.btn-secondary,a.btn-ghost) :where(span,svg,.anticon) {
+  color:#0E8FA3!important;
+  fill:currentColor;
+}
+#root .public-landing :where(.btn-secondary,.btn-ghost,.public-cta-secondary,.ant-btn-default,.ant-btn-ghost,a.btn-primary,a.btn-secondary,a.btn-ghost):hover,
+#root .public-landing :where(.btn-secondary,.btn-ghost,.public-cta-secondary,.ant-btn-default,.ant-btn-ghost,a.btn-primary,a.btn-secondary,a.btn-ghost):focus-visible {
+  color:#096978!important;
+  background:linear-gradient(135deg,#FFFFFF 0%,#FDF5E2 100%)!important;
+  border-color:#D89E36!important;
+}
+#root .public-landing :where(.btn-secondary,.btn-ghost,.public-cta-secondary,.ant-btn-default,.ant-btn-ghost,a.btn-primary,a.btn-secondary,a.btn-ghost):hover :where(span,svg,.anticon),
+#root .public-landing :where(.btn-secondary,.btn-ghost,.public-cta-secondary,.ant-btn-default,.ant-btn-ghost,a.btn-primary,a.btn-secondary,a.btn-ghost):focus-visible :where(span,svg,.anticon) {
+  color:#096978!important;
+}
+#root .public-landing :where(.public-cta-primary,.ant-btn-primary.public-cta-primary,.public-hero-actions .ant-btn-primary),
+#root .portal-shell :where(.ant-btn.gold-cta,.gold-cta,.btn-gold) {
+  color:#FFFFFF!important;
+  background:linear-gradient(135deg,#E8B654 0%,#C98D26 55%,#B07616 100%)!important;
+  border:1px solid #B07616!important;
+  text-shadow:0 1px 2px rgba(120,74,8,.35)!important;
+  font-weight:800!important;
+}
+#root .public-landing :where(.public-cta-primary,.ant-btn-primary.public-cta-primary,.public-hero-actions .ant-btn-primary) :where(span,svg,.anticon),
+#root .portal-shell :where(.ant-btn.gold-cta,.gold-cta,.btn-gold) :where(span,svg,.anticon) {
+  color:#FFFFFF!important;
+  fill:currentColor;
+  text-shadow:0 1px 2px rgba(120,74,8,.35)!important;
+}
+#root .public-landing :where(.public-cta-primary,.ant-btn-primary.public-cta-primary,.public-hero-actions .ant-btn-primary):hover {
+  color:#FFFFFF!important;
+  background:linear-gradient(135deg,#F0C875 0%,#D8A13B 55%,#BD8120 100%)!important;
+}
+#root .public-topbar :where(.ant-btn:not(.ant-btn-primary),.ant-btn-default) {
+  color:#0E8FA3!important;
+  background:linear-gradient(135deg,#FFFFFF 0%,#E8F9FC 50%,#FDF4DF 100%)!important;
+  border:1px solid #D89E36!important;
+  font-weight:700!important;
+}
+#root .public-topbar :where(.ant-btn:not(.ant-btn-primary),.ant-btn-default) :where(span,svg,.anticon) { color:#0E8FA3!important; }
+#root .portal-shell .portal-brand {
+  background:linear-gradient(135deg,#D8F5F9 0%,#F4FCFE 60%,#FBF0D5 100%)!important;
+  border-bottom:1px solid rgba(216,158,54,.35)!important;
+}
+#root .portal-shell .portal-brand-subtitle {
+  color:#0D5463!important;
+  font-weight:600!important;
+}
+#root :where(.public-landing,.portal-shell,.portal-content,.local-cabinet) :where(h1,h2,h3,h4,.ant-typography) {
+  color:#0D5463;
+}
+#root :where(.portal-shell,.portal-content,.local-cabinet) :where(.ant-btn-default,.ant-btn-ghost) {
+  color:#0E8FA3!important;
+  background:rgba(255,255,255,.96)!important;
+  border:1.5px solid #D89E36!important;
+  font-weight:700!important;
+}
+#root :where(.portal-shell,.portal-content,.local-cabinet) :where(.ant-btn-default,.ant-btn-ghost) :where(span,svg,.anticon) { color:#0E8FA3!important; }
+#root :where(.portal-shell,.portal-content,.local-cabinet) :where(.ant-btn-default,.ant-btn-ghost):hover {
+  color:#096978!important;
+  background:linear-gradient(135deg,#FFFFFF 0%,#FDF5E2 100%)!important;
+}
+#root :where(.portal-shell,.portal-content,.local-cabinet) :where(.ant-btn-primary) {
+  color:#FFFFFF!important;
+  font-weight:800!important;
+}
+#root :where(.portal-shell,.portal-content,.local-cabinet) :where(.ant-btn-primary) :where(span,svg,.anticon) { color:#FFFFFF!important; }

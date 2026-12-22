@@ -9,6 +9,8 @@ const HEADINGS = [
   { key:'agendaProjects', names:['Повестка'] },
   { key:'accessPoints', names:['Точки доступа'] },
   { key:'revisionNotes', names:['Ревизия'] },
+  { key:'membershipBudget', names:['Членская смета','Смета членских взносов','Членский бюджет'] },
+  { key:'targetBudget', names:['Целевая смета','Смета целевых взносов','Целевой бюджет'] },
 ] as const;
 const asArrayBuffer = (value:Uint8Array):ArrayBuffer => value.buffer.slice(value.byteOffset,value.byteOffset+value.byteLength) as ArrayBuffer;
 const clean = (value:unknown) => String(value ?? '').replace(/\u0000/g,'').trim();
@@ -77,12 +79,16 @@ export function detectPersonalData(text:string):ImportWarning[] {
   ];
   return patterns.filter(([,re])=>re.test(text)).map(([code,,message])=>({code,message}));
 }
-export function splitSections(text:string):Record<string,unknown> {
+export function splitSections(text:string,role='RESIDENT'):Record<string,unknown> {
   const sections:Record<string,unknown>={};
   const lines=text.split(/\r?\n/); let active:string|null=null; let buffer:string[]=[];
   const flush=()=>{if(!active)return;const body=buffer.join('\n').trim();const title=HEADINGS.find(h=>h.key===active)?.names[0]??active;
     if(active==='infrastructure')sections[active]={items:[{id:'import-infrastructure',title,status:'pending',stateLabel:'Требует проверки',detail:body}]};
     else if(active==='accessPoints')sections[active]={items:buffer.map(line=>line.trim()).filter(Boolean).map((line,index)=>{const parts=line.split(/\s+[—–-]\s+|:\s*/);return {id:'import-access-'+index,name:parts[0]??line,detail:parts.slice(1).join(' — ')||line};})};
+    else if(active==='membershipBudget'||active==='targetBudget') {
+      const rows=buffer.map(line=>line.trim()).filter(Boolean).map(line=>{const parts=line.split(/\t+|\s{2,}|[;|]/).map(value=>value.trim()).filter(Boolean);return {name:parts[0]??'',plan:parts[1]??'',actual:parts[2]??'',note:parts.slice(3).join(' ')};}).filter(row=>row.name&&!/^(?:статья|наименование|расход)$/i.test(row.name));
+      const parsed=parseBudgetRows(rows,role); sections[active]={lines:parsed.lines,ownerPlots:parsed.ownerPlots};
+    }
     else sections[active]={items:[{id:'import-'+active,title,body}]};
   };
   for(const line of lines){const heading=HEADINGS.find(h=>h.names.some(n=>new RegExp('^\\s{0,3}#{0,3}\\s*'+n+'\\s*:?\\s*$','i').test(line)));if(heading){flush();active=heading.key;buffer=[];}else if(active)buffer.push(line);}
@@ -106,10 +112,10 @@ async function extractPdfText(buffer:ArrayBuffer):Promise<string> {
   const arrays=[...source.matchAll(/\[((?:[^\]]|\\.)*)\]\s*TJ/g)].flatMap(m=>[...m[1].matchAll(/\(((?:\\.|[^\\)])*)\)/g)].map(x=>x[1]));
   return [...literal,...arrays].join('\n').replace(/\u0000/g,'').trim();
 }
-export async function parseBulkFile(file:File,role='RESIDENT'):Promise<BulkImportResult> {
+export async function parseBulkFile(file:File,role='RESIDENT',recognize?: (file:File)=>Promise<{text:string;pagesCount:number;engine:string}>):Promise<BulkImportResult> {
   const name=file.name; const ext=name.split('.').pop()?.toLowerCase()??''; const warnings:ImportWarning[]=[]; let text=''; let sections:Record<string,unknown>={}; let document:ImportedDocument|undefined;
   if(file.size>15*1024*1024)throw new Error('Максимальный размер файла — 15 МБ.');
-  const expectedMime:Record<string,string>={csv:'text/csv',tsv:'text/tab-separated-values',json:'application/json',xlsx:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',pdf:'application/pdf',docx:'application/vnd.openxmlformats-officedocument.wordprocessingml.document'};
+  const expectedMime:Record<string,string>={csv:'text/csv',tsv:'text/tab-separated-values',json:'application/json',xlsx:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',pdf:'application/pdf',jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png',webp:'image/webp',docx:'application/vnd.openxmlformats-officedocument.wordprocessingml.document'};
   if(expectedMime[ext]&&file.type!==expectedMime[ext])throw new Error('MIME-тип файла не соответствует расширению.');
   if(!expectedMime[ext]&&!['txt','md'].includes(ext))throw new Error('Формат файла не поддерживается.');
   if(!globalThis.crypto?.subtle)throw new Error('SHA-256 недоступен в этом браузере или контексте.');
@@ -135,9 +141,17 @@ export async function parseBulkFile(file:File,role='RESIDENT'):Promise<BulkImpor
   }
   else if(ext==='pdf') {
     text=await extractPdfText(await file.arrayBuffer());
-    if(!text.trim())warnings.push({code:'PDF_SCAN',message:'В PDF не найден текстовый слой. Вероятно, это скан: нужен OCR или исходный DOCX/TXT.'});
-  } else throw new Error('Формат не поддерживается. Используй XLSX, CSV, DOCX, TXT, MD, текстовый PDF или JSON.');
-  if(text.trim()&&!Object.keys(sections).length)sections=splitSections(text);
+    if(!text.trim()) {
+      if(!recognize)throw new Error('Для распознавания скана требуется подключение к серверному OCR.');
+      const ocr=await recognize(file); text=ocr.text;
+      if(!text.trim())warnings.push({code:'OCR_EMPTY',message:'OCR завершился, но текст распознать не удалось. Проверь качество скана.'});
+    }
+  } else if(['jpg','jpeg','png','webp'].includes(ext)) {
+    if(!recognize)throw new Error('Для распознавания изображения требуется подключение к серверному OCR.');
+    const ocr=await recognize(file); text=ocr.text;
+    if(!text.trim())warnings.push({code:'OCR_EMPTY',message:'OCR завершился, но текст распознать не удалось. Проверь качество скана.'});
+  } else throw new Error('Формат не поддерживается. Используй XLSX, CSV, DOCX, TXT, MD, PDF или изображение JPG/PNG/WEBP.');
+  if(text.trim()&&!Object.keys(sections).length)sections=splitSections(text,role);
   if(Array.isArray((sections.accessPoints as {items?:unknown[]}|undefined)?.items)&&((sections.accessPoints as {items:unknown[]}).items.length!==6))warnings.push({code:'ACCESS_POINTS_COUNT',message:'Для серверного сохранения раздела «Точки доступа» требуется ровно 6 структурированных строк. Проверь раздел или импортируй JSON.'});
   if(text.trim()) {
     warnings.push(...detectPersonalData(text));

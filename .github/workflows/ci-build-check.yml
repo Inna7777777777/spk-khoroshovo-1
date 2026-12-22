@@ -50,6 +50,9 @@ jobs:
       - name: Build production web image and verify healthcheck utility
         run: docker build --file deploy/web.Dockerfile --tag spk-web-healthcheck-ci .
 
+      - name: Build production API image and verify OCR system dependencies
+        run: docker build --file deploy/api.Dockerfile --tag spk-api-ocr-ci .
+
       - name: Set up Node.js
         uses: actions/setup-node@v7
         with:
@@ -74,7 +77,7 @@ jobs:
         run: pnpm --filter @spk/api build
 
       - name: Run API unit tests
-        run: cd apps/api && node --import tsx --test $(find src/services -maxdepth 1 -name '*.test.ts' ! -name 'document-storage.minio.test.ts' -print)
+        run: cd apps/api && node --import tsx --test $(find src/services -maxdepth 1 -name '*.test.ts' ! -name 'document-storage.minio.test.ts' -print) $(find src/middleware -maxdepth 1 -name '*.test.ts' -print)
 
       - name: Run web unit tests
         run: pnpm --filter @spk/web test:unit

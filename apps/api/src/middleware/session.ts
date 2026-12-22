@@ -5,7 +5,8 @@ import { SESSION_COOKIE_NAME, buildSessionCookieOptions } from '@spk/auth';
 import type { PrismaClient } from '@spk/db';
 import type { AuthenticatedActor } from '../services/authorization.js';
 
-const SESSION_TTL_SECONDS = 60 * 60 * 8;
+export const SESSION_TTL_SECONDS = 60 * 60 * 24 * 365;
+const SESSION_REFRESH_WINDOW_SECONDS = 60 * 60 * 24 * 7;
 
 export interface SessionActor extends AuthenticatedActor {
   activeRole: RoleCode;
@@ -45,9 +46,9 @@ function safeEqual(left: Buffer, right: Buffer): boolean {
   return left.length === right.length && timingSafeEqual(left, right);
 }
 
-export function issueSessionToken(userId: string, activeRole: RoleCode, now = Math.floor(Date.now() / 1000)): string {
+export function issueSessionToken(userId: string, activeRole: RoleCode, now = Math.floor(Date.now() / 1000), jti: string = randomUUID()): string {
   const header = encode({ alg: 'HS256', typ: 'JWT' });
-  const payload = encode({ sub: userId, activeRole, iat: now, exp: now + SESSION_TTL_SECONDS, jti: randomUUID() } satisfies SessionClaims);
+  const payload = encode({ sub: userId, activeRole, iat: now, exp: now + SESSION_TTL_SECONDS, jti } satisfies SessionClaims);
   const unsigned = header + '.' + payload;
   return unsigned + '.' + sign(unsigned).toString('base64url');
 }
@@ -92,6 +93,16 @@ export function setSessionCookie(reply: FastifyReply, token: string): void {
   const options = buildSessionCookieOptions(SESSION_TTL_SECONDS);
   reply.header('Set-Cookie',
     `${SESSION_COOKIE_NAME}=${encodeURIComponent(token)}; Path=${options.path}; Max-Age=${options.maxAge}; HttpOnly; Secure; SameSite=Lax`);
+}
+
+export function refreshSessionCookie(reply: FastifyReply, request: FastifyRequest, actor: SessionActor): boolean {
+  const token = parseCookie(request);
+  if (!token) return false;
+  const claims = verifySessionToken(token);
+  const now = Math.floor(Date.now() / 1000);
+  if (claims.exp - now > SESSION_REFRESH_WINDOW_SECONDS) return false;
+  setSessionCookie(reply, issueSessionToken(actor.userId, actor.activeRole, now, claims.jti));
+  return true;
 }
 
 export function clearSessionCookie(reply: FastifyReply): void {
