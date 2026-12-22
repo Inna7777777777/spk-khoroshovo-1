@@ -138,14 +138,16 @@ export async function addPrivateConversationMember(db: PrismaClient, actor: Auth
   if (!current.conversation.isGroup || current.role !== 'ADMIN') throw new Error('FORBIDDEN:PRIVATE_CHAT_GROUP_ADMIN');
   const user = await db.user.findFirst({ where: { id: userId, consentAcceptedAt: { not: null } }, select: { id: true } });
   if (!user) throw new Error('PRIVATE_CHAT_MEMBER_NOT_FOUND');
-  const member = await db.privateConversationMember.upsert({
-    where: { conversationId_userId: { conversationId, userId } },
-    create: { conversationId, userId },
-    update: {},
-    select: { id: true, userId: true, role: true, joinedAt: true },
+  return db.$transaction(async tx => {
+    const member = await tx.privateConversationMember.upsert({
+      where: { conversationId_userId: { conversationId, userId } },
+      create: { conversationId, userId },
+      update: {},
+      select: { id: true, userId: true, role: true, joinedAt: true },
+    });
+    await appendAuditLog(tx, { actorId: actor.userId, action: 'PRIVATE_CHAT_MEMBER_ADDED', entity: 'PrivateConversation', entityId: conversationId, meta: { memberId: userId } });
+    return member;
   });
-  await appendAuditLog(db, { actorId: actor.userId, action: 'PRIVATE_CHAT_MEMBER_ADDED', entity: 'PrivateConversation', entityId: conversationId, meta: { memberId: userId } });
-  return member;
 }
 
 export async function removePrivateConversationMember(db: PrismaClient, actor: AuthenticatedActor, conversationId: string, userId: string) {
@@ -260,9 +262,11 @@ export async function editPrivateMessage(db: PrismaClient, actor: AuthenticatedA
   if (existing.senderId !== actor.userId) throw new Error('FORBIDDEN:PRIVATE_CHAT_MESSAGE_EDIT');
   if (existing.deletedAt) throw new Error('PRIVATE_CHAT_MESSAGE_DELETED');
   if (Date.now() - existing.createdAt.getTime() > 15 * 60_000) throw new Error('PRIVATE_CHAT_EDIT_WINDOW_EXPIRED');
-  const updated = await db.privateMessage.update({ where: { id: messageId }, data: { body, editedAt: new Date() }, select: { id: true, body: true, editedAt: true } });
-  await appendAuditLog(db, { actorId: actor.userId, action: 'PRIVATE_CHAT_MESSAGE_EDITED', entity: 'PrivateMessage', entityId: messageId, meta: { conversationId } });
-  return updated;
+  return db.$transaction(async tx => {
+    const updated = await tx.privateMessage.update({ where: { id: messageId }, data: { body, editedAt: new Date() }, select: { id: true, body: true, editedAt: true } });
+    await appendAuditLog(tx, { actorId: actor.userId, action: 'PRIVATE_CHAT_MESSAGE_EDITED', entity: 'PrivateMessage', entityId: messageId, meta: { conversationId } });
+    return updated;
+  });
 }
 
 export async function softDeletePrivateMessage(db: PrismaClient, actor: AuthenticatedActor, conversationId: string, messageId: string) {
@@ -271,9 +275,11 @@ export async function softDeletePrivateMessage(db: PrismaClient, actor: Authenti
   if (!existing) throw new Error('PRIVATE_CHAT_MESSAGE_NOT_FOUND');
   if (existing.deletedAt) return { deleted: true };
   if (existing.senderId !== actor.userId) requirePermission(actor, 'chat:moderate');
-  const updated = await db.privateMessage.update({ where: { id: messageId }, data: { deletedAt: new Date() }, select: { id: true, deletedAt: true } });
-  await appendAuditLog(db, { actorId: actor.userId, action: 'PRIVATE_CHAT_MESSAGE_SOFT_DELETED', entity: 'PrivateMessage', entityId: messageId, meta: { conversationId, ownMessage: existing.senderId === actor.userId } });
-  return { deleted: Boolean(updated.deletedAt) };
+  return db.$transaction(async tx => {
+    const updated = await tx.privateMessage.update({ where: { id: messageId }, data: { deletedAt: new Date() }, select: { id: true, deletedAt: true } });
+    await appendAuditLog(tx, { actorId: actor.userId, action: 'PRIVATE_CHAT_MESSAGE_SOFT_DELETED', entity: 'PrivateMessage', entityId: messageId, meta: { conversationId, ownMessage: existing.senderId === actor.userId } });
+    return { deleted: Boolean(updated.deletedAt) };
+  });
 }
 
 export async function markPrivateConversationRead(db: PrismaClient, actor: AuthenticatedActor, conversationId: string) {
@@ -291,13 +297,17 @@ export async function togglePrivateMessageReaction(db: PrismaClient, actor: Auth
   if (!ALLOWED_REACTIONS.has(emoji)) throw new Error('PRIVATE_CHAT_REACTION_INVALID');
   const message = await db.privateMessage.findFirst({ where: { id: messageId, conversationId }, select: { id: true } });
   if (!message) throw new Error('PRIVATE_CHAT_MESSAGE_NOT_FOUND');
-  const existing = await db.privateMessageReaction.findUnique({ where: { messageId_userId_emoji: { messageId, userId: actor.userId, emoji } } });
-  if (existing) {
-    await db.privateMessageReaction.delete({ where: { id: existing.id } });
-    return { emoji, active: false };
-  }
-  await db.privateMessageReaction.create({ data: { messageId, userId: actor.userId, emoji } });
-  return { emoji, active: true };
+  return db.$transaction(async tx => {
+    const existing = await tx.privateMessageReaction.findUnique({ where: { messageId_userId_emoji: { messageId, userId: actor.userId, emoji } } });
+    if (existing) {
+      await tx.privateMessageReaction.delete({ where: { id: existing.id } });
+      await appendAuditLog(tx, { actorId: actor.userId, action: 'PRIVATE_CHAT_REACTION_REMOVED', entity: 'PrivateMessage', entityId: messageId, meta: { conversationId, emoji } });
+      return { emoji, active: false };
+    }
+    await tx.privateMessageReaction.create({ data: { messageId, userId: actor.userId, emoji } });
+    await appendAuditLog(tx, { actorId: actor.userId, action: 'PRIVATE_CHAT_REACTION_ADDED', entity: 'PrivateMessage', entityId: messageId, meta: { conversationId, emoji } });
+    return { emoji, active: true };
+  });
 }
 
 export async function downloadPrivateMessageAttachment(db: PrismaClient, actor: AuthenticatedActor, conversationId: string, attachmentId: string) {
