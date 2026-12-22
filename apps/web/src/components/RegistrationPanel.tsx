@@ -6,14 +6,6 @@ const { Title, Text, Paragraph } = Typography;
 import type { SessionContextResponse } from '@spk/contracts';
 type Session = SessionContextResponse;
 type CaptchaState = { challenge:CaptchaChallenge|null; answer:string; response:string };
-const roles = [
- {value:'GARDENER_MEMBER',label:'Садовод'},
- {value:'USER_NON_MEMBER',label:'Нечлен СПК'},
- {value:'BOARD',label:'Член правления'},
- {value:'CHAIRMAN',label:'Председатель'},
- {value:'AUDITOR',label:'Ревизионная комиссия'},
- {value:'ACCOUNTANT',label:'Бухгалтер'},
-];
 function useCaptcha(){
  const [captcha,setCaptcha]=useState<CaptchaState>({challenge:null,answer:'',response:''});
  const [loading,setLoading]=useState(false);
@@ -94,15 +86,13 @@ export default function RegistrationPanel({onLogin,onStaticContinue,onExit}:{onL
   <Tabs items={[
    {key:'login',label:'Вход',children:<Form form={loginForm} layout="vertical" onFinish={submitLogin}><Form.Item name="phone" label="Телефон или e-mail" rules={[{required:true,message:'Укажи телефон или e-mail'}]}><Input autoComplete="username"/></Form.Item><Form.Item name="password" label="Пароль" rules={[{required:true,message:'Укажи пароль'}]}><Input.Password autoComplete="current-password"/></Form.Item><CaptchaField value={loginCaptcha.captcha} onChange={loginCaptcha.setCaptcha} onRefresh={()=>void loginCaptcha.refresh()} loading={loginCaptcha.loading}/><Button type="primary" htmlType="submit" block loading={busy}>Войти</Button>{isEsiaOptional()&&<Button block style={{marginTop:8}} onClick={()=>void startEsia()}>Войти через Госуслуги</Button>}{isStatic&&<Button block style={{marginTop:8}} onClick={onStaticContinue}>Продолжить в локальный демо-кабинет</Button>}</Form>},
    {key:'register',label:'Регистрация',children:<Form form={registerForm} layout="vertical" onFinish={submitRegistration}>
-    <Form.Item name="fullName" label="Фамилия, имя, отчество" rules={[{required:true,min:5,max:160,whitespace:true,message:'Укажи ФИО полностью'}]}><Input autoComplete="name" placeholder="Иванов Иван Иванович"/></Form.Item>
-    <Form.Item name="requestedRole" label="Желаемый кабинет" initialValue="GARDENER_MEMBER" rules={[{required:true}]}><Select options={roles}/></Form.Item>
-    <Form.Item name="membershipStatus" label="Членство в СПК" rules={[{required:true,message:'Укажи статус членства'}]}><Select placeholder="Выбери статус" options={[{value:'MEMBER',label:'Я являюсь членом СПК'},{value:'NON_MEMBER',label:'Я не являюсь членом СПК'}]}/></Form.Item>
-    <Form.Item name="plotRelation" label="Ваш статус на участке" rules={[{required:true,message:'Укажи свой статус на участке'}]}><Select placeholder="Выбери вариант" options={[{value:'OWNER',label:'Собственник участка'},{value:'TENANT',label:'Арендатор участка'},{value:'FAMILY_MEMBER',label:'Член семьи собственника или арендатора'},{value:'GARDENER',label:'Садовод (пользователь участка)'}]}/></Form.Item>
+    <Form.Item name="plotNumber" label="Номер участка" rules={[{required:true,max:32,message:'Укажи номер участка'}]}><Input placeholder="Например, 120"/></Form.Item>
+    <Paragraph type="secondary" style={{fontSize:12}}>ФИО, членство и основание пользования участком можно указать позже в личном кабинете и подтвердить документами. До проверки эти сведения не дают права на специальные разделы и полномочия.</Paragraph>
     <Form.Item name="plotNumber" label="Номер участка" rules={[{required:true,max:32,message:'Укажи номер участка'}]}><Input placeholder="Например, 120"/></Form.Item>
     <Form.Item name="phone" label="Телефон" rules={[{required:true,pattern:/^\+?[0-9\s()\-]{10,18}$/,message:'Укажи телефон в международном формате'}]}><Input placeholder="+7…" inputMode="tel"/></Form.Item>
     <Form.Item name="email" label="E-mail" rules={[{required:true,type:'email',message:'Проверь e-mail'}]}><Input autoComplete="email"/></Form.Item>
     <Form.Item name="password" label="Пароль" rules={[{required:true,min:12,message:'Не менее 12 символов'}]}><Input.Password autoComplete="new-password"/></Form.Item>
-    <Form.Item name="consentAccepted" valuePropName="checked" rules={[{validator:(_,value)=>value===true?Promise.resolve():Promise.reject(new Error('Необходимо согласие на обработку персональных данных'))}]}><Checkbox>Отдельно даю согласие СПК «Хорошово-1» на обработку указанных мной ФИО, номера участка, статуса членства в СПК, отношения к участку, телефона и e-mail для рассмотрения заявки, проверки контактов и предоставления доступа к личному кабинету. </Checkbox></Form.Item>
+    <Form.Item name="consentAccepted" valuePropName="checked" rules={[{validator:(_,value)=>value===true?Promise.resolve():Promise.reject(new Error('Необходимо согласие на обработку персональных данных'))}]}><Checkbox>Отдельно даю согласие СПК «Хорошово-1» на обработку номера участка, телефона и адреса электронной почты для рассмотрения заявки, подтверждения контактов и создания личного кабинета. </Checkbox></Form.Item>
     <Paragraph type="secondary" style={{fontSize:12}}>Перед отправкой заявки ознакомься с <a href="./personal-data-policy.html" target="_blank" rel="noreferrer">Политикой обработки персональных данных</a>.</Paragraph>
     <CaptchaField value={registerCaptcha.captcha} onChange={registerCaptcha.setCaptcha} onRefresh={()=>void registerCaptcha.refresh()} loading={registerCaptcha.loading}/>
     <Button type="primary" htmlType="submit" block loading={busy}>Отправить заявку</Button>
