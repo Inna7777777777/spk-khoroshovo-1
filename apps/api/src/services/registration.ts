@@ -43,9 +43,9 @@ export async function createRegistration(
   ip?: string,
   runtime: RegistrationRuntime = {},
 ) {
-  const fullName = input.fullName?.trim().replace(/\\s+/g, ' ') ?? '', plotNumber = input.plotNumber?.trim() ?? '', phone = input.phone?.trim() ?? '', email = input.email?.trim().toLowerCase() ?? '', requestedRole = input.requestedRole as RoleCode;
+  const fullName = input.fullName?.trim().replace(/\s+/g, ' ') ?? '', plotNumber = input.plotNumber?.trim() ?? '', phone = input.phone?.trim() ?? '', email = input.email?.trim().toLowerCase() ?? '', requestedRole = input.requestedRole as RoleCode;
   if (input.consentAccepted !== true) throw new Error('PDN_CONSENT_REQUIRED');
-  if (fullName.length < 5 || fullName.length > 160 || !/^[\\p{L}][\\p{L}\\s.'’-]+$/u.test(fullName) || !plotNumber || plotNumber.length > 32 || !phonePattern.test(phone) || !emailPattern.test(email) || email.length > 254 || !input.password || input.password.length < 12 || input.password.length > 128 || !ROLE_CODES.includes(requestedRole)) throw new Error('REGISTRATION_INPUT_INVALID');
+  if (fullName.length < 5 || fullName.length > 160 || !/^[\p{L}][\p{L}\s.'’-]+$/u.test(fullName) || !plotNumber || plotNumber.length > 32 || !phonePattern.test(phone) || !emailPattern.test(email) || email.length > 254 || !input.password || input.password.length < 12 || input.password.length > 128 || !ROLE_CODES.includes(requestedRole)) throw new Error('REGISTRATION_INPUT_INVALID');
   if (!selfAssignable.has(requestedRole)) throw new Error('REGISTRATION_ROLE_NOT_SELF_ASSIGNABLE');
   const plot = await db.plot.findUnique({ where: { plotNumber }, select: { id: true } });
   if (!plot) throw new Error('REGISTRATION_PLOT_NOT_FOUND');
