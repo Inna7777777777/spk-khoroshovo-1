@@ -4,7 +4,7 @@ import type { PrismaClient } from '@spk/db';
 export const LANDING_SECTIONS=['infrastructure','accessPoints','announcements','messengerLinks','membershipBudget','targetBudget','agendaProjects','budgetApproval','accountingSummary','financialNotes','revisionNotes','meetings','documents','contacts','gateCameras','radioSettings'] as const;
 export type LandingSection=(typeof LANDING_SECTIONS)[number];
 const PERM:Record<LandingSection,string>={infrastructure:'landing:edit_infrastructure',accessPoints:'landing:edit_access_points',announcements:'landing:edit_announcements',messengerLinks:'landing:edit_messengers',membershipBudget:'landing:edit_projects',targetBudget:'landing:edit_projects',agendaProjects:'landing:edit_projects',budgetApproval:'landing:edit_budget',accountingSummary:'landing:edit_finance',financialNotes:'landing:edit_finance',revisionNotes:'landing:edit_revision',meetings:'meetings:manage',documents:'docs:write',contacts:'landing:edit_messengers',gateCameras:'landing:edit_messengers',radioSettings:'landing:edit_messengers'};
-export function canEditLandingSection(role:RoleCode,section:string):boolean{return LANDING_SECTIONS.includes(section as LandingSection)&&(role==='ADMIN'||hasPermission([role],PERM[section as LandingSection] as never));}
+export function canEditLandingSection(role:RoleCode,section:string):boolean{return LANDING_SECTIONS.includes(section as LandingSection)&&(role==='ADMIN'||(role==='ACCOUNTANT'&&(section==='membershipBudget'||section==='targetBudget'))||hasPermission([role],PERM[section as LandingSection] as never));}
 const obj=(v:unknown):v is Record<string,unknown>=>!!v&&typeof v==='object'&&!Array.isArray(v);
 function sanitizeLandingValue(value: unknown): unknown {
  if (typeof value === 'string') return value
@@ -52,22 +52,31 @@ export function validateLandingSectionPayload(section:string,payload:unknown):Re
 }
 
 export function assertLandingRoleConstraints(role:RoleCode,section:string,next:Record<string,unknown>,previous:unknown):void{
- if(role==='ADMIN'||(section!=='membershipBudget'&&section!=='targetBudget')||(role!=='CHAIRMAN'&&role!=='BOARD'))return;
+ if(role==='ADMIN'||(section!=='membershipBudget'&&section!=='targetBudget'))return;
  const beforeSection=obj(previous)?previous:{};
- const afterSection=next;
  const beforePeriods=obj(beforeSection.periods)?beforeSection.periods:{};
- const afterPeriods=obj(afterSection.periods)?afterSection.periods:{};
- const periodIds=new Set([...Object.keys(beforePeriods),...Object.keys(afterPeriods),'legacy']);
- for(const periodId of periodIds){
+ const afterPeriods=obj(next.periods)?next.periods:{};
+ const ids=new Set([...Object.keys(beforePeriods),...Object.keys(afterPeriods),'legacy']);
+ const beforeLines:Record<string,unknown>[]=[];
+ const afterLines:Record<string,unknown>[]=[];
+ for(const periodId of ids){
   const beforePeriod=periodId==='legacy'?beforeSection:(obj(beforePeriods[periodId])?beforePeriods[periodId]:{});
-  const afterPeriod=periodId==='legacy'?afterSection:(obj(afterPeriods[periodId])?afterPeriods[periodId]:{});
+  const afterPeriod=periodId==='legacy'?next:(obj(afterPeriods[periodId])?afterPeriods[periodId]:{});
   const before=obj(beforePeriod)&&Array.isArray(beforePeriod.lines)?beforePeriod.lines:[];
   const after=obj(afterPeriod)&&Array.isArray(afterPeriod.lines)?afterPeriod.lines:[];
-  const prior=new Map(before.filter(obj).map(line=>[String(line.id),line.spentRub]));
-  const afterIds=new Set(after.filter(obj).map(line=>String(line.id)));
-  for(const line of after){if(!obj(line))continue;const old=prior.get(String(line.id))??null;if((line.spentRub??null)!==old)throw Error('FORBIDDEN:accountant_spent_rub_only');}
-  for(const line of before){if(obj(line)&&(line.spentRub??null)!==null&&!afterIds.has(String(line.id)))throw Error('FORBIDDEN:cannot_remove_line_with_accountant_actuals');}
+  beforeLines.push(...before.filter(obj));afterLines.push(...after.filter(obj));
  }
+ const prior=new Map(beforeLines.map(line=>[String(line.id),line]));
+ const afterById=new Map(afterLines.map(line=>[String(line.id),line]));
+ if(role==='ACCOUNTANT'){
+  if(prior.size!==afterById.size||[...prior.keys()].some(id=>!afterById.has(id)))throw Error('FORBIDDEN:accountant_spent_rub_only');
+  const stripActuals=(value:unknown):unknown=>Array.isArray(value)?value.map(stripActuals):obj(value)?Object.fromEntries(Object.entries(value).filter(([key])=>key!=='spentRub').map(([key,item])=>[key,stripActuals(item)])):value;
+  if(JSON.stringify(stripActuals(beforeSection))!==JSON.stringify(stripActuals(next)))throw Error('FORBIDDEN:accountant_spent_rub_only');
+  return;
+ }
+ if(role!=='CHAIRMAN'&&role!=='BOARD')throw Error('FORBIDDEN:accountant_spent_rub_only');
+ for(const [id,line] of afterById){const old=prior.get(id);if((line.spentRub??null)!==(old?.spentRub??null))throw Error('FORBIDDEN:accountant_spent_rub_only');}
+ for(const [id,line] of prior){if((line.spentRub??null)!==null&&!afterById.has(id))throw Error('FORBIDDEN:cannot_remove_line_with_accountant_actuals');}
 }
 
 export async function savePublicLandingSection(
