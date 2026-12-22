@@ -4956,3 +4956,23 @@ html[data-large-text="true"] #root .portal-shell .ant-menu-dark .ant-menu-item-s
 html[data-large-text="true"] #root .portal-mobile-nav .is-active * {
   color:var(--ochre-900)!important;
 }
+
+
+/* Public guest chat and messenger-like conversation surface */
+#root .community-guest-chat { display:flex;flex-direction:column;gap:14px;min-width:0; }
+#root .community-guest-intro { display:flex;flex-direction:column;gap:5px;padding:14px 16px;border:1px solid #D9C18F;border-radius:14px;background:linear-gradient(120deg,#F7EEDC 0%,#E7F6F5 100%);color:var(--spk-ink); }
+#root .community-guest-intro strong { color:var(--spk-turquoise-deep);font-weight:800; }
+#root .community-guest-intro span { color:var(--spk-ink);font-size:13px;line-height:1.5; }
+#root .community-guest-captcha { display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:8px 0; }
+#root .community-guest-captcha .ant-input { max-width:110px; }
+#root .community-guest-chat .community-chat-feed { border-radius:16px;background:linear-gradient(180deg,#F4FAF9 0%,#F9F6EE 100%);padding:16px; }
+#root .community-guest-chat .community-composer { position:relative;border:1px solid #D9E9E6;border-radius:18px;padding:12px;background:linear-gradient(145deg,#FFFFFF 0%,#F5FAF8 100%); }
+#root .community-guest-chat .community-composer textarea { border-radius:14px; }
+#root .community-shell .ant-tabs-tab { font-weight:700; }
+#root .community-shell .ant-tabs-tab-active .ant-tabs-tab-btn { color:var(--spk-turquoise-deep)!important; }
+#root .community-shell .ant-tabs-ink-bar { background:linear-gradient(90deg,var(--spk-turquoise),var(--spk-ochre));height:3px; }
+@media (max-width:600px) {
+  #root .community-guest-chat .community-chat-feed { padding:10px; }
+  #root .community-guest-captcha { align-items:stretch; }
+  #root .community-guest-captcha .ant-input { max-width:none; }
+}
