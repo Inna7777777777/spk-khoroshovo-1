@@ -56,8 +56,20 @@ async function claimEvent(db: PrismaClient, channel: Channel, eventId: string) {
     throw error;
   }
 }
+function containsSensitiveMessage(value: string) {
+  return /\\+?\\d[\\d\\s().-]{8,}\\d/.test(value) ||
+    /[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}/i.test(value) ||
+    /\\b\\d{2}\\s?\\d{2}\\s?\\d{6}\\b/.test(value) ||
+    /\\b\\d{2}:\\d{2}:\\d{1,}:\\d{1,}\\b/.test(value) ||
+    /\\b[А-ЯЁ][а-яё-]{2,}\\s+[А-ЯЁ][а-яё-]{2,}\\s+[А-ЯЁ][а-яё-]{2,}\\b/.test(value) ||
+    /(?:долг|задолженн|начислен)[^\\n]{0,60}\\d[\\d\\s.,]*\\s?(?:₽|руб)/i.test(value);
+}
 function safeReplyText(value: string) {
-  return value.replace(/[\\r\\n\\t]+/g, ' ').replace(/\\+?\\d[\\d\\s().-]{6,}\\d/g, '[скрыто]').replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}/gi, '[скрыто]').slice(0, 1500);
+  return value.replace(/[\\r\\n\\t]+/g, ' ')
+    .replace(/\\+?\\d[\\d\\s().-]{6,}\\d/g, '[скрыто]')
+    .replace(/\\b\\d{2}:\\d{2}:\\d{1,}:\\d{1,}\\b/g, '[скрыто]')
+    .replace(/\\b[А-ЯЁ][а-яё-]{2,}\\s+[А-ЯЁ][а-яё-]{2,}\\s+[А-ЯЁ][а-яё-]{2,}\\b/g, '[скрыто]')
+    .slice(0, 1500);
 }
 async function sendMax(recipient: string, text: string) {
   const token = process.env.MAX_BOT_TOKEN?.trim();
@@ -98,6 +110,7 @@ async function publicReply(db: PrismaClient, text: string): Promise<string> {
   if (command === '/contacts') return 'Официальный контакт СПК: spk.horoshovo-1@yandex.ru. Другие контакты проверяйте на официальном сайте: ' + publicSite();
   if (/^(?:bind|привязать)\\s+/i.test(text.trim())) return 'Код привязки принимается только после запуска бота по одноразовой ссылке, созданной в личном кабинете. Не публикуйте код в группах.';
   if (text.length > 1000) return 'Вопрос слишком длинный. Сформулируйте его короче и не включайте персональные данные.';
+  if (containsSensitiveMessage(text)) return 'Не отправляйте боту ФИО, телефоны, паспортные или кадастровые данные и суммы задолженностей. Задайте общий вопрос без персональных сведений.';
   try {
     const answer = await answerAssistant({ provider: 'auto', message: text });
     return safeReplyText(answer.answer);
