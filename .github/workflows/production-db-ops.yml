@@ -5,16 +5,18 @@ on:
     branches:
       - main
       - security/charter-role-boundaries
+  schedule:
+    - cron: '30 2 * * *'
   workflow_dispatch:
     inputs:
       operation:
-        description: "Read-only audit, encrypted backup, or guarded migration"
+        description: "Read-only audit, encrypted backup, or isolated restore test"
         required: true
         type: choice
         options:
           - audit
           - backup
-          - migrate
+          - restore_test
         default: audit
       confirm_production_migration:
         description: "For migration only, enter APPLY_PRODUCTION_MIGRATIONS"
@@ -112,7 +114,7 @@ jobs:
 
   scheduled-or-requested-backup:
     name: Encrypted production backup and isolated restore test
-    if: ${{ github.event_name == 'workflow_dispatch' && inputs.operation == 'backup' }}
+    if: ${{ github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.operation == 'backup') }}
     runs-on: ubuntu-latest
     environment: vps
     timeout-minutes: 45
@@ -182,7 +184,7 @@ jobs:
           set +x
           umask 077
           trap 'rc=$?; if [[ -n "${tmp_key_dir:-}" && -d "$tmp_key_dir" ]]; then rm -rf "$tmp_key_dir"; fi; echo "AGE_INIT_FAILED line=$LINENO exit=$rc"; exit "$rc"' ERR
-          env_file=/opt/spk-khoroshovo-1/.env
+          env_file=/opt/spk-khoroshovo-1/.env.backup
           identity_dir="${HOME}/.local/share/spk-private"
           identity_file="$identity_dir/backup-age-identity.txt"
           test -f "$env_file" || { echo "AGE_INIT_FAILED reason=missing_private_env"; exit 1; }
@@ -276,8 +278,54 @@ jobs:
               -o StrictHostKeyChecking=yes \
               -o UserKnownHostsFile="$HOME/.ssh/known_hosts" \
               -p "${VPS_PORT:-22}" \
-              "$VPS_USER@$VPS_HOST" 'PATH="$HOME/.local/bin:$PATH" PROD_DB_ENV_FILE=/opt/spk-khoroshovo-1/.env bash -s -- backup' < deploy/scripts/production-db-ops.sh
+              "$VPS_USER@$VPS_HOST" 'PATH="$HOME/.local/bin:$PATH" PROD_DB_ENV_FILE=/opt/spk-khoroshovo-1/.env.backup bash -s -- backup' < deploy/scripts/production-db-ops.sh
 
+  requested-restore-test:
+    name: Manual encrypted backup and isolated restore test
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.operation == 'restore_test' }}
+    runs-on: ubuntu-latest
+    environment: vps
+    timeout-minutes: 45
+    steps:
+      - name: Check required VPS SSH configuration
+        shell: bash
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          VPS_KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          for name in VPS_HOST VPS_USER VPS_SSH_KEY VPS_KNOWN_HOSTS; do
+            test -n "${!name:-}" || { echo "Required Environment vps setting is missing: $name"; exit 1; }
+          done
+          install -d -m 700 "$HOME/.ssh"
+          printf '%s\n' "$VPS_SSH_KEY" > "$HOME/.ssh/id_ed25519"
+          chmod 600 "$HOME/.ssh/id_ed25519"
+          printf '%s\n' "$VPS_KNOWN_HOSTS" > "$HOME/.ssh/known_hosts"
+          chmod 600 "$HOME/.ssh/known_hosts"
+      - name: Check out exact operation script revision
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          git init --object-format=sha256 .
+          git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          git fetch --depth=1 origin "${GITHUB_SHA}"
+          git checkout --force FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "${GITHUB_SHA}"
+      - name: Run fresh encrypted backup and isolated restore verification
+        shell: bash
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+          VPS_PORT: ${{ vars.VPS_PORT }}
+        run: |
+          set -euo pipefail
+          ssh -o BatchMode=yes -o StrictHostKeyChecking=yes \
+              -o UserKnownHostsFile="$HOME/.ssh/known_hosts" \
+              -p "${VPS_PORT:-22}" "$VPS_USER@$VPS_HOST" \
+              'PATH="$HOME/.local/bin:$PATH" PROD_DB_ENV_FILE=/opt/spk-khoroshovo-1/.env.backup bash -s -- restore_test' < deploy/scripts/production-db-ops.sh
   requested-audit:
     name: Read-only production database audit
     if: ${{ github.event_name == 'workflow_dispatch' && inputs.operation == 'audit' }}
