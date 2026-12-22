@@ -1842,7 +1842,7 @@ app.get('/api/public/landing',async()=>{const [stored,weather,meetings,plotsWith
  prisma.meeting.findMany({where:{startsAt:{gte:new Date()}},orderBy:{startsAt:'asc'},take:10,select:{id:true,title:true,startsAt:true,endsAt:true,form:true}}),
  prisma.plot.count({where:{OR:[{ownerUserId:{not:null}},{ownerPhone:{not:null}},{ownerFullName:{not:null}},{tenures:{some:{OR:[{validTo:null},{validTo:{gt:new Date()}}]}}}]}}),
  prisma.plot.count(),
-]);const content=Object.fromEntries(stored.map(x=>[x.section,x.content])) as Record<string,any>;if(!content.gateCameras){content.gateCameras={items:[{id:'central',label:'Центральные ворота',mode:'hls',url:safePublicHttpsUrl(process.env.CAM_CENTRAL_GATE_URL)},{id:'fire',label:'Пожарные ворота',mode:'hls',url:safePublicHttpsUrl(process.env.CAM_FIRE_GATE_URL)}]};}if(!content.contacts||!Array.isArray(content.contacts.items)||content.contacts.items.length===0)content.contacts={items:[{id:'chair',role:'Председатель правления',email:'SPK_HOROSHOVO-1@MAIL.RU'}]};
+]);const content=Object.fromEntries(stored.map(x=>[x.section,x.content])) as Record<string,any>;if(!content.gateCameras){content.gateCameras={items:[{id:'central',label:'Центральные ворота',mode:'hls',url:safePublicHttpsUrl(process.env.CAM_CENTRAL_GATE_URL)},{id:'fire',label:'Пожарные ворота',mode:'hls',url:safePublicHttpsUrl(process.env.CAM_FIRE_GATE_URL)}]};}if(!content.contacts||!Array.isArray(content.contacts.items))content.contacts={items:[]};
 // The DB seed intentionally creates only the 16 UNVERIFIED placeholders. Until
 // the registry contains all 283 plots, use the published territory baseline
 // (267 with rights / 16 without) instead of reporting a misleading 0 / 283.
