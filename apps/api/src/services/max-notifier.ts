@@ -34,7 +34,7 @@ export function isMaxBotEnabled(): boolean {
 }
 
 export function verifyMaxWebhookSecret(provided: string | string[] | undefined): boolean {
-  const expected = process.env.MAX_WEBHOOK_SECRET;
+  const expected = process.env.MAX_BOT_WEBHOOK_SECRET || process.env.MAX_WEBHOOK_SECRET;
   const supplied = Array.isArray(provided) ? provided[0] : provided;
   if (!expected || !supplied) return false;
   const a = Buffer.from(expected, 'utf8');
@@ -45,7 +45,7 @@ export function verifyMaxWebhookSecret(provided: string | string[] | undefined):
 function apiConfig(): { token: string; baseUrl: URL } | null {
   if (!isMaxBotEnabled()) return null;
   const token = process.env.MAX_BOT_TOKEN?.trim();
-  const rawUrl = process.env.MAX_API_BASE_URL?.trim();
+  const rawUrl = process.env.MAX_API_BASE_URL?.trim() || 'https://platform-api.max.ru';
   if (!token || !rawUrl) return null;
   const baseUrl = new URL(rawUrl);
   if (baseUrl.protocol !== 'https:' || baseUrl.username || baseUrl.password || baseUrl.search || baseUrl.hash) {
