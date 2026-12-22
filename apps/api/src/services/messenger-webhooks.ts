@@ -62,7 +62,7 @@ function containsSensitiveMessage(value: string) {
     /\\b\\d{2}\\s?\\d{2}\\s?\\d{6}\\b/.test(value) ||
     /\\b\\d{2}:\\d{2}:\\d{1,}:\\d{1,}\\b/.test(value) ||
     /\\b[А-ЯЁ][а-яё-]{2,}\\s+[А-ЯЁ][а-яё-]{2,}\\s+[А-ЯЁ][а-яё-]{2,}\\b/.test(value) ||
-    /(?:долг|задолженн|начислен)[^\\n]{0,60}\\d[\\d\\s.,]*\\s?(?:₽|руб)/i.test(value);
+    /(?:долг|задолженн|начислен)[^\\n]{0,60}\\d/i.test(value);
 }
 function safeReplyText(value: string) {
   return value.replace(/[\\r\\n\\t]+/g, ' ')
@@ -138,7 +138,7 @@ export async function handleMessengerWebhook(db: PrismaClient, channel: Channel,
   if (!body) return { status: 'IGNORED' };
   if (channel === 'max' && ['bot_started', 'bot_stopped', 'dialog_removed'].includes(String(body.update_type))) {
     const specialEventId = String(body.update_id ?? body.event_id ?? body.message?.body?.mid ?? '');
-    if (!specialEventId || !(await claimEvent(db, channel, specialEventId))) return { status: 'DUPLICATE' };
+    if (!specialEventId) return { status: 'IGNORED' };\n    if (!(await claimEvent(db, channel, specialEventId))) return { status: 'DUPLICATE' };
     const result = await handleMaxWebhook(db, process.env.MAX_BOT_WEBHOOK_SECRET, body);
     if (result.status === 'PROCESSED') return { status: 'PROCESSED' };
     return { status: result.status === 'INVALID_WEBHOOK_SECRET' ? 'INVALID_SIGNATURE' : 'IGNORED' };
