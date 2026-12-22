@@ -5,6 +5,30 @@ import { appendAuditLog } from '@spk/audit';
 const TTL_MS = 10 * 60 * 1000;
 export class PrismaMessengerBindingStore {
   constructor(private readonly db: PrismaClient) {}
+  async createBindingChallenge(userId: string, channel: 'vk' | 'telegram' | 'whatsapp') {
+    if (channel !== 'whatsapp') throw new Error('MESSENGER_CHANNEL_NOT_CONFIGURED');
+    const payload = randomBytes(32).toString('base64url');
+    const expiresAt = new Date(Date.now() + TTL_MS);
+    await this.db.messengerBindingChallenge.create({ data: { userId, channel, payload, expiresAt }, select: { id: true } });
+    return { payload, expiresAt };
+  }
+  async consumeBindingChallenge(channel: 'vk' | 'telegram' | 'whatsapp', payload: string, recipientExternalId: string) {
+    if (channel !== 'whatsapp') return null;
+    return this.consumeChallenge('whatsapp', payload, recipientExternalId);
+  }
+  async findActiveLink(userId: string, channel: 'vk' | 'telegram' | 'whatsapp') {
+    if (channel !== 'whatsapp') return null;
+    const link = await this.db.messengerConversationLink.findUnique({ where: { userId_channel: { userId, channel } } });
+    if (!link || link.revokedAt || !link.initiatedByUser) return null;
+    return { userId: link.userId, channel: 'whatsapp' as const, recipientExternalId: link.recipientExternalId, consentedAt: link.consentedAt, revokedAt: link.revokedAt, initiatedByUser: true as const };
+  }
+  async revokeLink(channel: 'vk' | 'telegram' | 'whatsapp', recipientExternalId: string, revokedAt: Date) {
+    if (channel !== 'whatsapp') return null;
+    const link = await this.db.messengerConversationLink.findFirst({ where: { channel, recipientExternalId, revokedAt: null }, select: { userId: true } });
+    if (!link) return null;
+    const changed = await this.db.messengerConversationLink.updateMany({ where: { channel, recipientExternalId, revokedAt: null }, data: { revokedAt } });
+    return changed.count ? { userId: link.userId } : null;
+  }
   async createChallenge(userId: string, channel: 'whatsapp') {
     const payload = randomBytes(32).toString('base64url');
     const expiresAt = new Date(Date.now() + TTL_MS);
