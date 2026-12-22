@@ -75,6 +75,39 @@ describe('private chat access and persistence', () => {
     assert.equal(messages[0]!.recipientCount, 1);
     assert.equal(JSON.stringify(messages).includes('phone'), false);
   });
+  it('allows the author to edit a recent message and records the update', async () => {
+    let updated: any;
+    const db = mockDb({
+      privateMessage: {
+        findFirst: async () => ({ id: 'message-a', senderId: actor.userId, createdAt: new Date(), deletedAt: null }),
+        update: async ({ data }: any) => { updated = data; return { id: 'message-a', ...data }; },
+      },
+    });
+    const result = await (await import('./private-chat.js')).editPrivateMessage(db, actor, 'conversation-a', 'message-a', '  Исправленный текст  ');
+    assert.equal(result.body, 'Исправленный текст');
+    assert.equal(updated.body, 'Исправленный текст');
+    assert.ok(updated.editedAt instanceof Date);
+  });
+  it('does not allow another member to edit a message', async () => {
+    const db = mockDb({ privateMessage: { findFirst: async () => ({ id: 'message-a', senderId: 'user-b', createdAt: new Date(), deletedAt: null }) } });
+    await assert.rejects(() => (async () => {
+      const { editPrivateMessage } = await import('./private-chat.js');
+      return editPrivateMessage(db, actor, 'conversation-a', 'message-a', 'No');
+    })(), /FORBIDDEN:PRIVATE_CHAT_MESSAGE_EDIT/);
+  });
+  it('soft deletes a message without removing the row', async () => {
+    let updated: any;
+    const db = mockDb({
+      privateMessage: {
+        findFirst: async () => ({ id: 'message-a', senderId: actor.userId, deletedAt: null }),
+        update: async ({ data }: any) => { updated = data; return { id: 'message-a', deletedAt: data.deletedAt }; },
+      },
+    });
+    const { softDeletePrivateMessage } = await import('./private-chat.js');
+    const result = await softDeletePrivateMessage(db, actor, 'conversation-a', 'message-a');
+    assert.equal(result.deleted, true);
+    assert.ok(updated.deletedAt instanceof Date);
+  });
   it('rejects unsupported reactions', async () => {
     await assert.rejects(() => togglePrivateMessageReaction(mockDb(), actor, 'conversation-a', 'message-a', '🚫'), /PRIVATE_CHAT_REACTION_INVALID/);
   });
