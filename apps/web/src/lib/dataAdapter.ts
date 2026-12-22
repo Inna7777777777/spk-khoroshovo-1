@@ -9,7 +9,7 @@ import { createLocalRegistrationStore } from './registrationLocalStore';
 export type DataMode = 'static' | 'api';
 type JsonRecord = Record<string, unknown>;
 export type BudgetPeriodId = '2025-2026' | '2026-2027';
-export const FORUM_CATEGORIES = ['Общие вопросы', 'Инфраструктура', 'Взносы и сметы', 'Благоустройство', 'Безопасность'] as const;
+export const FORUM_CATEGORIES = ['Общие вопросы СПК','Объявления и решения правления','Документы и собрания','Взносы, сметы и платежи','Дороги, сети и инфраструктура','Электроснабжение и счётчики','Вода, отходы и экология','Земля, границы и кадастр','Безопасность и охрана','Благоустройство и общие работы','Садоводство: посадки и уход','Почва, удобрения и компост','Болезни растений и вредители','Урожай, хранение и переработка','Теплицы, полив и инструменты','Соседская помощь и обмен','Предложения и инициативы'] as const;
 export type ForumCategory = typeof FORUM_CATEGORIES[number];
 export type LocalForumReply = { id: string; topicId: string; body: string; createdAt: string };
 export type LocalForumState = { categories: Record<string, ForumCategory>; replies: LocalForumReply[]; helpful: Record<string, boolean> };
