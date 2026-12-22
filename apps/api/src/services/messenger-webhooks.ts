@@ -110,7 +110,7 @@ export function getMessengerBotPublicConfig() {
   return (['max', 'whatsapp'] as const).map(id => {
     const enabledFlag = enabled(id);
     const url = cleanHttps(process.env[id === 'max' ? 'MAX_BOT_PUBLIC_URL' : 'WHATSAPP_PUBLIC_URL']);
-    const tokenPresent = Boolean(process.env[id === 'max' ? 'MAX_BOT_TOKEN' : 'WHATSAPP_ACCESS_TOKEN']?.trim());
+    const tokenPresent = id === 'max' ? Boolean(process.env.MAX_BOT_TOKEN?.trim() && process.env.MAX_BOT_WEBHOOK_SECRET?.trim()) : Boolean(process.env.WHATSAPP_ACCESS_TOKEN?.trim() && process.env.WHATSAPP_PHONE_NUMBER_ID?.trim() && process.env.WHATSAPP_VERIFY_TOKEN?.trim() && process.env.WHATSAPP_APP_SECRET?.trim());
     return { id, url: enabledFlag && tokenPresent && url ? url : null, status: enabledFlag && tokenPresent && url ? 'configured' as const : 'not_configured' as const };
   });
 }
