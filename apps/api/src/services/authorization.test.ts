@@ -24,7 +24,7 @@ describe('cooperative role permission boundaries', () => {
 
   it('keeps the board out of technical integrations and finance execution', () => {
     for (const permission of ['integrations:manage', 'users:manage', 'roles:assign',
-      'payments:confirm_manual', 'receipts:fiscalize', 'billing:write', 'docs:write'] as const) {
+      'payments:confirm_manual', 'receipts:fiscalize', 'billing:write', 'budget:write_actuals', 'docs:write'] as const) {
       assert.equal(hasPermission(['BOARD'], permission), false, permission);
     }
     assert.equal(hasPermission(['BOARD'], 'cabinet:board'), true);
