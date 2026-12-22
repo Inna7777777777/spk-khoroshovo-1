@@ -225,6 +225,7 @@ model User {
   passwordHash       String
   totpSecret         String?
   totpEnabled        Boolean                       @default(false)
+  totpLastUsedStep   BigInt?
   activeRole         RoleCode                      @default(GARDENER_MEMBER)
   createdAt          DateTime                      @default(now())
   consentAcceptedAt  DateTime?
@@ -240,6 +241,8 @@ model User {
   staffAcknowledgements StaffAcknowledgement[]
   officialPersonalDataConsents OfficialPersonalDataConsent[]
   revokedSessions RevokedSession[]
+  mfaRecoveryCodes MfaRecoveryCode[]
+  mfaLoginChallenges MfaLoginChallenge[]
   exemptions         ExemptionRule[]
   ballots            Ballot[]
   snapshots          MeetingEligibilitySnapshot[]
@@ -800,4 +803,29 @@ model RevokedSession {
   user      User     @relation(fields: [userId], references: [id], onDelete: Restrict)
 
   @@index([userId, revokedAt])
+}
+
+
+model MfaRecoveryCode {
+  id         String   @id @default(cuid())
+  userId     String
+  codeHash   String
+  consumedAt DateTime?
+  createdAt  DateTime @default(now())
+  user       User     @relation(fields: [userId], references: [id], onDelete: Restrict)
+  @@unique([userId, codeHash])
+  @@index([userId, consumedAt])
+}
+
+model MfaLoginChallenge {
+  id           String   @id @default(cuid())
+  userId       String
+  challengeHash String  @unique
+  expiresAt    DateTime
+  attempts     Int      @default(0)
+  consumedAt   DateTime?
+  createdAt    DateTime @default(now())
+  user         User     @relation(fields: [userId], references: [id], onDelete: Restrict)
+  @@index([userId, expiresAt])
+  @@index([expiresAt, consumedAt])
 }
