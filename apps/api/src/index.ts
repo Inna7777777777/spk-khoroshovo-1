@@ -1805,7 +1805,7 @@ app.patch('/api/admin/landing/:section',async(request,reply)=>{const current=act
 registerWeatherRoutes(app);
 app.post('/api/calls/access', async (request) => {
   try {
-    return await issueCallAccess(prisma, actor(request), body<{ kind: 'CHAT' | 'MEETING'; channelSlug?: string; meetingId?: string }>(request), request.ip);
+    return await issueCallAccess(prisma, actor(request), body<{ kind: 'CHAT' | 'MEETING'; channelSlug?: string; conversationId?: string; meetingId?: string }>(request), request.ip);
   } catch (error) {
     if (error instanceof Error && error.message === 'LIVEKIT_CONFIGURATION_MISSING') return { status: 'not_configured', message: 'Живая медиасвязь пока не настроена на сервере. Расписание встреч и ссылка-приглашение доступны.' };
     throw error;
