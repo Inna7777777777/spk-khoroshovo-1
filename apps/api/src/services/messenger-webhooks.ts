@@ -74,7 +74,7 @@ function safeReplyText(value: string) {
 async function sendMax(recipient: string, text: string) {
   const token = process.env.MAX_BOT_TOKEN?.trim();
   if (!token || !recipient) return;
-  const url = new URL('https://platform-api.max.ru/messages');
+  const url = new URL('https://platform-api2.max.ru/messages');
   url.searchParams.set('chat_id', recipient);
   const response = await fetch(url, { method: 'POST', headers: { Authorization: token, 'Content-Type': 'application/json' }, body: JSON.stringify({ text: safeReplyText(text) }), signal: AbortSignal.timeout(10000) });
   if (!response.ok) throw new Error('MAX_DELIVERY_FAILED');
