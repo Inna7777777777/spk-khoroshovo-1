@@ -13,7 +13,8 @@ function mockDb(overrides: Record<string, any> = {}) {
  };
  return db;
 }
-describe('forum persistence',()=>{\n it('accepts only known cooperative and gardening categories',()=>{assert.equal(FORUM_CATEGORIES.length,17);assert.equal(normalizeForumCategory('Садоводство: посадки и уход'),'Садоводство: посадки и уход');assert.equal(normalizeForumCategory('unknown'),'Общие вопросы СПК');});
+describe('forum persistence',()=>{
+ it('accepts only known cooperative and gardening categories',()=>{assert.equal(FORUM_CATEGORIES.length,17);assert.equal(normalizeForumCategory('Садоводство: посадки и уход'),'Садоводство: посадки и уход');assert.equal(normalizeForumCategory('unknown'),'Общие вопросы СПК');});
  it('returns replies and aggregate likes without contact details',async()=>{
   const db=mockDb({chatMessage:{findMany:async()=>[{id:'topic-1',body:'Topic',createdAt:new Date(),author:{activeRole:'GARDENER_MEMBER',phone:'+79990000000',email:'private@example.test'},forumReplies:[{id:'r1',topicId:'topic-1',body:'Answer',createdAt:new Date(),author:{activeRole:'BOARD'}}],_count:{forumLikes:3},forumLikes:[{id:'l1'}]}]}});
   const topic=(await listForumTopics(db,actor))[0]!;
