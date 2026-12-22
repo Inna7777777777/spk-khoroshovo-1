@@ -24,6 +24,7 @@ import IntegrationsPanel from './components/IntegrationsPanel';
 import DocumentCenter from './components/DocumentCenter';
 import RoleAppointmentsPanel from './components/RoleAppointmentsPanel';
 import AssistantPanel from './components/AssistantPanel';
+import MessengerAccountPanel from './components/MessengerAccountPanel';
 import { SPK_REQUISITES } from '@spk/config';
 import { hasPermission } from '@spk/permissions';
 import type { Permission, RoleCode } from '@spk/permissions';
@@ -34,7 +35,7 @@ const USE_API = dataAdapter.mode === 'api';
 const ALLOW_LOCAL_DEMO = !USE_API && typeof window !== 'undefined' && ['localhost','127.0.0.1'].includes(window.location.hostname);
 const { Title, Text, Paragraph } = Typography;
 type Session = SessionContextResponse & { user?: { fullName?: string } };
-type NavKey = 'admin'|'role-appointments'|'overview'|'member'|'non-member'|'chair'|'board'|'accounting'|'audit'|'calendar'|'billing'|'plots'|'chat'|'documents'|'meetings'|'appeals'|'landing'|'weather'|'calls'|'forum'|'integrations'|'contacts'|'claims'|'assistant';
+type NavKey = 'admin'|'role-appointments'|'overview'|'member'|'non-member'|'chair'|'board'|'accounting'|'audit'|'calendar'|'billing'|'plots'|'chat'|'documents'|'meetings'|'appeals'|'landing'|'weather'|'calls'|'forum'|'integrations'|'contacts'|'claims'|'assistant'|'messengers';
 type Plot = { id: string; plotNumber: string; areaSotka?: string|number; areaSqm?: string|number|null; status: string; cadastralNumber?: string|null; lineName?:string|null; ownerUserId?:string|null; ownerPhone?:string|null; ownerFullName?:string|null; distributionStage?:string; membershipDate?:string|null; exclusionDate?:string|null; contributionFactor?:string|number; powerAccount?:string|null; directPowerContract?:boolean; boardNote?:string|null; owner?:{fullName:string;phone:string}|null };
 type EventItem = { id: string; title: string; kind?: string; type?: string; startsAt: string; endsAt?: string; description?: string|null; location?: string|null; accessPoint?: string|null; status?: string|null; documents?: Array<{id?:string;title:string;url?:string;path?:string}>; links?: Array<{label:string;url:string}> };
 type MessageItem = { id: string; body: string; createdAt: string; author?: { fullName?: string } };
@@ -51,7 +52,7 @@ const nav: NavItem[] = [
  {key:'claims',label:'Уведомления и претензии',icon:<FileTextOutlined/>,permission:'claims:manage'},
  {key:'audit',label:'Ревизионная комиссия и аудит',icon:<FileTextOutlined/>,anyPermission:['cabinet:auditor','audit:read']},
  {key:'calendar',label:'Календарь',icon:<CalendarOutlined/>,permission:'calendar:read'},
- {key:'contacts',label:'Контакты',icon:<MessageOutlined/>},
+ {key:'contacts',label:'Контакты',icon:<MessageOutlined/>},\n {key:'messengers',label:'Привязка MAX / WhatsApp',icon:<MessageOutlined/>},
  {key:'weather',label:'Погода',icon:<WifiOutlined/>},
  {key:'calls',label:'Аудио- и видеозвонки',icon:<MessageOutlined/>},
  {key:'forum',label:'Форум',icon:<CommentOutlined/>},
@@ -505,7 +506,7 @@ function ContactsPage({session,onEdit}:{session:Session;onEdit:()=>void}){
  </>;
 }
 function Page({page,session}:{page:NavKey;session:Session}) {
- switch(page){case 'role-appointments':return hasPermission(session.assignedRoles,'cabinet:admin')?<RoleAppointmentsPanel/>:<Alert type="error" message="Доступ запрещён"/>;case 'admin':return hasPermission(session.assignedRoles,'cabinet:admin')?<AdminConsole onOpen={key=>window.dispatchEvent(new CustomEvent('spk:navigate',{detail:key}))}/>:<Alert type="error" message="Доступ запрещён"/>;case 'overview':return <Overview/>;case 'weather':return <WeatherWidget/>;case 'calls':return <CallsPanel/>;case 'claims':return <ClaimsPanel/>;case 'forum':return <ForumPage session={session}/>;case 'assistant':return <AssistantPanel/>;case 'plots':return <Plots session={session}/>;case 'calendar':return <CalendarPage/>;case 'contacts':return <ContactsPage session={session} onEdit={()=>{window.dispatchEvent(new CustomEvent('spk:open-landing-editor'));}}/>;case 'chat':return <ChatPage/>;case 'documents':return <Documents session={session}/>;case 'audit':return <AuditLogPage/>;case 'meetings':return <Meetings session={session}/>;case 'appeals':return <AppealsPage session={session}/>;case 'integrations':return <IntegrationsPanel role={session.activeRole}/>;case 'landing':return <LandingEditor role={session.activeRole}/>
+ switch(page){case 'role-appointments':return hasPermission(session.assignedRoles,'cabinet:admin')?<RoleAppointmentsPanel/>:<Alert type="error" message="Доступ запрещён"/>;case 'admin':return hasPermission(session.assignedRoles,'cabinet:admin')?<AdminConsole onOpen={key=>window.dispatchEvent(new CustomEvent('spk:navigate',{detail:key}))}/>:<Alert type="error" message="Доступ запрещён"/>;case 'overview':return <Overview/>;case 'weather':return <WeatherWidget/>;case 'calls':return <CallsPanel/>;case 'claims':return <ClaimsPanel/>;case 'forum':return <ForumPage session={session}/>;case 'assistant':return <AssistantPanel/>;case 'plots':return <Plots session={session}/>;case 'calendar':return <CalendarPage/>;case 'contacts':return <ContactsPage session={session} onEdit={()=>{window.dispatchEvent(new CustomEvent('spk:open-landing-editor'));}}/>;case 'chat':return <ChatPage/>;case 'documents':return <Documents session={session}/>;case 'audit':return <AuditLogPage/>;case 'meetings':return <Meetings session={session}/>;case 'appeals':return <AppealsPage session={session}/>;case 'integrations':return <IntegrationsPanel role={session.activeRole}/>;case 'messengers':return <MessengerAccountPanel/>;case 'landing':return <LandingEditor role={session.activeRole}/>
  case 'member':return <PersonalCabinet title="Кабинет садовода — член СПК" path="cabinets/member" member roles={session.assignedRoles}/>;case 'non-member':return <PersonalCabinet title="Кабинет правообладателя без членства" path="cabinets/non-member" member={false} roles={session.assignedRoles}/>;case 'chair':return <ManagementCabinet title="Кабинет председателя" path="cabinets/management/chairman"/>;case 'board':return <ManagementCabinet title="Кабинет Правления" path="cabinets/management/board"/>;case 'accounting':return <AccountingCabinet role={session.activeRole}/>;case 'billing':return <PaymentsPage/>;}
 }
 export default function App(){
