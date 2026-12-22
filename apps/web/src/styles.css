@@ -4279,7 +4279,7 @@ html[data-mode="dark"] .portal-mobile-nav {
 .public-brand > picture { width: auto; flex: 0 0 auto; }
 
 /* Authoritative SPK premium palette layer. Keep this last so legacy selectors
-   cannot reintroduce pine/forest colours or inconsistent text/link colours. */
+   cannot reintroduce legacy palette colours or inconsistent text/link colours. */
 :root {
   color-scheme: light;
   --turquoise-950:#0A3D42;
