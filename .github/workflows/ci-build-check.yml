@@ -50,6 +50,9 @@ jobs:
       - name: Build production web image and verify healthcheck utility
         run: docker build --file deploy/web.Dockerfile --tag spk-web-healthcheck-ci .
 
+      - name: Build production API image and verify OCR system dependencies
+        run: docker build --file deploy/api.Dockerfile --tag spk-api-ocr-ci .
+
       - name: Set up Node.js
         uses: actions/setup-node@v7
         with:
