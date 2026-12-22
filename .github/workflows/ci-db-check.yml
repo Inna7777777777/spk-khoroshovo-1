@@ -169,6 +169,7 @@ jobs:
           LIVEKIT_API_KEY: ci-api-key
           LIVEKIT_API_SECRET: ci-only-livekit-secret-at-least-32-bytes
           LIVEKIT_URL: ws://127.0.0.1:7880
+          STORAGE_DRIVER: db
         run: pnpm --filter @spk/api exec node --import tsx --test src/integration/*.integration.test.ts
 
       - name: Stop disposable LiveKit server
