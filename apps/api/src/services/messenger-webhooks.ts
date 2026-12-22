@@ -138,7 +138,8 @@ export async function handleMessengerWebhook(db: PrismaClient, channel: Channel,
   if (!body) return { status: 'IGNORED' };
   if (channel === 'max' && ['bot_started', 'bot_stopped', 'dialog_removed'].includes(String(body.update_type))) {
     const specialEventId = String(body.update_id ?? body.event_id ?? body.message?.body?.mid ?? '');
-    if (!specialEventId) return { status: 'IGNORED' };\n    if (!(await claimEvent(db, channel, specialEventId))) return { status: 'DUPLICATE' };
+    if (!specialEventId) return { status: 'IGNORED' };
+    if (!(await claimEvent(db, channel, specialEventId))) return { status: 'DUPLICATE' };
     const result = await handleMaxWebhook(db, process.env.MAX_BOT_WEBHOOK_SECRET, body);
     if (result.status === 'PROCESSED') return { status: 'PROCESSED' };
     return { status: result.status === 'INVALID_WEBHOOK_SECRET' ? 'INVALID_SIGNATURE' : 'IGNORED' };
