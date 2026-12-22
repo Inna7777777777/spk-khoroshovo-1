@@ -70,6 +70,8 @@ export default function AdminConsole({onOpen}:{onOpen:(key:string)=>void}){
  const columns:ColumnsType<RegistrationAdminItem>=[
   {title:'ФИО',dataIndex:'fullName',key:'fullName',render:(value:string|null|undefined)=>value||'Не указано'},
   {title:'Участок',dataIndex:'plotNumber',key:'plotNumber'},
+  {title:'Членство',dataIndex:'membershipStatus',key:'membershipStatus',render:(v:string)=>v==='MEMBER'?'Член СПК':v==='NON_MEMBER'?'Не член СПК':'Не указано'},
+  {title:'Статус участка',dataIndex:'plotRelation',key:'plotRelation',render:(v:string)=>v==='OWNER'?'Собственник':v==='TENANT'?'Арендатор':'Не указано'},
   {title:'Желаемый кабинет',dataIndex:'requestedRole',key:'requestedRole',render:(v:string)=><Text strong>{roleLabels[v]??v}</Text>},
   {title:'Телефон',dataIndex:'phoneVerifiedAt',key:'phone',render:verification},
   {title:'E-mail',dataIndex:'emailVerifiedAt',key:'email',render:verification},
