@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import { Room, RoomEvent } from 'livekit-client';
+import { Room, RoomEvent, Track } from 'livekit-client';
 import ExcelJS from 'exceljs';
 import { Alert, App as AntApp, Avatar, Button, Card, Checkbox, Col, Drawer, Empty, Input, Layout, List, Menu, Modal, Row, Select, Space, Spin, Statistic, Table, Tag, Typography, Form, InputNumber, message } from 'antd';
 import type { MenuProps } from 'antd';
@@ -89,37 +89,57 @@ function CallsPanel(){
  const [meetingId,setMeetingId]=useState('');
  const scheduled=useResource<MeetingView[]>('meetings');
  const [inviteUrl,setInviteUrl]=useState('');
+ const [callMode,setCallMode]=useState<'audio'|'video'>('audio');
+ const [micOn,setMicOn]=useState(true);
+ const [cameraOn,setCameraOn]=useState(false);
  const [connected,setConnected]=useState(false);
  const [busy,setBusy]=useState(false);
  const [error,setError]=useState('');
  const [room,setRoom]=useState<Room|null>(null);
  const mediaRef=useRef<HTMLDivElement>(null);
+ const localPreviewRef=useRef<HTMLMediaElement|null>(null);
  async function connect(){
   setBusy(true);setError('');
+  let next:Room|null=null;
   try{
    const access=await api<{status?:string;message?:string;serverUrl?:string;token?:string}>('calls/access',{method:'POST',body:JSON.stringify({kind,channelSlug:'general',...(kind==='MEETING'?{meetingId:meetingId.trim()}:{})})});
-   if(access.status==='not_configured'||!access.serverUrl||!access.token){setError(access.message??'LiveKit не настроен на сервере.');return;}
-   const next=new Room();
+   if(access.status==='not_configured'||!access.serverUrl||!access.token)throw new Error(access.message??'LiveKit не настроен на сервере.');
+   next=new Room();
    next.on(RoomEvent.TrackSubscribed,(track)=>{mediaRef.current?.appendChild(track.attach());});
    next.on(RoomEvent.TrackUnsubscribed,(track)=>track.detach().forEach(element=>element.remove()));
-   next.on(RoomEvent.Disconnected,()=>setConnected(false));
+   next.on(RoomEvent.Disconnected,()=>{setConnected(false);setRoom(null);if(mediaRef.current)mediaRef.current.replaceChildren();localPreviewRef.current=null;});
    await next.connect(access.serverUrl,access.token);
    await next.localParticipant.setMicrophoneEnabled(true);
-   await next.localParticipant.setCameraEnabled(true);
-   setRoom(next);setConnected(true);
-  }catch(e){setError(e instanceof Error?e.message:'Не удалось подключиться');}
+   if(callMode==='video'){
+    await next.localParticipant.setCameraEnabled(true);
+    const localTrack=next.localParticipant.getTrackPublication(Track.Source.Camera)?.track;
+    if(localTrack){const element=localTrack.attach();element.classList.add('call-local-preview');mediaRef.current?.appendChild(element);localPreviewRef.current=element;}
+   }
+   setMicOn(true);setCameraOn(callMode==='video');setRoom(next);setConnected(true);
+  }catch(e){next?.disconnect();setError(e instanceof Error?e.message:'Не удалось подключиться');}
   finally{setBusy(false);}
  }
- function disconnect(){room?.disconnect();setRoom(null);setConnected(false);if(mediaRef.current)mediaRef.current.replaceChildren();}
+ function disconnect(){room?.disconnect();setRoom(null);setConnected(false);setMicOn(true);setCameraOn(false);localPreviewRef.current?.remove();localPreviewRef.current=null;if(mediaRef.current)mediaRef.current.replaceChildren();}
+ async function toggleMic(){if(!room)return;try{const next=!micOn;await room.localParticipant.setMicrophoneEnabled(next);setMicOn(next);}catch(e){setError(e instanceof Error?e.message:'Не удалось переключить микрофон');}}
+ async function toggleCamera(){if(!room)return;try{const next=!cameraOn;await room.localParticipant.setCameraEnabled(next);setCameraOn(next);if(next){const track=room.localParticipant.getTrackPublication(Track.Source.Camera)?.track;if(track){const element=track.attach();element.classList.add('call-local-preview');mediaRef.current?.appendChild(element);localPreviewRef.current=element;}}else{localPreviewRef.current?.remove();localPreviewRef.current=null;}}catch(e){setError(e instanceof Error?e.message:'Не удалось переключить камеру');}}
  useEffect(()=>()=>{room?.disconnect();},[room]);
  return <Card title="Аудио- и видеозвонки" size="small"><Space direction="vertical" style={{width:'100%'}}>
-  <Space><Button size="small" type={kind==='CHAT'?'primary':'default'} onClick={()=>setKind('CHAT')}>Общение</Button><Button size="small" type={kind==='MEETING'?'primary':'default'} onClick={()=>setKind('MEETING')}>Собрание</Button></Space>
-  {kind==='MEETING'&&<Select showSearch value={meetingId||undefined} onChange={setMeetingId} placeholder="Выбери запланированное собрание" style={{minWidth:280}} options={(scheduled.data??[]).map(m=>({value:m.id,label:m.title+' · '+new Date(m.startsAt).toLocaleString('ru-RU')}))}/>} {kind==='MEETING'&&scheduled.error&&<Text type="secondary">Расписание собраний временно недоступно.</Text>}
-  <Space wrap><Button size="small" type={callMode==='audio'?'primary':'default'} disabled={connected} onClick={()=>setCallMode('audio')}>Аудио</Button><Button size="small" type={callMode==='video'?'primary':'default'} disabled={connected} onClick={()=>setCallMode('video')}>Видео</Button><Button type="primary" loading={busy} disabled={connected||(kind==='MEETING'&&!meetingId.trim())} onClick={connect}>Подключиться</Button><Button disabled={!connected} onClick={toggleMic}>{micOn?'Выключить микрофон':'Включить микрофон'}</Button><Button disabled={!connected} onClick={toggleCamera}>{cameraOn?'Выключить камеру':'Включить камеру'}</Button><Button danger disabled={!connected} onClick={disconnect}>Завершить</Button><Tag color={connected?'cyan':'default'}>{connected?'На связи':'Не подключено'}</Tag></Space>
+  <Space wrap><Button size="small" type={kind==='CHAT'?'primary':'default'} onClick={()=>setKind('CHAT')} disabled={connected}>Общение</Button><Button size="small" type={kind==='MEETING'?'primary':'default'} onClick={()=>setKind('MEETING')} disabled={connected}>Собрание</Button></Space>
+  {kind==='MEETING'&&<Select showSearch value={meetingId||undefined} onChange={setMeetingId} placeholder="Выбери запланированное собрание" style={{minWidth:280}} options={(scheduled.data??[]).map(m=>({value:m.id,label:m.title+' · '+new Date(m.startsAt).toLocaleString('ru-RU')}))}/>}
+  {kind==='MEETING'&&scheduled.error&&<Text type="secondary">Расписание собраний временно недоступно.</Text>}
+  <Space wrap>
+   <Button size="small" type={callMode==='audio'?'primary':'default'} disabled={connected} onClick={()=>setCallMode('audio')}>Аудио</Button>
+   <Button size="small" type={callMode==='video'?'primary':'default'} disabled={connected} onClick={()=>setCallMode('video')}>Видео</Button>
+   <Button type="primary" loading={busy} disabled={connected||(kind==='MEETING'&&!meetingId.trim())} onClick={()=>void connect()}>Подключиться</Button>
+   <Button disabled={!connected} onClick={()=>void toggleMic()}>{micOn?'Выключить микрофон':'Включить микрофон'}</Button>
+   <Button disabled={!connected} onClick={()=>void toggleCamera()}>{cameraOn?'Выключить камеру':'Включить камеру'}</Button>
+   <Button danger disabled={!connected} onClick={disconnect}>Завершить</Button>
+   <Tag color={connected?'cyan':'default'}>{connected?'На связи':'Не подключено'}</Tag>
+  </Space>
   <div ref={mediaRef} className="call-media"/>
   {error&&<Alert type="error" showIcon message={error}/>}
   <Space wrap><Button onClick={()=>{const url=new URL(import.meta.env.BASE_URL,window.location.origin);url.searchParams.set('section','calls');setInviteUrl(url.toString());void navigator.clipboard?.writeText(url.toString());}}>Скопировать ссылку-приглашение</Button>{inviteUrl&&<Text type="secondary">{inviteUrl}</Text>}</Space>
-  <Text type="secondary">Доступ к общению проверяется по каналу general, к собранию — по calls:join. Подключение не предоставляет права голоса. Если LiveKit не настроен, расписание и приглашение остаются доступны.</Text>
+  <Text type="secondary">Аудио работает без включения камеры; видеорежим запрашивает доступ к камере. Для входа в комнату требуется авторизация и право calls:join. Ссылка-приглашение ведёт на защищённый экран звонка.</Text>
  </Space></Card>;
 }
 
