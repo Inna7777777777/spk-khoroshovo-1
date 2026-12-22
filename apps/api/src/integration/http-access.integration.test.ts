@@ -382,8 +382,8 @@ test('forum topics, replies and moderation are authorized and audited', async ()
       ...(role === 'GARDENER_MEMBER' ? { memberships: { create: { status: 'ACTIVE', joinedAt: now, entryObligationsCleared: true } } } : {
         roleAppointments: { create: { role, status: 'APPROVED', basisDocument: 'CI fixture', protocolDate: now, reviewedAt: now, reviewedById: reviewer.id, evidenceType: 'CERTIFIED_COPY', evidenceCheckedAt: now, validFrom: new Date(now.getTime() - 60000), validTo: new Date(now.getTime() + 86400000) } },
         staffAcknowledgements: { create: [
-          { type: 'PDN_POLICY', version: 'ci-v1', source: 'ci' },
-          { type: 'CONFIDENTIALITY', version: 'ci-v1', source: 'ci' },
+          { type: 'PDN_POLICY', version: '2026-12-v1', source: 'ci' },
+          { type: 'CONFIDENTIALITY', version: '2026-12-v1', source: 'ci' },
         ] },
       }),
     }, select: { id: true } });
