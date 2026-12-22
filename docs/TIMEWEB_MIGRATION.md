@@ -82,7 +82,7 @@ sha256sum "$BACKUP_DIR/web-dist.tar.gz" "$BACKUP_DIR/database.dump" > "$BACKUP_D
 
 ## Внешнее облачное хранилище резервных копий
 
-Для backup используется отдельный файл `/opt/spk-khoroshovo-1/.env.backup` с правами `0600`; он не хранится в Git. В GitHub Environment `vps` создай/обнови пять secrets и пропиши те же значения в `.env.backup` на VPS:
+Для backup используется отдельный файл `/opt/spk-khoroshovo-1/.env.backup` с правами `0600`; он не хранится в Git. В GitHub Environment `vps` создай/обнови пять secrets и пропиши те же значения в `.env.backup` на VPS: Файл также должен содержать существующие DATABASE_URL, BACKUP_AGE_RECIPIENT, BACKUP_AGE_IDENTITY и, при необходимости, BACKUP_RETENTION_DAYS; синхронизация пяти S3-параметров их не перезаписывает.
 
 | Переменная | Yandex Object Storage |
 |---|---|
