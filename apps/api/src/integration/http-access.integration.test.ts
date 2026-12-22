@@ -1,6 +1,9 @@
 import test, { after, before } from 'node:test';
 import assert from 'node:assert/strict';
 
+let integrationLoginIp = 10;
+const nextIntegrationLoginHeaders = () => ({ 'x-forwarded-for': `198.51.100.${integrationLoginIp++}` });
+
 // This suite is intentionally executed only against the disposable PostgreSQL
 // service declared by ci-db-check.yml. Never point DATABASE_URL at production.
 process.env.API_DISABLE_LISTEN = 'true';
@@ -256,7 +259,7 @@ test('private direct and group chats enforce participant isolation and persist a
       roles: { create: { role: 'GARDENER_MEMBER' } },
       memberships: { create: { status: 'ACTIVE', joinedAt: now, entryObligationsCleared: true } },
     }, select: { id: true } });
-    const login = await app.inject({ method: 'POST', url: '/api/auth/login', payload: { login: `ci-chat-${suffix}@integration.invalid`, password } });
+    const login = await app.inject({ method: 'POST', url: '/api/auth/login', headers: nextIntegrationLoginHeaders(), payload: { login: `ci-chat-${suffix}@integration.invalid`, password } });
     assert.equal(login.statusCode, 200, login.body);
     return { id: user.id, cookie: String(login.headers['set-cookie']).split(';', 1)[0]! };
   };
