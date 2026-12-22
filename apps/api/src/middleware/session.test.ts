@@ -38,12 +38,12 @@ function database() {
 
 
 describe('session lifetime and renewal', () => {
-  it('issues a signed JWT with a 30-day lifetime', () => {
+  it('issues a signed JWT with a 365-day lifetime', () => {
     const now = Math.floor(Date.now() / 1000);
     const token = issueSessionToken('session-user', 'USER_NON_MEMBER', now);
     const claims = JSON.parse(Buffer.from(token.split('.')[1]!, 'base64url').toString('utf8')) as { iat: number; exp: number };
-    assert.equal(SESSION_TTL_SECONDS, 30 * 24 * 60 * 60);
-    assert.equal(claims.exp - claims.iat, 30 * 24 * 60 * 60);
+    assert.equal(SESSION_TTL_SECONDS, 365 * 24 * 60 * 60);
+    assert.equal(claims.exp - claims.iat, 365 * 24 * 60 * 60);
   });
 
   it('renews a valid token when fewer than seven days remain', () => {
@@ -55,7 +55,7 @@ describe('session lifetime and renewal', () => {
     const reply = { header: (_name: string, value: string) => { setCookie = value; } } as unknown as FastifyReply;
     const renewed = refreshSessionCookie(reply, request, { userId: 'session-user', roles: ['USER_NON_MEMBER'], activeRole: 'USER_NON_MEMBER' });
     assert.equal(renewed, true);
-    assert.match(setCookie, /Max-Age=2592000/);
+    assert.match(setCookie, /Max-Age=31536000/);
     const renewedToken = decodeURIComponent(setCookie.split(';')[0]!.split('=').slice(1).join('='));
     const renewedClaims = JSON.parse(Buffer.from(renewedToken.split('.')[1]!, 'base64url').toString('utf8')) as { jti: string };
     assert.equal(renewedClaims.jti, originalClaims.jti);
