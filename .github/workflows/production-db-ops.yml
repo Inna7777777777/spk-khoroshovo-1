@@ -301,6 +301,20 @@ jobs:
           echo "ready=true" >> "$GITHUB_OUTPUT"
           echo "VPS_SSH_PREFLIGHT_OK operation=read_only_audit"
 
+      - name: Prepare VPS SSH credentials
+        if: ${{ steps.preflight.outputs.ready == 'true' }}
+        shell: bash
+        env:
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          VPS_KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          install -d -m 700 "$HOME/.ssh"
+          printf '%s\\n' "$VPS_SSH_KEY" > "$HOME/.ssh/id_ed25519"
+          chmod 600 "$HOME/.ssh/id_ed25519"
+          printf '%s\\n' "$VPS_KNOWN_HOSTS" > "$HOME/.ssh/known_hosts"
+          chmod 600 "$HOME/.ssh/known_hosts"
+
       - name: Check out exact operation script revision
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
