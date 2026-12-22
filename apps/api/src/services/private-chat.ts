@@ -208,6 +208,10 @@ export async function createPrivateMessage(db: PrismaClient, actor: Authenticate
   await requireConversationMember(db, actor, conversationId);
   const body = (input.body ?? '').trim();
   if (body.length > MAX_MESSAGE_LENGTH) throw new Error('MESSAGE_TOO_LONG');
+  if (input.replyToId) {
+    const parent = await db.privateMessage.findFirst({ where: { id: input.replyToId, conversationId }, select: { id: true } });
+    if (!parent) throw new Error('PRIVATE_CHAT_REPLY_NOT_FOUND');
+  }
   let file: { fileName: string; mimeType: string; bytes: Buffer; sha256: string; storagePath: string | null; content: Uint8Array | null } | null = null;
   if (input.attachment) {
     const { fileName, mimeType, contentBase64 } = input.attachment;
@@ -225,10 +229,6 @@ export async function createPrivateMessage(db: PrismaClient, actor: Authenticate
     file = { fileName: cleanName, mimeType, bytes, sha256: digest, storagePath, content: driver === 'db' ? new Uint8Array(bytes) : null };
   }
   if (!body && !file) throw new Error('MESSAGE_REQUIRED');
-  if (input.replyToId) {
-    const parent = await db.privateMessage.findFirst({ where: { id: input.replyToId, conversationId }, select: { id: true } });
-    if (!parent) throw new Error('PRIVATE_CHAT_REPLY_NOT_FOUND');
-  }
   let message;
   try {
     message = await db.$transaction(async tx => {
