@@ -8,6 +8,14 @@
 {$APP_DOMAIN} {
   encode zstd gzip
 
+  header {
+    X-Content-Type-Options nosniff
+    X-Frame-Options DENY
+    Referrer-Policy strict-origin-when-cross-origin
+    Strict-Transport-Security "max-age=31536000; includeSubDomains"
+    -Server
+  }
+
   @health path /health /ready
   handle @health {
     reverse_proxy api:4000
