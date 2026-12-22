@@ -5372,3 +5372,29 @@ html[data-contrast="high"] #root .public-place-card { border-width:2px!important
   #root .public-hero { border-radius:22px!important; }
   #root .budget-empty-state { align-items:flex-start; }
 }
+
+
+/* Messenger and forum refinements: clear hierarchy, real server state, responsive controls. */
+.community-chat-header { display:flex;justify-content:space-between;align-items:center;gap:12px;padding:4px 2px 13px;border-bottom:1px solid #D8D3C7; }
+.community-chat-header>div { display:grid;gap:3px; }
+.community-chat-header strong { color:var(--spk-ink);font-size:15px;font-weight:850; }
+.community-chat-header span { color:var(--spk-muted);font-size:12px; }
+.community-pinned-banner { display:grid;gap:4px;margin:12px 0 0;padding:11px 14px;border:1px solid var(--spk-ochre);border-left:4px solid var(--spk-ochre);border-radius:12px;background:var(--spk-ochre-soft); }
+.community-pinned-banner strong { color:#74480F;font-size:12px; }
+.community-pinned-banner span { color:var(--spk-ink);font-size:13px;white-space:pre-wrap;overflow-wrap:anywhere; }
+.community-topic-preview-head .ant-space { min-width:0; }
+.community-topic-preview-head time { text-align:right; }
+.community-topic-card .ant-tag { max-width:100%;white-space:normal; }
+.community-topic-card .community-topic-replies { line-height:1.5; }
+.community-replies { display:grid;gap:12px;margin-top:20px;padding-top:16px;border-top:1px solid #D8D3C7; }
+.community-reply { padding:12px 14px;border:1px solid #D9E9E6;border-radius:12px;background:#fff; }
+.community-reply>strong { color:var(--spk-turquoise-deep); }
+.community-reply>time { float:right;color:var(--spk-muted);font-size:11px; }
+.community-reply>p { margin:8px 0 0; }
+.community-replies>.ant-btn { justify-self:end; }
+@media(max-width:760px) {
+ .community-chat-header { align-items:flex-start; }
+ .community-chat-header .ant-tag { flex:0 0 auto; }
+ .community-topic-preview-head { align-items:flex-start; }
+ .community-topic-preview-head time { max-width:44%; }
+}
