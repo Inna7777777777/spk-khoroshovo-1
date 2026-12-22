@@ -135,12 +135,34 @@ jobs:
       - name: Generate Prisma Client for API integration tests
         run: pnpm --filter @spk/db exec prisma generate --schema prisma/schema.prisma
 
+      - name: Start disposable LiveKit server for call-signaling integration tests
+        run: |
+          set -Eeuo pipefail
+          docker run --detach --name livekit-ci --publish 7880:7880 \
+            --env LIVEKIT_KEYS=ci-api-key:ci-only-livekit-secret-at-least-32-bytes \
+            livekit/livekit-server:latest --dev --bind 0.0.0.0
+          for attempt in $(seq 1 60); do
+            if timeout 1 bash -c '</dev/tcp/127.0.0.1/7880' 2>/dev/null; then
+              exit 0
+            fi
+            sleep 2
+          done
+          docker logs livekit-ci
+          exit 1
+
       - name: Run Fastify HTTP integration tests against isolated PostgreSQL
         env:
           API_DISABLE_LISTEN: 'true'
           JWT_SECRET: ci-only-integration-secret-with-at-least-32-bytes
           NODE_ENV: test
+          LIVEKIT_API_KEY: ci-api-key
+          LIVEKIT_API_SECRET: ci-only-livekit-secret-at-least-32-bytes
+          LIVEKIT_URL: ws://127.0.0.1:7880
         run: pnpm --filter @spk/api exec node --import tsx --test src/integration/*.integration.test.ts
+
+      - name: Stop disposable LiveKit server
+        if: always()
+        run: docker rm --force livekit-ci >/dev/null 2>&1 || true
 
       - name: Verify full PostgreSQL dump and isolated restore
         run: bash deploy/scripts/test-postgres-backup-restore.sh
