@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import type { FastifyRequest } from 'fastify';
+import type { FastifyReply, FastifyRequest } from 'fastify';
 import { SESSION_COOKIE_NAME } from '@spk/auth';
 import type { PrismaClient } from '@spk/db';
 import { authenticateSession, issueSessionToken, refreshSessionCookie, revokeCurrentSession, SESSION_TTL_SECONDS } from './session.js';
