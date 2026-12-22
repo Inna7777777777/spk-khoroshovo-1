@@ -49,7 +49,7 @@ export type RegistrationResult = { requestId:string; approvalStatus:string; deli
 export type AdminRoleCode = 'ADMIN'|'CHAIRMAN'|'BOARD'|'ACCOUNTANT'|'AUDITOR'|'GARDENER_MEMBER'|'USER_NON_MEMBER';
 export type AdminUser = {id:string;phone:string;fullName:string;activeRole:AdminRoleCode;roles:AdminRoleCode[];createdAt:string};
 export type AdminUserInput = {phone:string;fullName:string;password?:string;activeRole:AdminRoleCode;roles:AdminRoleCode[]};
-export type RegistrationAdminItem = { id:string; plotNumber:string; requestedRole:string; emailVerifiedAt:string|null; phoneVerifiedAt:string|null; esiaVerifiedAt:string|null; approvalStatus:string; createdAt:string; phone?:string; email?:string; localOnly?:boolean; deliveryStatus?:'local_demo'; phoneCode?:string; emailCode?:string };
+export type RegistrationAdminItem = { id:string; fullName?:string|null; plotNumber:string; requestedRole:string; emailVerifiedAt:string|null; phoneVerifiedAt:string|null; esiaVerifiedAt:string|null; approvalStatus:string; createdAt:string; phone?:string; email?:string; localOnly?:boolean; deliveryStatus?:'local_demo'; phoneCode?:string; emailCode?:string };
 type RuntimeConfig = { dataSource?: DataMode; apiUrl?: string; captchaProvider?:CaptchaProvider; captchaSiteKey?:string; esiaOptional?:boolean };
 declare global { interface Window { __SPK_RUNTIME_CONFIG__?: RuntimeConfig } }
 let MODE: DataMode = (typeof window !== 'undefined' ? window.__SPK_RUNTIME_CONFIG__?.dataSource : undefined) ?? (import.meta.env.VITE_DATA_SOURCE === 'api' ? 'api' : import.meta.env.VITE_DATA_SOURCE === 'static' ? 'static' : import.meta.env.VITE_USE_API !== 'false' ? 'api' : 'static');
