@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Alert, Button, Card, Select, Space, Tag, Typography } from 'antd';
 import { dataAdapter } from '../lib/dataAdapter';
+import { buildPublicCalendarItems } from '../lib/publicCalendarEvents';
 import { mondayFirstIndex, parseCalendarDate } from '../utils/calendarDate';
 const { Text, Title } = Typography;
 type EventKind='work'|'meeting'|'event';
@@ -42,11 +43,11 @@ export default function CabinetWeatherCalendar({events=[]}:{events?:Array<Omit<E
     dataAdapter.request<any>('public/landing').catch(()=>null),
     dataAdapter.list<any>('meetings').catch(()=>[]),
    ]);
-   const publicEvents=collectPublicEvents(landing);
-   const publicMeetings=(Array.isArray(landing?.meetings)?landing.meetings:[]).map((e:any,i:number)=>({id:String(e.id??'public-meeting-'+i),date:String(e.startsAt??e.date??''),title:String(e.title??'Собрание'),description:String(e.description??e.form??''),kind:'meeting' as const}));
+   const publicEvents=collectPublicEvents(landing?.content??landing);
+   const homepageEvents=buildPublicCalendarItems(Array.isArray(landing?.meetings)?landing.meetings:[]).map(item=>({id:item.id,date:item.date,title:item.title,description:item.description,kind:item.category==='Собрание'?'meeting' as const:item.category==='Платежи'?'event' as const:'work' as const}));
    const privateMeetings=(Array.isArray(meetings)?meetings:[]).map((e:any,i:number)=>({id:String(e.id??'meeting-'+i),date:String(e.date??e.startsAt??''),title:String(e.title??'Событие'),description:Array.isArray(e.points)?e.points.join('; '):String(e.description??''),kind:'meeting' as const}));
    const merged=new Map<string,EventItem>();
-   [...publicEvents,...publicMeetings,...privateMeetings].filter(e=>e.date).forEach(e=>merged.set(e.id,e));
+   [...publicEvents,...homepageEvents,...privateMeetings].filter(e=>e.date).forEach(e=>merged.set(e.id,e));
    setRemoteEvents([...merged.values()]);
   }catch{/* Keep last known events and supplied events when the network is unavailable. */}
  }
