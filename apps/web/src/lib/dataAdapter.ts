@@ -172,7 +172,7 @@ export class DataAdapter {
     if (!response.ok) {
       const payload = await response.json().catch(() => null) as { error?: string; message?: string } | null;
       if (response.status === 401) {
-        if (relative === 'auth/login') throw new Error(payload?.error ?? payload?.message ?? 'INVALID_CREDENTIALS');
+        if (relative === 'auth/login' || relative === 'auth/mfa/verify') throw new Error(payload?.error ?? payload?.message ?? 'INVALID_CREDENTIALS');
         throw new Error('SESSION_EXPIRED');
       }
       if (response.status === 403) throw new Error('ACCESS_DENIED');
