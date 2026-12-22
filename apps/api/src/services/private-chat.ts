@@ -329,5 +329,6 @@ export async function downloadPrivateMessageAttachment(db: PrismaClient, actor: 
   const bytes = attachment.content ? Buffer.from(attachment.content) : attachment.storagePath ? await readStoredDocument(attachment.storagePath) : null;
   if (!bytes) throw new Error('PRIVATE_CHAT_ATTACHMENT_CONTENT_UNAVAILABLE');
   if (bytes.length !== attachment.sizeBytes || createHash('sha256').update(bytes).digest('hex') !== attachment.sha256) throw new Error('PRIVATE_CHAT_ATTACHMENT_CHECKSUM_MISMATCH');
+  await appendAuditLog(db, { actorId: actor.userId, action: 'PRIVATE_CHAT_ATTACHMENT_DOWNLOADED', entity: 'PrivateMessageAttachment', entityId: attachment.id, meta: { conversationId, mimeType: attachment.mimeType, sizeBytes: attachment.sizeBytes } });
   return { fileName: attachment.fileName, mimeType: attachment.mimeType, contentBase64: bytes.toString('base64') };
 }
