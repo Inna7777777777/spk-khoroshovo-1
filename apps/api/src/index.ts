@@ -133,6 +133,7 @@ export const app = Fastify({
 // In-memory per-client throttling. Reverse proxy addresses are honored only through
 // Fastify's trustProxy setting; keep limits conservative for a single API process.
 type RateBucket = { startedAt: number; count: number; windowMs: number };
+const requestRateBuckets = new Map<string, RateBucket>();
 const RATE_WINDOWS = {
   auth: { limit: 8, windowMs: 15 * 60 * 1000 },
   authIp: { limit: 40, windowMs: 15 * 60 * 1000 },
