@@ -20,22 +20,22 @@ const application = (
   <React.StrictMode>
     <ConfigProvider locale={ruRU} theme={{
       token: {
-        colorPrimary: '#19B5C8', colorPrimaryHover: '#5CE1EC', colorPrimaryActive: '#127E8C', colorInfo: '#127E8C', colorSuccess: '#127E8C',
-        colorWarning: '#D89E36', colorError: '#B42318',
-        colorText: '#0B3B45', colorTextSecondary: '#2B6672', colorTextTertiary: '#2B6672',
-        colorBgLayout: '#F4FCFD', colorBgContainer: '#FFFFFF', colorTextLightSolid: '#0B3B45', colorFill: '#E6F7F8', colorFillSecondary: '#F3FBFC', colorTextDisabled: '#3D6B70',
-        colorBorder: '#CFF5F8', colorLink: '#127E8C', colorLinkHover: '#19B5C8',
-        colorFillAlter: '#E6F7F8', colorPrimaryBg: '#FBF3E4', colorPrimaryBorder: '#D89E36',
+        colorPrimary: '#14B8CC', colorPrimaryHover: '#67E8F9', colorPrimaryActive: '#0F8496', colorInfo: '#0F8496', colorSuccess: '#0F8496',
+        colorWarning: '#C48822', colorError: '#B42318',
+        colorText: '#0D5463', colorTextSecondary: '#397987', colorTextTertiary: '#397987',
+        colorBgLayout: '#F4FCFE', colorBgContainer: '#FFFFFF', colorTextLightSolid: '#FFFFFF', colorFill: '#E6F7F8', colorFillSecondary: '#F3FBFC', colorTextDisabled: '#3D6B70',
+        colorBorder: '#D4F6FA', colorLink: '#0F8496', colorLinkHover: '#14B8CC',
+        colorFillAlter: '#E6F7F8', colorPrimaryBg: '#D4F6FA', colorPrimaryBorder: '#D89E36',
         borderRadius: 16, borderRadiusLG: 22, controlHeight: 48,
         fontSize: 17, fontSizeSM: 14, lineHeight: 1.65,
         fontFamily: 'Manrope, Inter, system-ui, sans-serif'
       },
       components: {
-        Button: { fontWeight: 800, primaryShadow: '0 8px 20px rgba(26,122,130,.18)', controlHeight: 48, defaultColor: '#0B3B45', defaultBorderColor: '#D89E36', defaultBg: '#FFFFFF' },
+        Button: { fontWeight: 800, primaryShadow: '0 7px 18px rgba(168,111,20,.28)', controlHeight: 48, defaultColor: '#0D5463', defaultBorderColor: '#D89E36', defaultBg: '#FFFFFF' },
         Card: { headerFontSize: 18 },
-        Segmented: { itemSelectedBg: '#E6F7F8', itemSelectedColor: '#0B3B45' },
-        Menu: { itemSelectedBg: '#F6D884', itemSelectedColor: '#0B3B45', itemHoverColor: '#19B5C8' },
-        Tabs: { itemSelectedColor: '#1A7A82', itemHoverColor: '#2A9AA3', inkBarColor: '#D4A03C' }
+        Segmented: { itemSelectedBg: '#D4F6FA', itemSelectedColor: '#0D5463' },
+        Menu: { itemSelectedBg: '#C98D26', itemSelectedColor: '#FFFFFF', itemHoverColor: '#14B8CC' },
+        Tabs: { itemSelectedColor: '#0F8496', itemHoverColor: '#14B8CC', inkBarColor: '#D89E36' }
       }
     }}><App /></ConfigProvider>
   </React.StrictMode>
