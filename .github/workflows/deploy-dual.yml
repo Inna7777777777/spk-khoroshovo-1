@@ -316,7 +316,7 @@ jobs:
           test -n "$AWS_ACCESS_KEY_ID" -a -n "$AWS_SECRET_ACCESS_KEY" || { echo "YC S3 access-key secrets are required"; exit 1; }
           sudo apt-get update -y
           sudo apt-get install -y awscli
-          aws s3 sync apps/web/dist "s3://$YC_BUCKET/" --endpoint-url https://storage.yandexcloud.net --region ru-central1 --delete
+          aws s3 sync apps/web/dist "s3://$YC_BUCKET/" --endpoint-url https://storage.yandexcloud.net --region ru-central1
 
       - name: Install Yandex Cloud CLI
         if: steps.check.outputs.ready == 'true'
