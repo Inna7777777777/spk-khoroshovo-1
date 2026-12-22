@@ -1,3 +1,4 @@
+import { safeMessengerNotice } from './messenger-privacy.js';
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { appendAuditLog } from '@spk/audit';
 import type { PrismaClient } from '@spk/db';
@@ -319,7 +320,7 @@ async function sendExternal(
       await recordAudit({ channel, userId, action: 'MESSENGER_NOTICE_REFUSED', reason: 'NO_ACTIVE_VOLUNTARY_LINK' });
       return { channel, status: 'NOT_LINKED' };
     }
-    const result = await adapter.send(link.recipientExternalId, text, idempotencyKey);
+    const safeText = safeMessengerNotice(text);\n    if (safeText === null) { await recordAudit({ channel, userId, action: 'MESSENGER_NOTICE_REFUSED', reason: 'PERSONAL_DATA_BLOCKED' }); return { channel, status: 'FAILED', reason: 'PERSONAL_DATA_BLOCKED' }; }\n    const result = await adapter.send(link.recipientExternalId, safeText, idempotencyKey);
     if (result.status === 'SENT') {
       await recordAudit({
         channel, userId, recipientExternalId: link.recipientExternalId, idempotencyKey,
@@ -363,6 +364,7 @@ export async function fanOutExternalMessengers(
   },
   send: SendMessageFn = async (channel, context) => {
     if (channel === 'max') {
+      if (safeMessengerNotice(context.subject) === null || safeMessengerNotice(context.text) === null) return { channel: 'max', status: 'FAILED', reason: 'PERSONAL_DATA_BLOCKED' };
       const result = await sendMaxAgendaNotification(context.db, {
         userId: context.userId,
         meetingId: context.meetingId,
