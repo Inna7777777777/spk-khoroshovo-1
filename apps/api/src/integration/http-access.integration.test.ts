@@ -242,7 +242,7 @@ test('private direct and group chats enforce participant isolation and persist a
   const createParticipant = async (suffix: string) => {
     const user = await prisma.user.create({ data: {
       email: `ci-chat-${suffix}@integration.invalid`,
-      phone: `+7999111${String(suffix.length).padStart(4, '0')}`,
+      phone: `+7999111${String([...suffix].reduce((sum, char) => sum + char.charCodeAt(0), 0)).padStart(4, '0')}`,
       fullName: `CI Chat ${suffix}`,
       passwordHash,
       consentAcceptedAt: now,
@@ -297,7 +297,7 @@ test('documents enforce accountant CLAIM exclusion by list and direct ID and aud
   const makeUser = async (suffix: string, role: 'ADMIN' | 'ACCOUNTANT' | 'AUDITOR') => {
     const data: Record<string, unknown> = {
       email: `ci-doc-${suffix}@integration.invalid`,
-      phone: `+7999222${String(suffix.length).padStart(4, '0')}`,
+      phone: `+7999222${String([...suffix].reduce((sum, char) => sum + char.charCodeAt(0), 0)).padStart(4, '0')}`,
       fullName: `CI Doc ${suffix}`,
       passwordHash,
       consentAcceptedAt: now,
@@ -353,7 +353,7 @@ test('forum topics, replies and moderation are authorized and audited', async ()
   const makeUser = async (suffix: string, role: 'GARDENER_MEMBER' | 'BOARD') => {
     const user = await prisma.user.create({ data: {
       email: `ci-forum-${suffix}@integration.invalid`,
-      phone: `+7999333${String(suffix.length).padStart(4, '0')}`,
+      phone: `+7999333${String([...suffix].reduce((sum, char) => sum + char.charCodeAt(0), 0)).padStart(4, '0')}`,
       fullName: `CI Forum ${suffix}`,
       passwordHash,
       consentAcceptedAt: now,
