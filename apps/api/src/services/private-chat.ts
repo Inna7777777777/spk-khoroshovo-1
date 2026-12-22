@@ -66,6 +66,7 @@ export async function listPrivateConversations(db: PrismaClient, actor: Authenti
     return {
       id: conversation.id,
       title: conversation.title,
+      displayTitle: conversation.isGroup ? (conversation.title || conversation.members.map(member => member.user.fullName).join(', ')) : (conversation.members.find(member => member.user.id !== actor.userId)?.user.fullName ?? 'Личная переписка'),
       isGroup: conversation.isGroup,
       updatedAt: conversation.updatedAt,
       members: conversation.members.map(member => ({ id: member.user.id, fullName: member.user.fullName, role: member.role })),
