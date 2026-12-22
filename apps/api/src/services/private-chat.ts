@@ -30,7 +30,7 @@ export async function searchPrivateChatContacts(db: PrismaClient, actor: Authent
   const needle = query.trim().replace(/[\u0000-\u001f]/g, '').slice(0, 80);
   if (needle.length < 2) return [];
   return db.user.findMany({
-    where: { id: { not: actor.userId }, fullName: { contains: needle, mode: 'insensitive' } },
+    where: { id: { not: actor.userId }, consentAcceptedAt: { not: null }, fullName: { contains: needle, mode: 'insensitive' } },
     select: { id: true, fullName: true },
     orderBy: { fullName: 'asc' },
     take: 20,
@@ -143,6 +143,7 @@ export async function removePrivateConversationMember(db: PrismaClient, actor: A
 
 export async function listPrivateMessages(db: PrismaClient, actor: AuthenticatedActor, conversationId: string, take = 60) {
   await requireConversationMember(db, actor, conversationId);
+  const readerStates = await db.privateConversationMember.findMany({ where: { conversationId }, select: { userId: true, lastReadAt: true } });
   const messages = await db.privateMessage.findMany({
     where: { conversationId },
     orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
@@ -171,6 +172,8 @@ export async function listPrivateMessages(db: PrismaClient, actor: Authenticated
       result[reaction.emoji] = value;
       return result;
     }, {}),
+    readByCount: readerStates.filter(member => member.userId !== message.senderId && member.lastReadAt && member.lastReadAt >= message.createdAt).length,
+    recipientCount: Math.max(0, readerStates.length - 1),
   }));
 }
 
