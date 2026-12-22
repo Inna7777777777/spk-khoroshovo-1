@@ -5,7 +5,7 @@ import { SESSION_COOKIE_NAME, buildSessionCookieOptions } from '@spk/auth';
 import type { PrismaClient } from '@spk/db';
 import type { AuthenticatedActor } from '../services/authorization.js';
 
-export const SESSION_TTL_SECONDS = 60 * 60 * 24 * 30;
+export const SESSION_TTL_SECONDS = 60 * 60 * 24 * 365;
 const SESSION_REFRESH_WINDOW_SECONDS = 60 * 60 * 24 * 7;
 
 export interface SessionActor extends AuthenticatedActor {
