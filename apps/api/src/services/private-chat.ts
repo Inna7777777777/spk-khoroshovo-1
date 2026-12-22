@@ -189,13 +189,13 @@ export async function listPrivateMessages(db: PrismaClient, actor: Authenticated
     sender: message.sender,
     replyTo: message.replyTo ? { id: message.replyTo.id, body: message.replyTo.body, senderName: message.replyTo.sender.fullName } : null,
     attachments: message.deletedAt ? [] : message.attachments,
-    reactions: message.reactions.reduce<Record<string, { count: number; mine: boolean }>>((result, reaction) => {
+    reactions: message.deletedAt ? {} : message.reactions.reduce<Record<string, { count: number; mine: boolean }>>((result, reaction) => {
       const value = result[reaction.emoji] ?? { count: 0, mine: false };
       value.count += 1;
       value.mine ||= reaction.userId === actor.userId;
       result[reaction.emoji] = value;
       return result;
-    }, message.deletedAt ? {} : {}),
+    }, {}),
     readByCount: readerStates.filter(member => member.userId !== message.senderId && member.lastReadAt && member.lastReadAt >= message.createdAt).length,
     recipientCount: Math.max(0, readerStates.length - 1),
   }));
