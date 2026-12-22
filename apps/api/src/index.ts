@@ -18,6 +18,14 @@ app.post('/api/webhooks/whatsapp', async (request, reply) => {
   if (result.status === 'INVALID_SIGNATURE') return reply.code(401).send(result);
   return result;
 });
+app.get('/api/messengers/whatsapp/link-status', async (request) => {
+  const link = await prisma.messengerConversationLink.findUnique({ where: { userId_channel: { userId: actor(request).userId, channel: 'whatsapp' } }, select: { consentedAt: true, revokedAt: true, initiatedByUser: true } });
+  return { linked: Boolean(link && !link.revokedAt && link.initiatedByUser), consentedAt: link?.consentedAt ?? null };
+});
+app.get('/api/max/link-status', async (request) => {
+  const link = await new PrismaMaxConversationLinkStore(prisma).findActiveVoluntaryLink(actor(request).userId);
+  return { linked: Boolean(link), consentedAt: link?.consentedAt ?? null };
+});
 app.post('/api/messengers/whatsapp/link-challenge', async (request, reply) => {
   if (process.env.WHATSAPP_BOT_ENABLED !== 'true' || !process.env.WHATSAPP_ACCESS_TOKEN?.trim()) return reply.code(503).send({ error: 'WHATSAPP_NOT_CONFIGURED' });
   try {
