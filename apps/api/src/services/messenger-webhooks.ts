@@ -124,13 +124,11 @@ export async function handleMessengerWebhook(db: PrismaClient, channel: Channel,
   try { body = object(JSON.parse(Buffer.isBuffer(rawBody) ? rawBody.toString('utf8') : rawBody)); } catch { body = null; }
   if (!body) return { status: 'IGNORED' };
   if (channel === 'max' && ['bot_started', 'bot_stopped', 'dialog_removed'].includes(String(body.update_type))) {
-    const legacySecret = process.env.MAX_WEBHOOK_SECRET;
-    process.env.MAX_WEBHOOK_SECRET = process.env.MAX_BOT_WEBHOOK_SECRET;
-    try {
-      const result = await handleMaxWebhook(db, process.env.MAX_BOT_WEBHOOK_SECRET, body);
-      if (result.status === 'PROCESSED') return { status: 'PROCESSED' };
-      return { status: result.status === 'INVALID_WEBHOOK_SECRET' ? 'INVALID_SIGNATURE' : 'IGNORED' };
-    } finally { if (legacySecret === undefined) delete process.env.MAX_WEBHOOK_SECRET; else process.env.MAX_WEBHOOK_SECRET = legacySecret; }
+    const specialEventId = String(body.update_id ?? body.event_id ?? body.message?.body?.mid ?? '');
+    if (!specialEventId || !(await claimEvent(db, channel, specialEventId))) return { status: 'DUPLICATE' };
+    const result = await handleMaxWebhook(db, process.env.MAX_BOT_WEBHOOK_SECRET, body);
+    if (result.status === 'PROCESSED') return { status: 'PROCESSED' };
+    return { status: result.status === 'INVALID_WEBHOOK_SECRET' ? 'INVALID_SIGNATURE' : 'IGNORED' };
   }
   const event = eventInfo(channel, body);
   if (!event.id) return { status: 'IGNORED' };
