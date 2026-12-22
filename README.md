@@ -80,7 +80,7 @@ pnpm --filter @spk/api export:public-data
 ## Переменные серверного окружения
 
 Минимальный набор для реального API:
-- `DATABASE_URL` — PostgreSQL 16 connection string.
+- `RUNTIME_DATABASE_URL` — production API connection string for restricted role `spk_runtime` (Compose maps it internally to Prisma `DATABASE_URL`). Legacy `DATABASE_URL` remains a temporary compatibility fallback; migrations must use a separate `MIGRATOR_DATABASE_URL` / migration secret.
 - `JWT_SECRET` — случайный секрет не короче 32 байт.
 - `APP_ORIGIN` — публичный HTTPS origin сайта.
 - `SEED_ADMIN_PHONE` и `SEED_ADMIN_PASSWORD` — первичная учётная запись; пароль не хранить в репозитории, минимум 12 символов.
@@ -165,6 +165,8 @@ API использует `DATABASE_URL` и `JWT_SECRET`; веб-приложен
 
 
 ## Runbook Timeweb migration
+
+Краткий чек-лист резервного копирования и переноса: [docs/TIMEWEB_MIGRATION.md](docs/TIMEWEB_MIGRATION.md). Полный runbook: [deploy/TIMEWEB-MIGRATION.md](deploy/TIMEWEB-MIGRATION.md). Ролевую модель PostgreSQL см. в [deploy/RUNBOOK-roles.md](deploy/RUNBOOK-roles.md).
 
 Платформа переносится как универсальный Docker Compose-стек: web, API, Caddy/nginx и PostgreSQL. Yandex Serverless и Yandex-only API для этого не требуются.
 

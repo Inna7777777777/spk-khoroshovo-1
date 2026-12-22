@@ -63,7 +63,7 @@ export const PERMISSIONS = [
   'tickets:create_own',
   'tickets:manage',
   'news:write',
-  'landing:edit_infrastructure', 'landing:edit_access_points', 'landing:edit_announcements', 'landing:edit_messengers', 'landing:edit_projects', 'landing:edit_budget', 'landing:edit_finance', 'landing:edit_revision',
+  'landing:edit_infrastructure', 'landing:edit_access_points', 'landing:edit_announcements', 'landing:edit_messengers', 'landing:edit_projects', 'landing:edit_budget', 'budget:write_actuals', 'landing:edit_finance', 'landing:edit_revision',
 ] as const;
 
 export type Permission = (typeof PERMISSIONS)[number];
@@ -140,6 +140,7 @@ export const ROLE_PERMISSIONS: Record<RoleCode, readonly Permission[]> = {
     'calendar:read',
     'chat:use',
     'calls:join',
+    'budget:write_actuals',
   ],
   AUDITOR: [
     'cabinet:auditor',

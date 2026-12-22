@@ -31,7 +31,8 @@ services:
       API_PORT: 4000
       SPK_LAT: ${SPK_LAT:-55.141700}
       SPK_LON: ${SPK_LON:-38.814400}
-      DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL to the PostgreSQL service URL in .env}
+      # Prefer the least-privileged runtime role; legacy DATABASE_URL fallback is retained until the VPS .env is rotated.
+      DATABASE_URL: ${RUNTIME_DATABASE_URL:-${DATABASE_URL:?Set RUNTIME_DATABASE_URL (legacy DATABASE_URL fallback)}}
       JWT_SECRET: ${JWT_SECRET:?Set shared JWT_SECRET in the deployment environment}
       APP_ORIGIN: ${APP_ORIGIN:?Set APP_ORIGIN in the vps GitHub Environment}
       CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:?Set CORS_ALLOWED_ORIGINS in the deployment environment}

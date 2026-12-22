@@ -81,6 +81,7 @@ configureMessengerWebhookStore(new PrismaMessengerBindingStore(prisma));
 configureMessengerRuntime(prisma, new PrismaMessengerBindingStore(prisma));
 configureAcquiringProvider(createAcquiringProvider());
 export const app = Fastify({
+  trustProxy: true,
   logger: {
     level: process.env.LOG_LEVEL ?? 'info',
     redact: {
@@ -113,17 +114,77 @@ export const app = Fastify({
         'req.query.cookie',
         'req.query.password',
         'req.query.token',
+        'req.query.secret',
         'req.query.phone',
         'req.params.cookie',
         'req.params.password',
         'req.params.token',
+        'req.params.secret',
         'req.params.phone',
+        'req.headers["x-session-token"]',
+        'req.headers["x-csrf-token"]',
       ],
       censor: '[REDACTED]',
     },
   },
   bodyLimit: 22 * 1024 * 1024,
 });
+
+// In-memory per-client throttling. Reverse proxy addresses are honored only through
+// Fastify's trustProxy setting; keep limits conservative for a single API process.
+type RateBucket = { startedAt: number; count: number; windowMs: number };
+const requestRateBuckets = new Map<string, RateBucket>();
+const RATE_WINDOWS = {
+  auth: { limit: 8, windowMs: 15 * 60 * 1000 },
+  authIp: { limit: 40, windowMs: 15 * 60 * 1000 },
+  register: { limit: 5, windowMs: 15 * 60 * 1000 },
+  registerIp: { limit: 20, windowMs: 15 * 60 * 1000 },
+  general: { limit: 240, windowMs: 60 * 1000 },
+} as const;
+function rateClass(path: string) {
+  if (/^\/api\/auth\/(?:login|mfa\/verify|mfa\/challenge)$/.test(path)) return 'auth';
+  if (/^\/api\/auth\/(?:register|verify-contact)$/.test(path)) return 'register';
+  return 'general';
+}
+app.addHook('preValidation', async (request, reply) => {
+  const path = request.url.split('?')[0] ?? '/';
+  const group = rateClass(path);
+  const body = request.body && typeof request.body === 'object' ? request.body as Record<string, unknown> : {};
+  const identity = String(group === 'auth' ? body.login ?? body.phone ?? 'unknown' : body.phone ?? body.email ?? 'unknown').trim().toLowerCase().slice(0, 160);
+  const policies = group === 'auth'
+    ? [[`auth-ip:${request.ip}`, RATE_WINDOWS.authIp], [`auth-account:${request.ip}:${identity}`, RATE_WINDOWS.auth]] as const
+    : group === 'register'
+      ? [[`register-ip:${request.ip}`, RATE_WINDOWS.registerIp], [`register-account:${request.ip}:${identity}`, RATE_WINDOWS.register]] as const
+      : [[`general:${request.ip}`, RATE_WINDOWS.general]] as const;
+  const now = Date.now();
+  for (const [key, policy] of policies) {
+    let bucket = requestRateBuckets.get(key);
+    if (!bucket || now - bucket.startedAt >= policy.windowMs) {
+      bucket = { startedAt: now, count: 0, windowMs: policy.windowMs };
+      requestRateBuckets.set(key, bucket);
+    }
+    bucket.count += 1;
+    if (bucket.count > policy.limit) {
+      const retryAfter = Math.max(1, Math.ceil((policy.windowMs - (now - bucket.startedAt)) / 1000));
+      reply.header('Retry-After', String(retryAfter));
+      return reply.code(429).send({ error: 'RATE_LIMITED', retryAfterSeconds: retryAfter });
+    }
+  }
+  if (requestRateBuckets.size > 10000) {
+    for (const [key, bucket] of requestRateBuckets) {
+      if (now - bucket.startedAt >= bucket.windowMs) requestRateBuckets.delete(key);
+    }
+  }
+});
+app.addHook('onSend', async (request, reply, payload) => {
+  reply.header('X-Content-Type-Options', 'nosniff');
+  reply.header('X-Frame-Options', 'DENY');
+  reply.header('Referrer-Policy', 'strict-origin-when-cross-origin');
+  reply.header('Permissions-Policy', 'camera=(self), microphone=(self), geolocation=()');
+  if (request.protocol === 'https') reply.header('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+  return payload;
+});
+
 app.decorateRequest('actor', null);
 app.removeContentTypeParser('application/json');
 app.addContentTypeParser('application/json', { parseAs: 'string' }, (request, raw, done) => {
@@ -1341,7 +1402,7 @@ app.post('/api/documents/upload', async (request, reply) => {
   }
   if (!canManageDocuments(current) && !auditorUpload && !selfApplicationUpload) return reply.code(403).send({ error: 'FORBIDDEN:documents_write' });
   if (selfApplicationUpload && (input.documentId || (input.ownerUserId && input.ownerUserId !== current.userId))) return reply.code(403).send({ error: 'APPLICATION_DOCUMENT_OWNER_MISMATCH' });
-  const fileName = input.fileName?.split(/[\\/]/).pop()?.trim() ?? '';
+  const fileName = input.fileName?.split(/[\/]/).pop()?.trim() ?? '';
   const ext = fileName.split('.').pop()?.toLowerCase() ?? '';
   const mimeByExt: Record<string, string> = { pdf: 'application/pdf', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', doc: 'application/msword', xls: 'application/vnd.ms-excel' };
   if (!input.title?.trim() || !fileName || !mimeByExt[ext]) return reply.code(400).send({ error: 'DOCUMENT_EXTENSION_NOT_ALLOWED' });
@@ -1835,13 +1896,41 @@ app.get('/api/public/landing',async()=>{const [stored,weather,meetings,plotsWith
  prisma.meeting.findMany({where:{startsAt:{gte:new Date()}},orderBy:{startsAt:'asc'},take:10,select:{id:true,title:true,startsAt:true,endsAt:true,form:true}}),
  prisma.plot.count({where:{OR:[{ownerUserId:{not:null}},{ownerPhone:{not:null}},{ownerFullName:{not:null}},{tenures:{some:{OR:[{validTo:null},{validTo:{gt:new Date()}}]}}}]}}),
  prisma.plot.count(),
-]);const content=Object.fromEntries(stored.map(x=>[x.section,x.content])) as Record<string,any>;if(!content.gateCameras){content.gateCameras={items:[{id:'central',label:'Центральные ворота',mode:'hls',url:safePublicHttpsUrl(process.env.CAM_CENTRAL_GATE_URL)},{id:'fire',label:'Пожарные ворота',mode:'hls',url:safePublicHttpsUrl(process.env.CAM_FIRE_GATE_URL)}]};}if(!content.contacts||!Array.isArray(content.contacts.items)||content.contacts.items.length===0)content.contacts={items:[{id:'chair',role:'Председатель правления',email:'SPK_HOROSHOVO-1@MAIL.RU'}]};
+]);const content=Object.fromEntries(stored.map(x=>[x.section,x.content])) as Record<string,any>;
+content.organization??='СПК «ХОРОШОВО-1»';
+content.legal??={fullName:'Садоводческий потребительский кооператив «ХОРОШОВО-1»',ogrn:'1167746829579',registeredAt:'05.09.2016',inn:'7720352009',kpp:'772401001',okpo:'04404906',okved:'68.32.2',cadastralArray:'50:34:0010510:677',planningOrder:'Распоряжение Минстройкомплекса МО от 13.11.2015 № П09/2075'};
+content.location??='Московская область, Коломенский округ, вблизи с. Чанки и с. Нижнее Хорошово';
+content.territoryStats??={arrayAreaHa:94.5,siteAreaHa:47.96,commonLandSqm:140022,individualLandSqm:339600,plotAreaSqm:'1 200 ± 24 м²',plannedPlots:283,ownedPlots:267,unownedPlots:16};
+content.localHelpers??={items:[{id:'snow',role:'Расчистка проездов от снега',contact:'Телефон через правление',note:'Плановая смена по ФЭО: подача техники + 4 часа работы (13 500 ₽/смена)'},{id:'guard',role:'Круглосуточная охрана (сторожка)',contact:'Контакт не опубликован',note:'2 ставки, сменный график 15/15'}]};
+if(Array.isArray(content.documents))content.documents={items:content.documents.filter((document:any)=>document?.isPublic===true)};
+else if(Array.isArray(content.documents?.items))content.documents={...content.documents,items:content.documents.items.filter((document:any)=>document?.isPublic===true)};
+if(!Array.isArray(content.documents?.items)||content.documents.items.length===0)content.documents={items:[{id:'ustav-current',title:'Устав СПК «ХОРОШОВО-1» — действующая редакция (PDF)',fileName:'ustav-spk-khoroshovo-1.pdf',path:'https://raw.githubusercontent.com/Inna7777777777/spk-khoroshovo-1/main/docs/legal/ustav-spk-khoroshovo-1.pdf',category:'legal',isPublic:true}]};
+if(!content.gateCameras){content.gateCameras={items:[{id:'central',label:'Центральные ворота',mode:'hls',url:safePublicHttpsUrl(process.env.CAM_CENTRAL_GATE_URL)},{id:'fire',label:'Пожарные ворота',mode:'hls',url:safePublicHttpsUrl(process.env.CAM_FIRE_GATE_URL)}]};}if(!content.contacts||!Array.isArray(content.contacts.items)||content.contacts.items.length===0)content.contacts={items:[{id:'chair',role:'Председатель правления',email:'spk.horoshovo-1@yandex.ru'}]};
 // The DB seed intentionally creates only the 16 UNVERIFIED placeholders. Until
 // the registry contains all 283 plots, use the published territory baseline
 // (267 with rights / 16 without) instead of reporting a misleading 0 / 283.
 const registryComplete=plotRecordsCount>=283&&plotsWithRights>=267;
 const withRights=267;
-return {content,weather,meetings,plotStats:{total:283,withRights,withoutRights:283-withRights,registryComplete,recordsInDatabase:plotRecordsCount},messengerBots:getMessengerBotPublicConfig()};});
+const budgetPeriod={membership:content.membershipBudget?.periods??{},target:content.targetBudget?.periods??{}};
+const summarizeBudget=(periods:Record<string,any>)=>Object.fromEntries(Object.entries(periods).map(([periodId,period])=>{
+ const lines=Array.isArray(period?.lines)?period.lines:[];
+ const total=(field:'planRub'|'spentRub')=>lines.length&&lines.every((line:any)=>typeof line?.[field]==='number'&&Number.isFinite(line[field]))?lines.reduce((sum:number,line:any)=>sum+line[field],0):null;
+ const published=typeof period?.published==='boolean'?period.published:lines.some((line:any)=>typeof line?.planRub==='number'&&Number.isFinite(line.planRub));
+ return [periodId,{published,planRub:total('planRub'),spentRub:total('spentRub')}];
+}));
+const budgetTotals={membership:summarizeBudget(budgetPeriod.membership),target:summarizeBudget(budgetPeriod.target)};
+const published=Object.values(budgetTotals.membership).some((item:any)=>item.published)||Object.values(budgetTotals.target).some((item:any)=>item.published);
+const sectionItems=(section:string)=>Array.isArray(content[section]?.items)?content[section].items:[];
+const publicGateCameras=sectionItems('gateCameras').filter((camera:any)=>typeof camera.url==='string'&&safePublicHttpsUrl(camera.url)===camera.url);
+return {
+ content,organization:content.organization,legal:content.legal,location:content.location,territoryStats:content.territoryStats,
+ budget:content.membershipBudget??null,targetBudget:content.targetBudget??null,budgetTotals,budgetPeriod,published,
+ announcements:sectionItems('announcements'),infrastructure:sectionItems('infrastructure'),
+ documents:sectionItems('documents').filter((document:any)=>document.isPublic===true),
+ localHelpers:sectionItems('localHelpers'),gateCameras:publicGateCameras,contacts:sectionItems('contacts'),
+ weather,meetings,plotStats:{total:283,withRights,withoutRights:283-withRights,registryComplete,recordsInDatabase:plotRecordsCount},
+ messengerBots:getMessengerBotPublicConfig()
+};});
 app.get('/api/portal/summary', async (request) => {
  const current=actor(request); requirePermission(current,'meetings:read');
  const [meetings,plotsWithRights,announcements,recordsInDatabase]=await Promise.all([
