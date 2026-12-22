@@ -79,3 +79,21 @@ sha256sum "$BACKUP_DIR/web-dist.tar.gz" "$BACKUP_DIR/database.dump" > "$BACKUP_D
 - [ ] Создана новая резервная копия уже на Timeweb и проверена возможность восстановления.
 
 Перенос не считается завершённым по одному факту успешного запуска контейнеров.
+
+## Внешнее облачное хранилище резервных копий
+
+Для backup используется отдельный файл `/opt/spk-khoroshovo-1/.env.backup` с правами `0600`; workflow создаёт его при первом запуске, извлекая `DATABASE_URL` из основного `.env`, и не перезаписывает уже заданные значения. S3-реквизиты выбираются автоматически: сначала `BACKUP_S3_*`, затем существующие `YC_S3_*` secrets и `vars.YC_BUCKET`; ручное дублирование ключей в новые secrets не требуется. Для Yandex по умолчанию используются endpoint `https://storage.yandexcloud.net` и region `ru-central1`. Все объекты резервных копий пишутся в отдельный префикс `db-backups/`, не в корень bucket со статикой. Файл также должен содержать существующие DATABASE_URL, BACKUP_AGE_RECIPIENT, BACKUP_AGE_IDENTITY и, при необходимости, BACKUP_RETENTION_DAYS; синхронизация пяти S3-параметров их не перезаписывает.
+
+| Переменная | Yandex Object Storage |
+|---|---|
+| `BACKUP_S3_ENDPOINT` | `https://storage.yandexcloud.net` |
+| `BACKUP_S3_REGION` | `ru-central1` |
+| `BACKUP_S3_BUCKET` | имя заранее созданного закрытого bucket |
+| `BACKUP_S3_ACCESS_KEY_ID` | static access key ID сервисного аккаунта |
+| `BACKUP_S3_SECRET_ACCESS_KEY` | secret access key |
+
+Сервисному аккаунту назначь минимальные права на список/чтение объектов, запись и удаление старых объектов для ротации. Не включай публичный доступ. Скрипт не передаёт `--acl`, `--sse` и параметры AWS server-side encryption: дамп шифруется локально через `age` до отправки. AWS CLI принудительно использует S3 path-style addressing, совместимый с HTTPS endpoint Yandex и bucket-именами с точками. Успешная выгрузка подтверждается повторным скачиванием и проверкой SHA-256, затем печатается `UPLOADED_TO_EXTERNAL_S3`. Loopback/local MinIO endpoint для production backup отклоняется.
+
+Через три недели при переключении на S3 Timeweb замени эти же пять параметров одновременно в GitHub Environment `vps` и `/opt/spk-khoroshovo-1/.env.backup`: endpoint, region, bucket, access key ID и secret access key — на выданные Timeweb значения. Код и расписание менять не потребуется. Сначала выполни ручной backup и дождись проверки скачивания, checksum и isolated restore; старое хранилище пока не отключай.
+
+Расписание: ежедневно в 02:30 UTC (05:30 МСК). Scheduled event запускает только job зашифрованного backup; миграции БД не запускаются.

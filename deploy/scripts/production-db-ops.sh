@@ -408,12 +408,12 @@ backup() {
   echo "ENCRYPTED_BACKUP_PREFLIGHT_START"
   # Never create a plaintext dump when encryption is not configured.
   if [[ -z "${BACKUP_AGE_RECIPIENT:-}" ]]; then
-    echo "ENCRYPTED_BACKUP_SKIPPED reason=BACKUP_AGE_RECIPIENT_not_configured; no database dump was created."
-    return 0
+    echo "ENCRYPTED_BACKUP_FAILED reason=BACKUP_AGE_RECIPIENT_not_configured; no database dump was created." >&2
+    return 1
   fi
   if [[ -z "${BACKUP_AGE_IDENTITY:-}" ]]; then
-    echo "ENCRYPTED_BACKUP_SKIPPED reason=BACKUP_AGE_IDENTITY_not_configured_for_restore_verification; no database dump was created."
-    return 0
+    echo "ENCRYPTED_BACKUP_FAILED reason=BACKUP_AGE_IDENTITY_not_configured_for_restore_verification; no database dump was created." >&2
+    return 1
   fi
   if [[ -n "${BACKUP_DATABASE_URL:-}" ]]; then DATABASE_URL="$(route_database_url "$(normalize_database_url "$BACKUP_DATABASE_URL")")"; fi
   local retention_days="${BACKUP_RETENTION_DAYS:-90}"
@@ -439,7 +439,7 @@ backup() {
     aws() {
       docker run --rm --network host \
         -e AWS_ACCESS_KEY_ID -e AWS_SECRET_ACCESS_KEY -e AWS_DEFAULT_REGION \
-        -e AWS_ENDPOINT_URL -e AWS_ENDPOINT_URL_S3 \
+        -e AWS_ENDPOINT_URL -e AWS_ENDPOINT_URL_S3 -e AWS_CONFIG_FILE \
         -v "$WORK_DIR:$WORK_DIR" -w "$WORK_DIR" \
         "${AWS_CLI_IMAGE:-public.ecr.aws/aws-cli/aws-cli:2.44.5}" "$@"
     }
@@ -469,6 +469,25 @@ backup() {
   export AWS_ACCESS_KEY_ID="$BACKUP_S3_ACCESS_KEY_ID"
   export AWS_SECRET_ACCESS_KEY="$BACKUP_S3_SECRET_ACCESS_KEY"
   export AWS_DEFAULT_REGION="$BACKUP_S3_REGION"
+  # Force path-style S3 addressing; supported by Yandex Object Storage over HTTPS.
+  export AWS_CONFIG_FILE="$WORK_DIR/aws-config"
+  printf '[default]\nregion = %s\ns3 =\n  addressing_style = path\n' "$BACKUP_S3_REGION" > "$AWS_CONFIG_FILE"
+  chmod 600 "$AWS_CONFIG_FILE"
+  python3 - "$s3_endpoint_url" <<'PY'
+import ipaddress
+import socket
+import sys
+from urllib.parse import urlsplit
+endpoint = urlsplit(sys.argv[1])
+if endpoint.scheme != "https" or not endpoint.hostname or endpoint.username or endpoint.password or endpoint.query or endpoint.fragment:
+    raise SystemExit("BACKUP_EXTERNAL_S3_REQUIRED endpoint_must_be_https_without_credentials")
+try:
+    addresses = {item[4][0] for item in socket.getaddrinfo(endpoint.hostname, endpoint.port or 443, type=socket.SOCK_STREAM)}
+except OSError:
+    raise SystemExit("BACKUP_EXTERNAL_S3_REQUIRED endpoint_dns_resolution_failed")
+if not addresses or any(not ipaddress.ip_address(address).is_global for address in addresses):
+    raise SystemExit("BACKUP_EXTERNAL_S3_REQUIRED endpoint_must_resolve_only_to_public_addresses")
+PY
   CURRENT_PHASE=backup-upload
   ensure_s3_endpoint_ready "$s3_endpoint_url"
   aws s3 cp "$encrypted" "s3://$BACKUP_S3_BUCKET/$key" --endpoint-url "$s3_endpoint_url" --only-show-errors
@@ -488,6 +507,8 @@ backup() {
   rm -f "$remote_file" "$remote_hash"
   printf '%s\n' "$encrypted" > "$WORK_DIR/latest-encrypted-backup-path"
   echo "ENCRYPTED_BACKUP_OK object=s3://$BACKUP_S3_BUCKET/$key bytes=$local_size"
+  endpoint_host="$(printf '%s' "$s3_endpoint_url" | sed -E 's#^https?://([^/:]+).*#\1#')"
+  echo "UPLOADED_TO_EXTERNAL_S3 bucket=$BACKUP_S3_BUCKET endpoint=$endpoint_host"
 
   # Retention is applied only to completed encrypted backup pairs older than the
   # configured minimum age. Recent backups are never eligible for rotation.
@@ -605,7 +626,10 @@ compare_counts() {
 case "$MODE" in
   audit) audit ;;
   snapshot) audit; snapshot_counts "$WORK_DIR/counts-before.txt"; echo "ROW_COUNT_SNAPSHOT_OK tables=$(wc -l < "$WORK_DIR/counts-before.txt" | tr -d ' ')" ;;
-  backup)
+  backup|restore_test)
+    if [[ "$MODE" == "restore_test" ]]; then
+      echo "RESTORE_TEST_REQUESTED mode=fresh_encrypted_backup_plus_isolated_restore"
+    fi
     audit
     backup
     if [[ -s "$WORK_DIR/latest-encrypted-backup-path" ]]; then
@@ -616,5 +640,5 @@ case "$MODE" in
     rm -f "$WORK_DIR"/production-*.dump.age "$WORK_DIR"/production-*.dump.age.sha256 "$WORK_DIR"/source-counts.txt "$WORK_DIR"/restore-counts.txt "$WORK_DIR"/latest-encrypted-backup-path
     ;;
   compare) compare_counts ;;
-  *) echo "Usage: $0 {audit|snapshot|backup|compare}" >&2; exit 2 ;;
+  *) echo "Usage: $0 {audit|snapshot|backup|restore_test|compare}" >&2; exit 2 ;;
 esac
