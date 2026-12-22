@@ -106,10 +106,10 @@ async function extractPdfText(buffer:ArrayBuffer):Promise<string> {
   const arrays=[...source.matchAll(/\[((?:[^\]]|\\.)*)\]\s*TJ/g)].flatMap(m=>[...m[1].matchAll(/\(((?:\\.|[^\\)])*)\)/g)].map(x=>x[1]));
   return [...literal,...arrays].join('\n').replace(/\u0000/g,'').trim();
 }
-export async function parseBulkFile(file:File,role='RESIDENT'):Promise<BulkImportResult> {
+export async function parseBulkFile(file:File,role='RESIDENT',recognize?: (file:File)=>Promise<{text:string;pagesCount:number;engine:string}>):Promise<BulkImportResult> {
   const name=file.name; const ext=name.split('.').pop()?.toLowerCase()??''; const warnings:ImportWarning[]=[]; let text=''; let sections:Record<string,unknown>={}; let document:ImportedDocument|undefined;
   if(file.size>15*1024*1024)throw new Error('Максимальный размер файла — 15 МБ.');
-  const expectedMime:Record<string,string>={csv:'text/csv',tsv:'text/tab-separated-values',json:'application/json',xlsx:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',pdf:'application/pdf',docx:'application/vnd.openxmlformats-officedocument.wordprocessingml.document'};
+  const expectedMime:Record<string,string>={csv:'text/csv',tsv:'text/tab-separated-values',json:'application/json',xlsx:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',pdf:'application/pdf',jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png',webp:'image/webp',docx:'application/vnd.openxmlformats-officedocument.wordprocessingml.document'};
   if(expectedMime[ext]&&file.type!==expectedMime[ext])throw new Error('MIME-тип файла не соответствует расширению.');
   if(!expectedMime[ext]&&!['txt','md'].includes(ext))throw new Error('Формат файла не поддерживается.');
   if(!globalThis.crypto?.subtle)throw new Error('SHA-256 недоступен в этом браузере или контексте.');
