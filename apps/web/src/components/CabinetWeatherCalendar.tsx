@@ -42,7 +42,7 @@ export default function CabinetWeatherCalendar({events=[]}:{events?:Array<Omit<E
     dataAdapter.request<any>('public/landing').catch(()=>null),
     dataAdapter.list<any>('meetings').catch(()=>[]),
    ]);
-   const publicEvents=collectPublicEvents(landing?.content??landing);
+   const publicEvents=collectPublicEvents(landing);
    const publicMeetings=(Array.isArray(landing?.meetings)?landing.meetings:[]).map((e:any,i:number)=>({id:String(e.id??'public-meeting-'+i),date:String(e.startsAt??e.date??''),title:String(e.title??'Собрание'),description:String(e.description??e.form??''),kind:'meeting' as const}));
    const privateMeetings=(Array.isArray(meetings)?meetings:[]).map((e:any,i:number)=>({id:String(e.id??'meeting-'+i),date:String(e.date??e.startsAt??''),title:String(e.title??'Событие'),description:Array.isArray(e.points)?e.points.join('; '):String(e.description??''),kind:'meeting' as const}));
    const merged=new Map<string,EventItem>();
