@@ -184,6 +184,8 @@ model RegistrationRequest {
   id              String @id @default(cuid())
   fullName        String?
   plotNumber      String
+  membershipStatus String @default("UNKNOWN")
+  plotRelation    String @default("UNKNOWN")
   phone           String
   email           String
   passwordHash    String
