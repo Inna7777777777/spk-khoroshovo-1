@@ -1,53 +1,4 @@
-imp\n
-app.post('/api/webhooks/max', async (request, reply) => {
-  const raw = (request as FastifyRequest & { rawBody?: string }).rawBody ?? JSON.stringify(request.body ?? {});
-  const result = await handleMessengerWebhook(prisma, 'max', request.headers, raw);
-  if (result.status === 'NOT_CONFIGURED') return reply.code(503).send(result);
-  if (result.status === 'INVALID_SIGNATURE') return reply.code(401).send(result);
-  return result;
-});
-app.get('/api/webhooks/whatsapp', async (request, reply) => {
-  const query = request.query as Record<string, string | undefined>;
-  if (!verifyWhatsAppSubscription(query['hub.mode'], query['hub.verify_token'])) return reply.code(403).send('Forbidden');
-  return reply.type('text/plain').send(query['hub.challenge'] ?? '');
-});
-app.post('/api/webhooks/whatsapp', async (request, reply) => {
-  const raw = (request as FastifyRequest & { rawBody?: string }).rawBody ?? JSON.stringify(request.body ?? {});
-  const result = await handleMessengerWebhook(prisma, 'whatsapp', request.headers, raw);
-  if (result.status === 'NOT_CONFIGURED') return reply.code(503).send(result);
-  if (result.status === 'INVALID_SIGNATURE') return reply.code(401).send(result);
-  return result;
-});
-app.get('/api/messengers/whatsapp/link-status', async (request) => {
-  const link = await prisma.messengerConversationLink.findUnique({ where: { userId_channel: { userId: actor(request).userId, channel: 'whatsapp' } }, select: { consentedAt: true, revokedAt: true, initiatedByUser: true } });
-  return { linked: Boolean(link && !link.revokedAt && link.initiatedByUser), consentedAt: link?.consentedAt ?? null };
-});
-app.get('/api/max/link-status', async (request) => {
-  const link = await new PrismaMaxConversationLinkStore(prisma).findActiveVoluntaryLink(actor(request).userId);
-  return { linked: Boolean(link), consentedAt: link?.consentedAt ?? null };
-});
-app.post('/api/messengers/whatsapp/link-challenge', async (request, reply) => {
-  if (process.env.WHATSAPP_BOT_ENABLED !== 'true' || !process.env.WHATSAPP_ACCESS_TOKEN?.trim()) return reply.code(503).send({ error: 'WHATSAPP_NOT_CONFIGURED' });
-  try {
-    const result = await new PrismaMessengerBindingStore(prisma).createChallenge(actor(request).userId, 'whatsapp');
-    return { status: 'CHALLENGE_CREATED', ...result };
-  } catch { return reply.code(500).send({ error: 'MESSENGER_BINDING_FAILED' }); }
-});
-app.post('/api/messengers/whatsapp/unlink', async (request, reply) => {
-  try { return await new PrismaMessengerBindingStore(prisma).revoke(actor(request).userId, 'whatsapp'); }
-  catch { return reply.code(500).send({ error: 'MESSENGER_UNLINK_FAILED' }); }
-});
-app.post('/api/max/unlink', async (request, reply) => {
-  const userId = actor(request).userId;
-  try {
-    const link = await new PrismaMaxConversationLinkStore(prisma).findActiveVoluntaryLink(userId);
-    if (!link) return { revoked: false };
-    const result = await new PrismaMaxConversationLinkStore(prisma).revokeByMaxIdentity({ chatId: link.chatId, maxUserId: link.maxUserId, revokedAt: new Date() });
-    if (result) await appendAuditLog(prisma, { actorId: userId, action: 'MAX_ACCOUNT_LINK_REVOKED', entity: 'User', entityId: userId, meta: { source: 'personal_cabinet' } });
-    return { revoked: Boolean(result) };
-  } catch { return reply.code(500).send({ error: 'MAX_UNLINK_FAILED' }); }
-});
-ort Fastify, { type FastifyReply, type FastifyRequest } from 'fastify';
+import Fastify, { type FastifyReply, type FastifyRequest } from 'fastify';
 import { pdnOperatorConfig, pdnConsentPurposes, pdnOperatorConfigured } from './services/pdn-operator-config.js';
 import { createHash, createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
 import { buildDocumentStoragePath, createReadPresignedUrl, readStoredDocument, removeStoredDocument, storageDriver, writeStoredDocument } from './services/document-storage.js';
@@ -1007,6 +958,55 @@ app.post('/api/integrations/max/webhook', async (request, reply) => {
   return result;
 });
 
+
+app.post('/api/webhooks/max', async (request, reply) => {
+  const raw = (request as FastifyRequest & { rawBody?: string }).rawBody ?? JSON.stringify(request.body ?? {});
+  const result = await handleMessengerWebhook(prisma, 'max', request.headers, raw);
+  if (result.status === 'NOT_CONFIGURED') return reply.code(503).send(result);
+  if (result.status === 'INVALID_SIGNATURE') return reply.code(401).send(result);
+  return result;
+});
+app.get('/api/webhooks/whatsapp', async (request, reply) => {
+  const query = request.query as Record<string, string | undefined>;
+  if (!verifyWhatsAppSubscription(query['hub.mode'], query['hub.verify_token'])) return reply.code(403).send('Forbidden');
+  return reply.type('text/plain').send(query['hub.challenge'] ?? '');
+});
+app.post('/api/webhooks/whatsapp', async (request, reply) => {
+  const raw = (request as FastifyRequest & { rawBody?: string }).rawBody ?? JSON.stringify(request.body ?? {});
+  const result = await handleMessengerWebhook(prisma, 'whatsapp', request.headers, raw);
+  if (result.status === 'NOT_CONFIGURED') return reply.code(503).send(result);
+  if (result.status === 'INVALID_SIGNATURE') return reply.code(401).send(result);
+  return result;
+});
+app.get('/api/messengers/whatsapp/link-status', async (request) => {
+  const link = await prisma.messengerConversationLink.findUnique({ where: { userId_channel: { userId: actor(request).userId, channel: 'whatsapp' } }, select: { consentedAt: true, revokedAt: true, initiatedByUser: true } });
+  return { linked: Boolean(link && !link.revokedAt && link.initiatedByUser), consentedAt: link?.consentedAt ?? null };
+});
+app.get('/api/max/link-status', async (request) => {
+  const link = await new PrismaMaxConversationLinkStore(prisma).findActiveVoluntaryLink(actor(request).userId);
+  return { linked: Boolean(link), consentedAt: link?.consentedAt ?? null };
+});
+app.post('/api/messengers/whatsapp/link-challenge', async (request, reply) => {
+  if (process.env.WHATSAPP_BOT_ENABLED !== 'true' || !process.env.WHATSAPP_ACCESS_TOKEN?.trim()) return reply.code(503).send({ error: 'WHATSAPP_NOT_CONFIGURED' });
+  try {
+    const result = await new PrismaMessengerBindingStore(prisma).createChallenge(actor(request).userId, 'whatsapp');
+    return { status: 'CHALLENGE_CREATED', ...result };
+  } catch { return reply.code(500).send({ error: 'MESSENGER_BINDING_FAILED' }); }
+});
+app.post('/api/messengers/whatsapp/unlink', async (request, reply) => {
+  try { return await new PrismaMessengerBindingStore(prisma).revoke(actor(request).userId, 'whatsapp'); }
+  catch { return reply.code(500).send({ error: 'MESSENGER_UNLINK_FAILED' }); }
+});
+app.post('/api/max/unlink', async (request, reply) => {
+  const userId = actor(request).userId;
+  try {
+    const link = await new PrismaMaxConversationLinkStore(prisma).findActiveVoluntaryLink(userId);
+    if (!link) return { revoked: false };
+    const result = await new PrismaMaxConversationLinkStore(prisma).revokeByMaxIdentity({ chatId: link.chatId, maxUserId: link.maxUserId, revokedAt: new Date() });
+    if (result) await appendAuditLog(prisma, { actorId: userId, action: 'MAX_ACCOUNT_LINK_REVOKED', entity: 'User', entityId: userId, meta: { source: 'personal_cabinet' } });
+    return { revoked: Boolean(result) };
+  } catch { return reply.code(500).send({ error: 'MAX_UNLINK_FAILED' }); }
+});
 app.post('/api/max/link-challenge', async (request, reply) => {
   try {
     return await createMaxBindingChallenge(prisma, actor(request).userId);
