@@ -1179,10 +1179,9 @@ async function documentAccessWhere(current: ReturnType<typeof actor>): Promise<R
   };
   return {
     AND: [
-      { workflowStatus: { in: PUBLIC_DOCUMENT_STATUSES } },
       {
         OR: [
-          { AND: [{ category: { notIn: PERSONAL_DOCUMENT_CATEGORIES } }, { visibleRoles: { has: 'GARDENER_MEMBER' } }] },
+          { AND: [{ workflowStatus: { in: PUBLIC_DOCUMENT_STATUSES } }, { category: { notIn: PERSONAL_DOCUMENT_CATEGORIES } }, { visibleRoles: { has: 'GARDENER_MEMBER' } }] },
           ownPrivate,
         ],
       },
