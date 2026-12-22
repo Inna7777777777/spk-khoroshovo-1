@@ -166,6 +166,8 @@ API использует `DATABASE_URL` и `JWT_SECRET`; веб-приложен
 
 ## Runbook Timeweb migration
 
+Краткий чек-лист резервного копирования и переноса: [docs/TIMEWEB_MIGRATION.md](docs/TIMEWEB_MIGRATION.md). Полный runbook: [deploy/TIMEWEB-MIGRATION.md](deploy/TIMEWEB-MIGRATION.md). Ролевую модель PostgreSQL см. в [deploy/RUNBOOK-roles.md](deploy/RUNBOOK-roles.md).
+
 Платформа переносится как универсальный Docker Compose-стек: web, API, Caddy/nginx и PostgreSQL. Yandex Serverless и Yandex-only API для этого не требуются.
 
 ### Подготовка нового VPS
