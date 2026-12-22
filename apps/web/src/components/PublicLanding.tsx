@@ -329,7 +329,7 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
   const [meetings, setMeetings] = useState<PublicMeeting[]>(initialData?.meetings ?? []);
   const [plotStats, setPlotStats] = useState<LoadedPublicData['plotStats']>(initialData?.plotStats ?? null);
   const [budgetMode, setBudgetMode] = useState<'membership' | 'target'>('membership');
-  const [budgetPeriodId, setBudgetPeriodId] = useState<BudgetPeriodId>('2025-2026');
+  const [budgetPeriodId, setBudgetPeriodId] = useState<BudgetPeriodId>('2026-2027');
   const [budgetQuery, setBudgetQuery] = useState('');
   const [budgetSort, setBudgetSort] = useState<'label' | 'plan'>('label');
   const [selectedPoint, setSelectedPoint] = useState(-1);
@@ -481,7 +481,8 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
   const savedBudgetPeriod = content?.budgetPeriods?.[budgetPeriodId];
   const budgetLines = (budgetMode === 'membership' ? savedBudgetPeriod?.membership?.lines : savedBudgetPeriod?.target?.lines) ?? [];
   const displayedBudgetLines = useMemo(() => budgetLines.filter(item => (item.label + ' ' + (item.note ?? '')).toLocaleLowerCase('ru-RU').includes(budgetQuery.trim().toLocaleLowerCase('ru-RU'))).sort((a,b) => budgetSort === 'label' ? a.label.localeCompare(b.label,'ru') : (b.planRub ?? -1) - (a.planRub ?? -1)), [budgetLines,budgetQuery,budgetSort]);
-  const budgetPeriodTotal = budgetLines.length ? budgetLines.reduce((sum,line)=>sum+(Number(line.planRub)||0),0) : null;
+  const hasPublishedPlanAmounts = budgetLines.some(line => typeof line.planRub === 'number' && Number.isFinite(line.planRub));
+  const budgetPeriodTotal = hasPublishedPlanAmounts ? budgetLines.reduce((sum,line)=>sum+(typeof line.planRub === 'number' && Number.isFinite(line.planRub) ? line.planRub : 0),0) : null;
   const budgetYearTotal = budgetPeriodTotal === null ? null : budgetPeriodId === '2026-2027' ? budgetPeriodTotal * 12 / 17 : budgetPeriodTotal;
   const exportBudget = (format: 'csv' | 'json') => {
     const title = budgetMode === 'membership' ? 'Смета по членским взносам' : 'Смета по целевым взносам';
