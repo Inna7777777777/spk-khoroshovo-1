@@ -46,7 +46,7 @@ body { margin: 0; min-width: 320px; background: #F7F4EF; }
 
 /* Public landing: Приокское Хорошово. Все правила изолированы от кабинетов. */
 
-html[data-contrast="high"] { --color-paper:#fff; --color-turquoise-100:#e6ece7; --color-ink:#0B3B45; --color-muted:#0B3B45; --color-line:#0B3B45; font-size:112.5%; }
+html[data-contrast="high"] { --color-paper:#fff; --color-turquoise-100:#E1F8FA; --color-ink:#0B3B45; --color-muted:#0B3B45; --color-line:#0B3B45; font-size:112.5%; }
 .tabular-nums { font-variant-numeric: tabular-nums; }
 body { background: var(--color-paper); }
 .public-landing { min-height:100vh; background:var(--color-paper); color:var(--color-ink); font-family:'Manrope',Inter,system-ui,sans-serif; }
@@ -110,7 +110,7 @@ body { background: var(--color-paper); }
 .public-card-footer { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px; padding-top:14px; }
 .public-place-card { padding:10px 4px; }.public-place-card>.ant-card-body>.anticon { color:var(--color-clay); font-size:23px; }.public-place-card h4.ant-typography { color:var(--color-turquoise-deep); margin:12px 0 6px; }.public-place-card .ant-typography { color:var(--color-muted); }
 .public-help { max-width:1184px; margin:44px auto 0; padding:38px; display:grid; grid-template-columns:1.1fr .9fr; gap:38px; align-items:center; border-radius:24px; background:var(--color-turquoise-deep); color:#fff; }
-.public-help h2.ant-typography { color:#fff; }.public-help .ant-typography { color:#e0e8e1; }.public-help .public-eyebrow { color:#F5E6C8; }
+.public-help h2.ant-typography { color:#fff; }.public-help .ant-typography { color:#E1F8FA; }.public-help .public-eyebrow { color:#F5E6C8; }
 .public-help-action { display:flex; flex-direction:column; align-items:flex-start; gap:12px; }.public-channel-label { font-size:13px; font-weight:700; color:#fff; }.public-channel-switch { display:flex; flex-wrap:wrap; gap:7px; }.public-help .ant-btn-default { color:var(--color-turquoise-deep); border:0; }.public-help .ant-typography-secondary { color:#E6F7F8; font-size:12px; }
 .public-footer { max-width:1240px; margin:auto; padding:30px 28px; display:flex; align-items:center; justify-content:space-between; gap:12px; color:var(--color-muted); font-size:12px; }
 @media (max-width:800px) { .public-topbar { align-items:flex-start; flex-direction:column; padding:16px 18px; }.public-topbar>div { width:100%; }.public-hero { grid-template-columns:1fr; padding:38px 18px 44px; gap:24px; }.public-hero-art { min-height:280px; }.public-section { padding:26px 18px; }.public-section-heading { align-items:flex-start; flex-direction:column; }.public-help { margin:26px 18px 0; padding:26px 20px; grid-template-columns:1fr; gap:22px; }.public-footer { padding:24px 18px; flex-wrap:wrap; } }
@@ -127,7 +127,7 @@ html[data-contrast="high"] .public-info-card,html[data-contrast="high"] .public-
 .public-budget-line .ant-progress { margin:4px 0 0; }
 .public-helper-list { display:grid; gap:10px; margin-top:16px; }
 .public-helper { display:grid; gap:3px; padding:12px 14px; border:1px solid rgba(255,255,255,.28); border-radius:12px; color:#fff; }
-.public-helper span,.public-helper small { color:#e0e8e1; }
+.public-helper span,.public-helper small { color:#E1F8FA; }
 
 /* Bento refresh for the public landing; private cabinet styles remain untouched. */
 .public-landing { background:var(--color-paper); }
@@ -256,7 +256,7 @@ html[data-contrast="high"] .territory-plan-image-button, html[data-contrast="hig
 }
 .public-bento-sun,.public-weather-card { background:linear-gradient(160deg,#FFFDF7 0%,var(--color-sun) 100%); }
 .public-bento-meadow,.public-announcements-card { background:linear-gradient(160deg,#fff 0%,var(--color-turquoise-100) 100%); }
-.public-budget-card { background:linear-gradient(160deg,#fff 0%,#F7FCF7 100%); }
+.public-budget-card { background:linear-gradient(160deg,#fff 0%,#F4FCFD 100%); }
 .public-budget-line-heading,.public-place-card h4.ant-typography,.public-weather-main strong { color:var(--color-turquoise-deep); }
 .public-budget-values b { color:var(--color-ink); font-variant-numeric:tabular-nums; }
 .public-progress-track { height:12px; border-radius:999px; background:#EFE9D8; overflow:hidden; }
@@ -790,7 +790,7 @@ html[data-contrast="high"] body,html[data-contrast="high"] .public-landing,html[
   min-width: min(100%, 280px);
   max-width: 100%;
   padding: 10px 12px;
-  border: 1px solid var(--border-color, #d8ded8);
+  border: 1px solid var(--border-color, #CFF5F8);
   border-radius: 10px;
   background: var(--surface, #fff);
   color: inherit;
@@ -1296,7 +1296,7 @@ html[data-contrast="high"] .portal-header,html[data-contrast="high"] .local-cabi
 .public-messenger-card .ant-card-body .ant-typography { color:#263f43!important;opacity:1!important; }
 .public-messenger-card .ant-btn-primary { margin-top:auto; }
 .messenger-max { border-top:4px solid #0B3B45!important;background:linear-gradient(145deg,#fff 0%,#e8f8f7 100%)!important; }
-.messenger-whatsapp { border-top:4px solid #0B3B45!important;background:linear-gradient(145deg,#fff 0%,#edf8ef 100%)!important; }
+.messenger-whatsapp { border-top:4px solid #0B3B45!important;background:linear-gradient(145deg,#fff 0%,#E1F8FA 100%)!important; }
 .messenger-vk { border-top:4px solid #2876c7!important;background:linear-gradient(145deg,#fff 0%,#edf4ff 100%)!important; }
 .messenger-telegram { border-top:4px solid #279bd7!important;background:linear-gradient(145deg,#fff 0%,#edf8ff 100%)!important; }
 .public-bot-card { min-height:126px;border-top:4px solid #B8832A!important; }
@@ -1364,7 +1364,7 @@ html[data-contrast="high"] .external-music-iframe { border:2px solid #0B3B45; }
 .public-landing {
   --pub-paper:#F8F6EF; --pub-card:#FFFFFF; --pub-teal:#0B3B45; --pub-teal:#0B3B45;
   --pub-teal-bright:#0B3B45; --pub-teal:#0B3B45; --pub-indigo:#4D5BA6; --pub-sand:#F1E7D2;
-  --pub-ink:#0B3B45; --pub-muted:#0B3B45; --pub-border:#E2E6DE;
+  --pub-ink:#0B3B45; --pub-muted:#0B3B45; --pub-border:#FDF6E7;
   --pub-shadow:0 14px 40px rgba(10,61,66,.08); --pub-shadow-hover:0 22px 52px rgba(10,61,66,.15);
   background:var(--pub-paper)!important; color:var(--pub-ink)!important; overflow:clip;
 }
@@ -1421,23 +1421,23 @@ html[data-contrast="high"] .external-music-iframe { border:2px solid #0B3B45; }
 .public-eyebrow { color:var(--pub-teal)!important;font-size:11px;letter-spacing:.16em;font-weight:850; }
 .public-info-card,.public-weather-card,.public-budget-card,.territory-map-card,.public-demo-card,.public-nature-panel,
 .public-landing .ant-card { border:1px solid var(--pub-border)!important;border-radius:22px!important;background:var(--pub-card)!important;box-shadow:var(--pub-shadow)!important; }
-.public-landing .ant-card-head { border-bottom:1px solid #EDF0EA!important;background:transparent!important; }
+.public-landing .ant-card-head { border-bottom:1px solid #F4FCFD!important;background:transparent!important; }
 .public-landing .ant-card-head-title { color:var(--pub-teal)!important;font-weight:850; }
 .public-landing .ant-card-body { color:var(--pub-ink); }
 .public-landing .ant-btn { transition:transform .2s ease,box-shadow .2s ease,background .2s ease; }
 .public-landing .ant-btn-primary:not(.public-cta-primary) { background:var(--pub-teal)!important;border-color:var(--pub-teal)!important; }
 .public-landing .ant-btn-primary:not(.public-cta-primary):hover { background:var(--pub-teal)!important;border-color:var(--pub-teal)!important;transform:translateY(-1px); }
-.public-landing .ant-btn-default { border-color:#D5DED5;color:var(--pub-teal); }
+.public-landing .ant-btn-default { border-color:#CFF5F8;color:var(--pub-teal); }
 .public-landing .ant-btn-default:hover { color:var(--pub-teal);border-color:var(--pub-teal); }
-.public-status-row { padding:16px 0!important;border-bottom:1px solid #EDF0EA!important; }
+.public-status-row { padding:16px 0!important;border-bottom:1px solid #F4FCFD!important; }
 .public-status-row strong { color:var(--pub-teal); }
 .public-status-row p { color:var(--pub-muted);line-height:1.65; }
-.public-evidence-label { display:inline-flex;max-width:100%;padding:6px 10px;border-radius:999px;background:#EEF4F0;color:#0B3B45;font-size:11px;font-weight:750;line-height:1.4; }
+.public-evidence-label { display:inline-flex;max-width:100%;padding:6px 10px;border-radius:999px;background:#F4FCFD;color:#0B3B45;font-size:11px;font-weight:750;line-height:1.4; }
 .public-source-note { color:var(--pub-muted)!important;font-size:12px;line-height:1.7; }
 .public-weather-main strong { color:var(--pub-teal)!important; }
 .public-budget-card { padding:clamp(10px,2vw,22px)!important; }
 .budget-total-panel { background:linear-gradient(125deg,#0B3B45,#0B3B45 65%,#0B3B45)!important;border-radius:22px!important; }
-.budget-accounting-details { margin-top:26px;border:1px solid var(--pub-border);border-radius:16px;background:#FBFCFA; }
+.budget-accounting-details { margin-top:26px;border:1px solid var(--pub-border);border-radius:16px;background:#F4FCFD; }
 .budget-accounting-details>summary { padding:15px 18px;color:var(--pub-teal);font-weight:800;cursor:pointer; }
 .budget-accounting-details[open] { padding:0 16px 16px; }
 .budget-accounting-details[open]>summary { margin:0 -16px 16px;border-bottom:1px solid var(--pub-border); }
@@ -1447,11 +1447,11 @@ html[data-contrast="high"] .external-music-iframe { border:2px solid #0B3B45; }
 .territory-map-card { padding:clamp(10px,2vw,22px)!important; }
 .territory-point { border-color:var(--pub-border)!important;border-radius:16px!important;transition:transform .18s ease,border-color .18s ease,background .18s ease; }
 .territory-point:hover { transform:translateY(-2px);border-color:#0B3B45!important; }
-.territory-point.is-active { background:#EAF5EE!important;border-color:var(--pub-teal)!important;box-shadow:inset 3px 0 var(--pub-teal); }
+.territory-point.is-active { background:#E1F8FA!important;border-color:var(--pub-teal)!important;box-shadow:inset 3px 0 var(--pub-teal); }
 .territory-point-number { background:var(--pub-teal)!important; }
 .territory-point.is-active .territory-point-number { background:var(--pub-indigo)!important; }
-.public-osm-territory { margin-top:22px;padding:16px;border-radius:18px;background:#F1F6F3;border:1px solid #E6F7F8; }
-.public-osm-territory iframe { display:block;width:100%;min-height:300px;border:0;border-radius:13px;background:#E9EFEB; }
+.public-osm-territory { margin-top:22px;padding:16px;border-radius:18px;background:#F4FCFD;border:1px solid #E6F7F8; }
+.public-osm-territory iframe { display:block;width:100%;min-height:300px;border:0;border-radius:13px;background:#E1F8FA; }
 .public-help { max-width:1240px!important;margin:36px auto!important;padding:clamp(24px,4vw,52px)!important;border-radius:30px!important;background:linear-gradient(125deg,#0B3B45,#0B3B45 65%,#0B3B45)!important;box-shadow:0 24px 55px rgba(10,61,66,.18); }
 .public-help h2.ant-typography { color:#fff!important; }.public-help .ant-typography { color:rgba(255,255,255,.86)!important; }
 .public-help .public-eyebrow { color:#F5D79A!important; }
@@ -1697,7 +1697,7 @@ html,body { background:var(--spk-pearl); color:var(--spk-ink); }
 /* Contacts: role hierarchy and distinct phone / email semantics. */
 .public-contact-grid { row-gap:16px!important; }
 .public-landing .public-contact-card { overflow:hidden;border:1px solid #D8EAE7!important;border-radius:18px!important;background:var(--spk-gradient-card)!important; }
-.public-landing .public-contact-card .ant-card-head { padding:0 18px;border-bottom:1px solid #E5EDE8; }
+.public-landing .public-contact-card .ant-card-head { padding:0 18px;border-bottom:1px solid #E1F8FA; }
 .public-landing .public-contact-card .ant-card-head-title { padding:16px 0;white-space:normal; }
 .contact-role-badge { display:inline-flex;align-items:center;min-height:30px;padding:5px 11px;border-radius:999px;font-size:13px;font-weight:850; }
 .contact-role-chair { color:var(--spk-turquoise-deep);background:var(--spk-turquoise-soft);border-left:4px solid var(--spk-turquoise); }
@@ -1732,7 +1732,7 @@ html,body { background:var(--spk-pearl); color:var(--spk-ink); }
 .channel-icon-telegram { background:#E2F5FF; }
 .public-landing .public-bot-card { min-height:148px; }
 .public-landing .public-bot-status,.public-landing .messenger-pending {
-  display:inline-flex;align-items:center;padding:7px 11px;border-radius:999px;background:#F1F4F2;color:#0B3B45!important;
+  display:inline-flex;align-items:center;padding:7px 11px;border-radius:999px;background:#F4FCFD;color:#0B3B45!important;
   font-size:12px;font-weight:650;opacity:1!important;
 }
 
@@ -2935,7 +2935,7 @@ body{color:#0B3B45;background:#F7F4EF}
 #root .ant-table-wrapper{max-width:100%;overflow-x:auto;overscroll-behavior-x:contain}
 #root .ant-table{min-width:560px}
 #root .ant-table-thead>tr>th{background:#E7F6F4!important;color:#0B3B45!important;border-bottom-color:#C8DDD9!important}
-#root .ant-table-tbody>tr>td{color:#0B3B45;border-bottom-color:#E2ECE9}
+#root .ant-table-tbody>tr>td{color:#0B3B45;border-bottom-color:#CFF5F8}
 #root .ant-form-item-label>label,#root .ant-descriptions-item-label{color:#80571F;font-weight:750}
 #root .ant-alert{border-radius:12px}
 #root :where(button,[role="button"],a,.ant-select-selector,.ant-input,.ant-checkbox-wrapper,.ant-radio-wrapper){touch-action:manipulation}
@@ -4966,7 +4966,7 @@ html[data-large-text="true"] #root .portal-mobile-nav .is-active * {
 #root .community-guest-captcha { display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:8px 0; }
 #root .community-guest-captcha .ant-input { max-width:110px; }
 #root .community-guest-chat .community-chat-feed { border-radius:16px;background:linear-gradient(180deg,#F4FAF9 0%,#F9F6EE 100%);padding:16px; }
-#root .community-guest-chat .community-composer { position:relative;border:1px solid #D9E9E6;border-radius:18px;padding:12px;background:linear-gradient(145deg,#FFFFFF 0%,#F5FAF8 100%); }
+#root .community-guest-chat .community-composer { position:relative;border:1px solid #D9E9E6;border-radius:18px;padding:12px;background:linear-gradient(145deg,#FFFFFF 0%,#F4FCFD 100%); }
 #root .community-guest-chat .community-composer textarea { border-radius:14px; }
 #root .community-shell .ant-tabs-tab { font-weight:700; }
 #root .community-shell .ant-tabs-tab-active .ant-tabs-tab-btn { color:var(--spk-turquoise-deep)!important; }
@@ -5426,7 +5426,7 @@ html[data-contrast="high"] #root .public-place-card { border-width:2px!important
 .community-private-contacts>strong { color:var(--spk-turquoise-deep);font-size:12px; }
 .community-private-contact { display:flex;justify-content:space-between;align-items:center;gap:8px;min-width:0; }
 .community-private-contact .ant-checkbox-wrapper { min-width:0;overflow-wrap:anywhere; }
-.community-private-create-group { display:grid;gap:8px;padding-top:8px;border-top:1px solid #E4ECE9; }
+.community-private-create-group { display:grid;gap:8px;padding-top:8px;border-top:1px solid #CFF5F8; }
 .community-private-conversation-list { display:grid;gap:6px;max-height:470px;overflow:auto; }
 .community-private-conversation { display:grid;gap:5px;width:100%;padding:11px 12px;border:1px solid transparent;border-radius:12px;background:transparent;color:var(--spk-ink);text-align:left;cursor:pointer; }
 .community-private-conversation:hover,.community-private-conversation.is-active { border-color:#B8DDDA;background:#E7F5F4; }
@@ -5435,12 +5435,12 @@ html[data-contrast="high"] #root .public-place-card { border-width:2px!important
 .community-private-conversation>span:nth-child(2) { display:-webkit-box;overflow:hidden;-webkit-line-clamp:2;-webkit-box-orient:vertical;color:#587174;font-size:12px; }
 .community-private-conversation time { color:#7A9090;font-size:10px; }
 .community-private-thread { display:grid;grid-template-rows:auto minmax(250px,1fr) auto;gap:12px;min-width:0;padding:16px; }
-.community-private-thread-header { display:flex;align-items:center;justify-content:space-between;gap:12px;padding-bottom:12px;border-bottom:1px solid #E0EBE8; }
+.community-private-thread-header { display:flex;align-items:center;justify-content:space-between;gap:12px;padding-bottom:12px;border-bottom:1px solid #CFF5F8; }
 .community-private-thread-header>div { display:grid;gap:4px;min-width:0; }
 .community-private-thread-header strong { color:var(--spk-ink);font-size:15px;font-weight:850;overflow-wrap:anywhere; }
 .community-private-thread-header span { color:var(--spk-muted);font-size:11px; }
 .community-private-messages { display:flex;flex-direction:column;align-items:stretch;gap:10px;max-height:470px;min-height:250px;overflow:auto;padding:4px 2px; }
-.community-private-message { display:grid;gap:6px;max-width:min(86%,620px);padding:10px 12px;border:1px solid #E0EBE8;border-radius:14px;background:#F8FBFA;overflow-wrap:anywhere; }
+.community-private-message { display:grid;gap:6px;max-width:min(86%,620px);padding:10px 12px;border:1px solid #CFF5F8;border-radius:14px;background:#F4FCFD;overflow-wrap:anywhere; }
 .community-private-message.is-own { align-self:flex-end;border-color:#B7DEDA;background:#E7F5F4; }
 .community-private-message.is-other { align-self:flex-start; }
 .community-private-message-meta { display:flex;justify-content:space-between;align-items:center;gap:12px;color:var(--spk-ink);font-size:11px; }
@@ -5449,7 +5449,7 @@ html[data-contrast="high"] #root .public-place-card { border-width:2px!important
 .community-private-reply-preview { padding:6px 8px;border-left:3px solid var(--spk-ochre);border-radius:4px;background:#FBF3E4;color:#745018;font-size:11px; }
 .community-private-attachment { justify-self:start;padding:6px 9px;border:1px solid #B8D8D4;border-radius:8px;background:#fff;color:var(--spk-link);font-size:12px;text-align:left;overflow-wrap:anywhere; }
 .community-private-reaction-tools { gap:2px!important; }
-.community-private-composer { display:grid;gap:8px;padding-top:12px;border-top:1px solid #E0EBE8; }
+.community-private-composer { display:grid;gap:8px;padding-top:12px;border-top:1px solid #CFF5F8; }
 .community-private-file-row { display:flex;align-items:center;gap:8px;flex-wrap:wrap;color:var(--spk-muted);font-size:12px; }
 @media(max-width:760px) {
  .community-private-layout { grid-template-columns:minmax(0,1fr); }
@@ -5485,7 +5485,7 @@ html, body { color:var(--spk-ink); }
 body, .portal-shell, .portal-content {
   background:radial-gradient(ellipse at 8% 4%, rgba(61,184,192,.12), transparent 42%),
              radial-gradient(ellipse at 92% 10%, rgba(224,184,92,.10), transparent 38%),
-             #F7F8F4 !important;
+             #FDF6E7 !important;
 }
 .portal-shell .ant-layout-sider,
 .portal-shell .ant-menu-dark,
@@ -5503,7 +5503,7 @@ body, .portal-shell, .portal-content {
 }
 .portal-content { background:transparent !important; }
 .public-landing {
-  --pub-paper:#F7F8F4;
+  --pub-paper:#FDF6E7;
   --pub-card:#FFFFFF;
   --pub-pine:#0B3B45;
   --pub-pine-2:#0B3B45;
