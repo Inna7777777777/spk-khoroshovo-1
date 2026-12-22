@@ -24,6 +24,7 @@ import { createAppeal, listMyAppeals, listAppealsInbox, getAppeal, replyToAppeal
 import { createPaymentReceipt, confirmManualPayment, applyAcquiringWebhook, importRshb1CClientBankExchange, configureAcquiringProvider } from './services/receipts.js';
 import { createAcquiringProvider } from './services/acquiring/index.js';
 import { createVotingReceipt } from './services/voting-receipts.js';
+import { mfaStatus, beginMfaSetup, confirmMfaSetup, disableMfa, createMfaLoginChallenge, verifyMfaLoginChallenge } from './services/mfa.js';
 import { queueMeetingAgendaNotice, generateMeetingProtocolDraft, deliverAgendaNotice, type AgendaNoticeQueue } from './services/meeting-docs.js';
 import { handleMaxWebhook, createMaxBindingChallenge, configureMaxConversationLinkStore } from './services/max-notifier.js';
 import { getPublicMessengerBotConfig } from './services/messengers.js';
@@ -177,7 +178,7 @@ app.addHook('onRequest', async (request, reply) => {
   }
 });
 
-const publicPaths = new Set(['/api/public/landing','/api/weather','/api/forum/topics','/api/public/guest-chat/messages','/api/health','/api/ready','/health', '/ready', '/api/auth/login', '/api/auth/register', '/api/auth/verify-contact', '/api/auth/captcha', '/api/auth/logout', '/api/auth/esia/status', '/api/auth/esia/start', '/api/auth/esia/callback', '/api/integrations/max/webhook', '/api/payments/mock/checkout', '/api/payments/mock/complete', '/api/payments/provider/webhook']);
+const publicPaths = new Set(['/api/public/landing','/api/weather','/api/forum/topics','/api/public/guest-chat/messages','/api/health','/api/ready','/health', '/ready', '/api/auth/login', '/api/auth/mfa/verify', '/api/auth/register', '/api/auth/verify-contact', '/api/auth/captcha', '/api/auth/logout', '/api/auth/esia/status', '/api/auth/esia/start', '/api/auth/esia/callback', '/api/integrations/max/webhook', '/api/payments/mock/checkout', '/api/payments/mock/complete', '/api/payments/provider/webhook']);
 app.addHook('preHandler', async (request, reply) => {
   if (publicPaths.has(request.url.split('?')[0] ?? '')) return;
   try { request.actor = await authenticateSession(prisma, request); }
@@ -828,18 +829,57 @@ app.post('/api/auth/login', async (request, reply) => {
   if ((input.captcha || process.env.SMARTCAPTCHA_SERVER_KEY || process.env.TURNSTILE_SECRET_KEY) && !await verifyCaptcha(input.captcha ?? {}, request.ip)) return reply.code(400).send({ error: 'CAPTCHA_INVALID' });
   if (!input.login || !input.password) return reply.code(400).send({ error: 'LOGIN_AND_PASSWORD_REQUIRED' });
   const user = await prisma.user.findFirst({
-    where: { OR: [{ email: input.login }, { phone: input.login }] },
-    select: { id: true, passwordHash: true, activeRole: true, roles: { select: { role: true }, orderBy: { assignedAt: 'asc' } } },
+    where: { OR: [{ email: input.login.trim().toLowerCase() }, { phone: input.login.trim() }] },
+    select: { id: true, passwordHash: true, activeRole: true, totpEnabled: true, roles: { select: { role: true }, orderBy: { assignedAt: 'asc' } } },
   });
   if (!user || !user.roles.length || !(await validateLoginPassword(input.password, user.passwordHash))) {
     return reply.code(401).send({ error: 'INVALID_CREDENTIALS' });
   }
   const roles = user.roles.map((item) => item.role);
   const activeRole = roles.includes(user.activeRole) ? user.activeRole : roles[0]!;
+  if (user.totpEnabled) {
+    const challengeToken = await createMfaLoginChallenge(prisma, user.id);
+    await appendAuditLog(prisma, { actorId: user.id, action: 'MFA_LOGIN_CHALLENGE_ISSUED', entity: 'User', entityId: user.id, ip: request.ip });
+    return { mfaRequired: true, challengeToken, expiresInSeconds: 300 };
+  }
   if (activeRole !== user.activeRole) await prisma.user.update({ where: { id: user.id }, data: { activeRole } });
   setSessionCookie(reply, issueSessionToken(user.id, activeRole));
   await appendAuditLog(prisma, { actorId: user.id, action: 'AUTH_LOGIN', entity: 'User', entityId: user.id, ip: request.ip });
   return { userId: user.id, assignedRoles: roles, activeRole };
+});
+
+app.post('/api/auth/mfa/verify', async (request, reply) => {
+  const input = body<{ challengeToken?: string; code?: string }>(request);
+  try {
+    const result = await verifyMfaLoginChallenge(prisma, input.challengeToken ?? '', input.code ?? '', request.ip);
+    if (!result.roles.length) return reply.code(401).send({ error: 'INVALID_CREDENTIALS' });
+    const activeRole = result.roles.includes(result.activeRole) ? result.activeRole : result.roles[0]!;
+    setSessionCookie(reply, issueSessionToken(result.userId, activeRole));
+    await appendAuditLog(prisma, { actorId: result.userId, action: 'AUTH_LOGIN', entity: 'User', entityId: result.userId, meta: { mfa: true }, ip: request.ip });
+    return { userId: result.userId, assignedRoles: result.roles, activeRole };
+  } catch (error) {
+    return reply.code(401).send({ error: error instanceof Error ? error.message : 'MFA_VERIFICATION_FAILED' });
+  }
+});
+
+app.get('/api/auth/mfa/status', async (request) => mfaStatus(prisma, actor(request).userId));
+app.post('/api/auth/mfa/setup', async (request, reply) => {
+  const input = body<{ password?: string }>(request);
+  try { return await beginMfaSetup(prisma, actor(request).userId, input.password ?? ''); }
+  catch (error) {
+    const message = error instanceof Error ? error.message : 'MFA_SETUP_FAILED';
+    return reply.code(message === 'MFA_ENCRYPTION_KEY_MISSING_OR_INVALID' ? 503 : 400).send({ error: message });
+  }
+});
+app.post('/api/auth/mfa/confirm', async (request, reply) => {
+  const input = body<{ code?: string }>(request);
+  try { return await confirmMfaSetup(prisma, actor(request).userId, input.code ?? '', request.ip); }
+  catch (error) { return reply.code(400).send({ error: error instanceof Error ? error.message : 'MFA_CONFIRM_FAILED' }); }
+});
+app.post('/api/auth/mfa/disable', async (request, reply) => {
+  const input = body<{ password?: string; code?: string }>(request);
+  try { return await disableMfa(prisma, actor(request).userId, input.password ?? '', input.code ?? '', request.ip); }
+  catch (error) { return reply.code(400).send({ error: error instanceof Error ? error.message : 'MFA_DISABLE_FAILED' }); }
 });
 
 app.post('/api/auth/logout', async (request, reply) => {
