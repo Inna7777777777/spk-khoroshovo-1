@@ -62,7 +62,7 @@ function containsSensitiveMessage(value: string) {
     /\b\d{2}\s?\d{2}\s?\d{6}\b/.test(value) ||
     /\b\d{2}:\d{2}:\d{1,}:\d{1,}\b/.test(value) ||
     /\b[А-ЯЁ][а-яё-]{2,}\s+[А-ЯЁ][а-яё-]{2,}\s+[А-ЯЁ][а-яё-]{2,}\b/.test(value) ||
-    /(?:долг|задолженн|начислен)[^\\n]{0,60}\\d/i.test(value);
+    /(?:долг|задолженн|начислен)[^\n]{0,60}\d/i.test(value);
 }
 function safeReplyText(value: string) {
   return value.replace(/[\r\n\t]+/g, ' ')
@@ -95,17 +95,17 @@ async function publicReply(db: PrismaClient, text: string): Promise<string> {
     'Не отправляйте сюда персональные данные, документы, телефоны, номера участков или сведения о платежах.',
     'Привязка выполняется только одноразовым кодом из личного кабинета.',
     publicSite(),
-  ].join('\\n');
+  ].join('\n');
   if (command === '/cabinet') return 'Личный кабинет: ' + publicSite();
   if (command === '/schedule') {
     const meetings = await db.meeting.findMany({ where: { startsAt: { gte: new Date() } }, orderBy: { startsAt: 'asc' }, take: 5, select: { title: true, startsAt: true, form: true } });
-    return meetings.length ? 'Ближайшие публичные мероприятия:\\n' + meetings.map(x => '• ' + x.title.slice(0, 120) + ' — ' + x.startsAt.toLocaleString('ru-RU', { timeZone: 'Europe/Moscow' }) + (x.form ? ' (' + x.form.slice(0, 80) + ')' : '')).join('\\n') : 'Опубликованное расписание пока отсутствует.';
+    return meetings.length ? 'Ближайшие публичные мероприятия:\n' + meetings.map(x => '• ' + x.title.slice(0, 120) + ' — ' + x.startsAt.toLocaleString('ru-RU', { timeZone: 'Europe/Moscow' }) + (x.form ? ' (' + x.form.slice(0, 80) + ')' : '')).join('\n') : 'Опубликованное расписание пока отсутствует.';
   }
   if (command === '/details') {
     const row = await db.publicLandingSection.findUnique({ where: { section: 'paymentDetails' }, select: { content: true } });
     const value = object(row?.content);
     const items = Array.isArray(value?.items) ? value!.items.slice(0, 12) : [];
-    return items.length ? 'Публичные платёжные реквизиты:\\n' + items.map((x: any) => '• ' + String(x.label ?? '').slice(0, 60) + ': ' + String(x.value ?? '').slice(0, 120)).join('\\n') : 'Реквизиты опубликованы на официальном сайте. Проверьте актуальный документ: ' + publicSite();
+    return items.length ? 'Публичные платёжные реквизиты:\n' + items.map((x: any) => '• ' + String(x.label ?? '').slice(0, 60) + ': ' + String(x.value ?? '').slice(0, 120)).join('\n') : 'Реквизиты опубликованы на официальном сайте. Проверьте актуальный документ: ' + publicSite();
   }
   if (command === '/contacts') return 'Официальный контакт СПК: spk.horoshovo-1@yandex.ru. Другие контакты проверяйте на официальном сайте: ' + publicSite();
   if (/^(?:bind|привязать)\s+/i.test(text.trim())) return 'Код привязки принимается только после запуска бота по одноразовой ссылке, созданной в личном кабинете. Не публикуйте код в группах.';
