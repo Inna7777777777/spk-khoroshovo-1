@@ -58,7 +58,8 @@ CREATE TABLE "PrivateMessageAttachment" (
   "mimeType" TEXT NOT NULL,
   "sizeBytes" INTEGER NOT NULL,
   "sha256" TEXT NOT NULL,
-  "storagePath" TEXT NOT NULL,
+  "storagePath" TEXT,
+  "content" BYTEA,
   "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
   CONSTRAINT "PrivateMessageAttachment_pkey" PRIMARY KEY ("id")
 );
