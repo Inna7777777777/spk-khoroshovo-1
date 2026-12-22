@@ -25,7 +25,7 @@ export type AttachmentMetadata = { id:string; fileName:string; mimeType:string; 
 export type PrivateChatContact = { id:string; fullName:string };
 export type PrivateChatMember = { id:string; fullName:string; role:string };
 export type PrivateChatConversation = { id:string; title:string|null; displayTitle:string; isGroup:boolean; updatedAt:string; members:PrivateChatMember[]; lastMessage:{id:string;body:string;createdAt:string;senderId:string;senderName:string}|null; unreadCount:number };
-export type PrivateChatMessage = { id:string; body:string; createdAt:string; editedAt:string|null; deleted:boolean; mine:boolean; sender:{id:string;fullName:string}; replyTo:{id:string;body:string;senderName:string}|null; attachments:Array<{id:string;fileName:string;mimeType:string;sizeBytes:number;sha256:string;createdAt:string}>; reactions:Record<string,{count:number;mine:boolean}> };
+export type PrivateChatMessage = { id:string; body:string; createdAt:string; editedAt:string|null; deleted:boolean; mine:boolean; sender:{id:string;fullName:string}; replyTo:{id:string;body:string;senderName:string}|null; attachments:Array<{id:string;fileName:string;mimeType:string;sizeBytes:number;sha256:string;createdAt:string}>; reactions:Record<string,{count:number;mine:boolean}>; readByCount:number; recipientCount:number };
 
 type StoredAttachment = AttachmentMetadata & { blob?:Blob; contentBase64?:string };
 function bytesToBase64(bytes:Uint8Array):string { let binary=''; for(let i=0;i<bytes.length;i+=0x8000) binary+=String.fromCharCode(...bytes.subarray(i,i+0x8000)); return btoa(binary); }
