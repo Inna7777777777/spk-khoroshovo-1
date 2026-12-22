@@ -82,6 +82,8 @@ export async function listPrivateConversations(db: PrismaClient, actor: Authenti
     return {
       id: conversation.id,
       title: conversation.title,
+      currentUserId: actor.userId,
+      myRole: membership.role,
       displayTitle: conversation.isGroup ? (conversation.title || conversation.members.map(member => member.user.fullName).join(', ')) : (conversation.members.find(member => member.user.id !== actor.userId)?.user.fullName ?? 'Личная переписка'),
       isGroup: conversation.isGroup,
       updatedAt: conversation.updatedAt,
@@ -152,8 +154,14 @@ export async function removePrivateConversationMember(db: PrismaClient, actor: A
   const target = await db.privateConversationMember.findUnique({ where: { conversationId_userId: { conversationId, userId } } });
   if (!target) throw new Error('PRIVATE_CHAT_MEMBER_NOT_FOUND');
   if (target.role === 'ADMIN' && userId !== actor.userId) throw new Error('FORBIDDEN:PRIVATE_CHAT_ADMIN_CANNOT_BE_REMOVED');
-  await db.privateConversationMember.delete({ where: { id: target.id } });
-  await appendAuditLog(db, { actorId: actor.userId, action: 'PRIVATE_CHAT_MEMBER_REMOVED', entity: 'PrivateConversation', entityId: conversationId, meta: { memberId: userId, selfLeave: userId === actor.userId } });
+  await db.$transaction(async tx => {
+    if (target.role === 'ADMIN') {
+      const successor = await tx.privateConversationMember.findFirst({ where: { conversationId, userId: { not: userId } }, orderBy: { joinedAt: 'asc' }, select: { id: true } });
+      if (successor) await tx.privateConversationMember.update({ where: { id: successor.id }, data: { role: 'ADMIN' } });
+    }
+    await tx.privateConversationMember.delete({ where: { id: target.id } });
+    await appendAuditLog(tx, { actorId: actor.userId, action: 'PRIVATE_CHAT_MEMBER_REMOVED', entity: 'PrivateConversation', entityId: conversationId, meta: { memberId: userId, selfLeave: userId === actor.userId } });
+  });
   return { removed: true };
 }
 
