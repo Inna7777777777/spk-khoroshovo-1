@@ -13,6 +13,22 @@ const ALLOWED_ATTACHMENTS = new Set([
   'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
 ]);
 const ALLOWED_REACTIONS = new Set(['👍', '❤️', '😂', '🙏', '👀', '🎉']);
+const EXTENSION_MIME: Record<string, string> = {
+  jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif: 'image/gif',
+  pdf: 'application/pdf', txt: 'text/plain',
+  docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+};
+function attachmentSignatureValid(bytes: Buffer, mimeType: string): boolean {
+  if (mimeType === 'image/jpeg') return bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
+  if (mimeType === 'image/png') return bytes.subarray(0, 8).equals(Buffer.from([0x89,0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a]));
+  if (mimeType === 'image/webp') return bytes.toString('ascii',0,4) === 'RIFF' && bytes.toString('ascii',8,12) === 'WEBP';
+  if (mimeType === 'image/gif') return ['GIF87a','GIF89a'].includes(bytes.toString('ascii',0,6));
+  if (mimeType === 'application/pdf') return bytes.toString('ascii',0,5) === '%PDF-';
+  if (mimeType === 'text/plain') return !bytes.includes(0) && new TextDecoder('utf-8',{fatal:true}).decode(bytes).length >= 0;
+  if (mimeType.startsWith('application/vnd.openxmlformats-officedocument.')) return bytes.length >= 4 && bytes[0] === 0x50 && bytes[1] === 0x4b && bytes[2] === 0x03 && bytes[3] === 0x04;
+  return false;
+}
 
 function assertChatAccess(actor: AuthenticatedActor) { requirePermission(actor, 'chat:use'); }
 async function requireConversationMember(db: PrismaClient, actor: AuthenticatedActor, conversationId: string) {
@@ -79,7 +95,7 @@ export async function listPrivateConversations(db: PrismaClient, actor: Authenti
 export async function createPrivateConversation(db: PrismaClient, actor: AuthenticatedActor, input: { userIds: string[]; title?: string }) {
   assertChatAccess(actor);
   const ids = [...new Set([actor.userId, ...(Array.isArray(input.userIds) ? input.userIds : [])])];
-  if (ids.length < 2) throw new Error('PRIVATE_CHAT_REQUIRES_ANOTHER_MEMBER');
+  if (ids.length < 2) throw new Error('PRIVATE_CHAT_MEMBER_REQUIRED');
   if (ids.length > 50) throw new Error('PRIVATE_CHAT_MEMBER_LIMIT');
   const users = await db.user.findMany({ where: { id: { in: ids } }, select: { id: true } });
   if (users.length !== ids.length) throw new Error('PRIVATE_CHAT_MEMBER_NOT_FOUND');
@@ -117,7 +133,7 @@ export async function createPrivateConversation(db: PrismaClient, actor: Authent
 
 export async function addPrivateConversationMember(db: PrismaClient, actor: AuthenticatedActor, conversationId: string, userId: string) {
   const current = await requireConversationMember(db, actor, conversationId);
-  if (!current.conversation.isGroup || current.role !== 'ADMIN') throw new Error('PRIVATE_CHAT_GROUP_ADMIN_REQUIRED');
+  if (!current.conversation.isGroup || current.role !== 'ADMIN') throw new Error('FORBIDDEN:PRIVATE_CHAT_GROUP_ADMIN');
   const user = await db.user.findUnique({ where: { id: userId }, select: { id: true } });
   if (!user) throw new Error('PRIVATE_CHAT_MEMBER_NOT_FOUND');
   const member = await db.privateConversationMember.upsert({
@@ -135,7 +151,7 @@ export async function removePrivateConversationMember(db: PrismaClient, actor: A
   if (!current.conversation.isGroup || (current.role !== 'ADMIN' && userId !== actor.userId)) throw new Error('PRIVATE_CHAT_GROUP_ADMIN_REQUIRED');
   const target = await db.privateConversationMember.findUnique({ where: { conversationId_userId: { conversationId, userId } } });
   if (!target) throw new Error('PRIVATE_CHAT_MEMBER_NOT_FOUND');
-  if (target.role === 'ADMIN' && userId !== actor.userId) throw new Error('PRIVATE_CHAT_ADMIN_CANNOT_BE_REMOVED');
+  if (target.role === 'ADMIN' && userId !== actor.userId) throw new Error('FORBIDDEN:PRIVATE_CHAT_ADMIN_CANNOT_BE_REMOVED');
   await db.privateConversationMember.delete({ where: { id: target.id } });
   await appendAuditLog(db, { actorId: actor.userId, action: 'PRIVATE_CHAT_MEMBER_REMOVED', entity: 'PrivateConversation', entityId: conversationId, meta: { memberId: userId, selfLeave: userId === actor.userId } });
   return { removed: true };
@@ -187,14 +203,17 @@ export async function createPrivateMessage(db: PrismaClient, actor: Authenticate
   let file: { fileName: string; mimeType: string; bytes: Buffer; sha256: string; storagePath: string } | null = null;
   if (input.attachment) {
     const { fileName, mimeType, contentBase64 } = input.attachment;
-    if (!fileName || fileName.length > 180 || !ALLOWED_ATTACHMENTS.has(mimeType)) throw new Error('PRIVATE_CHAT_ATTACHMENT_TYPE_INVALID');
+    const cleanName = safeStorageFileName(fileName || '');
+    const extension = cleanName.split('.').pop()?.toLowerCase() ?? '';
+    if (!fileName || fileName.length > 180 || !ALLOWED_ATTACHMENTS.has(mimeType) || EXTENSION_MIME[extension] !== mimeType) throw new Error('PRIVATE_CHAT_ATTACHMENT_TYPE_INVALID');
     if (!/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(contentBase64)) throw new Error('PRIVATE_CHAT_ATTACHMENT_ENCODING_INVALID');
     const bytes = Buffer.from(contentBase64, 'base64');
     if (!bytes.length || bytes.length > MAX_ATTACHMENT_BYTES) throw new Error('PRIVATE_CHAT_ATTACHMENT_SIZE_INVALID');
+    if (!attachmentSignatureValid(bytes, mimeType)) throw new Error('PRIVATE_CHAT_ATTACHMENT_SIGNATURE_INVALID');
     const digest = createHash('sha256').update(bytes).digest('hex');
     const storagePath = `private-chat/${conversationId}/${randomUUID()}-${safeStorageFileName(fileName)}`;
     await writeStoredDocument(storagePath, bytes);
-    file = { fileName: safeStorageFileName(fileName), mimeType, bytes, sha256: digest, storagePath };
+    file = { fileName: cleanName, mimeType, bytes, sha256: digest, storagePath };
   }
   if (!body && !file) throw new Error('MESSAGE_REQUIRED');
   if (input.replyToId) {
