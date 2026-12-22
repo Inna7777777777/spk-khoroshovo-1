@@ -35,6 +35,7 @@ export default function PublicCommunity({onLogin}:Props){
  const [category,setCategory]=useState<ForumCategory>(FORUM_CATEGORIES[0]),[categoryFilter,setCategoryFilter]=useState('all');
  const [sort,setSort]=useState<'newest'|'activity'>('newest'),[replyDraft,setReplyDraft]=useState('');
  const [forumState,setForumState]=useState<LocalForumState>(emptyForumState),[loading,setLoading]=useState(false),[needsAuth,setNeedsAuth]=useState(false);
+ const callRoomRef=useRef<Room|null>(null);
  const [callRoom,setCallRoom]=useState<Room|null>(null),[callMode,setCallMode]=useState<'audio'|'video'|null>(null),[callBusy,setCallBusy]=useState(false),[micEnabled,setMicEnabled]=useState(false),[cameraEnabled,setCameraEnabled]=useState(false),[callRevision,setCallRevision]=useState(0);
  const [guestMessages,setGuestMessages]=useState<Array<{id:string;body:string;createdAt:string}>>([]),[guestDraft,setGuestDraft]=useState(''),[guestCaptcha,setGuestCaptcha]=useState<{question:string;token:string}|null>(null),[guestAnswer,setGuestAnswer]=useState(''),[guestNotice,setGuestNotice]=useState(''),[guestBusy,setGuestBusy]=useState(false);
  const local=dataAdapter.isStatic;
