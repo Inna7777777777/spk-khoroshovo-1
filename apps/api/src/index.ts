@@ -40,6 +40,7 @@ import { sendExternalNotification } from './services/notifications.js';
 import { registerIdempotencyHooks } from './services/idempotency.js';
 import { accountantDocumentAccessWhere, auditorDocumentUploadError, documentAccessByIdWhere } from './services/document-access.js';
 import { answerAssistant, assistantProviderStatus } from './services/assistant.js';
+import { recognizeDocumentOcr, MAX_OCR_BYTES } from './services/ocr.js';
 
 async function bcryptHash(value: string, rounds = 12): Promise<string> {
   const mod = await import('bcryptjs');
@@ -1391,6 +1392,31 @@ app.get('/api/documents', async (request) => {
     orderBy: [{ documentYear: 'desc' }, { title: 'asc' }],
     select: { id: true, title: true, category: true, workflowStatus: true, documentYear: true, plotNumber: true, ownerUserId: true, deletedAt: true, versions: { orderBy: { versionNo: 'desc' }, take: 1, select: { id: true, versionNo: true, fileName: true, mimeType: true, sizeBytes: true, sha256: true, createdAt: true } } },
   });
+});
+
+app.post('/api/documents/ocr', async (request, reply) => {
+  const current = actor(request);
+  if (!hasPermission(current.roles, 'docs:write') && !hasPermission(current.roles, 'protocols:write') && !hasPermission(current.roles, 'budget:write_actuals')) {
+    return reply.code(403).send({ error: 'FORBIDDEN:document_import' });
+  }
+  const input = body<{ fileName?: string; mimeType?: string; contentBase64?: string }>(request);
+  const fileName = input.fileName?.split(/[\\/]/).pop()?.trim() ?? '';
+  if (!fileName || typeof input.mimeType !== 'string' || typeof input.contentBase64 !== 'string'
+    || !/^[A-Za-z0-9+/]*={0,2}$/.test(input.contentBase64) || input.contentBase64.length % 4 !== 0) {
+    return reply.code(400).send({ error: 'OCR_REQUEST_INVALID' });
+  }
+  if (input.contentBase64.length > Math.ceil(MAX_OCR_BYTES / 3) * 4 + 4) return reply.code(413).send({ error: 'OCR_SIZE_INVALID' });
+  const bytes = Buffer.from(input.contentBase64, 'base64');
+  if (bytes.toString('base64') !== input.contentBase64) return reply.code(400).send({ error: 'OCR_BASE64_INVALID' });
+  try {
+    return await recognizeDocumentOcr(fileName, input.mimeType, bytes);
+  } catch (error) {
+    const code = error instanceof Error ? error.message : 'OCR_FAILED';
+    const clientErrors = new Set(['OCR_EXTENSION_NOT_ALLOWED','OCR_MIME_MISMATCH','OCR_SIZE_INVALID','OCR_FILE_SIGNATURE_INVALID','OCR_PDF_PAGE_COUNT_UNAVAILABLE','OCR_PDF_TOO_MANY_PAGES']);
+    if (clientErrors.has(code)) return reply.code(code === 'OCR_PDF_TOO_MANY_PAGES' ? 413 : 400).send({ error: code });
+    request.log.error({ err: error }, 'Document OCR failed');
+    return reply.code(503).send({ error: 'OCR_ENGINE_UNAVAILABLE' });
+  }
 });
 
 app.post('/api/documents/upload', async (request, reply) => {
