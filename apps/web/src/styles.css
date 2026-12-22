@@ -5872,6 +5872,7 @@ html,body,#root { color:var(--ink); background:linear-gradient(145deg,#F4FCFD 0%
 #root .public-landing .public-help { background:linear-gradient(125deg,#F4FCFD 0%,#E1F8FA 55%,#FDF6E7 100%)!important; border:1px solid rgba(216,158,54,.35)!important; }
 #root .public-landing .public-help :where(h2,p,.ant-typography,.public-eyebrow,.public-channel-label,.public-helper,.public-helper span,.public-helper small) { color:var(--ink)!important; }
 #root .public-landing .budget-total-panel { background:linear-gradient(90deg,#19B5C8 0%,#5CE1EC 50%,#D89E36 100%)!important; color:var(--ink)!important; }
+#root .public-landing .public-budget-line .ant-progress-bg { background:linear-gradient(90deg,#19B5C8 0%,#5CE1EC 50%,#D89E36 100%)!important; }
 #root .portal-shell .ant-layout-sider { background:linear-gradient(180deg,#E2F8FA 0%,#F4FCFD 58%,#FCF1D8 100%)!important; border-right:1px solid rgba(216,158,54,.35)!important; }
 #root .portal-shell .ant-layout-sider-children { background:transparent!important; }
 #root .portal-shell .portal-brand :where(div,span,strong) { color:var(--ink)!important; }
