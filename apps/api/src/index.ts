@@ -73,10 +73,10 @@ async function createStoredDocumentVersion(
   }
 }
 
-const prisma = new PrismaClient();
+export const prisma = new PrismaClient();
 configureMaxConversationLinkStore(new PrismaMaxConversationLinkStore(prisma));
 configureAcquiringProvider(createAcquiringProvider());
-const app = Fastify({
+export const app = Fastify({
   logger: {
     level: process.env.LOG_LEVEL ?? 'info',
     redact: {
@@ -2047,5 +2047,7 @@ app.setErrorHandler((error, request, reply) => {
 app.addHook('onClose', async () => { await prisma.$disconnect(); });
 const port = Number(process.env.PORT ?? process.env.API_PORT ?? 4000);
 const host = process.env.HOST ?? process.env.API_HOST ?? '0.0.0.0';
-try { await app.listen({ port, host }); }
-catch (error) { app.log.error(error); await prisma.$disconnect(); process.exitCode = 1; }
+if (process.env.API_DISABLE_LISTEN !== 'true') {
+  try { await app.listen({ port, host }); }
+  catch (error) { app.log.error(error); await prisma.$disconnect(); process.exitCode = 1; }
+}
