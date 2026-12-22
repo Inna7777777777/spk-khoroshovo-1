@@ -545,7 +545,7 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
   return <><a className="public-skip-link" href="#main-content">Перейти к основному содержимому</a><main className="public-landing" id="main-content" tabIndex={-1}>
     <header className={`public-topbar ${isScrolled ? 'is-scrolled' : ''}`}>
       <a className="public-brand" href="#top" aria-label="СПК ХОРОШОВО-1 — главная">
-        <picture><source type="image/webp" srcSet={`${imageBase}logo-khoroshovo-1-256.webp`} /><img className="public-brand-logo" src={`${imageBase}logo-khoroshovo-1.png`} alt="" /></picture>
+        <picture><source type="image/webp" srcSet={`${imageBase}logo-khoroshovo-1-256.webp`} /><img className="public-brand-logo" src={`${imageBase}logo-khoroshovo-1.png`} alt="" width="52" height="52" loading="eager" decoding="async" onError={handlePictureImageError} /></picture>
         <span><strong>{content.organization}</strong><small>Официальный портал кооператива</small></span>
       </a>
       <nav className="public-desktop-nav" aria-label="Основная навигация">
@@ -571,7 +571,7 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
         <div className="public-location"><EnvironmentOutlined /> {content.location} <a href={`https://yandex.ru/maps/?text=${encodeURIComponent(content.location)}`} target="_blank" rel="noopener noreferrer">Открыть поиск на карте</a></div>
       </div>
       <div className="public-hero-art">
-        <img className="public-hero-image" src={`${imageBase}hero-forest.webp`} alt="Природный пейзаж территории Хорошово" width="1600" height="1000" loading="eager" decoding="async" />
+        <img className="public-hero-image" src={`${imageBase}hero-forest.webp`} data-fallback-src={`${imageBase}hero-forest.jpg`} alt="Природный пейзаж территории Хорошово" width="1600" height="1000" loading="eager" decoding="async" onError={handlePictureImageError} />
         <div className="public-hero-image-shade" />
         <div className="public-art-caption">Хорошово · НАШЕ МЕСТО</div>
       </div>
