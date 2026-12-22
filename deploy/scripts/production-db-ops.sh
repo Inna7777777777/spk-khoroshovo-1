@@ -615,7 +615,10 @@ compare_counts() {
 case "$MODE" in
   audit) audit ;;
   snapshot) audit; snapshot_counts "$WORK_DIR/counts-before.txt"; echo "ROW_COUNT_SNAPSHOT_OK tables=$(wc -l < "$WORK_DIR/counts-before.txt" | tr -d ' ')" ;;
-  backup)
+  backup|restore_test)
+    if [[ "$MODE" == "restore_test" ]]; then
+      echo "RESTORE_TEST_REQUESTED mode=fresh_encrypted_backup_plus_isolated_restore"
+    fi
     audit
     backup
     if [[ -s "$WORK_DIR/latest-encrypted-backup-path" ]]; then
@@ -626,5 +629,5 @@ case "$MODE" in
     rm -f "$WORK_DIR"/production-*.dump.age "$WORK_DIR"/production-*.dump.age.sha256 "$WORK_DIR"/source-counts.txt "$WORK_DIR"/restore-counts.txt "$WORK_DIR"/latest-encrypted-backup-path
     ;;
   compare) compare_counts ;;
-  *) echo "Usage: $0 {audit|snapshot|backup|compare}" >&2; exit 2 ;;
+  *) echo "Usage: $0 {audit|snapshot|backup|restore_test|compare}" >&2; exit 2 ;;
 esac
