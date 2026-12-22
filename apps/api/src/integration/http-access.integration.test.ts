@@ -109,6 +109,10 @@ test('authenticated cookie sessions, role-isolated cabinets and logout revocatio
   } as const;
   const fixtureIds = new Map<string, string>();
   const now = new Date();
+  const reviewer = await prisma.user.create({ data: {
+    email: 'ci-role-reviewer@integration.invalid', phone: '+79990009999',
+    fullName: 'CI Role Evidence Reviewer', passwordHash, activeRole: 'ADMIN',
+  }, select: { id: true } });
   const validTo = new Date(now.getTime() + 365 * 24 * 60 * 60 * 1000);
 
   for (const role of roles) {
@@ -130,7 +134,7 @@ test('authenticated cookie sessions, role-isolated cabinets and logout revocatio
         ...(['CHAIRMAN', 'BOARD', 'ACCOUNTANT', 'AUDITOR'].includes(role) || role === 'ADMIN' ? {
           roleAppointments: { create: {
             role, status: 'APPROVED', basisDocument: 'CI fixture only',
-            protocolDate: now, reviewedAt: now, evidenceType: 'CERTIFIED_COPY', evidenceCheckedAt: now, validFrom: new Date(now.getTime() - 60_000), validTo,
+            protocolDate: now, reviewedAt: now, reviewedById: reviewer.id, evidenceType: 'CERTIFIED_COPY', evidenceCheckedAt: now, validFrom: new Date(now.getTime() - 60_000), validTo,
           } },
           staffAcknowledgements: { create: [
             { type: 'PDN_POLICY', version: '2026-12-v1', source: 'ci' },
@@ -294,6 +298,10 @@ test('documents enforce accountant CLAIM exclusion by list and direct ID and aud
   const password = 'CI-doc-password-Only-42!';
   const passwordHash = await bcrypt.hash(password, 4);
   const now = new Date();
+  const reviewer = await prisma.user.create({ data: {
+    email: 'ci-doc-reviewer@integration.invalid', phone: '+79992229999',
+    fullName: 'CI Document Evidence Reviewer', passwordHash, activeRole: 'ADMIN',
+  }, select: { id: true } });
   const makeUser = async (suffix: string, role: 'ADMIN' | 'ACCOUNTANT' | 'AUDITOR') => {
     const data: Record<string, unknown> = {
       email: `ci-doc-${suffix}@integration.invalid`,
@@ -307,7 +315,7 @@ test('documents enforce accountant CLAIM exclusion by list and direct ID and aud
       roles: { create: { role } },
     };
     if (role === 'ADMIN' || role === 'ACCOUNTANT' || role === 'AUDITOR') {
-      data.roleAppointments = { create: { role, status: 'APPROVED', basisDocument: 'CI fixture', protocolDate: now, reviewedAt: now, evidenceType: 'CERTIFIED_COPY', evidenceCheckedAt: now, validFrom: new Date(now.getTime() - 60000), validTo: new Date(now.getTime() + 86400000) } };
+      data.roleAppointments = { create: { role, status: 'APPROVED', basisDocument: 'CI fixture', protocolDate: now, reviewedAt: now, reviewedById: reviewer.id, evidenceType: 'CERTIFIED_COPY', evidenceCheckedAt: now, validFrom: new Date(now.getTime() - 60000), validTo: new Date(now.getTime() + 86400000) } };
       data.staffAcknowledgements = { create: [
         { type: 'PDN_POLICY', version: 'ci-v1', source: 'ci' },
         { type: 'CONFIDENTIALITY', version: 'ci-v1', source: 'ci' },
@@ -350,6 +358,10 @@ test('forum topics, replies and moderation are authorized and audited', async ()
   const password = 'CI-forum-password-Only-42!';
   const passwordHash = await bcrypt.hash(password, 4);
   const now = new Date();
+  const reviewer = await prisma.user.create({ data: {
+    email: 'ci-forum-reviewer@integration.invalid', phone: '+79993339999',
+    fullName: 'CI Forum Evidence Reviewer', passwordHash, activeRole: 'ADMIN',
+  }, select: { id: true } });
   const makeUser = async (suffix: string, role: 'GARDENER_MEMBER' | 'BOARD') => {
     const user = await prisma.user.create({ data: {
       email: `ci-forum-${suffix}@integration.invalid`,
@@ -362,7 +374,7 @@ test('forum topics, replies and moderation are authorized and audited', async ()
       activeRole: role,
       roles: { create: { role } },
       ...(role === 'GARDENER_MEMBER' ? { memberships: { create: { status: 'ACTIVE', joinedAt: now, entryObligationsCleared: true } } } : {
-        roleAppointments: { create: { role, status: 'APPROVED', basisDocument: 'CI fixture', protocolDate: now, reviewedAt: now, evidenceType: 'CERTIFIED_COPY', evidenceCheckedAt: now, validFrom: new Date(now.getTime() - 60000), validTo: new Date(now.getTime() + 86400000) } },
+        roleAppointments: { create: { role, status: 'APPROVED', basisDocument: 'CI fixture', protocolDate: now, reviewedAt: now, reviewedById: reviewer.id, evidenceType: 'CERTIFIED_COPY', evidenceCheckedAt: now, validFrom: new Date(now.getTime() - 60000), validTo: new Date(now.getTime() + 86400000) } },
         staffAcknowledgements: { create: [
           { type: 'PDN_POLICY', version: 'ci-v1', source: 'ci' },
           { type: 'CONFIDENTIALITY', version: 'ci-v1', source: 'ci' },
