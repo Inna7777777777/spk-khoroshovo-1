@@ -1175,7 +1175,7 @@ async function documentAccessWhere(current: ReturnType<typeof actor>): Promise<R
       { ownerUserId: current.userId },
       ...(ownPlots.length ? [{ ownerUserId: null, plotNumber: { in: ownPlots } }] : []),
     ],
-    workflowStatus: { in: PUBLIC_DOCUMENT_STATUSES },
+    workflowStatus: { in: [...PUBLIC_DOCUMENT_STATUSES, ...(roles.includes('USER_NON_MEMBER') || roles.includes('GARDENER_MEMBER') ? ['DRAFT', 'IN_REVIEW'] : [])] },
   };
   return {
     AND: [
@@ -1223,13 +1223,16 @@ app.post('/api/documents/upload', async (request, reply) => {
   const current = actor(request);
   const input = body<{ title: string; category: string; fileName: string; mimeType: string; contentBase64: string; documentId?: string; visibleRoles?: string[]; documentYear?: number; plotNumber?: string; ownerUserId?: string }>(request);
   const auditorUpload = current.roles.includes('AUDITOR') && !canManageDocuments(current);
+  const selfApplicationUpload = input.category === 'APPLICATION' && !canManageDocuments(current) &&
+    (current.roles.includes('USER_NON_MEMBER') || current.roles.includes('GARDENER_MEMBER'));
   if (auditorUpload) requirePermission(current, 'revision:upload_act');
-  else requirePermission(current, 'docs:write');
+  else if (!selfApplicationUpload) requirePermission(current, 'docs:write');
   if (auditorUpload) {
     const restriction = auditorDocumentUploadError(input.category, input.documentId);
     if (restriction) return reply.code(403).send({ error: restriction });
   }
-  if (!canManageDocuments(current) && !auditorUpload) return reply.code(403).send({ error: 'FORBIDDEN:documents_write' });
+  if (!canManageDocuments(current) && !auditorUpload && !selfApplicationUpload) return reply.code(403).send({ error: 'FORBIDDEN:documents_write' });
+  if (selfApplicationUpload && (input.documentId || (input.ownerUserId && input.ownerUserId !== current.userId))) return reply.code(403).send({ error: 'APPLICATION_DOCUMENT_OWNER_MISMATCH' });
   const fileName = input.fileName?.split(/[\\/]/).pop()?.trim() ?? '';
   const ext = fileName.split('.').pop()?.toLowerCase() ?? '';
   const mimeByExt: Record<string, string> = { pdf: 'application/pdf', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', doc: 'application/msword', xls: 'application/vnd.ms-excel' };
@@ -1241,11 +1244,11 @@ app.post('/api/documents/upload', async (request, reply) => {
   if (!DOCUMENT_CATEGORIES.includes(input.category)) return reply.code(400).send({ error: 'DOCUMENT_CATEGORY_INVALID' });
   if (input.documentYear !== undefined && (!Number.isInteger(input.documentYear) || input.documentYear < 1900 || input.documentYear > 2200)) return reply.code(400).send({ error: 'DOCUMENT_YEAR_INVALID' });
   const plotNumber = input.plotNumber?.trim() || null;
-  const ownerUserId = input.ownerUserId?.trim() || null;
+  const ownerUserId = selfApplicationUpload ? current.userId : (input.ownerUserId?.trim() || null);
   if ((plotNumber || ownerUserId) && !PERSONAL_DOCUMENT_CATEGORIES.includes(input.category)) return reply.code(400).send({ error: 'OWNERSHIP_FIELDS_NOT_ALLOWED_FOR_CATEGORY' });
   if (ownerUserId && !await prisma.user.findUnique({ where: { id: ownerUserId }, select: { id: true } })) return reply.code(400).send({ error: 'DOCUMENT_OWNER_NOT_FOUND' });
   if (plotNumber && !await prisma.plot.findUnique({ where: { plotNumber }, select: { id: true } })) return reply.code(400).send({ error: 'DOCUMENT_PLOT_NOT_FOUND' });
-  if (ownerUserId && plotNumber && !await prisma.plotTenure.findFirst({ where: { userId: ownerUserId, plot: { plotNumber }, OR: [{ validTo: null }, { validTo: { gt: new Date() } }] }, select: { id: true } })) return reply.code(400).send({ error: 'DOCUMENT_OWNER_PLOT_MISMATCH' });
+  if (ownerUserId && plotNumber && !selfApplicationUpload && !await prisma.plotTenure.findFirst({ where: { userId: ownerUserId, plot: { plotNumber }, OR: [{ validTo: null }, { validTo: { gt: new Date() } }] }, select: { id: true } })) return reply.code(400).send({ error: 'DOCUMENT_OWNER_PLOT_MISMATCH' });
   const textPrefix = bytes.subarray(0, Math.min(bytes.length, 8192)).toString('utf8').replace(/^\uFEFF/, '').trimStart();
   if ((bytes[0] === 0x4d && bytes[1] === 0x5a) || textPrefix.startsWith('#!') || /^<(?:!doctype\s+html|html\b|script\b|svg\b)/i.test(textPrefix)) return reply.code(400).send({ error: 'DOCUMENT_CONTENT_NOT_ALLOWED' });
   const sha256 = createHash('sha256').update(bytes).digest('hex');
@@ -1260,7 +1263,7 @@ app.post('/api/documents/upload', async (request, reply) => {
         : await tx.document.create({ data: {
             title: input.title.trim(), category: input.category as never, workflowStatus: 'DRAFT',
             documentYear: input.documentYear ?? new Date().getFullYear(), plotNumber, ownerUserId,
-            visibleRoles: visibleRoles.length ? visibleRoles : [...current.roles],
+            visibleRoles: selfApplicationUpload ? [] : (visibleRoles.length ? visibleRoles : [...current.roles]),
             searchText: input.title.trim() + ' ' + fileName + ' ' + (plotNumber ?? ''),
           } });
       if (!document) throw new Error('DOCUMENT_NOT_FOUND');
