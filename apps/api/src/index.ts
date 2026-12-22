@@ -73,10 +73,10 @@ async function createStoredDocumentVersion(
   }
 }
 
-const prisma = new PrismaClient();
+export const prisma = new PrismaClient();
 configureMaxConversationLinkStore(new PrismaMaxConversationLinkStore(prisma));
 configureAcquiringProvider(createAcquiringProvider());
-const app = Fastify({
+export const app = Fastify({
   logger: {
     level: process.env.LOG_LEVEL ?? 'info',
     redact: {
@@ -182,7 +182,8 @@ app.addHook('onRequest', async (request, reply) => {
 
 const publicPaths = new Set(['/api/public/landing','/api/weather','/api/forum/topics','/api/public/guest-chat/messages','/api/health','/api/ready','/health', '/ready', '/api/auth/login', '/api/auth/mfa/verify', '/api/auth/register', '/api/auth/verify-contact', '/api/auth/captcha', '/api/auth/logout', '/api/auth/esia/status', '/api/auth/esia/start', '/api/auth/esia/callback', '/api/integrations/max/webhook', '/api/payments/mock/checkout', '/api/payments/mock/complete', '/api/payments/provider/webhook']);
 app.addHook('preHandler', async (request, reply) => {
-  if (publicPaths.has(request.url.split('?')[0] ?? '')) return;
+  const requestPath = request.url.split('?')[0] ?? '';
+  if (publicPaths.has(requestPath) && !(requestPath === '/api/forum/topics' && request.method !== 'GET')) return;
   try { request.actor = await authenticateSession(prisma, request); }
   catch (error) {
     request.log.warn({ err: error }, 'Session authentication failed');
@@ -2047,5 +2048,7 @@ app.setErrorHandler((error, request, reply) => {
 app.addHook('onClose', async () => { await prisma.$disconnect(); });
 const port = Number(process.env.PORT ?? process.env.API_PORT ?? 4000);
 const host = process.env.HOST ?? process.env.API_HOST ?? '0.0.0.0';
-try { await app.listen({ port, host }); }
-catch (error) { app.log.error(error); await prisma.$disconnect(); process.exitCode = 1; }
+if (process.env.API_DISABLE_LISTEN !== 'true') {
+  try { await app.listen({ port, host }); }
+  catch (error) { app.log.error(error); await prisma.$disconnect(); process.exitCode = 1; }
+}
