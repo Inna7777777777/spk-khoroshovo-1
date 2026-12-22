@@ -439,7 +439,7 @@ backup() {
     aws() {
       docker run --rm --network host \
         -e AWS_ACCESS_KEY_ID -e AWS_SECRET_ACCESS_KEY -e AWS_DEFAULT_REGION \
-        -e AWS_ENDPOINT_URL -e AWS_ENDPOINT_URL_S3 \
+        -e AWS_ENDPOINT_URL -e AWS_ENDPOINT_URL_S3 -e AWS_CONFIG_FILE \
         -v "$WORK_DIR:$WORK_DIR" -w "$WORK_DIR" \
         "${AWS_CLI_IMAGE:-public.ecr.aws/aws-cli/aws-cli:2.44.5}" "$@"
     }
@@ -469,6 +469,14 @@ backup() {
   export AWS_ACCESS_KEY_ID="$BACKUP_S3_ACCESS_KEY_ID"
   export AWS_SECRET_ACCESS_KEY="$BACKUP_S3_SECRET_ACCESS_KEY"
   export AWS_DEFAULT_REGION="$BACKUP_S3_REGION"
+  # Force path-style S3 addressing; supported by Yandex Object Storage over HTTPS.
+  export AWS_CONFIG_FILE="$WORK_DIR/aws-config"
+  printf '[default]\nregion = %s\ns3 =\n  addressing_style = path\n' "$BACKUP_S3_REGION" > "$AWS_CONFIG_FILE"
+  chmod 600 "$AWS_CONFIG_FILE"
+  case "$s3_endpoint_url" in
+    http://localhost*|https://localhost*|http://127.*|https://127.*|http://\[::1\]*|https://\[::1\]*)
+      echo "BACKUP_EXTERNAL_S3_REQUIRED endpoint_must_not_be_loopback" >&2; return 1 ;;
+  esac
   CURRENT_PHASE=backup-upload
   ensure_s3_endpoint_ready "$s3_endpoint_url"
   aws s3 cp "$encrypted" "s3://$BACKUP_S3_BUCKET/$key" --endpoint-url "$s3_endpoint_url" --only-show-errors
@@ -488,6 +496,8 @@ backup() {
   rm -f "$remote_file" "$remote_hash"
   printf '%s\n' "$encrypted" > "$WORK_DIR/latest-encrypted-backup-path"
   echo "ENCRYPTED_BACKUP_OK object=s3://$BACKUP_S3_BUCKET/$key bytes=$local_size"
+  endpoint_host="$(printf '%s' "$s3_endpoint_url" | sed -E 's#^https?://([^/:]+).*#\1#')"
+  echo "UPLOADED_TO_EXTERNAL_S3 bucket=$BACKUP_S3_BUCKET endpoint=$endpoint_host"
 
   # Retention is applied only to completed encrypted backup pairs older than the
   # configured minimum age. Recent backups are never eligible for rotation.
