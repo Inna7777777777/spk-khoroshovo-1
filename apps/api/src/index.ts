@@ -9,7 +9,7 @@ import { appendAuditLog } from '@spk/audit';
 import { PrismaClient, type Prisma } from '@spk/db';
 import { ROLE_CODES, ROLE_PERMISSIONS, hasPermission, type RoleCode } from '@spk/permissions';
 import type { ChargeCategoryContract } from '@spk/contracts';
-import { authenticateSession, clearSessionCookie, issueSessionToken, revokeCurrentSession, setSessionCookie, tryAuthenticateSession, validateLoginPassword } from './middleware/session.js';
+import { authenticateSession, clearSessionCookie, issueSessionToken, refreshSessionCookie, revokeCurrentSession, setSessionCookie, tryAuthenticateSession, validateLoginPassword } from './middleware/session.js';
 import { requirePermission } from './services/authorization.js';
 import { generatePeriodCharges, accrueVerifiedElectricity, accrueChargePenalty, listCharges } from './services/billing.js';
 import { listCalendarEvents, createCalendarEvent } from './services/calendar.js';
@@ -249,11 +249,15 @@ const publicPaths = new Set(['/api/public/landing','/api/weather','/api/forum/to
 app.addHook('preHandler', async (request, reply) => {
   const requestPath = request.url.split('?')[0] ?? '';
   if (publicPaths.has(requestPath) && !(requestPath === '/api/forum/topics' && request.method !== 'GET')) return;
-  try { request.actor = await authenticateSession(prisma, request); }
-  catch (error) {
+  try {
+    request.actor = await authenticateSession(prisma, request);
+    refreshSessionCookie(reply, request, request.actor);
+  } catch (error) {
     request.log.warn({ err: error }, 'Session authentication failed');
     await sendExternalNotification({ event: 'security.incident', entityId: request.id, summary: 'Отклонена попытка доступа с недействительной или отсутствующей сессией.' });
-    return reply.code(401).send({ error: 'UNAUTHENTICATED' });
+    const hasSessionCookie = (request.headers.cookie ?? '').split(';').some((part) => part.trim().startsWith('spk_session='));
+    const isInitialSessionProbeWithoutCookie = requestPath === '/api/auth/me' && !hasSessionCookie;
+    return reply.code(401).send({ error: isInitialSessionProbeWithoutCookie ? 'UNAUTHENTICATED' : 'SESSION_EXPIRED' });
   }
 });
 
