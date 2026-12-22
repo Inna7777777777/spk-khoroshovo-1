@@ -70,6 +70,7 @@ import { mfaStatus, beginMfaSetup, confirmMfaSetup, disableMfa, createMfaLoginCh
 import { queueMeetingAgendaNotice, generateMeetingProtocolDraft, deliverAgendaNotice, type AgendaNoticeQueue } from './services/meeting-docs.js';
 import { handleMaxWebhook, createMaxBindingChallenge, configureMaxConversationLinkStore } from './services/max-notifier.js';
 import { getMessengerBotPublicConfig, handleMessengerWebhook, verifyWhatsAppSubscription, configureMessengerWebhookStore } from './services/messenger-webhooks.js';
+import { configureMessengerRuntime } from './services/messengers.js';
 import { PrismaMessengerBindingStore } from './services/messenger-binding-store.js';
 import { PrismaMaxConversationLinkStore } from './services/max-link-store.js';
 import { oneCStatus, parseOneCFile, syncOneC } from './services/oneC.js';
@@ -118,6 +119,7 @@ async function createStoredDocumentVersion(
 export const prisma = new PrismaClient();
 configureMaxConversationLinkStore(new PrismaMaxConversationLinkStore(prisma));
 configureMessengerWebhookStore(new PrismaMessengerBindingStore(prisma));
+configureMessengerRuntime(prisma, new PrismaMessengerBindingStore(prisma));
 configureAcquiringProvider(createAcquiringProvider());
 export const app = Fastify({
   logger: {
