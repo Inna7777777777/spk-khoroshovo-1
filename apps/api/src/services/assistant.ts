@@ -45,7 +45,7 @@ export async function answerAssistant(input:{provider?:AssistantProvider;message
   if (rawHistory.length > 8 || rawHistory.some(x => !x || !['user','assistant'].includes(x.role) || typeof x.content !== 'string' || x.content.length > 2000) || rawHistory.reduce((n,x) => n + (typeof x?.content === 'string' ? x.content.length : 0), 0) > 10000) throw new Error('ASSISTANT_HISTORY_INVALID');
   const history = rawHistory as ChatMessage[];
   if (history.some(x => containsPersonalData(x.content))) throw new Error('ASSISTANT_PERSONAL_DATA_BLOCKED');
-  const messages: ChatMessage[] = [...(context ? [{role:'assistant' as const,content:'Открытые справочные сведения (используй только если релевантны):\\n'+context}] : []), ...history, {role:'user',content:message}];
+  const messages: ChatMessage[] = [...(context ? [{role:'assistant' as const,content:'Открытые справочные сведения (используй только если релевантны):\n'+context}] : []), ...history, {role:'user',content:message}];
 
   if (p === 'alice') return {provider:p, answer:await alice(messages)};
   if (p === 'gigachat') return {provider:p, answer:await giga(messages)};
