@@ -91,9 +91,9 @@ test('public forum listing remains reachable without exposing private endpoints'
 
 
 test('authenticated cookie sessions, role-isolated cabinets and logout revocation cover all seven roles', async () => {
-  const { hash } = await import('bcryptjs');
+  const bcrypt = (await import('bcryptjs')).default;
   const password = 'CI-only-password-NotForProduction-42!';
-  const passwordHash = await hash(password, 4);
+  const passwordHash = await bcrypt.hash(password, 4);
   const roles = [
     'ADMIN', 'CHAIRMAN', 'BOARD', 'ACCOUNTANT', 'AUDITOR',
     'GARDENER_MEMBER', 'USER_NON_MEMBER',
