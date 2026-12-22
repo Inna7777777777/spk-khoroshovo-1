@@ -159,7 +159,7 @@ export async function addPrivateConversationMember(db: PrismaClient, actor: Auth
 export async function removePrivateConversationMember(db: PrismaClient, actor: AuthenticatedActor, conversationId: string, userId: string) {
   const current = await requireConversationMember(db, actor, conversationId);
   if (typeof userId !== 'string' || !userId.trim() || userId.length > 128) throw new Error('PRIVATE_CHAT_MEMBER_REQUIRED');
-  if (!current.conversation.isGroup || (current.role !== 'ADMIN' && userId !== actor.userId)) throw new Error('PRIVATE_CHAT_GROUP_ADMIN_REQUIRED');
+  if (!current.conversation.isGroup || (current.role !== 'ADMIN' && userId !== actor.userId)) throw new Error('FORBIDDEN:PRIVATE_CHAT_GROUP_ADMIN');
   const target = await db.privateConversationMember.findUnique({ where: { conversationId_userId: { conversationId, userId } } });
   if (!target) throw new Error('PRIVATE_CHAT_MEMBER_NOT_FOUND');
   if (target.role === 'ADMIN' && userId !== actor.userId) throw new Error('FORBIDDEN:PRIVATE_CHAT_ADMIN_CANNOT_BE_REMOVED');
