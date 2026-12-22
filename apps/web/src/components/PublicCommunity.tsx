@@ -19,7 +19,8 @@ export default function PublicCommunity({onLogin}:Props){
  const [newTopic,setNewTopic]=useState(false),[selectedTopic,setSelectedTopic]=useState<Entry|null>(null);
  const [category,setCategory]=useState<ForumCategory>(FORUM_CATEGORIES[0]),[categoryFilter,setCategoryFilter]=useState('all');
  const [sort,setSort]=useState<'newest'|'activity'>('newest'),[replyDraft,setReplyDraft]=useState('');
- const [forumState,setForumState]=useState<LocalForumState>(emptyForumState),[loading,setLoading]=useState(false),[needsAuth,setNeedsAuth]=useState(false);\n const [guestMessages,setGuestMessages]=useState<Array<{id:string;body:string;createdAt:string}>>([]),[guestDraft,setGuestDraft]=useState(''),[guestCaptcha,setGuestCaptcha]=useState<{question:string;token:string}|null>(null),[guestAnswer,setGuestAnswer]=useState(''),[guestNotice,setGuestNotice]=useState(''),[guestBusy,setGuestBusy]=useState(false);
+ const [forumState,setForumState]=useState<LocalForumState>(emptyForumState),[loading,setLoading]=useState(false),[needsAuth,setNeedsAuth]=useState(false);
+ const [guestMessages,setGuestMessages]=useState<Array<{id:string;body:string;createdAt:string}>>([]),[guestDraft,setGuestDraft]=useState(''),[guestCaptcha,setGuestCaptcha]=useState<{question:string;token:string}|null>(null),[guestAnswer,setGuestAnswer]=useState(''),[guestNotice,setGuestNotice]=useState(''),[guestBusy,setGuestBusy]=useState(false);
  const local=dataAdapter.isStatic;
  const persistForumState=useCallback(async(next:LocalForumState)=>{await dataAdapter.saveSnapshot(FORUM_LOCAL_KEY,next);setForumState(next);},[]);
  const load=useCallback(async()=>{
