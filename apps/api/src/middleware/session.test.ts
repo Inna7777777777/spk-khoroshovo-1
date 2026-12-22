@@ -3,7 +3,7 @@ import { describe, it } from 'node:test';
 import type { FastifyRequest } from 'fastify';
 import { SESSION_COOKIE_NAME } from '@spk/auth';
 import type { PrismaClient } from '@spk/db';
-import { authenticateSession, issueSessionToken, revokeCurrentSession } from './session.js';
+import { authenticateSession, issueSessionToken, refreshSessionCookie, revokeCurrentSession, SESSION_TTL_SECONDS } from './session.js';
 
 process.env.JWT_SECRET = 'session-revocation-test-secret-that-is-at-least-32-bytes-long';
 
@@ -35,6 +35,28 @@ function database() {
   };
   return { db: db as unknown as PrismaClient, revoked };
 }
+
+
+describe('session lifetime and renewal', () => {
+  it('issues a signed JWT with a 30-day lifetime', () => {
+    const now = Math.floor(Date.now() / 1000);
+    const token = issueSessionToken('session-user', 'USER_NON_MEMBER', now);
+    const claims = JSON.parse(Buffer.from(token.split('.')[1]!, 'base64url').toString('utf8')) as { iat: number; exp: number };
+    assert.equal(SESSION_TTL_SECONDS, 30 * 24 * 60 * 60);
+    assert.equal(claims.exp - claims.iat, 30 * 24 * 60 * 60);
+  });
+
+  it('renews a valid token when fewer than seven days remain', () => {
+    const now = Math.floor(Date.now() / 1000);
+    const token = issueSessionToken('session-user', 'USER_NON_MEMBER', now - 24 * 24 * 60 * 60);
+    const request = requestFor(token);
+    let setCookie = '';
+    const reply = { header: (_name: string, value: string) => { setCookie = value; } } as unknown as FastifyReply;
+    const renewed = refreshSessionCookie(reply, request, { userId: 'session-user', roles: ['USER_NON_MEMBER'], activeRole: 'USER_NON_MEMBER' });
+    assert.equal(renewed, true);
+    assert.match(setCookie, /Max-Age=2592000/);
+  });
+});
 
 describe('session revocation', () => {
   it('revokes a signed session token immediately and keeps its revocation persistent', async () => {
