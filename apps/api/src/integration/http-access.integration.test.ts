@@ -334,7 +334,8 @@ test('documents enforce accountant CLAIM exclusion by list and direct ID and aud
   const admin = { id: existingAdmin.id, cookie: String(adminLogin.headers['set-cookie']).split(';', 1)[0]! };
   const [accountant, auditor] = await Promise.all([makeUser('accountant', 'ACCOUNTANT'), makeUser('auditor', 'AUDITOR')]);
   const pdf = Buffer.from('%PDF-1.4\\nCI integration document').toString('base64');
-  const upload = async (cookie: string, payload: Record<string, unknown>) => app.inject({ method: 'POST', url: '/api/documents/upload', headers: { cookie }, payload: { title: 'CI fixture document', fileName: 'fixture.pdf', mimeType: 'application/pdf', contentBase64: pdf, ...payload } });
+  let uploadSequence = 0;
+  const upload = async (cookie: string, payload: Record<string, unknown>) => app.inject({ method: 'POST', url: '/api/documents/upload', headers: { cookie, 'idempotency-key': `ci-doc-upload-${++uploadSequence}` }, payload: { title: 'CI fixture document', fileName: 'fixture.pdf', mimeType: 'application/pdf', contentBase64: pdf, ...payload } });
   const claim = await upload(admin.cookie, { category: 'CLAIM', visibleRoles: ['ACCOUNTANT'] });
   assert.equal(claim.statusCode, 200, claim.body);
   const claimId = claim.json().documentId as string;
