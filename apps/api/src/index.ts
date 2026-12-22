@@ -1893,7 +1893,25 @@ app.get('/api/public/landing',async()=>{const [stored,weather,meetings,plotsWith
 // (267 with rights / 16 without) instead of reporting a misleading 0 / 283.
 const registryComplete=plotRecordsCount>=283&&plotsWithRights>=267;
 const withRights=267;
-return {content,weather,meetings,plotStats:{total:283,withRights,withoutRights:283-withRights,registryComplete,recordsInDatabase:plotRecordsCount},messengerBots:getMessengerBotPublicConfig()};});
+const budgetPeriod={membership:content.membershipBudget?.periods??{},target:content.targetBudget?.periods??{}};
+const summarizeBudget=(periods:Record<string,any>)=>Object.fromEntries(Object.entries(periods).map(([periodId,period])=>{
+ const lines=Array.isArray(period?.lines)?period.lines:[];
+ const total=(field:'planRub'|'spentRub')=>lines.length&&lines.every((line:any)=>typeof line?.[field]==='number'&&Number.isFinite(line[field]))?lines.reduce((sum:number,line:any)=>sum+line[field],0):null;
+ const published=typeof period?.published==='boolean'?period.published:lines.some((line:any)=>typeof line?.planRub==='number'&&Number.isFinite(line.planRub));
+ return [periodId,{published,planRub:total('planRub'),spentRub:total('spentRub')}];
+}));
+const budgetTotals={membership:summarizeBudget(budgetPeriod.membership),target:summarizeBudget(budgetPeriod.target)};
+const published=Object.values(budgetTotals.membership).some((item:any)=>item.published)||Object.values(budgetTotals.target).some((item:any)=>item.published);
+const sectionItems=(section:string)=>Array.isArray(content[section]?.items)?content[section].items:[];
+return {
+ content,organization:content.organization??null,legal:content.legal??null,location:content.location??null,
+ budget:content.membershipBudget??null,targetBudget:content.targetBudget??null,budgetTotals,budgetPeriod,published,
+ announcements:sectionItems('announcements'),infrastructure:sectionItems('infrastructure'),
+ documents:sectionItems('documents').filter((document:any)=>document.isPublic===true),
+ localHelpers:sectionItems('localHelpers'),gateCameras:sectionItems('gateCameras'),contacts:sectionItems('contacts'),
+ weather,meetings,plotStats:{total:283,withRights,withoutRights:283-withRights,registryComplete,recordsInDatabase:plotRecordsCount},
+ messengerBots:getMessengerBotPublicConfig()
+};});
 app.get('/api/portal/summary', async (request) => {
  const current=actor(request); requirePermission(current,'meetings:read');
  const [meetings,plotsWithRights,announcements,recordsInDatabase]=await Promise.all([
