@@ -182,6 +182,7 @@ enum DocumentCategory {
 
 model RegistrationRequest {
   id              String @id @default(cuid())
+  fullName        String?
   plotNumber      String
   phone           String
   email           String
