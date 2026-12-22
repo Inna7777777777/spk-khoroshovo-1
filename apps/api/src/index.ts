@@ -75,6 +75,7 @@ async function createStoredDocumentVersion(
   }
 }
 
+if (process.env.RUNTIME_DATABASE_URL?.trim()) process.env.DATABASE_URL = process.env.RUNTIME_DATABASE_URL.trim();
 export const prisma = new PrismaClient();
 configureMaxConversationLinkStore(new PrismaMaxConversationLinkStore(prisma));
 configureMessengerWebhookStore(new PrismaMessengerBindingStore(prisma));
@@ -110,6 +111,12 @@ export const app = Fastify({
         'req.body.*.token',
         'req.body.*.accessToken',
         'req.body.*.refreshToken',
+        'req.body.secret',
+        'req.body.*.secret',
+        'req.body.*.apiKey',
+        'req.query.secret',
+        'req.query.apiKey',
+        'req.params.secret',
         'req.query.cookie',
         'req.query.password',
         'req.query.token',
@@ -1841,7 +1848,7 @@ app.get('/api/public/landing',async()=>{const [stored,weather,meetings,plotsWith
 // (267 with rights / 16 without) instead of reporting a misleading 0 / 283.
 const registryComplete=plotRecordsCount>=283&&plotsWithRights>=267;
 const withRights=267;
-return {content,weather,meetings,plotStats:{total:283,withRights,withoutRights:283-withRights,registryComplete,recordsInDatabase:plotRecordsCount},messengerBots:getMessengerBotPublicConfig()};});
+const budgetApproval=content.budgetApproval??{approved:false};const budgetPublished=budgetApproval.approved===true;const budget=content.membershipBudget??null;const targetBudget=content.targetBudget??null;const accountingSummary=content.accountingSummary??null;const publicDocuments=Array.isArray(content.documents?.items)?content.documents.items.filter((document:any)=>document?.isPublic===true):[];const publicMeetings=meetings.map(meeting=>({id:meeting.id,title:meeting.title,startsAt:meeting.startsAt,endsAt:meeting.endsAt,form:meeting.form,source:'database'}));const localHelpers=Array.isArray(content.localHelpers?.items)?content.localHelpers.items:Array.isArray(content.localHelpers)?content.localHelpers:[];return {organization:content.organization??{name:'СПК «ХОРОШОВО-1»',type:'СПК'},legal:content.legal??null,location:content.location??{region:'Московская область',district:'Коломенский городской округ',nearby:'с. Чанки и с. Нижнее Хорошово'},content,weather,meetings:publicMeetings,plotStats:{total:283,withRights,withoutRights:283-withRights,registryComplete,recordsInDatabase:plotRecordsCount},budget:{...((budget&&typeof budget==='object')?budget:{}),published:budgetPublished},targetBudget:{...((targetBudget&&typeof targetBudget==='object')?targetBudget:{}),published:budgetPublished},budgetTotals:accountingSummary,budgetPeriod:content.budgetPeriod??null,budgetPublished,documents:publicDocuments,localHelpers,contacts:Array.isArray(content.contacts?.items)?content.contacts.items:[],gateCameras:content.gateCameras??{items:[{id:'central',label:'Центральные ворота',mode:'hls',url:''},{id:'fire',label:'Пожарные ворота',mode:'hls',url:''}]},messengerBots:getMessengerBotPublicConfig()};});
 app.get('/api/portal/summary', async (request) => {
  const current=actor(request); requirePermission(current,'meetings:read');
  const [meetings,plotsWithRights,announcements,recordsInDatabase]=await Promise.all([
