@@ -30,7 +30,8 @@ export default function AdminConsole({onOpen}:{onOpen:(key:string)=>void}){
  const [items,setItems]=useState<RegistrationAdminItem[]>([]);const [loading,setLoading]=useState(false);const [error,setError]=useState('');
  const [users,setUsers]=useState<AdminUser[]>([]);const [usersLoading,setUsersLoading]=useState(false);const [userSaving,setUserSaving]=useState(false);
  const [editingUser,setEditingUser]=useState<AdminUser|null>(null);const [userPhone,setUserPhone]=useState('');const [userName,setUserName]=useState('');const [userPassword,setUserPassword]=useState('');
- const [userRoles,setUserRoles]=useState<AdminRoleCode[]>(['GARDENER_MEMBER']);const [userActiveRole,setUserActiveRole]=useState<AdminRoleCode>('GARDENER_MEMBER');\n const [guestQueue,setGuestQueue]=useState<Array<{id:string;body:string;createdAt:string}>>([]);const [guestQueueLoading,setGuestQueueLoading]=useState(false);
+ const [userRoles,setUserRoles]=useState<AdminRoleCode[]>(['GARDENER_MEMBER']);const [userActiveRole,setUserActiveRole]=useState<AdminRoleCode>('GARDENER_MEMBER');
+ const [guestQueue,setGuestQueue]=useState<Array<{id:string;body:string;createdAt:string}>>([]);const [guestQueueLoading,setGuestQueueLoading]=useState(false);
  const allRoles:AdminRoleCode[]=['ADMIN','CHAIRMAN','BOARD','ACCOUNTANT','AUDITOR','GARDENER_MEMBER','USER_NON_MEMBER'];
 
  const refresh=useCallback(async()=>{setLoading(true);setError('');try{setItems(await dataAdapter.listRegistrationRequests());}catch(e){setError(e instanceof Error?e.message:'Не удалось загрузить заявки');}finally{setLoading(false);}},[]);
