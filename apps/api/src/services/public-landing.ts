@@ -4,7 +4,12 @@ import type { PrismaClient } from '@spk/db';
 export const LANDING_SECTIONS=['infrastructure','accessPoints','announcements','messengerLinks','membershipBudget','targetBudget','agendaProjects','budgetApproval','accountingSummary','financialNotes','revisionNotes','meetings','documents','contacts','gateCameras','radioSettings'] as const;
 export type LandingSection=(typeof LANDING_SECTIONS)[number];
 const PERM:Record<LandingSection,string>={infrastructure:'landing:edit_infrastructure',accessPoints:'landing:edit_access_points',announcements:'landing:edit_announcements',messengerLinks:'landing:edit_messengers',membershipBudget:'landing:edit_projects',targetBudget:'landing:edit_projects',agendaProjects:'landing:edit_projects',budgetApproval:'landing:edit_budget',accountingSummary:'landing:edit_finance',financialNotes:'landing:edit_finance',revisionNotes:'landing:edit_revision',meetings:'meetings:manage',documents:'docs:write',contacts:'landing:edit_messengers',gateCameras:'landing:edit_messengers',radioSettings:'landing:edit_messengers'};
-export function canEditLandingSection(role:RoleCode,section:string):boolean{return LANDING_SECTIONS.includes(section as LandingSection)&&(role==='ADMIN'||hasPermission([role],PERM[section as LandingSection] as never));}
+export function canEditLandingSection(role:RoleCode,section:string):boolean{
+ if(!LANDING_SECTIONS.includes(section as LandingSection))return false;
+ if(role==='ADMIN')return true;
+ if((section==='membershipBudget'||section==='targetBudget')&&role==='ACCOUNTANT')return hasPermission([role],'budget:write_actuals');
+ return hasPermission([role],PERM[section as LandingSection] as never);
+}
 const obj=(v:unknown):v is Record<string,unknown>=>!!v&&typeof v==='object'&&!Array.isArray(v);
 function sanitizeLandingValue(value: unknown): unknown {
  if (typeof value === 'string') return value
