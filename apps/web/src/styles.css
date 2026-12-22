@@ -4986,3 +4986,102 @@ html[data-large-text="true"] #root .portal-mobile-nav .is-active * {
 #root .community-reply-action { align-self:flex-start;padding:0 8px;height:24px;color:var(--spk-turquoise-deep);font-size:11px; }
 #root .community-replying-to { display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;padding:8px 12px;border-left:3px solid var(--spk-ochre);border-radius:8px;background:#F8F1E4;color:var(--spk-ink);font-size:12px; }
 #root .community-message-stack { display:flex;flex-direction:column; }
+
+
+/* Final visual corrections requested for the public portal and authenticated cabinets. */
+:root {
+  --spk-turquoise-vivid:#25AAB2;
+  --spk-turquoise-bright:#168A94;
+  --spk-turquoise-deep:#0E5962;
+  --spk-gold-frame:#D4A03C;
+  --spk-public-gradient:linear-gradient(128deg,#168A94 0%,#27AEB5 48%,#0E6670 100%);
+}
+#root .portal-shell .ant-layout-sider,
+#root .portal-shell .ant-menu-dark,
+#root .portal-shell .ant-menu-dark>.ant-menu,
+#root .portal-shell .ant-menu-dark .ant-menu-sub {
+  background:linear-gradient(180deg,#168A94 0%,#117984 52%,#0E5962 100%)!important;
+}
+#root .portal-shell .ant-menu-dark .ant-menu-item,
+#root .portal-shell .ant-menu-dark .ant-menu-submenu-title,
+#root .portal-shell .ant-menu-dark .ant-menu-item .anticon,
+#root .portal-shell .ant-menu-dark .ant-menu-submenu-title .anticon {
+  color:#F3FBFC!important;
+}
+#root .portal-shell .ant-menu-dark .ant-menu-item:hover,
+#root .portal-shell .ant-menu-dark .ant-menu-submenu-title:hover {
+  color:#FFFFFF!important;
+  background:rgba(255,255,255,.16)!important;
+}
+#root .portal-shell .ant-menu-dark .ant-menu-item-selected {
+  color:#FFFFFF!important;
+  background:linear-gradient(100deg,#B8832A 0%,#D4A03C 100%)!important;
+  box-shadow:inset 3px 0 0 #F5E6C8;
+}
+#root .portal-shell .ant-menu-dark .ant-menu-item-selected .anticon { color:#FFFFFF!important; }
+
+/* Brighter turquoise hero and neighbourhood-help panels with a restrained gold frame. */
+#root .public-landing .public-hero,
+#root .public-landing .public-help {
+  position:relative;
+  overflow:hidden;
+  border:2px solid var(--spk-gold-frame)!important;
+  border-radius:30px!important;
+  background:var(--spk-public-gradient)!important;
+  box-shadow:0 18px 46px rgba(10,61,66,.18),inset 0 1px 0 rgba(255,255,255,.24)!important;
+}
+#root .public-landing .public-hero-copy {
+  background:transparent!important;
+  border:0!important;
+  box-shadow:none!important;
+}
+#root .public-landing .public-hero :where(h1,h2,h3,p,span,strong,.ant-typography,.public-location,.public-eyebrow),
+#root .public-landing .public-help :where(h1,h2,h3,p,span,strong,small,.ant-typography,.public-eyebrow,.public-channel-label) {
+  color:#FFFFFF!important;
+  opacity:1!important;
+}
+#root .public-landing .public-hero h1 em,
+#root .public-landing .public-help .public-eyebrow {
+  color:#FFE0A0!important;
+}
+#root .public-landing .public-hero-art,
+#root .public-landing .public-help-meadow-image {
+  border:1px solid rgba(245,230,200,.9)!important;
+  box-shadow:0 10px 28px rgba(5,42,46,.2)!important;
+}
+#root .public-landing .public-help .public-helper {
+  background:rgba(255,255,255,.94)!important;
+  border:1px solid #E0B85C!important;
+  color:#0A3D42!important;
+}
+#root .public-landing .public-help .public-helper :where(strong,span,small) { color:#0A3D42!important; }
+#root .public-landing .public-help .public-empty-state {
+  display:block;
+  width:100%;
+  margin:0!important;
+  padding:18px 22px!important;
+  text-align:left;
+  color:#FFFFFF!important;
+  background:linear-gradient(120deg,#A96F19 0%,#C58C2C 54%,#D4A03C 100%)!important;
+  border:1px solid #F0D18C!important;
+  border-radius:16px!important;
+  box-shadow:0 8px 22px rgba(68,43,8,.18)!important;
+  line-height:1.6;
+}
+#root .public-landing .public-help .public-empty-state :where(span,strong,.ant-typography) { color:#FFFFFF!important; }
+#root .public-landing .public-help .public-helper-list { margin:18px 0 0!important; padding:0!important; }
+#root .public-landing .public-help .public-help-action {
+  border:1px solid rgba(245,230,200,.8)!important;
+  border-radius:20px;
+  background:rgba(5,64,70,.22)!important;
+  padding:20px!important;
+}
+#root .public-landing .public-help .ant-btn-primary {
+  color:#FFFFFF!important;
+  background:linear-gradient(120deg,#A96F19,#D4A03C)!important;
+  border-color:#F0D18C!important;
+}
+@media(max-width:800px) {
+  #root .public-landing .public-hero,
+  #root .public-landing .public-help { border-radius:22px!important; }
+}
