@@ -119,6 +119,9 @@ test('authenticated cookie sessions, role-isolated cabinets and logout revocatio
         phone: `+7999000${String(roles.indexOf(role)).padStart(4, '0')}`,
         fullName: `CI Integration ${role}`,
         passwordHash,
+        consentAcceptedAt: now,
+        consentPolicyVersion: 'ci-v1',
+        consentSource: 'ci',
         activeRole: role,
         roles: { create: { role } },
         ...(role === 'GARDENER_MEMBER' ? {
@@ -146,6 +149,9 @@ test('authenticated cookie sessions, role-isolated cabinets and logout revocatio
       phone: '+79998887766',
       fullName: 'CI PRIVATE OWNER NAME',
       passwordHash,
+      consentAcceptedAt: now,
+      consentPolicyVersion: 'ci-v1',
+      consentSource: 'ci',
       activeRole: 'GARDENER_MEMBER',
       roles: { create: { role: 'GARDENER_MEMBER' } },
       memberships: { create: { status: 'ACTIVE', joinedAt: now, entryObligationsCleared: true } },
@@ -225,4 +231,168 @@ test('authenticated cookie sessions, role-isolated cabinets and logout revocatio
     });
     assert.ok(auditCount >= 2, `${role} login/logout audit events must be persisted`);
   }
+});
+
+
+test('private direct and group chats enforce participant isolation and persist audit events', async () => {
+  const bcrypt = (await import('bcryptjs')).default;
+  const password = 'CI-chat-password-Only-42!';
+  const passwordHash = await bcrypt.hash(password, 4);
+  const now = new Date();
+  const createParticipant = async (suffix: string) => {
+    const user = await prisma.user.create({ data: {
+      email: `ci-chat-${suffix}@integration.invalid`,
+      phone: `+7999111${String(suffix.length).padStart(4, '0')}`,
+      fullName: `CI Chat ${suffix}`,
+      passwordHash,
+      consentAcceptedAt: now,
+      consentPolicyVersion: 'ci-v1',
+      consentSource: 'ci',
+      activeRole: 'GARDENER_MEMBER',
+      roles: { create: { role: 'GARDENER_MEMBER' } },
+      memberships: { create: { status: 'ACTIVE', joinedAt: now, entryObligationsCleared: true } },
+    }, select: { id: true } });
+    const login = await app.inject({ method: 'POST', url: '/api/auth/login', payload: { login: `ci-chat-${suffix}@integration.invalid`, password } });
+    assert.equal(login.statusCode, 200, login.body);
+    return { id: user.id, cookie: String(login.headers['set-cookie']).split(';', 1)[0]! };
+  };
+  const [alice, bob, carol, outsider] = await Promise.all([
+    createParticipant('alice'), createParticipant('bob'), createParticipant('carol'), createParticipant('outsider'),
+  ]);
+  const beforeAudit = await prisma.auditLog.count();
+  const direct = await app.inject({ method: 'POST', url: '/api/private-chats', headers: { cookie: alice.cookie }, payload: { userIds: [bob.id] } });
+  assert.equal(direct.statusCode, 200, direct.body);
+  const directId = direct.json().id as string;
+  const sent = await app.inject({ method: 'POST', url: `/api/private-chats/${directId}/messages`, headers: { cookie: alice.cookie }, payload: { body: 'private direct test message' } });
+  assert.equal(sent.statusCode, 200, sent.body);
+  const read = await app.inject({ method: 'GET', url: `/api/private-chats/${directId}/messages`, headers: { cookie: bob.cookie } });
+  assert.equal(read.statusCode, 200, read.body);
+  assert.ok(read.json().some((message: { body: string }) => message.body === 'private direct test message'));
+  const outsiderRead = await app.inject({ method: 'GET', url: `/api/private-chats/${directId}/messages`, headers: { cookie: outsider.cookie } });
+  assert.equal(outsiderRead.statusCode, 404, outsiderRead.body);
+  const outsiderSend = await app.inject({ method: 'POST', url: `/api/private-chats/${directId}/messages`, headers: { cookie: outsider.cookie }, payload: { body: 'intrusion attempt' } });
+  assert.equal(outsiderSend.statusCode, 404, outsiderSend.body);
+
+  const group = await app.inject({ method: 'POST', url: '/api/private-chats', headers: { cookie: alice.cookie }, payload: { userIds: [bob.id, carol.id], title: 'CI test group' } });
+  assert.equal(group.statusCode, 200, group.body);
+  const groupId = group.json().id as string;
+  const groupSend = await app.inject({ method: 'POST', url: `/api/private-chats/${groupId}/messages`, headers: { cookie: carol.cookie }, payload: { body: 'group participant message' } });
+  assert.equal(groupSend.statusCode, 200, groupSend.body);
+  const groupRead = await app.inject({ method: 'GET', url: `/api/private-chats/${groupId}/messages`, headers: { cookie: bob.cookie } });
+  assert.equal(groupRead.statusCode, 200, groupRead.body);
+  assert.ok(groupRead.json().some((message: { body: string }) => message.body === 'group participant message'));
+  const [afterAudit, created] = await Promise.all([
+    prisma.auditLog.count({ where: { action: { in: ['PRIVATE_CHAT_CREATED', 'PRIVATE_CHAT_MESSAGE_CREATED'] } } }),
+    prisma.privateMessage.count({ where: { conversationId: { in: [directId, groupId] } } }),
+  ]);
+  assert.ok(afterAudit >= beforeAudit + 4);
+  assert.equal(created, 2);
+});
+
+test('documents enforce accountant CLAIM exclusion by list and direct ID and auditor version policy', async () => {
+  const bcrypt = (await import('bcryptjs')).default;
+  const password = 'CI-doc-password-Only-42!';
+  const passwordHash = await bcrypt.hash(password, 4);
+  const now = new Date();
+  const makeUser = async (suffix: string, role: 'ADMIN' | 'ACCOUNTANT' | 'AUDITOR') => {
+    const data: Record<string, unknown> = {
+      email: `ci-doc-${suffix}@integration.invalid`,
+      phone: `+7999222${String(suffix.length).padStart(4, '0')}`,
+      fullName: `CI Doc ${suffix}`,
+      passwordHash,
+      consentAcceptedAt: now,
+      consentPolicyVersion: 'ci-v1',
+      consentSource: 'ci',
+      activeRole: role,
+      roles: { create: { role } },
+    };
+    if (role === 'AUDITOR') {
+      data.roleAppointments = { create: { role, status: 'APPROVED', basisDocument: 'CI fixture', protocolDate: now, validFrom: new Date(now.getTime() - 60000), validTo: new Date(now.getTime() + 86400000) } };
+      data.staffAcknowledgements = { create: [
+        { type: 'PDN_POLICY', version: 'ci-v1', source: 'ci' },
+        { type: 'CONFIDENTIALITY', version: 'ci-v1', source: 'ci' },
+      ] };
+    }
+    const user = await prisma.user.create({ data: data as never, select: { id: true } });
+    const login = await app.inject({ method: 'POST', url: '/api/auth/login', payload: { login: `ci-doc-${suffix}@integration.invalid`, password } });
+    assert.equal(login.statusCode, 200, login.body);
+    return { id: user.id, cookie: String(login.headers['set-cookie']).split(';', 1)[0]! };
+  };
+  const [admin, accountant, auditor] = await Promise.all([makeUser('admin', 'ADMIN'), makeUser('accountant', 'ACCOUNTANT'), makeUser('auditor', 'AUDITOR')]);
+  const pdf = Buffer.from('%PDF-1.4\\nCI integration document').toString('base64');
+  const upload = async (cookie: string, payload: Record<string, unknown>) => app.inject({ method: 'POST', url: '/api/documents/upload', headers: { cookie }, payload: { title: 'CI fixture document', fileName: 'fixture.pdf', mimeType: 'application/pdf', contentBase64: pdf, ...payload } });
+  const claim = await upload(admin.cookie, { category: 'CLAIM', visibleRoles: ['ACCOUNTANT'] });
+  assert.equal(claim.statusCode, 200, claim.body);
+  const claimId = claim.json().documentId as string;
+  const accountantList = await app.inject({ method: 'GET', url: '/api/documents?category=CLAIM', headers: { cookie: accountant.cookie } });
+  assert.equal(accountantList.statusCode, 200, accountantList.body);
+  assert.equal(accountantList.json().some((item: { id: string }) => item.id === claimId), false);
+  const accountantDirect = await app.inject({ method: 'GET', url: `/api/documents/${claimId}/download`, headers: { cookie: accountant.cookie } });
+  assert.equal(accountantDirect.statusCode, 404, accountantDirect.body);
+
+  const existingAct = await upload(admin.cookie, { category: 'AUDIT_ACT', visibleRoles: ['AUDITOR'] });
+  assert.equal(existingAct.statusCode, 200, existingAct.body);
+  const actId = existingAct.json().documentId as string;
+  const appendExisting = await upload(auditor.cookie, { category: 'AUDIT_ACT', documentId: actId });
+  assert.equal(appendExisting.statusCode, 403, appendExisting.body);
+  assert.equal(appendExisting.json().error, 'AUDITOR_CANNOT_APPEND_EXISTING_DOCUMENT');
+  const newAct = await upload(auditor.cookie, { category: 'AUDIT_ACT', visibleRoles: ['AUDITOR'] });
+  assert.equal(newAct.statusCode, 200, newAct.body);
+  const downloaded = await app.inject({ method: 'GET', url: `/api/documents/${claimId}/download`, headers: { cookie: admin.cookie } });
+  assert.equal(downloaded.statusCode, 200, downloaded.body);
+  assert.equal(Buffer.from(downloaded.json().contentBase64, 'base64').toString(), '%PDF-1.4\\nCI integration document');
+  const uploadAudit = await prisma.auditLog.count({ where: { actorId: admin.id, action: 'DOCUMENT_VERSION_UPLOADED' } });
+  assert.ok(uploadAudit >= 2);
+});
+
+test('forum topics, replies and moderation are authorized and audited', async () => {
+  const bcrypt = (await import('bcryptjs')).default;
+  const password = 'CI-forum-password-Only-42!';
+  const passwordHash = await bcrypt.hash(password, 4);
+  const now = new Date();
+  const makeUser = async (suffix: string, role: 'GARDENER_MEMBER' | 'BOARD') => {
+    const user = await prisma.user.create({ data: {
+      email: `ci-forum-${suffix}@integration.invalid`,
+      phone: `+7999333${String(suffix.length).padStart(4, '0')}`,
+      fullName: `CI Forum ${suffix}`,
+      passwordHash,
+      consentAcceptedAt: now,
+      consentPolicyVersion: 'ci-v1',
+      consentSource: 'ci',
+      activeRole: role,
+      roles: { create: { role } },
+      ...(role === 'GARDENER_MEMBER' ? { memberships: { create: { status: 'ACTIVE', joinedAt: now, entryObligationsCleared: true } } } : {
+        roleAppointments: { create: { role, status: 'APPROVED', basisDocument: 'CI fixture', protocolDate: now, validFrom: new Date(now.getTime() - 60000), validTo: new Date(now.getTime() + 86400000) } },
+        staffAcknowledgements: { create: [
+          { type: 'PDN_POLICY', version: 'ci-v1', source: 'ci' },
+          { type: 'CONFIDENTIALITY', version: 'ci-v1', source: 'ci' },
+        ] },
+      }),
+    }, select: { id: true } });
+    const login = await app.inject({ method: 'POST', url: '/api/auth/login', payload: { login: `ci-forum-${suffix}@integration.invalid`, password } });
+    assert.equal(login.statusCode, 200, login.body);
+    return { id: user.id, cookie: String(login.headers['set-cookie']).split(';', 1)[0]! };
+  };
+  const [member, board] = await Promise.all([makeUser('member', 'GARDENER_MEMBER'), makeUser('board', 'BOARD')]);
+  await prisma.chatChannel.upsert({ where: { slug: 'general' }, create: { slug: 'general', title: 'CI Forum', allowedRoles: ['GARDENER_MEMBER', 'USER_NON_MEMBER', 'BOARD', 'CHAIRMAN', 'ADMIN', 'ACCOUNTANT', 'AUDITOR'] }, update: { allowedRoles: ['GARDENER_MEMBER', 'USER_NON_MEMBER', 'BOARD', 'CHAIRMAN', 'ADMIN', 'ACCOUNTANT', 'AUDITOR'] } });
+  const topic = await app.inject({ method: 'POST', url: '/api/forum/topics', headers: { cookie: member.cookie }, payload: { body: 'CI forum topic', category: 'Общие вопросы СПК' } });
+  assert.equal(topic.statusCode, 200, topic.body);
+  const topicId = topic.json().id as string;
+  const reply = await app.inject({ method: 'POST', url: `/api/forum/topics/${topicId}/replies`, headers: { cookie: board.cookie }, payload: { body: 'CI forum reply' } });
+  assert.equal(reply.statusCode, 200, reply.body);
+  const memberEdit = await app.inject({ method: 'PATCH', url: `/api/forum/topics/${topicId}`, headers: { cookie: member.cookie }, payload: { body: 'CI edited by author' } });
+  assert.equal(memberEdit.statusCode, 200, memberEdit.body);
+  const boardPin = await app.inject({ method: 'PATCH', url: `/api/chat/messages/${topicId}/pin`, headers: { cookie: board.cookie }, payload: { pinned: true } });
+  assert.equal(boardPin.statusCode, 200, boardPin.body);
+  const memberPin = await app.inject({ method: 'PATCH', url: `/api/chat/messages/${topicId}/pin`, headers: { cookie: member.cookie }, payload: { pinned: false } });
+  assert.equal(memberPin.statusCode, 403, memberPin.body);
+  const listed = await app.inject({ method: 'GET', url: '/api/forum/topics', headers: { cookie: member.cookie } });
+  assert.equal(listed.statusCode, 200, listed.body);
+  assert.ok(listed.json().some((item: { id: string; repliesCount: number; pinned: boolean }) => item.id === topicId && item.repliesCount === 1 && item.pinned));
+  const [replyAudit, moderationAudit] = await Promise.all([
+    prisma.auditLog.count({ where: { actorId: board.id, action: 'FORUM_REPLY_CREATED' } }),
+    prisma.auditLog.count({ where: { actorId: board.id, action: 'CHAT_MESSAGE_PINNED' } }),
+  ]);
+  assert.ok(replyAudit >= 1);
+  assert.ok(moderationAudit >= 1);
 });
