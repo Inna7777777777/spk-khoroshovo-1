@@ -177,9 +177,12 @@ async function fetchApiData(force: boolean): Promise<LoadedPublicData> {
   const landingResponse = await request<LandingApiPayload>('/landing');
   const landing = landingResponse.data ?? landingResponse;
   const serverBotConfig = { bots: Array.isArray((landing as any).messengerBots) ? (landing as any).messengerBots as Array<{id:string;url:string|null;status:string}> : [] };
-  const mergeServerBotUrls = (links:MessengerLink[]) => links.map(link => {
-    const configured = serverBotConfig.bots.find(bot => bot.id === link.id && bot.status === 'configured' && isSafeExternalUrl(bot.url));
-    return configured ? {...link,url:configured.url,note:link.note || 'Адрес получен из серверной конфигурации.'} : link;
+  const mergeServerBotUrls = (links:MessengerLink[]) => links.flatMap(link => {
+    if (link.id === 'max' || link.id === 'whatsapp') {
+      const configured = serverBotConfig.bots.find(bot => bot.id === link.id && bot.status === 'configured' && isSafeExternalUrl(bot.url));
+      return configured ? [{...link,url:configured.url,note:link.note || 'Адрес получен из серверной конфигурации.'}] : [];
+    }
+    return [link];
   });
   if (!landing.landing && landing.content && typeof landing.content === 'object') {
     const sections = landing.content as Record<string, any>;
@@ -298,7 +301,7 @@ export async function loadPublicData(force = false): Promise<LoadedPublicData> {
   const periodPairs = await Promise.all((Object.keys(BUDGET_PERIODS) as BudgetPeriodId[]).map(async periodId => [periodId,{membership:await dataAdapter.getBudgetPeriod('membershipBudget',periodId),target:await dataAdapter.getBudgetPeriod('targetBudget',periodId)}] as const));
   const budgetPeriods = Object.fromEntries(periodPairs) as PublicContent['budgetPeriods'];
   const result: LoadedPublicData = {
-    content: { ...landing, infrastructure, budget, targetBudget, budgetPeriods, accessPoints, messengerLinks: messengers },
+    content: { ...landing, infrastructure, budget, targetBudget, budgetPeriods, accessPoints, messengerLinks: messengers.filter(link => link.id !== 'max' && link.id !== 'whatsapp') },
     announcements:withPaymentAnnouncement(announcements),
     meetings: normaliseMeetings(meetings),
     weather: null,

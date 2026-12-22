@@ -28,7 +28,9 @@ import { createVotingReceipt } from './services/voting-receipts.js';
 import { mfaStatus, beginMfaSetup, confirmMfaSetup, disableMfa, createMfaLoginChallenge, verifyMfaLoginChallenge } from './services/mfa.js';
 import { queueMeetingAgendaNotice, generateMeetingProtocolDraft, deliverAgendaNotice, type AgendaNoticeQueue } from './services/meeting-docs.js';
 import { handleMaxWebhook, createMaxBindingChallenge, configureMaxConversationLinkStore } from './services/max-notifier.js';
-import { getPublicMessengerBotConfig } from './services/messengers.js';
+import { getMessengerBotPublicConfig, handleMessengerWebhook, verifyWhatsAppSubscription, configureMessengerWebhookStore } from './services/messenger-webhooks.js';
+import { configureMessengerRuntime } from './services/messengers.js';
+import { PrismaMessengerBindingStore } from './services/messenger-binding-store.js';
 import { PrismaMaxConversationLinkStore } from './services/max-link-store.js';
 import { oneCStatus, parseOneCFile, syncOneC } from './services/oneC.js';
 import { konturStatus, readKonturReports, syncKontur } from './services/kontur.js';
@@ -75,6 +77,8 @@ async function createStoredDocumentVersion(
 
 export const prisma = new PrismaClient();
 configureMaxConversationLinkStore(new PrismaMaxConversationLinkStore(prisma));
+configureMessengerWebhookStore(new PrismaMessengerBindingStore(prisma));
+configureMessengerRuntime(prisma, new PrismaMessengerBindingStore(prisma));
 configureAcquiringProvider(createAcquiringProvider());
 export const app = Fastify({
   logger: {
@@ -180,7 +184,7 @@ app.addHook('onRequest', async (request, reply) => {
   }
 });
 
-const publicPaths = new Set(['/api/public/landing','/api/weather','/api/forum/topics','/api/public/guest-chat/messages','/api/health','/api/ready','/health', '/ready', '/api/auth/login', '/api/auth/mfa/verify', '/api/auth/register', '/api/auth/verify-contact', '/api/auth/captcha', '/api/auth/logout', '/api/auth/esia/status', '/api/auth/esia/start', '/api/auth/esia/callback', '/api/integrations/max/webhook', '/api/payments/mock/checkout', '/api/payments/mock/complete', '/api/payments/provider/webhook']);
+const publicPaths = new Set(['/api/public/landing','/api/weather','/api/forum/topics','/api/public/guest-chat/messages','/api/health','/api/ready','/health', '/ready', '/api/auth/login', '/api/auth/mfa/verify', '/api/auth/register', '/api/auth/verify-contact', '/api/auth/captcha', '/api/auth/logout', '/api/auth/esia/status', '/api/auth/esia/start', '/api/auth/esia/callback', '/api/integrations/max/webhook', '/api/webhooks/max', '/api/webhooks/whatsapp', '/api/payments/mock/checkout', '/api/payments/mock/complete', '/api/payments/provider/webhook']);
 app.addHook('preHandler', async (request, reply) => {
   const requestPath = request.url.split('?')[0] ?? '';
   if (publicPaths.has(requestPath) && !(requestPath === '/api/forum/topics' && request.method !== 'GET')) return;
@@ -954,6 +958,55 @@ app.post('/api/integrations/max/webhook', async (request, reply) => {
   return result;
 });
 
+
+app.post('/api/webhooks/max', async (request, reply) => {
+  const raw = (request as FastifyRequest & { rawBody?: string }).rawBody ?? JSON.stringify(request.body ?? {});
+  const result = await handleMessengerWebhook(prisma, 'max', request.headers, raw);
+  if (result.status === 'NOT_CONFIGURED') return reply.code(503).send(result);
+  if (result.status === 'INVALID_SIGNATURE') return reply.code(401).send(result);
+  return result;
+});
+app.get('/api/webhooks/whatsapp', async (request, reply) => {
+  const query = request.query as Record<string, string | undefined>;
+  if (!verifyWhatsAppSubscription(query['hub.mode'], query['hub.verify_token'])) return reply.code(403).send('Forbidden');
+  return reply.type('text/plain').send(query['hub.challenge'] ?? '');
+});
+app.post('/api/webhooks/whatsapp', async (request, reply) => {
+  const raw = (request as FastifyRequest & { rawBody?: string }).rawBody ?? JSON.stringify(request.body ?? {});
+  const result = await handleMessengerWebhook(prisma, 'whatsapp', request.headers, raw);
+  if (result.status === 'NOT_CONFIGURED') return reply.code(503).send(result);
+  if (result.status === 'INVALID_SIGNATURE') return reply.code(401).send(result);
+  return result;
+});
+app.get('/api/messengers/whatsapp/link-status', async (request) => {
+  const link = await prisma.messengerConversationLink.findUnique({ where: { userId_channel: { userId: actor(request).userId, channel: 'whatsapp' } }, select: { consentedAt: true, revokedAt: true, initiatedByUser: true } });
+  return { linked: Boolean(link && !link.revokedAt && link.initiatedByUser), consentedAt: link?.consentedAt ?? null };
+});
+app.get('/api/max/link-status', async (request) => {
+  const link = await new PrismaMaxConversationLinkStore(prisma).findActiveVoluntaryLink(actor(request).userId);
+  return { linked: Boolean(link), consentedAt: link?.consentedAt ?? null };
+});
+app.post('/api/messengers/whatsapp/link-challenge', async (request, reply) => {
+  if (process.env.WHATSAPP_BOT_ENABLED !== 'true' || !process.env.WHATSAPP_ACCESS_TOKEN?.trim()) return reply.code(503).send({ error: 'WHATSAPP_NOT_CONFIGURED' });
+  try {
+    const result = await new PrismaMessengerBindingStore(prisma).createChallenge(actor(request).userId, 'whatsapp');
+    return { status: 'CHALLENGE_CREATED', ...result };
+  } catch { return reply.code(500).send({ error: 'MESSENGER_BINDING_FAILED' }); }
+});
+app.post('/api/messengers/whatsapp/unlink', async (request, reply) => {
+  try { return await new PrismaMessengerBindingStore(prisma).revoke(actor(request).userId, 'whatsapp'); }
+  catch { return reply.code(500).send({ error: 'MESSENGER_UNLINK_FAILED' }); }
+});
+app.post('/api/max/unlink', async (request, reply) => {
+  const userId = actor(request).userId;
+  try {
+    const link = await new PrismaMaxConversationLinkStore(prisma).findActiveVoluntaryLink(userId);
+    if (!link) return { revoked: false };
+    const result = await new PrismaMaxConversationLinkStore(prisma).revokeByMaxIdentity({ chatId: link.chatId, maxUserId: link.maxUserId, revokedAt: new Date() });
+    if (result) await appendAuditLog(prisma, { actorId: userId, action: 'MAX_ACCOUNT_LINK_REVOKED', entity: 'User', entityId: userId, meta: { source: 'personal_cabinet' } });
+    return { revoked: Boolean(result) };
+  } catch { return reply.code(500).send({ error: 'MAX_UNLINK_FAILED' }); }
+});
 app.post('/api/max/link-challenge', async (request, reply) => {
   try {
     return await createMaxBindingChallenge(prisma, actor(request).userId);
@@ -1788,7 +1841,7 @@ app.get('/api/public/landing',async()=>{const [stored,weather,meetings,plotsWith
 // (267 with rights / 16 without) instead of reporting a misleading 0 / 283.
 const registryComplete=plotRecordsCount>=283&&plotsWithRights>=267;
 const withRights=267;
-return {content,weather,meetings,plotStats:{total:283,withRights,withoutRights:283-withRights,registryComplete,recordsInDatabase:plotRecordsCount},messengerBots:getPublicMessengerBotConfig()};});
+return {content,weather,meetings,plotStats:{total:283,withRights,withoutRights:283-withRights,registryComplete,recordsInDatabase:plotRecordsCount},messengerBots:getMessengerBotPublicConfig()};});
 app.get('/api/portal/summary', async (request) => {
  const current=actor(request); requirePermission(current,'meetings:read');
  const [meetings,plotsWithRights,announcements,recordsInDatabase]=await Promise.all([

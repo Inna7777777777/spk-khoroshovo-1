@@ -256,6 +256,8 @@ model User {
   plotStatusChanges  PlotStatusHistory[]           @relation("PlotStatusChangedBy")
   maxBindingChallenges MaxBindingChallenge[]
   maxConversationLink  MaxConversationLink?
+  messengerBindingChallenges MessengerBindingChallenge[]
+  messengerConversationLinks MessengerConversationLink[]
   privateConversationsCreated PrivateConversation[] @relation("PrivateConversationCreator")
   privateConversationMemberships PrivateConversationMember[]
   privateMessages PrivateMessage[] @relation("PrivateMessageSender")
@@ -909,4 +911,34 @@ model PrivateMessageReaction {
   user      User @relation(fields: [userId], references: [id], onDelete: Restrict)
   @@unique([messageId, userId, emoji])
   @@index([messageId, createdAt])
+}
+
+
+model MessengerBindingChallenge {
+  id         String   @id @default(cuid())
+  userId     String
+  channel    String
+  payload    String   @unique
+  expiresAt  DateTime
+  consumedAt DateTime?
+  createdAt  DateTime @default(now())
+  user       User     @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@index([userId, channel, createdAt])
+  @@index([expiresAt, consumedAt])
+}
+
+model MessengerConversationLink {
+  id                  String   @id @default(cuid())
+  userId              String
+  channel             String
+  recipientExternalId String
+  consentedAt          DateTime @default(now())
+  revokedAt            DateTime?
+  initiatedByUser      Boolean  @default(true)
+  user                 User     @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@unique([userId, channel])
+  @@unique([channel, recipientExternalId])
+  @@index([revokedAt])
 }

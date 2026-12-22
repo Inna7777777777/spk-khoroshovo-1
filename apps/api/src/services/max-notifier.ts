@@ -1,3 +1,4 @@
+import { safeMessengerNotice } from './messenger-privacy.js';
 import { buildMaxCommandReply } from './max-bot-commands.js';
 import { timingSafeEqual } from 'node:crypto';
 import { appendAuditLog } from '@spk/audit';
@@ -34,7 +35,7 @@ export function isMaxBotEnabled(): boolean {
 }
 
 export function verifyMaxWebhookSecret(provided: string | string[] | undefined): boolean {
-  const expected = process.env.MAX_WEBHOOK_SECRET;
+  const expected = process.env.MAX_BOT_WEBHOOK_SECRET || process.env.MAX_WEBHOOK_SECRET;
   const supplied = Array.isArray(provided) ? provided[0] : provided;
   if (!expected || !supplied) return false;
   const a = Buffer.from(expected, 'utf8');
@@ -45,7 +46,7 @@ export function verifyMaxWebhookSecret(provided: string | string[] | undefined):
 function apiConfig(): { token: string; baseUrl: URL } | null {
   if (!isMaxBotEnabled()) return null;
   const token = process.env.MAX_BOT_TOKEN?.trim();
-  const rawUrl = process.env.MAX_API_BASE_URL?.trim();
+  const rawUrl = process.env.MAX_API_BASE_URL?.trim() || 'https://platform-api2.max.ru';
   if (!token || !rawUrl) return null;
   const baseUrl = new URL(rawUrl);
   if (baseUrl.protocol !== 'https:' || baseUrl.username || baseUrl.password || baseUrl.search || baseUrl.hash) {
@@ -182,6 +183,9 @@ export async function sendMaxAgendaNotification(
       !(link.consentedAt instanceof Date) || !Number.isFinite(link.consentedAt.getTime()) || link.revokedAt) {
     throw new Error('MAX_USER_HAS_NO_ACTIVE_VOLUNTARY_LINK');
   }
+  const safeSubject = safeMessengerNotice(input.subject);
+  const safeText = safeMessengerNotice(input.text);
+  if (safeSubject === null || safeText === null) throw new Error('MESSENGER_PERSONAL_DATA_BLOCKED');
   const endpoint = new URL('/messages', config.baseUrl);
   endpoint.searchParams.set('chat_id', link.chatId);
   try {
@@ -192,7 +196,7 @@ export async function sendMaxAgendaNotification(
         'Content-Type': 'application/json',
         'Idempotency-Key': input.idempotencyKey,
       },
-      body: JSON.stringify({ text: '**' + input.subject + '**\n\n' + input.text }),
+      body: JSON.stringify({ text: '**' + safeSubject + '**\n\n' + safeText }),
       signal: AbortSignal.timeout(10000),
     });
     if (!response.ok) throw new Error('MAX_API_REJECTED:' + response.status);

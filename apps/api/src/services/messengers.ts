@@ -1,3 +1,4 @@
+import { safeMessengerNotice } from './messenger-privacy.js';
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { appendAuditLog } from '@spk/audit';
 import type { PrismaClient } from '@spk/db';
@@ -47,7 +48,7 @@ export function configureMessengerRuntime(db: PrismaClient, store: MessengerLink
 
 const externalChannels = ['vk', 'telegram', 'whatsapp'] as const;
 type ExternalChannel = typeof externalChannels[number];
-const isEnabled = (flag: string) => process.env[flag] === 'true';
+const isEnabled = (flag: string) => flag === 'WHATSAPP_ENABLED' ? process.env.WHATSAPP_BOT_ENABLED === 'true' || process.env.WHATSAPP_ENABLED === 'true' : process.env[flag] === 'true';
 
 function getHeader(headers: MessengerWebhookHeaders, name: string): string | undefined {
   const value = headers[name.toLowerCase()] ?? headers[name];
@@ -206,7 +207,7 @@ export async function createMessengerBindingChallenge(
 /** WhatsApp GET subscription verification is separate from POST HMAC verification. */
 export function verifyWhatsAppWebhookChallenge(mode: string | undefined, token: string | undefined): boolean {
   return isEnabled('WHATSAPP_ENABLED') && mode === 'subscribe' &&
-    safeEqual(process.env.WHATSAPP_WEBHOOK_VERIFY_TOKEN, token);
+    safeEqual(process.env.WHATSAPP_VERIFY_TOKEN || process.env.WHATSAPP_WEBHOOK_VERIFY_TOKEN, token);
 }
 export function getVkConfirmationResponse(): string | null {
   return isEnabled('VK_BOT_ENABLED') ? process.env.VK_CONFIRMATION_CODE ?? null : null;
@@ -319,7 +320,9 @@ async function sendExternal(
       await recordAudit({ channel, userId, action: 'MESSENGER_NOTICE_REFUSED', reason: 'NO_ACTIVE_VOLUNTARY_LINK' });
       return { channel, status: 'NOT_LINKED' };
     }
-    const result = await adapter.send(link.recipientExternalId, text, idempotencyKey);
+    const safeText = safeMessengerNotice(text);
+    if (safeText === null) { await recordAudit({ channel, userId, action: 'MESSENGER_NOTICE_REFUSED', reason: 'PERSONAL_DATA_BLOCKED' }); return { channel, status: 'FAILED', reason: 'PERSONAL_DATA_BLOCKED' }; }
+    const result = await adapter.send(link.recipientExternalId, safeText, idempotencyKey);
     if (result.status === 'SENT') {
       await recordAudit({
         channel, userId, recipientExternalId: link.recipientExternalId, idempotencyKey,
@@ -363,6 +366,7 @@ export async function fanOutExternalMessengers(
   },
   send: SendMessageFn = async (channel, context) => {
     if (channel === 'max') {
+      if (safeMessengerNotice(context.subject) === null || safeMessengerNotice(context.text) === null) return { channel: 'max', status: 'FAILED', reason: 'PERSONAL_DATA_BLOCKED' };
       const result = await sendMaxAgendaNotification(context.db, {
         userId: context.userId,
         meetingId: context.meetingId,
