@@ -16,9 +16,16 @@ convert logo-khoroshovo-1.png logo-khoroshovo-1.webp
 convert logo-khoroshovo-1.png logo-khoroshovo-1-256.webp 256
 convert territory-plan.png territory-plan.webp
 convert territory-plan.png territory-plan-800.webp 800
+convert territory-plan.png territory-plan-480.webp 480
+convert territory-plan.png territory-plan-256.webp 256
 convert topo-plan.png topo-plan.webp
 convert topo-plan.png topo-plan-800.webp 800
+convert topo-plan.png topo-plan-480.webp 480
+convert topo-plan.png topo-plan-256.webp 256
 convert Cartina.png Cartina.webp
 convert Cartina.png Cartina-800.webp 800
+convert Cartina.png Cartina-480.webp 480
+convert Cartina.png Cartina-256.webp 256
 convert meadow-bright.webp meadow-bright-800.webp 800
 convert meadow-bright.webp meadow-bright-480.webp 480
+convert meadow-bright.webp meadow-bright-256.webp 256
