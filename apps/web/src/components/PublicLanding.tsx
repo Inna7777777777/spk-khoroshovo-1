@@ -496,7 +496,10 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
   ];
   const activeBudgetPeriod = budgetPeriods.find(period => period.id === budgetPeriodId)!;
   const savedBudgetPeriod = content?.budgetPeriods?.[budgetPeriodId];
-  const budgetLines = (budgetMode === 'membership' ? savedBudgetPeriod?.membership?.lines : savedBudgetPeriod?.target?.lines) ?? [];
+  const savedBudget = budgetMode === 'membership' ? savedBudgetPeriod?.membership : savedBudgetPeriod?.target;
+  const rawBudgetLines = savedBudget?.lines ?? [];
+  const budgetPublished = savedBudget?.published ?? rawBudgetLines.some(line => typeof line.planRub === 'number' && Number.isFinite(line.planRub));
+  const budgetLines = budgetPublished ? rawBudgetLines : [];
   const displayedBudgetLines = useMemo(() => budgetLines.filter(item => (item.label + ' ' + (item.note ?? '')).toLocaleLowerCase('ru-RU').includes(budgetQuery.trim().toLocaleLowerCase('ru-RU'))).sort((a,b) => budgetSort === 'label' ? a.label.localeCompare(b.label,'ru') : (b.planRub ?? -1) - (a.planRub ?? -1)), [budgetLines,budgetQuery,budgetSort]);
   const hasPublishedPlanAmounts = budgetLines.some(line => typeof line.planRub === 'number' && Number.isFinite(line.planRub));
   const budgetPeriodTotal = hasPublishedPlanAmounts ? budgetLines.reduce((sum,line)=>sum+(typeof line.planRub === 'number' && Number.isFinite(line.planRub) ? line.planRub : 0),0) : null;
@@ -635,7 +638,7 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
           <div><Text className="public-eyebrow">{budgetMode === 'membership' ? 'СМЕТА ПО ЧЛЕНСКИМ ВЗНОСАМ' : 'СМЕТА ПО ЦЕЛЕВЫМ ВЗНОСАМ'}</Text>
             <Title level={2}>{formatRub(budgetYearTotal)}</Title><Text>Плановая сумма за год</Text><div className="budget-period-calculated"><Text>В месяц: <strong>{formatRub(savedBudgetPeriod?.[budgetMode]?.monthTotalRub ?? null)}</strong></Text><Text>За период: <strong>{formatRub(budgetPeriodTotal)}</strong></Text><Text>На участок: <strong>{formatRub(savedBudgetPeriod?.[budgetMode]?.perPlotPeriodRub ?? null)}</strong> за период</Text></div>
           </div><SafetyCertificateOutlined className="public-large-icon" />
-        </div> : null}
+        </div> : <div className="public-empty-state" role="status"><div className="public-empty-state-icon"><CalendarOutlined /></div><strong>Смета пока не опубликована</strong><p>Покажем утверждённые плановые суммы после публикации документа. Фактические расходы не подменяются нулевыми значениями.</p></div>}
         {budgetLines.length > 0 && <Paragraph className="budget-disclaimer">Показатели рассчитаны автоматически по загруженному документу сметы.</Paragraph>}
         {budgetLines.length > 0 && <div className="public-budget-tools"><input type="search" value={budgetQuery} onChange={event=>setBudgetQuery(event.target.value)} placeholder="Поиск по статьям сметы" aria-label="Поиск по статьям сметы"/><select value={budgetSort} onChange={event=>setBudgetSort(event.target.value as 'label'|'plan')} aria-label="Сортировка статей"><option value="label">По названию</option><option value="plan">По плановой сумме</option></select><Button onClick={()=>exportBudget('csv')}>CSV</Button><Button onClick={()=>exportBudget('json')}>JSON</Button><Button onClick={()=>window.print()}>Печать</Button></div>}
         <div className="public-budget-lines">{displayedBudgetLines.map(item => {
@@ -644,7 +647,7 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
           return <div className="public-budget-line" key={item.id}>
             <strong>{item.label}</strong>
             <div className="public-budget-values"><span>План <b>{item.planRub === null ? '—' : formatRub(item.planRub)}</b></span>
-              {hasFact && <><span>Факт <b>{formatRub(item.spentRub!)}</b></span><span>Исполнение <b>{percent.toLocaleString('ru-RU')}%</b></span></>}
+              {item.spentRub === null ? <span>Факт <b>Не разнесён</b></span> : <span>Факт <b>{formatRub(item.spentRub)}</b></span>}{hasFact && <span>Исполнение <b>{percent.toLocaleString('ru-RU')}%</b></span>}
             </div>
             {hasFact && <Progress percent={Math.min(percent, 100)} status={percent > 100 ? 'exception' : 'normal'} showInfo={false} />}
             {item.note && <small>{item.note}</small>}
