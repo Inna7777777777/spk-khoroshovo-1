@@ -25,7 +25,7 @@ function attachmentSignatureValid(bytes: Buffer, mimeType: string): boolean {
   if (mimeType === 'image/webp') return bytes.toString('ascii',0,4) === 'RIFF' && bytes.toString('ascii',8,12) === 'WEBP';
   if (mimeType === 'image/gif') return ['GIF87a','GIF89a'].includes(bytes.toString('ascii',0,6));
   if (mimeType === 'application/pdf') return bytes.toString('ascii',0,5) === '%PDF-';
-  if (mimeType === 'text/plain') return !bytes.includes(0) && new TextDecoder('utf-8',{fatal:true}).decode(bytes).length >= 0;
+  if (mimeType === 'text/plain') { try { new TextDecoder('utf-8',{fatal:true}).decode(bytes); return !bytes.includes(0); } catch { return false; } }
   if (mimeType.startsWith('application/vnd.openxmlformats-officedocument.')) return bytes.length >= 4 && bytes[0] === 0x50 && bytes[1] === 0x4b && bytes[2] === 0x03 && bytes[3] === 0x04;
   return false;
 }
