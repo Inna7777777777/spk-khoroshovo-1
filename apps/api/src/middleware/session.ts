@@ -46,7 +46,7 @@ function safeEqual(left: Buffer, right: Buffer): boolean {
   return left.length === right.length && timingSafeEqual(left, right);
 }
 
-export function issueSessionToken(userId: string, activeRole: RoleCode, now = Math.floor(Date.now() / 1000), jti = randomUUID()): string {
+export function issueSessionToken(userId: string, activeRole: RoleCode, now = Math.floor(Date.now() / 1000), jti: string = randomUUID()): string {
   const header = encode({ alg: 'HS256', typ: 'JWT' });
   const payload = encode({ sub: userId, activeRole, iat: now, exp: now + SESSION_TTL_SECONDS, jti } satisfies SessionClaims);
   const unsigned = header + '.' + payload;
