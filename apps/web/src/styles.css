@@ -5831,3 +5831,77 @@ html[data-contrast="high"] :where(:focus-visible) {
 .public-topbar .public-brand :where(strong,small) { color:#0A3D42 !important; }
 .portal-header :where(h1,h2,h3,p,span,small,strong,.ant-typography,.anticon,button,a) { color:#0A3D42 !important; }
 html[data-contrast="high"] .portal-header :where(*) { color:#0A3D42 !important; }
+
+
+/* Unified premium aqua-pearl and gold palette — authoritative final layer. */
+:root {
+  --tq-vivid:#19B5C8;
+  --tq-light:#5CE1EC;
+  --tq-soft:#CFF5F8;
+  --tq-pearl:#F4FCFD;
+  --gold-shine:#F6D884;
+  --gold-ochre:#D89E36;
+  --gold-deep:#B57B1C;
+  --grad-gold:linear-gradient(135deg,#F6D884 0%,#D89E36 50%,#B57B1C 100%);
+  --ink:#0B3B45;
+  --ink-muted:#2B6672;
+  --link:#127E8C;
+  --link-hover:#19B5C8;
+  --focus-ring:0 0 0 3px rgba(25,181,200,.45);
+  --focus-ring-strong:0 0 0 3px #19B5C8,0 0 0 6px rgba(216,158,54,.35);
+  --spk-ink:var(--ink);
+  --spk-ink-muted:var(--ink-muted);
+  --spk-link:var(--link);
+  --spk-link-hover:var(--link-hover);
+}
+html,body,#root { color:var(--ink); background:linear-gradient(145deg,#F4FCFD 0%,#E1F8FA 45%,#FDF6E7 100%); }
+#root .public-landing { color:var(--ink)!important; background:transparent!important; }
+#root .public-topbar { background:linear-gradient(180deg,rgba(244,252,253,.94),rgba(244,252,253,.85))!important; backdrop-filter:blur(12px); color:var(--ink)!important; border-bottom:1px solid rgba(216,158,54,.25)!important; }
+#root .public-hero { background:linear-gradient(125deg,#25C4D6 0%,#86E6EF 48%,#F9E7BE 100%)!important; color:var(--ink)!important; border:1px solid rgba(216,158,54,.45)!important; }
+#root .public-hero :where(h1,h2,p,.ant-typography,.public-location) { color:var(--ink)!important; }
+#root .public-hero .public-hero-art { background:rgba(255,255,255,.22)!important; }
+#root .public-hero .public-cta-secondary { color:var(--ink)!important; background:rgba(255,255,255,.92)!important; border:1.5px solid #D89E36!important; box-shadow:0 4px 14px rgba(11,59,69,.08); }
+#root .public-hero .public-cta-secondary:hover { color:var(--ink)!important; background:#FFFFFF!important; border-color:#B57B1C!important; transform:translateY(-1px); }
+#root .public-hero .public-kicker { color:var(--ink)!important; background:rgba(255,255,255,.92)!important; border:1px solid rgba(216,158,54,.5)!important; }
+#root .public-hero .public-live-dot { background:#D89E36!important; box-shadow:0 0 0 3px rgba(216,158,54,.18)!important; }
+#root .public-topbar .ant-btn:not(.ant-btn-primary) { color:var(--ink)!important; background:linear-gradient(180deg,#FFFFFF 0%,#FDF6E7 100%)!important; border:1px solid #D89E36!important; min-height:40px; }
+#root .public-topbar .ant-btn:not(.ant-btn-primary):hover { color:var(--ink)!important; border-color:#B57B1C!important; transform:translateY(-1px); box-shadow:0 5px 14px rgba(181,123,28,.14); }
+#root .public-landing :where(p,span,small,strong,label,.ant-typography,.ant-card-head-title) { color:var(--ink); }
+#root .public-landing :where(a:not(.ant-btn),.ant-btn-link) { color:var(--link)!important; }
+#root .public-landing :where(a:not(.ant-btn),.ant-btn-link):hover { color:var(--link-hover)!important; }
+#root .public-landing .public-help { background:linear-gradient(125deg,#F4FCFD 0%,#E1F8FA 55%,#FDF6E7 100%)!important; border:1px solid rgba(216,158,54,.35)!important; }
+#root .public-landing .public-help :where(h2,p,.ant-typography,.public-eyebrow,.public-channel-label,.public-helper,.public-helper span,.public-helper small) { color:var(--ink)!important; }
+#root .public-landing .budget-total-panel { background:linear-gradient(90deg,#19B5C8 0%,#5CE1EC 50%,#D89E36 100%)!important; color:var(--ink)!important; }
+#root .portal-shell .ant-layout-sider { background:linear-gradient(180deg,#E2F8FA 0%,#F4FCFD 58%,#FCF1D8 100%)!important; border-right:1px solid rgba(216,158,54,.35)!important; }
+#root .portal-shell .ant-layout-sider-children { background:transparent!important; }
+#root .portal-shell .portal-brand :where(div,span,strong) { color:var(--ink)!important; }
+#root .portal-shell .portal-brand-subtitle { color:var(--ink-muted)!important; }
+#root .portal-shell .ant-menu,
+#root .portal-shell .ant-menu-light,
+#root .portal-shell .ant-menu-light>.ant-menu { color:var(--ink)!important; background:transparent!important; }
+#root .portal-shell .ant-menu-light .ant-menu-item { color:var(--ink)!important; }
+#root .portal-shell .ant-menu-light .ant-menu-item:hover { color:var(--ink)!important; background:rgba(255,255,255,.7)!important; }
+#root .portal-shell .ant-menu-light .ant-menu-item-selected { color:var(--ink)!important; font-weight:800; background:var(--grad-gold)!important; box-shadow:0 3px 12px rgba(181,123,28,.16); }
+#root .portal-shell .ant-menu-light .ant-menu-item-selected a,
+#root .portal-shell .ant-menu-light .ant-menu-item-selected .ant-menu-title-content,
+#root .portal-shell .ant-menu-light .ant-menu-item-selected .anticon { color:var(--ink)!important; }
+#root .portal-shell .portal-header { background:rgba(244,252,253,.94)!important; border-bottom:1px solid rgba(216,158,54,.3)!important; backdrop-filter:blur(12px); }
+#root .portal-shell .portal-header-user { color:var(--ink)!important; font-weight:750; }
+#root .portal-shell .portal-content { color:var(--ink); background:transparent!important; }
+#root .portal-shell :where(.ant-card,.ant-table,.ant-collapse) { color:var(--ink); }
+#root .cabinet-calendar-grid button.has-work { border:1px solid #19B5C8!important; background:#CFF5F8!important; color:var(--ink)!important; }
+#root .cabinet-calendar-grid button.has-meeting { box-shadow:inset 0 -3px 0 #D89E36; }
+#root .cabinet-calendar-grid button.has-work.has-meeting { background:linear-gradient(135deg,#CFF5F8 0 55%,#F6D884 55% 100%)!important; }
+#root .cabinet-calendar-day-count { display:inline-block; margin-left:3px; font-size:10px; font-weight:800; color:var(--ink); }
+#root .cabinet-calendar-events .cabinet-calendar-event-link { display:flex; align-items:center; width:100%; height:auto; min-height:40px; justify-content:flex-start; white-space:normal; text-align:left; color:var(--ink)!important; }
+#root :where(a,button,.ant-btn,.ant-menu-item,input,.ant-select-selector):focus-visible { outline:none!important; box-shadow:var(--focus-ring-strong)!important; }
+#root .public-landing :where(.public-cta-primary,.ant-btn-primary) { min-height:44px; }
+html[data-contrast="high"] #root .portal-shell .ant-layout-sider { background:#FFFFFF!important; border-right:2px solid var(--ink)!important; }
+html[data-contrast="high"] #root .portal-shell .ant-menu-light .ant-menu-item,
+html[data-contrast="high"] #root .portal-shell .ant-menu-light .ant-menu-item-selected { color:var(--ink)!important; background:#FFFFFF!important; border:2px solid var(--ink)!important; }
+html[data-contrast="high"] #root .public-hero,
+html[data-contrast="high"] #root .public-hero :where(h1,h2,p,.ant-typography,.public-location) { color:var(--ink)!important; background:#FFFFFF!important; }
+html[data-contrast="high"] #root .public-kicker,
+html[data-contrast="high"] #root .public-cta-secondary { color:var(--ink)!important; background:#FFFFFF!important; border:2px solid var(--ink)!important; }
+html[data-contrast="high"] #root :where(.ant-btn,button,.ant-menu-item) { min-height:44px; }
+@media(prefers-reduced-motion:reduce){#root *{transition-duration:.01ms!important;animation-duration:.01ms!important;}}
