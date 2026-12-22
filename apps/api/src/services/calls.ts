@@ -64,6 +64,7 @@ export async function issueCallAccess(db: PrismaClient, actor: AuthenticatedActo
     throw new Error('INVALID_CALL_KIND');
   }
   await ensureRoom(db, roomName, ip, actor.userId);
+  if (input.kind === 'CHAT' && input.conversationId) await appendAuditLog(db, { actorId: actor.userId, action: 'PRIVATE_CHAT_CALL_JOINED', entity: 'PrivateConversation', entityId: input.conversationId, meta: { roomName }, ip });
   const token = new AccessToken(config.apiKey, config.apiSecret, { identity: actor.userId, ttl: '20m' });
   token.addGrant({ roomJoin: true, room: roomName, canPublish: true, canSubscribe: true, canPublishData: true, ...(host ? { roomAdmin: true } : {}) });
   if (host && input.kind === 'MEETING') {
