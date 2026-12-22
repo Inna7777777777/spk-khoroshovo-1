@@ -236,7 +236,6 @@ jobs:
           identity_file="$identity_dir/backup-age-identity.txt"
           test -f "$env_file" || { echo "AGE_INIT_FAILED reason=missing_private_env"; exit 1; }
           install -d -m 700 "$identity_dir"
-          chmod 600 "$env_file"
           if ! command -v age-keygen >/dev/null 2>&1; then
             command -v curl >/dev/null 2>&1 && command -v tar >/dev/null 2>&1 || {
               echo "AGE_INIT_FAILED reason=curl_or_tar_unavailable"; exit 1;
@@ -262,13 +261,8 @@ jobs:
             download_dir="$(mktemp -d)"
             trap 'rm -rf "$download_dir"' EXIT
             curl --fail --silent --show-error --location "https://github.com/FiloSottile/age/releases/download/${version}/${archive}" -o "$download_dir/$archive"
-            test -s "$download_dir/$archive"
-            echo "AGE_DOWNLOAD_OK version=$version architecture=$asset_arch"
             actual_sha256="$(python3 -c 'import hashlib,sys; print(hashlib.sha256(open(sys.argv[1], "rb").read()).hexdigest())' "$download_dir/$archive")"
-            if [[ "$actual_sha256" != "$expected_sha256" ]]; then
-              echo "AGE_INIT_FAILED reason=release_checksum_mismatch expected=$expected_sha256 actual=$actual_sha256"
-              exit 1
-            fi
+            [[ "$actual_sha256" == "$expected_sha256" ]] || { echo "AGE_INIT_FAILED reason=release_checksum_mismatch"; exit 1; }
             tar -xzf "$download_dir/$archive" -C "$download_dir"
             install -m 700 "$download_dir/age/age" "$install_dir/age"
             install -m 700 "$download_dir/age/age-keygen" "$install_dir/age-keygen"
@@ -302,50 +296,20 @@ jobs:
           }
           recipient="$(read_env_value BACKUP_AGE_RECIPIENT)"
           identity="$(read_env_value BACKUP_AGE_IDENTITY)"
-          if [[ -z "$recipient" && -z "$identity" ]]; then
-            tmp_key_dir="$(mktemp -d "$identity_dir/.backup-age-key.XXXXXX")"
-            chmod 700 "$tmp_key_dir"
-            tmp_key="$tmp_key_dir/identity.txt"
-            if ! age-keygen -o "$tmp_key" >/dev/null 2>"$identity_dir/age-keygen.stderr"; then
-              echo "AGE_INIT_FAILED reason=age_keygen_command_failed"
-              sed -E '/Public key:/d; s/AGE-SECRET-KEY[^[:space:]]+/[REDACTED]/g' "$identity_dir/age-keygen.stderr"
-              exit 1
-            fi
-            identity="$(awk '/^AGE-SECRET-KEY-/{print; exit}' "$tmp_key")"
-            if ! recipient="$(age-keygen -y "$tmp_key" 2>"$identity_dir/age-keygen-derive.stderr")"; then
-              echo "AGE_INIT_FAILED reason=age_recipient_derivation_failed"
-              sed -E '/Public key:/d; s/AGE-SECRET-KEY[^[:space:]]+/[REDACTED]/g' "$identity_dir/age-keygen-derive.stderr"
-              exit 1
-            fi
-            [[ "$identity" == AGE-SECRET-KEY-* && "$recipient" == age1* ]] || {
-              rm -f "$tmp_key"; echo "AGE_INIT_FAILED reason=generated_key_validation"; exit 1;
-            }
-            install -m 600 "$tmp_key" "$identity_file"
-            rm -rf "$tmp_key_dir"
-            tmp_key_dir=""
-            {
-              printf '\n# Generated once for encrypted PostgreSQL backups; private key is also stored outside the Git checkout.\n'
-              printf 'BACKUP_AGE_RECIPIENT=%s\n' "$recipient"
-              printf 'BACKUP_AGE_IDENTITY=%s\n' "$identity"
-            } >> "$env_file"
-            chmod 600 "$env_file"
-            echo "AGE_INIT_OK action=generated_and_saved_private_key_outside_git"
-          elif [[ -z "$recipient" || -z "$identity" ]]; then
-            echo "AGE_INIT_FAILED reason=only_one_age_setting_present; refusing_to_replace_existing_key"; exit 1
-          else
-            if [[ ! -s "$identity_file" ]]; then
-              umask 077
-              printf '%s\n' "$identity" > "$identity_file"
-              chmod 600 "$identity_file"
-            fi
-            derived_recipient="$(age-keygen -y "$identity_file" 2>/dev/null)"
-            [[ "$derived_recipient" == "$recipient" ]] || {
-              echo "AGE_INIT_FAILED reason=stored_identity_does_not_match_recipient"; exit 1;
-            }
-            echo "AGE_INIT_OK action=existing_key_pair_verified"
+          [[ "$recipient" == age1* && "$identity" == AGE-SECRET-KEY-* ]] || {
+            echo "AGE_INIT_FAILED reason=backup_age_settings_missing_or_invalid; refusing_to_modify_private_env"; exit 1;
+          }
+          if [[ ! -s "$identity_file" ]]; then
+            umask 077
+            printf '%s\\n' "$identity" > "$identity_file"
+            chmod 600 "$identity_file"
           fi
+          derived_recipient="$(age-keygen -y "$identity_file" 2>/dev/null)"
+          [[ "$derived_recipient" == "$recipient" ]] || {
+            echo "AGE_INIT_FAILED reason=stored_identity_does_not_match_recipient"; exit 1;
+          }
           test "$(stat -c '%a' "$identity_file")" = 600
-          test "$(stat -c '%a' "$env_file")" = 600
+          echo "AGE_INIT_OK action=existing_key_pair_verified_private_env_unchanged"
           REMOTE_AGE_INIT
 
       - name: Run production operation on VPS using its private .env
