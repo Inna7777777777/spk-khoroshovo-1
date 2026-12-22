@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Alert, App as AntApp, Button, Card, Checkbox, Form, Input, Select, Space, Tabs, Typography } from 'antd';
+import { Alert, App as AntApp, Button, Card, Checkbox, Form, Input, Space, Tabs, Typography } from 'antd';
 import { api } from '../lib/api';
 import { dataAdapter, isEsiaOptional, type CaptchaChallenge, type RegistrationInput } from '../lib/dataAdapter';
 const { Title, Text, Paragraph } = Typography;
