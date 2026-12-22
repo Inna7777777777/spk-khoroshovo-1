@@ -71,12 +71,13 @@ function useResource<T>(path:string) {
 
 type WeatherData = { fetchedAt?:string; current:{temperatureC:number;windSpeedKmh:number;precipitationMm:number}; daily:Array<{date:string;minC:number;maxC:number;precipitationMm:number;snowfallCm:number;maxWindKmh:number}>; flags:{frost:boolean;strongWind:boolean;snowOrRain:boolean;snowfall:boolean;rain:boolean}; sourceAvailable?:boolean };
 function WeatherWidget(){
- const r=useResource<WeatherData>('weather');
- if(r.loading)return <Card title="Погода · ХОРОШОВО-1"><Spin size="small"/></Card>;
- if(r.error)return <Card title="Погода · ХОРОШОВО-1"><Alert type="info" showIcon message="Прогноз недоступен" description={r.error}/></Card>;
+ const [refresh,setRefresh]=useState(0);
+ const r=useResource<WeatherData>('weather?refresh='+refresh);
+ if(r.loading)return <Card title="Погода · ХОРОШОВО-1" extra={<Button size="small" onClick={()=>setRefresh(v=>v+1)}>Обновить</Button>}><Spin size="small"/></Card>;
+ if(r.error)return <Card title="Погода · ХОРОШОВО-1" extra={<Button size="small" onClick={()=>setRefresh(v=>v+1)}>Повторить</Button>}><Alert type="info" showIcon message="Прогноз недоступен" description={r.error}/></Card>;
  const w=r.data!;
- if(w.sourceAvailable===false&&w.daily.length===0)return <Card title="Погода · ХОРОШОВО-1"><div className="public-channel-empty"><strong>Прогноз временно недоступен</strong><Text>Сервис не вернул свежие данные. Непроверенные или примерные значения не подставляются.</Text></div></Card>;
- return <Card title="Погода · ХОРОШОВО-1" size="small">
+ if(w.sourceAvailable===false&&w.daily.length===0)return <Card title="Погода · ХОРОШОВО-1" extra={<Button size="small" onClick={()=>setRefresh(v=>v+1)}>Повторить</Button>}><div className="public-channel-empty"><strong>Прогноз временно недоступен</strong><Text>Сервис не вернул свежие данные. Непроверенные или примерные значения не подставляются.</Text></div></Card>;
+ return <Card title="Погода · ХОРОШОВО-1" size="small" extra={<Button size="small" onClick={()=>setRefresh(v=>v+1)}>Обновить</Button>}>
   {w.sourceAvailable===false&&<Alert type="info" showIcon message="Показываем последний доступный прогноз; данные могут быть устаревшими." style={{marginBottom:12}}/>}
   <Row gutter={12}><Col><Statistic title="Сейчас" value={w.current.temperatureC} suffix="°C"/></Col><Col><Statistic title="Ветер" value={w.current.windSpeedKmh} suffix="км/ч"/></Col><Col><Statistic title="Осадки" value={w.current.precipitationMm} suffix="мм"/></Col></Row>
   <Space wrap style={{marginTop:10}}>{w.flags.frost&&<Tag color="cyan">Заморозки</Tag>}{w.flags.strongWind&&<Tag color="gold">Сильный ветер</Tag>}{w.flags.snowfall&&<Tag color="cyan">Снег</Tag>}{w.flags.rain&&<Tag color="cyan">Дождь</Tag>}{!w.flags.frost&&!w.flags.strongWind&&!w.flags.snowOrRain&&<Tag color="cyan">Опасных флагов нет</Tag>}</Space>
@@ -450,7 +451,8 @@ function OwnDataConsentPanel({eligible}:{eligible:boolean}) {
 }
 
 function PersonalCabinet({title,path,member,roles}:{title:string;path:string;member:boolean;roles:RoleCode[]}) {
- const r=useResource<PersonalCabinetData>(path);
+ const [refresh,setRefresh]=useState(0);
+ const r=useResource<PersonalCabinetData>(path+'?refresh='+refresh);
  const [pendingAppointment,setPendingAppointment]=useState(false);
  const staffEligible=pendingAppointment||roles.some(role=>['ADMIN','CHAIRMAN','BOARD','ACCOUNTANT','AUDITOR'].includes(role));
  if(r.loading)return <Spin size="large"/>;
@@ -459,7 +461,7 @@ function PersonalCabinet({title,path,member,roles}:{title:string;path:string;mem
  if(!data)return <Empty description="Нет данных"/>;
  const charges=[...(data.charges??[]),...(data.infrastructureCharges??[])];
  return <Space direction="vertical" size="large" style={{width:'100%'}}>
-  <div><Title level={2}>{title}</Title><Paragraph type="secondary">{member?'Кабинет члена СПК: сведения о членстве, закреплённых правах, начислениях и собраниях.':'Кабинет правообладателя/пользователя, который пока не подтверждён как член СПК. Доступны сведения по своим участкам и начислениям за пользование инфраструктурой; права голоса нет.'}</Paragraph></div>
+  <Space align="center" wrap style={{width:'100%',justifyContent:'space-between'}}><Title level={2}>{title}</Title><Button onClick={()=>setRefresh(v=>v+1)}>Обновить данные</Button></Space><div><Paragraph type="secondary">{member?'Кабинет члена СПК: сведения о членстве, закреплённых правах, начислениях и собраниях.':'Кабинет правообладателя/пользователя, который пока не подтверждён как член СПК. Доступны сведения по своим участкам и начислениям за пользование инфраструктурой; права голоса нет.'}</Paragraph></div>
   <RoleRequestPanel onPendingChange={setPendingAppointment}/>
   <StaffCompliancePanel eligible={staffEligible}/>
    <OwnDataConsentPanel eligible={staffEligible}/>
