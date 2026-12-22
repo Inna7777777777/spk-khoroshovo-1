@@ -5678,3 +5678,152 @@ html[data-contrast="high"] .portal-shell :focus-visible {
     transition-duration:.01ms !important;
   }
 }
+
+
+/* Stage 2 final cascade: align the legacy stylesheet with the shared theme tokens. */
+:root {
+  --spk-ink:#0A3D42;
+  --spk-ink-muted:#315F64;
+  --spk-link:#1A7A82;
+  --spk-link-hover:#2A9AA3;
+  --spk-ochre-cta-start:#E0B85C;
+  --spk-ochre-cta-mid:#D4A03C;
+  --spk-ochre-cta-end:#B8832A;
+}
+html, body, #root { color:#0A3D42; }
+.public-landing,
+.portal-content,
+.local-cabinet,
+.accounting-cabinet,
+.admin-console {
+  color:#0A3D42;
+}
+.public-landing :where(a:not(.public-cta-primary):not(.public-skip-link)),
+.portal-content :where(a:not(.ant-btn)),
+.local-cabinet :where(a:not(.ant-btn)),
+.accounting-cabinet :where(a:not(.ant-btn)),
+.admin-console :where(a:not(.ant-btn)) {
+  color:#1A7A82;
+  text-decoration-color:rgba(26,122,130,.45);
+}
+.public-landing :where(a:not(.public-cta-primary):not(.public-skip-link)):hover,
+.portal-content :where(a:not(.ant-btn)):hover,
+.local-cabinet :where(a:not(.ant-btn)):hover,
+.accounting-cabinet :where(a:not(.ant-btn)):hover,
+.admin-console :where(a:not(.ant-btn)):hover {
+  color:#2A9AA3;
+  text-decoration:underline;
+  text-underline-offset:3px;
+}
+#root :where(.ant-btn-primary:not(.public-cta-primary)) {
+  color:#FFFFFF;
+  background:#1A7A82;
+  border-color:#1A7A82;
+}
+#root :where(.ant-btn-primary:not(.public-cta-primary)):hover {
+  color:#FFFFFF;
+  background:#136068;
+  border-color:#136068;
+}
+#root .public-landing :where(.public-cta-primary,.public-hero-actions .ant-btn-primary) {
+  color:#0A3D42 !important;
+  background:linear-gradient(110deg,#E0B85C 0%,#D4A03C 58%,#B8832A 100%) !important;
+  border:1px solid #B8832A !important;
+}
+#root .public-landing :where(.public-cta-primary,.public-hero-actions .ant-btn-primary):hover {
+  color:#0A3D42 !important;
+  background:linear-gradient(110deg,#E8C978 0%,#DDAE51 58%,#C28D35 100%) !important;
+}
+
+/* Prevent legacy pale/white text from being used on light public surfaces. */
+.public-landing :where(.public-topbar,.public-section,.public-info-card,.public-place-card,.public-budget-card,.public-calendar-card,.public-radio-card,.territory-map-card,.public-nature-panel,.public-document-row) {
+  color:#0A3D42;
+}
+.public-landing :where(.public-topbar,.public-section,.public-nature-panel) :where(h1,h2,h3,p,small,strong,.ant-typography) {
+  color:#0A3D42;
+}
+.public-landing .public-topbar :where(a,.ant-btn-link) { color:#1A7A82 !important; }
+.public-landing .public-topbar :where(a,.ant-btn-link):hover { color:#2A9AA3 !important; }
+.public-landing .public-document-row small,
+.public-landing .public-section-heading > .ant-typography,
+.public-landing .public-budget-meta,
+.public-landing .public-weather-fallback { color:#315F64; }
+
+/* High contrast applies to every content section, including documents and tables. */
+html[data-contrast="high"] body,
+html[data-contrast="high"] #root,
+html[data-contrast="high"] .public-landing,
+html[data-contrast="high"] .portal-shell,
+html[data-contrast="high"] .portal-content,
+html[data-contrast="high"] .local-cabinet,
+html[data-contrast="high"] .accounting-cabinet,
+html[data-contrast="high"] .admin-console {
+  color:#0A3D42 !important;
+  background:#FFFFFF !important;
+  filter:none !important;
+}
+html[data-contrast="high"] .public-landing :where(section,article,figure,details,.ant-card,.ant-table,.ant-table-container,.ant-table-content,.ant-table-thead,.ant-table-tbody,.ant-collapse,.ant-collapse-content,.public-document-row,.public-empty-state,.public-nature-panel,.territory-map-card,.topo-plan-details,.budget-total-panel),
+html[data-contrast="high"] .portal-content :where(.ant-card,.ant-table,.ant-table-container,.ant-table-content,.ant-table-thead,.ant-table-tbody,.ant-collapse,.ant-collapse-content),
+html[data-contrast="high"] .local-cabinet :where(.ant-card,.ant-table,.ant-table-container),
+html[data-contrast="high"] .accounting-cabinet :where(.ant-card,.ant-table,.ant-table-container),
+html[data-contrast="high"] .admin-console :where(.ant-card,.ant-table,.ant-table-container) {
+  color:#0A3D42 !important;
+  background:#FFFFFF !important;
+  border-color:#0A3D42 !important;
+  box-shadow:none !important;
+  opacity:1 !important;
+}
+html[data-contrast="high"] .public-landing :where(h1,h2,h3,h4,p,span,small,strong,label,th,td,caption,.ant-typography,.ant-table-cell,.ant-empty-description),
+html[data-contrast="high"] .portal-content :where(h1,h2,h3,h4,p,span,small,strong,label,th,td,.ant-typography,.ant-table-cell),
+html[data-contrast="high"] .local-cabinet :where(h1,h2,h3,h4,p,span,small,strong,label,th,td,.ant-typography,.ant-table-cell),
+html[data-contrast="high"] .accounting-cabinet :where(h1,h2,h3,h4,p,span,small,strong,label,th,td,.ant-typography,.ant-table-cell),
+html[data-contrast="high"] .admin-console :where(h1,h2,h3,h4,p,span,small,strong,label,th,td,.ant-typography,.ant-table-cell) {
+  color:#0A3D42 !important;
+  text-shadow:none !important;
+  opacity:1 !important;
+}
+html[data-contrast="high"] .public-landing :where(a:not(.public-cta-primary),.public-desktop-nav a,.public-mobile-nav a),
+html[data-contrast="high"] .portal-content :where(a:not(.ant-btn)),
+html[data-contrast="high"] .local-cabinet :where(a:not(.ant-btn)),
+html[data-contrast="high"] .accounting-cabinet :where(a:not(.ant-btn)),
+html[data-contrast="high"] .admin-console :where(a:not(.ant-btn)) {
+  color:#075B63 !important;
+  text-decoration:underline !important;
+  text-underline-offset:3px;
+}
+html[data-contrast="high"] .public-landing :where(.public-hero,.public-help,.budget-total-panel,.public-topbar,.public-section),
+html[data-contrast="high"] .portal-header,
+html[data-contrast="high"] .portal-content .ant-card {
+  color:#0A3D42 !important;
+  background:#FFFFFF !important;
+  border:2px solid #0A3D42 !important;
+}
+html[data-contrast="high"] .public-landing :where(.public-hero,.public-help,.budget-total-panel) :where(h1,h2,h3,p,span,small,strong,.ant-typography,a) {
+  color:#0A3D42 !important;
+}
+html[data-contrast="high"] #root :where(.ant-btn-primary,.ant-btn-primary:hover,.ant-btn-default,.ant-btn-link) {
+  color:#0A3D42 !important;
+  background:#FFFFFF !important;
+  border:2px solid #0A3D42 !important;
+  box-shadow:none !important;
+}
+html[data-contrast="high"] #root .public-landing :where(.public-cta-primary,.public-hero-actions .ant-btn-primary) {
+  color:#0A3D42 !important;
+  background:#E0B85C !important;
+  border:2px solid #0A3D42 !important;
+}
+html[data-contrast="high"] :where(.ant-table-thead>tr>th,.ant-table-tbody>tr>td) {
+  color:#0A3D42 !important;
+  background:#FFFFFF !important;
+  border-color:#0A3D42 !important;
+}
+html[data-contrast="high"] :where(input,textarea,select,.ant-input,.ant-select-selector,.ant-picker) {
+  color:#0A3D42 !important;
+  background:#FFFFFF !important;
+  border:2px solid #0A3D42 !important;
+}
+html[data-contrast="high"] :where(:focus-visible) {
+  outline:3px solid #075B63 !important;
+  outline-offset:3px !important;
+  box-shadow:0 0 0 2px #FFFFFF !important;
+}
