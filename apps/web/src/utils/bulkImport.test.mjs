@@ -37,10 +37,13 @@ test('text document receives Moscow upload timestamp and private-by-default meta
   assert.ok(result.document.uploadedAt.endsWith('+03:00'));
   assert.equal(result.sections.revisionNotes.items[0].body, 'Проверить документы');
 });
-test('image-only PDF gives an explicit scan warning', async () => {
+test('image-only PDF sends the scan to server OCR and uses recognized text', async () => {
   const file = new File(['%PDF-1.4\n%%EOF'], 'scan.pdf', { type: 'application/pdf' });
-  const result = await parseBulkFile(file);
-  assert.ok(result.warnings.some(w => w.code === 'PDF_SCAN'));
+  let called = false;
+  const result = await parseBulkFile(file, 'CHAIRMAN', async () => { called = true; return { text: 'Собрания\nПротокол № 4', pagesCount: 1, engine: 'tesseract-rus-eng' }; });
+  assert.equal(called, true);
+  assert.equal(result.document.extractedText, 'Собрания\nПротокол № 4');
+  assert.equal(result.sections.meetings.items[0].body, 'Протокол № 4');
 });
 
 
@@ -63,12 +66,27 @@ test('JSON package imports named sections without treating the package as a publ
   assert.equal(result.document, undefined);
 });
 
-test('empty text PDF is explicitly identified as lacking a readable text layer', async () => {
+test('empty text PDF is sent to OCR and recognized content is returned', async () => {
   const file = new File(['%PDF-1.4\n1 0 obj << /Type /Page >> endobj\n%%EOF'], 'empty-layer.pdf', { type: 'application/pdf' });
-  const result = await parseBulkFile(file);
-  assert.ok(result.warnings.some(w => w.code === 'PDF_SCAN'));
+  const result = await parseBulkFile(file, 'CHAIRMAN', async () => ({ text: 'Протокол\nРешили утвердить', pagesCount: 2, engine: 'tesseract-rus-eng' }));
+  assert.equal(result.document.extractedText, 'Протокол\nРешили утвердить');
 });
 
+
+test('image scans use the OCR callback and become downloadable document text', async () => {
+  const file = new File([new Uint8Array([0xff,0xd8,0xff,0,1])], 'protocol.jpeg', { type: 'image/jpeg' });
+  let called = false;
+  const result = await parseBulkFile(file, 'CHAIRMAN', async source => { called = source === file; return { text: 'Протокол\nРешение принято', pagesCount: 1, engine: 'tesseract-rus-eng' }; });
+  assert.equal(called, true);
+  assert.equal(result.document.extractedText, 'Протокол\nРешение принято');
+});
+
+test('OCR estimate headings map tabular rows into accountant budget sections', () => {
+  const sections = splitSections('Членская смета\nДорога   1200   300\n', 'ACCOUNTANT');
+  assert.equal(sections.membershipBudget.lines[0].label, 'Дорога');
+  assert.equal(sections.membershipBudget.lines[0].planRub, 1200);
+  assert.equal(sections.membershipBudget.lines[0].spentRub, 300);
+});
 
 test('budget import defaults to 267 plots and honors an explicit document count', () => {
   const fallback = parseBudgetRows(parseCsv('Статья;План\nДорога;1200'), 'ACCOUNTANT');
