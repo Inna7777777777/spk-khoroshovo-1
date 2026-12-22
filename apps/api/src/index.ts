@@ -1921,12 +1921,13 @@ const summarizeBudget=(periods:Record<string,any>)=>Object.fromEntries(Object.en
 const budgetTotals={membership:summarizeBudget(budgetPeriod.membership),target:summarizeBudget(budgetPeriod.target)};
 const published=Object.values(budgetTotals.membership).some((item:any)=>item.published)||Object.values(budgetTotals.target).some((item:any)=>item.published);
 const sectionItems=(section:string)=>Array.isArray(content[section]?.items)?content[section].items:[];
+const publicGateCameras=sectionItems('gateCameras').filter((camera:any)=>typeof camera.url==='string'&&safePublicHttpsUrl(camera.url)===camera.url);
 return {
  content,organization:content.organization,legal:content.legal,location:content.location,territoryStats:content.territoryStats,
  budget:content.membershipBudget??null,targetBudget:content.targetBudget??null,budgetTotals,budgetPeriod,published,
  announcements:sectionItems('announcements'),infrastructure:sectionItems('infrastructure'),
  documents:sectionItems('documents').filter((document:any)=>document.isPublic===true),
- localHelpers:sectionItems('localHelpers'),gateCameras:sectionItems('gateCameras'),contacts:sectionItems('contacts'),
+ localHelpers:sectionItems('localHelpers'),gateCameras:publicGateCameras,contacts:sectionItems('contacts'),
  weather,meetings,plotStats:{total:283,withRights,withoutRights:283-withRights,registryComplete,recordsInDatabase:plotRecordsCount},
  messengerBots:getMessengerBotPublicConfig()
 };});
