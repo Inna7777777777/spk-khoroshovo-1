@@ -4976,3 +4976,9 @@ html[data-large-text="true"] #root .portal-mobile-nav .is-active * {
   #root .community-guest-captcha { align-items:stretch; }
   #root .community-guest-captcha .ant-input { max-width:none; }
 }
+
+#root .call-media { display:flex;flex-wrap:wrap;gap:12px;align-items:center;min-width:0;max-width:100%; }
+#root .call-media video { width:min(100%,420px);max-height:320px;aspect-ratio:16/9;object-fit:cover;border-radius:16px;background:#12383C;border:1px solid #C9DCD8; }
+#root .call-media audio { width:100%; }
+#root .call-media .call-local-preview { outline:2px solid #D5A64C;outline-offset:2px; }
+@media (max-width:600px) { #root .call-media video { width:100%;max-height:240px; } }
