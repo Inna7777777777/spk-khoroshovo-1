@@ -14,7 +14,7 @@ import { requirePermission } from './services/authorization.js';
 import { generatePeriodCharges, accrueVerifiedElectricity, accrueChargePenalty, listCharges } from './services/billing.js';
 import { listCalendarEvents, createCalendarEvent } from './services/calendar.js';
 import { listChannelMessages, createChannelMessage, moderateChannelMessage } from './services/chat.js';
-import { listForumTopics, createForumReply, toggleForumTopicLike } from './services/forum.js';
+import { listForumTopics, createForumReply, toggleForumTopicLike, normalizeForumCategory } from './services/forum.js';
 import { getMemberCabinet, getNonMemberCabinet, getManagementCabinet } from './services/cabinets.js';
 import { registerWeatherRoutes, getSpkWeatherSafe } from './services/weather.js';
 import { issueCallAccess, startCallRecording, stopCallRecording } from './services/calls.js';
@@ -177,7 +177,7 @@ app.addHook('onRequest', async (request, reply) => {
   }
 });
 
-const publicPaths = new Set(['/api/public/landing','/api/forum/topics','/api/health','/api/ready','/health', '/ready', '/api/auth/login', '/api/auth/register', '/api/auth/verify-contact', '/api/auth/captcha', '/api/auth/logout', '/api/auth/esia/status', '/api/auth/esia/start', '/api/auth/esia/callback', '/api/integrations/max/webhook', '/api/payments/mock/checkout', '/api/payments/mock/complete', '/api/payments/provider/webhook']);
+const publicPaths = new Set(['/api/public/landing','/api/forum/topics','/api/public/guest-chat/messages','/api/health','/api/ready','/health', '/ready', '/api/auth/login', '/api/auth/register', '/api/auth/verify-contact', '/api/auth/captcha', '/api/auth/logout', '/api/auth/esia/status', '/api/auth/esia/start', '/api/auth/esia/callback', '/api/integrations/max/webhook', '/api/payments/mock/checkout', '/api/payments/mock/complete', '/api/payments/provider/webhook']);
 app.addHook('preHandler', async (request, reply) => {
   if (publicPaths.has(request.url.split('?')[0] ?? '')) return;
   try { request.actor = await authenticateSession(prisma, request); }
@@ -968,6 +968,73 @@ app.post('/api/calendar/events', async (request) => {
   return createCalendarEvent(prisma, actor(request), { ...input, startsAt, endsAt });
 });
 
+
+app.get('/api/public/guest-chat/messages', async (request) => {
+  const query = request.query as { take?: string };
+  const take = Math.min(Math.max(Number(query.take ?? 40) || 40, 1), 80);
+  return prisma.publicGuestMessage.findMany({
+    where: { status: 'APPROVED' },
+    orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+    take,
+    select: { id: true, body: true, createdAt: true },
+  });
+});
+
+app.post('/api/public/guest-chat/messages', async (request, reply) => {
+  const input = body<{ body?: string; captcha?: { token?: string; answer?: string; response?: string } }>(request);
+  let captchaOk = false;
+  try { captchaOk = await verifyCaptcha(input.captcha ?? {}, request.ip); }
+  catch { return reply.code(503).send({ error: 'CAPTCHA_CONFIGURATION_INVALID' }); }
+  if (!captchaOk) return reply.code(400).send({ error: 'CAPTCHA_INVALID' });
+  const raw = typeof input.body === 'string' ? input.body.normalize('NFKC').replace(/<[^>]*>/g, ' ').replace(/[\\t ]+/g, ' ').trim() : '';
+  if (raw.length < 5) return reply.code(400).send({ error: 'MESSAGE_TOO_SHORT' });
+  if (raw.length > 1200) return reply.code(400).send({ error: 'MESSAGE_TOO_LONG' });
+  if (/https?:\\/\\/|www\\./i.test(raw)) return reply.code(400).send({ error: 'LINKS_NOT_ALLOWED_IN_GUEST_CHAT' });
+  const safe = raw
+    .replace(/[\\w.+-]+@[\\w.-]+\\.[A-Za-z]{2,}/g, '[почта скрыта]')
+    .replace(/(?:\\+?7|8)[\\s(.-]*\\d{3}[\\s).-]*\\d{3}[\\s.-]*\\d{2}[\\s.-]*\\d{2}/g, '[телефон скрыт]')
+    .replace(/(?:ул\\.|улица|д\\.|дом)\\s*[^,;\\n]+/gi, '[адрес скрыт]');
+  const ipHash = createHmac('sha256', process.env.JWT_SECRET || process.env.CAPTCHA_HMAC_SECRET || 'spk-guest-chat-rate-limit')
+    .update(request.ip).digest('hex');
+  const recent = await prisma.publicGuestMessage.count({
+    where: { ipHash, createdAt: { gte: new Date(Date.now() - 15 * 60_000) } },
+  });
+  if (recent >= 3) return reply.code(429).send({ error: 'GUEST_CHAT_RATE_LIMIT' });
+  const created = await prisma.publicGuestMessage.create({
+    data: { body: safe, ipHash, status: 'PENDING' },
+    select: { id: true, createdAt: true },
+  });
+  return reply.code(202).send({ id: created.id, createdAt: created.createdAt, status: 'PENDING', message: 'Сообщение отправлено на проверку модератору.' });
+});
+
+app.get('/api/admin/guest-chat/messages', async (request) => {
+  const current = actor(request);
+  requirePermission(current, 'chat:moderate');
+  return prisma.publicGuestMessage.findMany({
+    where: { status: 'PENDING' },
+    orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+    take: 100,
+    select: { id: true, body: true, createdAt: true },
+  });
+});
+
+app.patch('/api/admin/guest-chat/messages/:messageId', async (request, reply) => {
+  const current = actor(request);
+  requirePermission(current, 'chat:moderate');
+  const { messageId } = request.params as { messageId: string };
+  const input = body<{ status?: string }>(request);
+  if (input.status !== 'APPROVED' && input.status !== 'REJECTED') return reply.code(400).send({ error: 'GUEST_MESSAGE_STATUS_INVALID' });
+  const existing = await prisma.publicGuestMessage.findUnique({ where: { id: messageId }, select: { id: true, status: true } });
+  if (!existing) return reply.code(404).send({ error: 'GUEST_MESSAGE_NOT_FOUND' });
+  const updated = await prisma.publicGuestMessage.update({
+    where: { id: messageId },
+    data: { status: input.status, moderatedAt: new Date(), moderatedById: current.userId },
+    select: { id: true, status: true, moderatedAt: true },
+  });
+  await appendAuditLog(prisma, { actorId: current.userId, action: input.status === 'APPROVED' ? 'GUEST_CHAT_MESSAGE_APPROVED' : 'GUEST_CHAT_MESSAGE_REJECTED', entity: 'PublicGuestMessage', entityId: messageId, meta: { previousStatus: existing.status, status: input.status }, ip: request.ip });
+  return updated;
+});
+
 app.get('/api/chat/:channel/messages', async (request) => {
   const { channel } = request.params as { channel: string };
   const query = request.query as { take?: string };
@@ -1103,7 +1170,7 @@ app.get('/api/documents', async (request) => {
   return prisma.document.findMany({
     where,
     orderBy: [{ documentYear: 'desc' }, { title: 'asc' }],
-    select: { id: true, title: true, category: true, workflowStatus: true, documentYear: true, plotNumber: true, ownerUserId: true, versions: { orderBy: { versionNo: 'desc' }, take: 1, select: { id: true, versionNo: true, fileName: true, mimeType: true, sizeBytes: true, sha256: true, createdAt: true } } },
+    select: { id: true, title: true, category: true, workflowStatus: true, documentYear: true, plotNumber: true, ownerUserId: true, deletedAt: true, versions: { orderBy: { versionNo: 'desc' }, take: 1, select: { id: true, versionNo: true, fileName: true, mimeType: true, sizeBytes: true, sha256: true, createdAt: true } } },
   });
 });
 
@@ -1197,6 +1264,31 @@ app.patch('/api/documents/:documentId', async (request, reply) => {
     ...(input.ownerUserId !== undefined ? { ownerUserId: input.ownerUserId || null } : {}),
   } });
   await appendAuditLog(prisma, { actorId: current.userId, action: 'DOCUMENT_METADATA_UPDATED', entity: 'Document', entityId: updated.id, meta: { before: { workflowStatus: existing.workflowStatus, title: existing.title }, after: { workflowStatus: updated.workflowStatus, title: updated.title } }, ip: request.ip });
+  return updated;
+});
+
+
+app.delete('/api/documents/:documentId', async (request, reply) => {
+  const current = actor(request);
+  if (!canManageDocuments(current)) return reply.code(403).send({ error: 'FORBIDDEN:documents_manage' });
+  const { documentId } = request.params as { documentId: string };
+  const existing = await prisma.document.findUnique({ where: { id: documentId }, select: { id: true, title: true, deletedAt: true } });
+  if (!existing) return reply.code(404).send({ error: 'DOCUMENT_NOT_FOUND' });
+  if (existing.deletedAt) return reply.code(409).send({ error: 'DOCUMENT_ALREADY_ARCHIVED' });
+  const updated = await prisma.document.update({ where: { id: documentId }, data: { deletedAt: new Date(), deletedById: current.userId }, select: { id: true, deletedAt: true } });
+  await appendAuditLog(prisma, { actorId: current.userId, action: 'DOCUMENT_SOFT_DELETED', entity: 'Document', entityId: documentId, meta: { title: existing.title }, ip: request.ip });
+  return updated;
+});
+
+app.post('/api/documents/:documentId/restore', async (request, reply) => {
+  const current = actor(request);
+  if (!canManageDocuments(current)) return reply.code(403).send({ error: 'FORBIDDEN:documents_manage' });
+  const { documentId } = request.params as { documentId: string };
+  const existing = await prisma.document.findUnique({ where: { id: documentId }, select: { id: true, title: true, deletedAt: true } });
+  if (!existing) return reply.code(404).send({ error: 'DOCUMENT_NOT_FOUND' });
+  if (!existing.deletedAt) return reply.code(409).send({ error: 'DOCUMENT_NOT_ARCHIVED' });
+  const updated = await prisma.document.update({ where: { id: documentId }, data: { deletedAt: null, deletedById: null }, select: { id: true, deletedAt: true } });
+  await appendAuditLog(prisma, { actorId: current.userId, action: 'DOCUMENT_RESTORED', entity: 'Document', entityId: documentId, meta: { title: existing.title }, ip: request.ip });
   return updated;
 });
 
