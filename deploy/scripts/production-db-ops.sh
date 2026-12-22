@@ -6,6 +6,7 @@ set -Eeuo pipefail
 # without ever printing values; server environment supplies database and backup settings.
 set +x
 CURRENT_PHASE=environment
+rc=0
 trap 'rc=$?; trap - ERR; echo "PRODUCTION_DB_OP_FAILED phase=${CURRENT_PHASE:-startup} line=$LINENO exit=$rc" >&2; exit "$rc"' ERR
 ENV_FILE="${PROD_DB_ENV_FILE:-/opt/spk-khoroshovo-1/.env}"
 if [[ -f "$ENV_FILE" ]]; then
@@ -15,6 +16,7 @@ if [[ -f "$ENV_FILE" ]]; then
     case "$env_key" in
       DATABASE_URL|BACKUP_DATABASE_URL|BACKUP_AGE_RECIPIENT|BACKUP_AGE_IDENTITY|BACKUP_S3_BUCKET|BACKUP_S3_ENDPOINT|BACKUP_S3_REGION|BACKUP_S3_PREFIX|BACKUP_RETENTION_DAYS|BACKUP_S3_ACCESS_KEY_ID|BACKUP_S3_SECRET_ACCESS_KEY|AWS_ENDPOINT_URL|AWS_ENDPOINT_URL_S3|S3_BUCKET|S3_ENDPOINT|S3_REGION|S3_PREFIX|S3_ACCESS_KEY_ID|S3_SECRET_ACCESS_KEY|POSTGRES_CLIENT_IMAGE)
         printf -v "$env_key" '%s' "$env_value"
+        # shellcheck disable=SC2163 # env_key contains a validated variable name from the allowlist above.
         export "$env_key"
         case "$env_key" in
           S3_BUCKET) [[ -n "${BACKUP_S3_BUCKET:-}" ]] || BACKUP_S3_BUCKET="$env_value"; export BACKUP_S3_BUCKET ;;
@@ -208,7 +210,8 @@ PY
   read -r host port scheme scope <<< "$metadata"
   local S3_PORT="$port"
   local console_port=9001
-  local minio_container="spk-backup-minio-local-${S3_PORT}-uid$(id -u)"
+  local minio_container
+  minio_container="spk-backup-minio-local-${S3_PORT}-uid$(id -u)"
   [[ "$S3_PORT" == 9001 ]] && console_port=9002
   print_minio_diagnostics() {
     echo "Temporary MinIO diagnostics: docker ps -a" >&2
@@ -233,7 +236,8 @@ sys.stdout.write(content)
   }
 
   local data_dir mc_config_dir
-  local storage_owner="$(id -u):$(id -g)"
+  local storage_owner
+  storage_owner="$(id -u):$(id -g)"
   local legacy_minio_container="$minio_container"
   if [[ "$scope" == "loopback" && "$scheme" == "http" ]]; then
     # Prefer the SSH user's private data directory. This is portable across
@@ -366,12 +370,14 @@ PY
 
   # MC_HOST passes credentials through the container environment, not its arguments.
   export MC_CONFIG_DIR="$mc_config_dir"
-  export MC_HOST_spk_local="$(python3 - "$BACKUP_S3_ACCESS_KEY_ID" "$BACKUP_S3_SECRET_ACCESS_KEY" "$port" <<'PY'
+  local mc_host_spk_local
+  mc_host_spk_local="$(python3 - "$BACKUP_S3_ACCESS_KEY_ID" "$BACKUP_S3_SECRET_ACCESS_KEY" "$port" <<'PY'
 import sys
 from urllib.parse import quote
 print("http://" + quote(sys.argv[1], safe="") + ":" + quote(sys.argv[2], safe="") + "@127.0.0.1:" + sys.argv[3], end="")
 PY
 )"
+  export MC_HOST_spk_local="$mc_host_spk_local"
   local mc_error_file="$WORK_DIR/minio-mc-${S3_PORT}.log"
   if ! docker run --rm --network host --user "$(id -u):$(id -g)" \
       -e MC_CONFIG_DIR -e MC_HOST_spk_local \
