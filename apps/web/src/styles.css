@@ -3524,7 +3524,7 @@ html,body,#root { color:#0B3B45; background:#F3FBFC; }
 body,.portal-shell,.portal-content,.portal-login-wrap { background:#F3FBFC!important; color:#0B3B45!important; }
 #root .ant-typography,#root .ant-card,#root .ant-form-item-label>label { color:#0B3B45; }
 #root a:not(.ant-btn) { color:#1A7A82; } #root a:not(.ant-btn):hover { color:#136068; }
-#root .ant-btn-primary,#root .public-landing .ant-btn-primary,#root .public-cta-primary { color:#fff!important; background:#B8832A!important; border-color:#B8832A!important; box-shadow:0 5px 14px rgba(122,79,20,.14); }
+#root .ant-btn-primary,#root .public-landing .ant-btn-primary,#root .public-cta-primary { color:#fff!important; background:#94651E!important; border-color:#94651E!important; box-shadow:0 5px 14px rgba(122,79,20,.14); }
 #root .ant-btn-primary:hover,#root .public-landing .ant-btn-primary:hover,#root .public-cta-primary:hover { color:#fff!important; background:#9A6B1F!important; border-color:#9A6B1F!important; }
 #root .ant-btn-default { color:#0B3B45; border-color:#B8EBEE; } #root .ant-btn-default:hover { color:#136068; border-color:#1A7A82; }
 .portal-header { background:#fff!important; border-bottom:1px solid #B8EBEE!important; } .portal-content { background:#F3FBFC!important; }
@@ -6015,6 +6015,12 @@ html[data-contrast="high"] #root :where(.ant-btn,button,.ant-menu-item) { min-he
   --spk-link:#1A7A82; --spk-link-hover:#2A9AA3; --spk-ochre:#B8832A;
   --spk-focus:rgba(61,184,192,.45);
 }
+.public-landing {
+  --pub-paper:#FDF6E7; --pub-card:#FFFFFF; --pub-pine:#0B3B45;
+  --pub-pine-2:#0A3D42; --pub-clay:#B8832A; --pub-ink:#0A3D42;
+  --pub-muted:#43585A; --pub-line:#D8E4DF;
+  color:#0A3D42!important; background:#FDF6E7!important;
+}
 html, body, #root { background:#FDF6E7; color:#0A3D42; }
 body, .portal-shell, .portal-content, .portal-login-wrap { background-color:#FDF6E7!important; color:#0A3D42; }
 .portal-content, .portal-shell .ant-layout-content { background:#FDF6E7!important; }
@@ -6028,7 +6034,7 @@ body, .portal-shell, .portal-content, .portal-login-wrap { background-color:#FDF
   color:#fff!important; background:#B8832A!important; border-color:#B8832A!important;
 }
 #root :where(.ant-btn-primary.public-cta-primary,.public-landing .public-cta-primary):hover {
-  color:#fff!important; background:#94651E!important; border-color:#94651E!important;
+  color:#fff!important; background:#7A5118!important; border-color:#7A5118!important;
 }
 #root :where(a,.ant-typography a,.public-landing a) { color:#1A7A82; }
 #root :where(a,.ant-typography a,.public-landing a):hover { color:#2A9AA3; }
