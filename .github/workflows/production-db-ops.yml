@@ -128,7 +128,8 @@ jobs:
           VPS_USER: ${{ secrets.VPS_USER }}
           VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
           VPS_KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
-        run: |
+          BACKUP_KEY_EXPORT_PASSPHRASE: ${{ secrets.BACKUP_KEY_EXPORT_PASSPHRASE }}
+          run: |
           set -euo pipefail
           for name in VPS_HOST VPS_USER VPS_SSH_KEY VPS_KNOWN_HOSTS; do
             test -n "${!name:-}" || { echo "Required Environment vps setting is missing: $name"; exit 1; }
@@ -682,7 +683,6 @@ jobs:
       BACKUP_DATABASE_URL: ${{ secrets.BACKUP_DATABASE_URL }}
       BACKUP_AGE_RECIPIENT: ${{ vars.BACKUP_AGE_RECIPIENT }}
       BACKUP_AGE_IDENTITY: ${{ secrets.BACKUP_AGE_IDENTITY }}
-      BACKUP_KEY_EXPORT_PASSPHRASE: ${{ secrets.BACKUP_KEY_EXPORT_PASSPHRASE }}
       POSTGRES_CLIENT_IMAGE: ${{ vars.POSTGRES_CLIENT_IMAGE || 'postgres:16' }}
     steps:
       - name: Require explicit migration confirmation
