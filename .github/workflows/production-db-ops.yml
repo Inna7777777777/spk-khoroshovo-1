@@ -746,7 +746,7 @@ jobs:
           for name in DATABASE_URL BACKUP_DATABASE_URL BACKUP_AGE_RECIPIENT BACKUP_AGE_IDENTITY; do
             test -n "${!name:-}" || { echo "Required production operation setting is missing: $name"; exit 1; }
           done
-          for tool in node psql age openssl docker; do
+          for tool in node psql age docker; do
             command -v "$tool" >/dev/null || { echo "Required tool missing on protected DB runner: $tool"; exit 1; }
           done
           install -d -m 700 "$PROD_DB_WORK_DIR"
