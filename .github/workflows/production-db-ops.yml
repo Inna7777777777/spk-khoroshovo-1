@@ -401,9 +401,10 @@ jobs:
           VPS_USER: ${{ secrets.VPS_USER }}
           VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
           VPS_KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+          BACKUP_KEY_EXPORT_PASSPHRASE: ${{ secrets.BACKUP_KEY_EXPORT_PASSPHRASE }}
         run: |
           set -euo pipefail
-          for name in VPS_HOST VPS_USER VPS_SSH_KEY VPS_KNOWN_HOSTS; do
+          for name in VPS_HOST VPS_USER VPS_SSH_KEY VPS_KNOWN_HOSTS BACKUP_KEY_EXPORT_PASSPHRASE; do
             test -n "${!name:-}" || { echo "Required Environment vps setting is missing: $name"; exit 1; }
           done
           install -d -m 700 "$HOME/.ssh"
@@ -466,15 +467,15 @@ jobs:
         run: |
           set -euo pipefail
           test -n "${BACKUP_KEY_EXPORT_PASSPHRASE:-}" || { echo "BACKUP_KEY_EXPORT_PASSPHRASE is missing from Environment vps"; exit 1; }
-          ssh -o BatchMode=yes -o StrictHostKeyChecking=yes \\
-              -o UserKnownHostsFile="$HOME/.ssh/known_hosts" \\
-              -p "${VPS_PORT:-22}" "${VPS_USER}@${VPS_HOST}" \\
-              'cat "$HOME/.local/share/spk-private/backup-age-identity.txt"' \\
+          ssh -o BatchMode=yes -o StrictHostKeyChecking=yes \
+              -o UserKnownHostsFile="$HOME/.ssh/known_hosts" \
+              -p "${VPS_PORT:-22}" "${VPS_USER}@${VPS_HOST}" \
+              'cat "$HOME/.local/share/spk-private/backup-age-identity.txt"' \
               > "$RUNNER_TEMP/spk-backup-download/backup-age-identity.txt"
           test -s "$RUNNER_TEMP/spk-backup-download/backup-age-identity.txt"
-          openssl enc -aes-256-cbc -salt -pbkdf2 -iter 600000 \\
-              -in "$RUNNER_TEMP/spk-backup-download/backup-age-identity.txt" \\
-              -out "$RUNNER_TEMP/spk-backup-download/backup-age-identity.txt.enc" \\
+          openssl enc -aes-256-cbc -salt -pbkdf2 -iter 600000 \
+              -in "$RUNNER_TEMP/spk-backup-download/backup-age-identity.txt" \
+              -out "$RUNNER_TEMP/spk-backup-download/backup-age-identity.txt.enc" \
               -pass env:BACKUP_KEY_EXPORT_PASSPHRASE
           rm -f "$RUNNER_TEMP/spk-backup-download/backup-age-identity.txt"
           chmod 600 "$RUNNER_TEMP/spk-backup-download/backup-age-identity.txt.enc"
