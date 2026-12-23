@@ -119,7 +119,8 @@ test('public landing payload never exposes gate camera stream settings',()=>{
  assert.equal(sanitized.content.accountingNote.includes('Иван Иванов'),false);
  assert.equal(sanitized.content.accountingNote.includes('+7'),false);
  assert.deepEqual(sanitized.content.contacts,{items:[{id:'chair',role:'Председатель правления',email:'spk.horoshovo-1@yandex.ru'},{id:'board',role:'Правление'}]});
- assert.deepEqual(sanitized.content.messengerLinks.items.map((item:any)=>item.id),['max']);
+ const publicMessengerItems=(sanitized.content.messengerLinks as {items:Array<{id:string}>}).items;
+ assert.deepEqual(publicMessengerItems.map(item=>item.id),['max']);
  const helpers=(sanitized.content.localHelpers as {items:Array<Record<string,unknown>>}).items;
  assert.equal(helpers[0]!.role,'Сервис кооператива');
  assert.equal(helpers[0]!.contact,'Контакт через правление');
