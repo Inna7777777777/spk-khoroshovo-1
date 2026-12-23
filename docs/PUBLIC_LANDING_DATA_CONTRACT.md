@@ -49,3 +49,10 @@ curl -sS -o /dev/null -w '%{http_code}\n' https://YOUR_HOST/images/territory-pla
 Then verify in a browser: public landing, `#budget`, `#meetings`, login, `/api/auth/me` after login and after refresh, and permission-denied behavior for a role without the relevant permission. Never use a real user's password in CI or logs.
 
 Production database role setup and migrations remain separate protected operations requiring backup/restore verification and explicit authorization.
+
+
+## Budget publication and General Assembly approval
+
+Membership and target budget data may be edited and stored as drafts, but the public API must not expose budget lines or totals until the `budgetApproval` section has `approved: true`, a protocol date, a protocol number, and an explicit non-empty `periodIds` list. The list may contain only the supported budget periods shown in the editor.
+
+Only the periods explicitly named in that approval record are returned to the public API. All other periods are returned with empty lines and `published: false`; their plan and actual amounts must not leak through nested content or summary totals. A global approval flag without a period list is not sufficient. This prevents an unapproved draft period from appearing merely because it contains plan amounts.
