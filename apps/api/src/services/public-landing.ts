@@ -124,6 +124,8 @@ export function sanitizePublicLandingContent(content:Record<string,unknown>){
  const sanitized=Object.fromEntries(publicKeys.filter(key=>Object.prototype.hasOwnProperty.call(content,key)).map(key=>[key,content[key]])) as Record<string,unknown>;
  const accountingSummary:Record<string,unknown>=obj(content.accountingSummary)?content.accountingSummary:{};
  const financialNotes:Record<string,unknown>=obj(content.financialNotes)?content.financialNotes:{};
+ const messengerSection:Record<string,unknown>=obj(content.messengerLinks)?content.messengerLinks:{};
+ sanitized.messengerLinks={...messengerSection,items:Array.isArray(messengerSection.items)?messengerSection.items.filter(item=>obj(item)&&item.id!=='telegram-bot'&&(item.id!=='telegram'||item.url==='https://t.me/SPK_Khoroshovo_1')&&!(typeof item.url==='string'&&/t\\.me\\/[^/]*bot(?:\\?|$)/i.test(item.url))):[]};
  const rawContacts=obj(content.contacts)?content.contacts:{};
  const rawHelpers=obj(content.localHelpers)?content.localHelpers:{};
  const phonePattern=/(?:\+?7|8)[\s().-]*\d{3}[\s().-]*\d{3}[\s().-]*\d{2}[\s().-]*\d{2}/i;
