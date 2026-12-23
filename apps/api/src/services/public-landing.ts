@@ -27,6 +27,16 @@ const publicNamePattern=/(?<![А-ЯЁа-яё])[А-ЯЁ][а-яё]{2,}(?:\s+[А-Я
 const stripPublicNamePattern=/(?<![А-ЯЁа-яё])[А-ЯЁ][а-яё]{2,}(?:\s+[А-ЯЁ][а-яё]{2,}){1,2}(?![А-ЯЁа-яё])/gu;
 const sanitizePublicText=(value:string)=>value.replace(stripPublicPhonePattern,'').replace(stripPublicNamePattern,'').trim();
 const rub=(v:unknown)=>v===null||(typeof v==='number'&&Number.isFinite(v)&&v>=0);const safeHttps=(v:unknown)=>{if(v===undefined||v===null)return true;if(typeof v!=='string')return false;try{const u=new URL(v);return u.protocol==='https:'&&!u.username&&!u.password;}catch{return false;}};
+const sectionItems=(value:unknown):Record<string,unknown>[]=>Array.isArray(value)?value.filter(obj):obj(value)&&Array.isArray(value.items)?value.items.filter(obj):[];
+const safePublicUrl=(value:unknown):string|null=>{
+ if(typeof value!=='string'||!safeHttps(value))return null;
+ try{
+  const url=new URL(value);
+  if([...url.searchParams.keys()].some(key=>/(?:token|secret|api[_-]?key|access[_-]?token|auth)/i.test(key)))return null;
+  if(/(?:^|\/)bot[^/]*(?:$|\?)/i.test(url.pathname))return null;
+  return url.toString();
+ }catch{return null;}
+};
 function lines(v:unknown):boolean{return Array.isArray(v)&&v.length<=500&&v.every(x=>obj(x)&&typeof x.id==='string'&&typeof x.label==='string'&&!!x.label.trim()&&rub(x.planRub)&&rub(x.spentRub)&&(x.note===undefined||typeof x.note==='string'));}
 export function validateLandingSectionPayload(section:string,payload:unknown):Record<string,unknown>{
  let normalized:Record<string,unknown>;
