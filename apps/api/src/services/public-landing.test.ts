@@ -105,10 +105,14 @@ test('public landing payload never exposes gate camera stream settings',()=>{
   location:{address:'private street address'},
   territoryStats:{plotAddresses:['private plot address']},
   financialNotes:{note:'Историческая сверка. Контакт: Иван Иванов, +7 900 000-00-00.'},
-  accountingSummary:{rows:[{year:2025,receivedRub:100,spentRub:80,cashEndRub:20}]},
+  accountingSummary:{rows:[{year:2025,receivedRub:100,spentRub:80,cashEndRub:20,privateNote:'owner debt'}]},
+   infrastructure:{items:[{id:'plot-12',title:'Освещение',status:'ok',stateLabel:'В работе',detail:'Линия освещения',privatePlotNumber:'12',ownerName:'Иван Иванов'}]},
+   accessPoints:{items:[{id:'home-address',name:'Ворота',detail:'Въезд',lat:55.1,lon:37.2,approximate:true,privateAddress:'ул. Частная, 1'}]},
+   announcements:{items:[{id:'notice-1',title:'Объявление',body:'Контакт: Иван Иванов, +7 900 000-00-00.',publishedAt:'2026-12-20',pinned:true,privateNote:'do not expose'}]},
+   documents:[{id:'doc-public',title:'Устав',fileName:'ustav.pdf',path:'https://raw.githubusercontent.com/example/ustav.pdf',isPublic:true,showTextPreview:true,extractedText:'Иван Иванов, +7 900 000-00-00',privateNote:'do not expose'},{id:'doc-private',title:'Личное дело',fileName:'private.pdf',path:'data/private.pdf',isPublic:false}],
   contacts:{items:[{id:'chair',role:'Иванов Иван Иванович',phone:'+7 900 000-00-00',email:'spk.horoshovo-1@yandex.ru'},{id:'board',role:'Петров Пётр',phone:'8 999 111-22-33',email:'personal@example.test'}]},
-  localHelpers:[{id:'snow',role:'Иванов Иван Иванович',contact:'+7 900 000-00-00',note:'Номер: 8 999 111-22-33'}],
-  messengerLinks:{items:[{id:'telegram',label:'Telegram',url:'https://t.me/SPK_Khoroshovo_1'},{id:'telegram-bot',label:'Telegram bot',url:'https://t.me/SPK_Khoroshovo_1_bot'},{id:'max',label:'MAX',url:'https://max.ru/cooperative'}]},
+  localHelpers:[{id:'snow',role:'Иванов Иван Иванович',contact:'+7 900 000-00-00',note:'Номер: 8 999 111-22-33',ownerName:'Иванов'}],
+  messengerLinks:{items:[{id:'telegram',label:'Telegram',url:'https://t.me/SPK_Khoroshovo_1'},{id:'telegram-bot',label:'Telegram bot',url:'https://t.me/SPK_Khoroshovo_1_bot'},{id:'max',label:'MAX',url:'https://max.ru/cooperative?access_token=secret',botUrl:'https://max.ru/bot?token=secret',privateToken:'do not expose'}]},
   revisionNotes:{items:[{title:'internal review',body:'not public'}]},
   radioSettings:{playlistUrl:'https://music.yandex.ru/users/private/playlist/1'},
   agendaProjects:{items:[{title:'draft',body:'internal'}]},
@@ -129,12 +133,27 @@ test('public landing payload never exposes gate camera stream settings',()=>{
  assert.equal('accountingSummary' in sanitized.content,false);
  assert.equal('financialNotes' in sanitized.content,false);
  assert.deepEqual(sanitized.content.accountingSummaryGirBo,[{year:2025,receivedRub:100,spentRub:80,cashEndRub:20}]);
+  const infrastructure=(sanitized.content.infrastructure as {items:Array<Record<string,unknown>>}).items;
+  assert.deepEqual(infrastructure[0],{id:'infrastructure-1',title:'Освещение',status:'ok',stateLabel:'В работе',detail:'Линия освещения'});
+  const accessPoints=(sanitized.content.accessPoints as {items:Array<Record<string,unknown>>}).items;
+  assert.equal(accessPoints[0]!.id,'access-point-1');
+  assert.equal('privateAddress' in accessPoints[0]!,false);
+  const announcements=(sanitized.content.announcements as {items:Array<Record<string,unknown>>}).items;
+  assert.equal(announcements[0]!.body?.toString().includes('Иван Иванов'),false);
+  assert.equal('privateNote' in announcements[0]!,false);
+  const documents=(sanitized.content.documents as {items:Array<Record<string,unknown>>}).items;
+  assert.equal(documents.length,1);
+  assert.equal(documents[0]!.extractedText?.toString().includes('Иван Иванов'),false);
+  assert.equal('privateNote' in documents[0]!,false);
  const publicAccountingNote=sanitized.content.accountingNote as string;
  assert.equal(publicAccountingNote.includes('Иван Иванов'),false);
  assert.equal(publicAccountingNote.includes('+7'),false);
  assert.deepEqual(sanitized.content.contacts,{items:[{id:'chair',role:'Председатель правления',email:'spk.horoshovo-1@yandex.ru'},{id:'board',role:'Правление'}]});
  const publicMessengerItems=(sanitized.content.messengerLinks as {items:Array<{id:string}>}).items;
  assert.deepEqual(publicMessengerItems.map(item=>item.id),['telegram','max']);
+  const maxLink=(sanitized.content.messengerLinks as {items:Array<Record<string,unknown>>}).items.find(item=>item.id==='max')!;
+  assert.equal(maxLink.url,null);
+  assert.equal('botUrl' in maxLink,false);
  const helpers=(sanitized.content.localHelpers as {items:Array<Record<string,unknown>>}).items;
  assert.equal(helpers[0]!.role,'Сервис кооператива');
  assert.equal(helpers[0]!.contact,'Контакт через правление');
