@@ -25,6 +25,12 @@ The artifact contains:
 
 Artifacts expire after 30 days, so download and store the ZIP outside GitHub promptly.
 
+## Isolated restore verification
+
+After the artifact has been created, run **Actions → Production PostgreSQL operations → Run workflow → `restore_test`**. This operation now uses the existing export created by `backup_download`; it does not create a second backup and does not require S3. It restores into a disposable PostgreSQL container with networking disabled, compares table row counts with the source snapshot, and checks the append-only audit protections. Require `ISOLATED_RESTORE_OK` before considering the backup verified.
+
+The encrypted dump and recovery identity remain separate from the passphrase. Keep the downloaded artifact and the passphrase in separate secure locations.
+
 ## Restore preparation
 
 Install OpenSSL and age on a trusted computer. Extract the ZIP, verify the checksums, then decrypt the recovery identity. For example, in a Bash shell:
