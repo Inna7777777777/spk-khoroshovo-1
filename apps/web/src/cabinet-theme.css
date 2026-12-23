@@ -243,3 +243,44 @@ html[data-contrast="high"] .ant-drawer :focus-visible {
   outline-offset: 3px !important;
   box-shadow: 0 0 0 2px #fff !important;
 }
+
+
+/* Final overrides shared with the public application theme. */
+:root {
+  --spk-cabinet-paper:#F3FBFC;
+  --spk-cabinet-ink:#0A3D42;
+  --spk-cabinet-teal:#1A7A82;
+  --spk-cabinet-teal-hover:#2A9AA3;
+  --spk-cabinet-line:#B8EBEE;
+  --spk-cabinet-muted:#3D6B70;
+  --spk-cabinet-ochre:#B8832A;
+  --spk-cabinet-ochre-hover:#9A6B1F;
+}
+.portal-shell .ant-layout-sider,
+.portal-shell .ant-menu-dark,
+.portal-shell .ant-menu-dark > .ant-menu { background:#0E4A52 !important; }
+.portal-shell .ant-menu-dark .ant-menu-item-selected,
+.portal-shell .ant-menu-dark .ant-submenu-selected > .ant-menu-submenu-title { background:#1A7A82 !important; }
+.portal-shell .portal-header,
+.portal-shell .ant-layout-header { background:#FFFFFF !important; border-bottom:1px solid #B8EBEE !important; }
+#root .portal-shell .ant-btn-primary,
+#root .portal-shell .ant-btn-primary:hover,
+#root .portal-shell .ant-btn-primary:focus,
+.ant-modal-root .ant-btn-primary,
+.ant-drawer .ant-btn-primary {
+  color:#fff !important;
+  background:#1A7A82 !important;
+  border-color:#1A7A82 !important;
+}
+#root .portal-shell .ant-btn-primary:hover,
+#root .portal-shell .ant-btn-primary:focus,
+.ant-modal-root .ant-btn-primary:hover,
+.ant-drawer .ant-btn-primary:hover { background:#136068 !important; border-color:#136068 !important; }
+.portal-shell .ant-btn-default { color:#136068 !important; border-color:#B8EBEE !important; }
+.portal-shell .ant-btn-default:hover { color:#1A7A82 !important; border-color:#1A7A82 !important; }
+.portal-shell .ant-table-thead > tr > th { background:#E6F7F8 !important; }
+.portal-shell .ant-card,
+.portal-shell .ant-table-wrapper,
+.portal-shell .ant-collapse,
+.portal-shell .ant-list,
+.portal-shell .ant-descriptions-view { border-radius:16px; }
