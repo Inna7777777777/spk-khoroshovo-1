@@ -749,6 +749,11 @@ case "$MODE" in
     KEEP_ENCRYPTED_BACKUP_EXPORT=true
     restore_check
     ;;
+  backup_export_test)
+    backup_export
+    KEEP_ENCRYPTED_BACKUP_EXPORT=true
+    restore_check
+    ;;
   snapshot) audit; snapshot_counts "$WORK_DIR/counts-before.txt"; echo "ROW_COUNT_SNAPSHOT_OK tables=$(wc -l < "$WORK_DIR/counts-before.txt" | tr -d ' ')" ;;
   migration_inventory) migration_inventory ;;
   backup)
@@ -767,5 +772,5 @@ case "$MODE" in
     fi
     ;;
   compare) compare_counts ;;
-  *) echo "Usage: $0 {audit|snapshot|migration_inventory|backup_export|backup_export_and_restore_test|backup|restore_test|compare}" >&2; exit 2 ;;
+  *) echo "Usage: $0 {audit|snapshot|migration_inventory|backup_export|backup_export_test|backup_export_and_restore_test|backup|restore_test|compare}" >&2; exit 2 ;;
 esac
