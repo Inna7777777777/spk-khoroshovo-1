@@ -219,6 +219,18 @@ jobs:
           identity_dir="${HOME}/.local/share/spk-private"
           identity_file="$identity_dir/backup-age-identity.txt"
           test -f "$env_file" || { echo "AGE_INIT_FAILED reason=missing_private_env"; exit 1; }
+          # Repair literal backslash-n separators left by the previous faulty writer.
+          python3 - "$env_file" <<'PY'
+          import os,sys,tempfile
+          path=sys.argv[1]
+          with open(path,encoding="utf-8") as stream: data=stream.read()
+          normalized=data.replace(chr(92)+"n",chr(10))
+          if normalized != data:
+              fd,tmp=tempfile.mkstemp(prefix=".env.backup.normalize.",dir=os.path.dirname(path))
+              os.fchmod(fd,0o600)
+              with os.fdopen(fd,"w",encoding="utf-8") as stream: stream.write(normalized)
+              os.replace(tmp,path); os.chmod(path,0o600)
+          PY
           install -d -m 700 "$identity_dir"
           if ! command -v age-keygen >/dev/null 2>&1; then
             command -v curl >/dev/null 2>&1 && command -v tar >/dev/null 2>&1 || {
@@ -295,9 +307,9 @@ jobs:
           with open(path,encoding="utf-8") as stream: lines=stream.readlines()
           wanted={"BACKUP_AGE_RECIPIENT":os.environ["GENERATED_AGE_RECIPIENT"],"BACKUP_AGE_IDENTITY":os.environ["GENERATED_AGE_IDENTITY"]}
           names=[line.partition("=")[0].strip() for line in lines]
-          out=[(name+"="+wanted[name]+"\\n") if name in wanted else line for name,line in zip(names,lines)]
+          out=[(name+"="+wanted[name]+"\n") if name in wanted else line for name,line in zip(names,lines)]
           seen=set(names)&set(wanted)
-          out.extend(k+"="+v+"\\n" for k,v in wanted.items() if k not in seen)
+          out.extend(k+"="+v+"\n" for k,v in wanted.items() if k not in seen)
           fd,tmp=tempfile.mkstemp(prefix=".env.backup.",dir=os.path.dirname(path))
           os.fchmod(fd,0o600)
           with os.fdopen(fd,"w",encoding="utf-8") as stream: stream.writelines(out)
@@ -306,7 +318,7 @@ jobs:
             unset GENERATED_AGE_RECIPIENT GENERATED_AGE_IDENTITY
             echo "AGE_INIT_OK action=generated_missing_key_pair"
           elif [[ -n "$identity" && -z "$recipient" ]]; then
-            printf '%s\\n' "$identity" > "$identity_file"
+            printf '%s\n' "$identity" > "$identity_file"
             chmod 600 "$identity_file"
             recipient="$(age-keygen -y "$identity_file" 2>/dev/null)"
             export GENERATED_AGE_RECIPIENT="$recipient"
@@ -315,7 +327,7 @@ jobs:
           path=sys.argv[1]
           with open(path,encoding="utf-8") as stream: lines=stream.readlines()
           key="BACKUP_AGE_RECIPIENT"; value=os.environ["GENERATED_AGE_RECIPIENT"]
-          if not any(line.partition("=")[0].strip()==key for line in lines): lines.append(key+"="+value+"\\n")
+          if not any(line.partition("=")[0].strip()==key for line in lines): lines.append(key+"="+value+"\n")
           fd,tmp=tempfile.mkstemp(prefix=".env.backup.",dir=os.path.dirname(path)); os.fchmod(fd,0o600)
           with os.fdopen(fd,"w",encoding="utf-8") as stream: stream.writelines(lines)
           os.replace(tmp,path); os.chmod(path,0o600)
@@ -332,7 +344,7 @@ jobs:
             echo "AGE_INIT_FAILED reason=backup_age_settings_missing_or_invalid"; exit 1;
           }
           if [[ ! -s "$identity_file" ]]; then
-            printf '%s\\n' "$identity" > "$identity_file"
+            printf '%s\n' "$identity" > "$identity_file"
             chmod 600 "$identity_file"
           fi
           derived_recipient="$(age-keygen -y "$identity_file" 2>/dev/null)"
