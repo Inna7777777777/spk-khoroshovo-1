@@ -520,12 +520,14 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
   const visibleDocuments = documentCategory === 'all' ? publicDocuments : publicDocuments.filter(doc => (doc.category ?? 'other') === documentCategory);
   const documentCategoryLabels: Record<string, string> = { charter: 'Устав и положения', meetings: 'Собрания и протоколы', finance: 'Сметы и финансы', revision: 'Ревизия', infrastructure: 'Инфраструктура', other: 'Прочее' };
 
-  const budgetPeriods = [
+  const allBudgetPeriods = [
     { id: '2025-2026' as const, label: '2025–2026 гг.' },
     { id: '2026-2027' as const, label: '2026–2027 гг.' },
   ];
-  const activeBudgetPeriod = budgetPeriods.find(period => period.id === budgetPeriodId)!;
-  const savedBudgetPeriod = content?.budgetPeriods?.[budgetPeriodId];
+  const publishedBudgetPeriods = allBudgetPeriods.filter(period=>Boolean(content?.budgetPeriods?.[period.id]));
+  const activeBudgetPeriod = publishedBudgetPeriods.find(period=>period.id===budgetPeriodId)??publishedBudgetPeriods[0]??allBudgetPeriods[0]!;
+  const activeBudgetPeriodId=activeBudgetPeriod.id;
+  const savedBudgetPeriod = content?.budgetPeriods?.[activeBudgetPeriodId];
   const savedBudget = budgetMode === 'membership' ? savedBudgetPeriod?.membership : savedBudgetPeriod?.target;
   const rawBudgetLines = savedBudget?.lines ?? [];
   const budgetPublished = savedBudget?.published ?? rawBudgetLines.some(line => typeof line.planRub === 'number' && Number.isFinite(line.planRub));
@@ -533,10 +535,10 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
   const displayedBudgetLines = useMemo(() => budgetLines.filter(item => (item.label + ' ' + (item.note ?? '')).toLocaleLowerCase('ru-RU').includes(budgetQuery.trim().toLocaleLowerCase('ru-RU'))).sort((a,b) => budgetSort === 'label' ? a.label.localeCompare(b.label,'ru') : (b.planRub ?? -1) - (a.planRub ?? -1)), [budgetLines,budgetQuery,budgetSort]);
   const hasPublishedPlanAmounts = budgetLines.some(line => typeof line.planRub === 'number' && Number.isFinite(line.planRub));
   const budgetPeriodTotal = hasPublishedPlanAmounts ? budgetLines.reduce((sum,line)=>sum+(typeof line.planRub === 'number' && Number.isFinite(line.planRub) ? line.planRub : 0),0) : null;
-  const budgetYearTotal = budgetPeriodTotal === null ? null : budgetPeriodId === '2026-2027' ? budgetPeriodTotal * 12 / 17 : budgetPeriodTotal;
+  const budgetYearTotal = budgetPeriodTotal === null ? null : activeBudgetPeriodId === '2026-2027' ? budgetPeriodTotal * 12 / 17 : budgetPeriodTotal;
   const exportBudget = (format: 'csv' | 'json') => {
     const title = budgetMode === 'membership' ? 'Смета по членским взносам' : 'Смета по целевым взносам';
-    const payload = { title, periodId: budgetPeriodId, period: activeBudgetPeriod.label, exportedAt: new Date().toISOString(), lines: displayedBudgetLines };
+    const payload = { title, periodId: activeBudgetPeriodId, period: activeBudgetPeriod.label, exportedAt: new Date().toISOString(), lines: displayedBudgetLines };
     const csvCell = (value: unknown) => '"' + String(value ?? '').replace(/"/g, '""') + '"';
     const csv = ['ID;Статья;План, ₽;Факт, ₽;Примечание', ...displayedBudgetLines.map(item => [item.id,item.label,item.planRub,item.spentRub,item.note].map(csvCell).join(';'))].join('\r\n');
     const blob = new Blob([format === 'json' ? JSON.stringify(payload,null,2) : '\uFEFF' + csv], { type: format === 'json' ? 'application/json' : 'text/csv;charset=utf-8' });
@@ -648,7 +650,7 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
     <section className="public-section public-budget-section public-reveal" id="budget">
       <div className="public-section-heading"><div><Text className="public-eyebrow">ФИНАНСОВАЯ ОТКРЫТОСТЬ</Text><Title level={2}>Сметы и отчётность</Title></div>{budgetLines.length ? <Tag color="cyan">По опубликованному документу</Tag> : <Tag>Нет опубликованной сметы</Tag>}</div>
       <Card className="public-budget-card">
-        <div className="budget-period-switch"><label htmlFor="budget-period">Период сметы</label><select id="budget-period" value={budgetPeriodId} onChange={event=>setBudgetPeriodId(event.target.value as typeof budgetPeriodId)}>{budgetPeriods.map(period=><option key={period.id} value={period.id}>{period.label}</option>)}</select></div>
+        {publishedBudgetPeriods.length>0&&<div className="budget-period-switch"><label htmlFor="budget-period">Период утверждённой сметы</label><select id="budget-period" value={activeBudgetPeriodId} onChange={event=>setBudgetPeriodId(event.target.value as typeof budgetPeriodId)}>{publishedBudgetPeriods.map(period=><option key={period.id} value={period.id}>{period.label}</option>)}</select></div>}
         {budgetLines.length ? <Alert type="success" showIcon message="Показатели рассчитаны по опубликованному документу выбранного периода." /> : <div className="budget-empty-state" role="status"><FileSearchOutlined className="budget-empty-state-icon" /><div><Title level={4}>Смета за этот период пока не опубликована</Title><Text>Проверенные строки появятся здесь после загрузки и публикации документа.</Text></div><Button type="primary" href="#contacts" icon={<ArrowRightOutlined />}>Уточнить у правления</Button></div>}
         <div className="budget-switch-row">
           <Segmented size="large" block value={budgetMode} onChange={value => setBudgetMode(value as 'membership' | 'target')}
