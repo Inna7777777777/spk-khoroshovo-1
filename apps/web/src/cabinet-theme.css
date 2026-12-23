@@ -284,3 +284,25 @@ html[data-contrast="high"] .ant-drawer :focus-visible {
 .portal-shell .ant-collapse,
 .portal-shell .ant-list,
 .portal-shell .ant-descriptions-view { border-radius:16px; }
+
+/* High-contrast navigation: the sidebar is deep turquoise, so its light menu must stay transparent. */
+.portal-shell .ant-layout-sider .ant-menu:not(.ant-menu-dark) {
+  color:#D5E8E6 !important;
+  background:transparent !important;
+  border-inline-end:0 !important;
+}
+.portal-shell .ant-layout-sider .ant-menu:not(.ant-menu-dark) .ant-menu-item,
+.portal-shell .ant-layout-sider .ant-menu:not(.ant-menu-dark) .ant-menu-submenu-title { color:#D5E8E6 !important; }
+.portal-shell .ant-layout-sider .ant-menu:not(.ant-menu-dark) .ant-menu-item .anticon,
+.portal-shell .ant-layout-sider .ant-menu:not(.ant-menu-dark) .ant-menu-submenu-title .anticon { color:#B8EBEE !important; }
+.portal-shell .ant-layout-sider .ant-menu:not(.ant-menu-dark) .ant-menu-item-selected {
+  color:#FFFFFF !important;
+  background:#1A7A82 !important;
+}
+.portal-shell .ant-layout-sider .ant-menu:not(.ant-menu-dark) .ant-menu-item-selected .anticon { color:#FFFFFF !important; }
+.portal-shell .ant-layout-sider .ant-menu:not(.ant-menu-dark) .ant-menu-item:hover,
+.portal-shell .ant-layout-sider .ant-menu:not(.ant-menu-dark) .ant-menu-submenu-title:hover {
+  color:#FFFFFF !important;
+  background:rgba(42,154,163,.28) !important;
+}
+.portal-shell .ant-layout-sider .ant-menu:not(.ant-menu-dark) .ant-menu-item-selected::after { border-inline-end-color:#D4A03C !important; }
