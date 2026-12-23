@@ -66,9 +66,9 @@ test('unapproved budget amounts are removed from the public payload',()=>{
   membershipBudget:{periods:{'2025-2026':{periodId:'2025-2026',lines:[{id:'road',label:'Дороги',planRub:100,spentRub:null}],published:true}}},
   targetBudget:{periods:{'2025-2026':{periodId:'2025-2026',lines:[{id:'gate',label:'Ворота',planRub:50,spentRub:null}],published:true}}},
  });
- assert.deepEqual(filtered.membershipBudget.periods['2025-2026'].lines,[]);
- assert.equal(filtered.membershipBudget.periods['2025-2026'].published,false);
- assert.equal(filtered.budgetTotals.membership['2025-2026'].planRub,null);
+ assert.deepEqual(filtered.membershipBudget.periods['2025-2026']!.lines,[]);
+ assert.equal(filtered.membershipBudget.periods['2025-2026']!.published,false);
+ assert.equal(filtered.budgetTotals.membership['2025-2026']!.planRub,null);
  assert.equal(filtered.published,false);
 });
 
@@ -84,11 +84,11 @@ test('only protocol-approved budget periods are exposed publicly',()=>{
    '2026-2027':{periodId:'2026-2027',lines:[{id:'road',label:'Дороги',planRub:60,spentRub:null}]},
   }},
  });
- assert.equal(filtered.membershipBudget.periods['2025-2026'].published,true);
- assert.equal(filtered.membershipBudget.periods['2026-2027'].published,false);
- assert.deepEqual(filtered.membershipBudget.periods['2026-2027'].lines,[]);
- assert.equal(filtered.targetBudget.periods['2025-2026'].published,true);
- assert.equal(filtered.targetBudget.periods['2026-2027'].published,false);
+ assert.equal(filtered.membershipBudget.periods['2025-2026']!.published,true);
+ assert.equal(filtered.membershipBudget.periods['2026-2027']!.published,false);
+ assert.deepEqual(filtered.membershipBudget.periods['2026-2027']!.lines,[]);
+ assert.equal(filtered.targetBudget.periods['2025-2026']!.published,true);
+ assert.equal(filtered.targetBudget.periods['2026-2027']!.published,false);
  assert.equal(filtered.published,true);
 });
 
