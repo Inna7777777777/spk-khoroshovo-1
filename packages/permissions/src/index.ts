@@ -69,7 +69,34 @@ export const PERMISSIONS = [
 export type Permission = (typeof PERMISSIONS)[number];
 
 export const ROLE_PERMISSIONS: Record<RoleCode, readonly Permission[]> = {
-  ADMIN: [...PERMISSIONS],
+  // ADMIN is a technical platform operator, not a substitute for any elected or financial officer.
+  // It can inspect all management cabinets and records, manage accounts/integrations/documents,
+  // and read audit logs, but cannot perform cooperative legal or financial transactions.
+  ADMIN: [
+    'cabinet:admin',
+    'cabinet:chairman',
+    'cabinet:board',
+    'cabinet:accountant',
+    'cabinet:auditor',
+    'users:manage',
+    'roles:assign',
+    'integrations:manage',
+    'audit:read',
+    'plots:read_all',
+    'membership:read_all',
+    'meters:read_all',
+    'billing:read_all',
+    'contracts:read_all',
+    'meetings:read',
+    'docs:read',
+    'docs:write',
+    'calendar:read',
+    'chat:use',
+    'chat:moderate',
+    'landing:edit_infrastructure',
+    'landing:edit_access_points',
+    'landing:edit_messengers',
+  ],
   // The chair manages current operations but does not inherit technical administration,
   // bookkeeping, fiscalization, integrations, or the cooperative's control function.
   CHAIRMAN: [
