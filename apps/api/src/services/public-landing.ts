@@ -3,6 +3,7 @@ import { appendAuditLog } from '@spk/audit';
 import type { PrismaClient } from '@spk/db';
 export const LANDING_SECTIONS=['infrastructure','accessPoints','announcements','messengerLinks','membershipBudget','targetBudget','agendaProjects','budgetApproval','accountingSummary','financialNotes','revisionNotes','meetings','documents','contacts','gateCameras','radioSettings'] as const;
 export type LandingSection=(typeof LANDING_SECTIONS)[number];
+const BUDGET_PERIOD_IDS=['2025-2026','2026-2027'] as const;
 const PERM:Record<LandingSection,string>={infrastructure:'landing:edit_infrastructure',accessPoints:'landing:edit_access_points',announcements:'landing:edit_announcements',messengerLinks:'landing:edit_messengers',membershipBudget:'landing:edit_projects',targetBudget:'landing:edit_projects',agendaProjects:'landing:edit_projects',budgetApproval:'landing:edit_budget',accountingSummary:'landing:edit_finance',financialNotes:'landing:edit_finance',revisionNotes:'landing:edit_revision',meetings:'meetings:manage',documents:'docs:write',contacts:'landing:edit_messengers',gateCameras:'landing:edit_messengers',radioSettings:'landing:edit_messengers'};
 export function canEditLandingSection(role:RoleCode,section:string):boolean{
  if(!LANDING_SECTIONS.includes(section as LandingSection))return false;
@@ -51,7 +52,13 @@ export function validateLandingSectionPayload(section:string,payload:unknown):Re
  else if(section==='contacts'){if(!Array.isArray(normalized.items)||normalized.items.length>3||!normalized.items.every(x=>obj(x)&&['chair','board','board-member'].includes(String(x.id))&&typeof x.role==='string'&&(x.phone===undefined||typeof x.phone==='string')&&(x.email===undefined||typeof x.email==='string')))throw Error('INVALID_PUBLIC_CONTACTS');}
  else if(section==='gateCameras'){if(!Array.isArray(normalized.items)||normalized.items.length!==2||!normalized.items.every(x=>obj(x)&&['central','fire'].includes(String(x.id))&&typeof x.label==='string'&&['hls','webrtc','snapshot'].includes(String(x.mode))&&typeof x.url==='string'&&(!x.url||/^https:\/\//.test(x.url))&&!String(x.url).includes('@')))throw Error('INVALID_GATE_CAMERA_SETTINGS');}
  else if(section==='radioSettings'){if(typeof normalized.playlistUrl!=='string'||normalized.playlistUrl.length>2000)throw Error('INVALID_RADIO_SETTINGS');try{const url=new URL(normalized.playlistUrl);if(url.protocol!=='https:'||url.username||url.password||!['music.yandex.ru','music.yandex.by','music.yandex.kz','vk.com','vk.ru','m.vk.com'].includes(url.hostname.toLowerCase()))throw Error('INVALID_RADIO_PLAYLIST_URL');}catch{throw Error('INVALID_RADIO_PLAYLIST_URL');}}
- else if(section==='budgetApproval'){if(typeof normalized.approved!=='boolean')throw Error('INVALID_BUDGET_APPROVAL');if(normalized.approved&&(typeof normalized.protocolDate!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(normalized.protocolDate)||typeof normalized.protocolNumber!=='string'||!normalized.protocolNumber.trim()))throw Error('ASSEMBLY_PROTOCOL_REQUIRED');}
+ else if(section==='budgetApproval'){
+  if(typeof normalized.approved!=='boolean')throw Error('INVALID_BUDGET_APPROVAL');
+  if(normalized.approved){
+   if(typeof normalized.protocolDate!=='string'||! /^\d{4}-\d{2}-\d{2}$/.test(normalized.protocolDate)||typeof normalized.protocolNumber!=='string'||!normalized.protocolNumber.trim())throw Error('ASSEMBLY_PROTOCOL_REQUIRED');
+   if(!Array.isArray(normalized.periodIds)||normalized.periodIds.length<1||normalized.periodIds.length>BUDGET_PERIOD_IDS.length||new Set(normalized.periodIds).size!==normalized.periodIds.length||!normalized.periodIds.every(id=>typeof id==='string'&&BUDGET_PERIOD_IDS.includes(id as (typeof BUDGET_PERIOD_IDS)[number])))throw Error('BUDGET_APPROVED_PERIODS_REQUIRED');
+  }else normalized={...normalized,periodIds:[]};
+ }
  else if(section==='accountingSummary'){if(!Array.isArray(normalized.rows)||normalized.rows.length>50||!normalized.rows.every(x=>obj(x)&&Number.isInteger(x.year)&&rub(x.receivedRub)&&rub(x.spentRub)&&rub(x.cashEndRub)))throw Error('INVALID_ACCOUNTING_SUMMARY');}
  else if(section==='financialNotes'){if(typeof normalized.note!=='string'||normalized.note.length>10000)throw Error('INVALID_FINANCIAL_NOTE');}return normalized;
 }
@@ -73,6 +80,35 @@ export function assertLandingRoleConstraints(role:RoleCode,section:string,next:R
   for(const line of after){if(!obj(line))continue;const old=prior.get(String(line.id))??null;if((line.spentRub??null)!==old)throw Error('FORBIDDEN:accountant_spent_rub_only');}
   for(const line of before){if(obj(line)&&(line.spentRub??null)!==null&&!afterIds.has(String(line.id)))throw Error('FORBIDDEN:cannot_remove_line_with_accountant_actuals');}
  }
+}
+
+export function filterPublicBudgetSections(content:Record<string,unknown>){
+ const approval=obj(content.budgetApproval)?content.budgetApproval:{};
+ const validApproval=approval.approved===true&&typeof approval.protocolDate==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(approval.protocolDate)&&typeof approval.protocolNumber==='string'&&!!approval.protocolNumber.trim()&&Array.isArray(approval.periodIds);
+ const approvedPeriods=new Set<string>(validApproval?(approval.periodIds as unknown[]).filter((id):id is string=>typeof id==='string'&&BUDGET_PERIOD_IDS.includes(id as (typeof BUDGET_PERIOD_IDS)[number])):[]);
+ const filterSection=(key:'membershipBudget'|'targetBudget')=>{
+  const raw=obj(content[key])?content[key]:{};
+  const rawPeriods=obj(raw.periods)?raw.periods:{};
+  const periods=Object.fromEntries(Object.entries(rawPeriods).map(([periodId,value])=>{
+   const period=obj(value)?value:{};
+   const lines=approvedPeriods.has(periodId)&&Array.isArray(period.lines)?period.lines:[];
+   const published=lines.some(line=>obj(line)&&typeof line.planRub==='number'&&Number.isFinite(line.planRub));
+   return [periodId,{...period,lines,published}];
+  }));
+  return {...raw,lines:[],periods};
+ };
+ const membershipBudget=filterSection('membershipBudget');
+ const targetBudget=filterSection('targetBudget');
+ const summarize=(periods:Record<string,unknown>)=>Object.fromEntries(Object.entries(periods).map(([periodId,value])=>{
+  const period=obj(value)?value:{};
+  const lines=Array.isArray(period.lines)?period.lines:[];
+  const total=(field:'planRub'|'spentRub')=>lines.length&&lines.every(line=>obj(line)&&typeof line[field]==='number'&&Number.isFinite(line[field]))?lines.reduce((sum:number,line:any)=>sum+line[field],0):null;
+  return [periodId,{published:period.published===true,planRub:total('planRub'),spentRub:total('spentRub')}];
+ }));
+ const membershipTotals=summarize(obj(membershipBudget.periods)?membershipBudget.periods:{});
+ const targetTotals=summarize(obj(targetBudget.periods)?targetBudget.periods:{});
+ const published=[...Object.values(membershipTotals),...Object.values(targetTotals)].some((period:any)=>period.published===true);
+ return {membershipBudget,targetBudget,budgetTotals:{membership:membershipTotals,target:targetTotals},published};
 }
 
 export async function savePublicLandingSection(
