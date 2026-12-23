@@ -119,6 +119,15 @@ export function filterPublicBudgetSections(content:Record<string,unknown>):{
  return {membershipBudget,targetBudget,budgetTotals:{membership:membershipTotals,target:targetTotals},published};
 }
 
+export function sanitizePublicLandingContent(content:Record<string,unknown>){
+ const sanitized={...content};
+ delete sanitized.gateCameras;
+ const filteredBudgets=filterPublicBudgetSections(sanitized);
+ sanitized.membershipBudget=filteredBudgets.membershipBudget;
+ sanitized.targetBudget=filteredBudgets.targetBudget;
+ return {content:sanitized,...filteredBudgets};
+}
+
 export async function savePublicLandingSection(
  prisma: PrismaClient,
  input: { actorId: string; role: RoleCode; section: string; content: Record<string, unknown>; ip?: string },
