@@ -130,9 +130,10 @@ jobs:
           VPS_USER: ${{ secrets.VPS_USER }}
           VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
           VPS_KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+          BACKUP_KEY_EXPORT_PASSPHRASE: ${{ secrets.BACKUP_KEY_EXPORT_PASSPHRASE }}
         run: |
           set -euo pipefail
-          for name in VPS_HOST VPS_USER VPS_SSH_KEY VPS_KNOWN_HOSTS; do
+          for name in VPS_HOST VPS_USER VPS_SSH_KEY VPS_KNOWN_HOSTS BACKUP_KEY_EXPORT_PASSPHRASE; do
             test -n "${!name:-}" || { echo "Required Environment vps setting is missing: $name"; exit 1; }
           done
           echo "ready=true" >> "$GITHUB_OUTPUT"
@@ -455,6 +456,31 @@ jobs:
           test -s "$RUNNER_TEMP/spk-backup-download/production.dump.age"
           (cd "$RUNNER_TEMP/spk-backup-download" && sha256sum -c production.dump.age.sha256)
           echo "ENCRYPTED_BACKUP_READY_FOR_DOWNLOAD checksum=verified"
+      - name: Export age recovery identity encrypted with the user-held passphrase
+        shell: bash
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+          VPS_PORT: ${{ vars.VPS_PORT }}
+          BACKUP_KEY_EXPORT_PASSPHRASE: ${{ secrets.BACKUP_KEY_EXPORT_PASSPHRASE }}
+        run: |
+          set -euo pipefail
+          test -n "${BACKUP_KEY_EXPORT_PASSPHRASE:-}" || { echo "BACKUP_KEY_EXPORT_PASSPHRASE is missing from Environment vps"; exit 1; }
+          ssh -o BatchMode=yes -o StrictHostKeyChecking=yes \\
+              -o UserKnownHostsFile="$HOME/.ssh/known_hosts" \\
+              -p "${VPS_PORT:-22}" "${VPS_USER}@${VPS_HOST}" \\
+              'cat "$HOME/.local/share/spk-private/backup-age-identity.txt"' \\
+              > "$RUNNER_TEMP/spk-backup-download/backup-age-identity.txt"
+          test -s "$RUNNER_TEMP/spk-backup-download/backup-age-identity.txt"
+          openssl enc -aes-256-cbc -salt -pbkdf2 -iter 600000 \\
+              -in "$RUNNER_TEMP/spk-backup-download/backup-age-identity.txt" \\
+              -out "$RUNNER_TEMP/spk-backup-download/backup-age-identity.txt.enc" \\
+              -pass env:BACKUP_KEY_EXPORT_PASSPHRASE
+          rm -f "$RUNNER_TEMP/spk-backup-download/backup-age-identity.txt"
+          chmod 600 "$RUNNER_TEMP/spk-backup-download/backup-age-identity.txt.enc"
+          (cd "$RUNNER_TEMP/spk-backup-download" && sha256sum backup-age-identity.txt.enc >> production.dump.age.sha256)
+          (cd "$RUNNER_TEMP/spk-backup-download" && sha256sum -c production.dump.age.sha256)
+          echo "BACKUP_RECOVERY_KEY_ESCROW_OK encrypted=true plaintext_key_removed"
       - name: Publish downloadable encrypted backup artifact
         uses: actions/upload-artifact@v4
         with:
@@ -462,6 +488,7 @@ jobs:
           path: |
             ${{ runner.temp }}/spk-backup-download/production.dump.age
             ${{ runner.temp }}/spk-backup-download/production.dump.age.sha256
+            ${{ runner.temp }}/spk-backup-download/backup-age-identity.txt.enc
           if-no-files-found: error
           retention-days: 30
   requested-restore-test:
