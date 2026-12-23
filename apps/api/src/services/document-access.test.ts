@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { ACCOUNTANT_DOCUMENT_CATEGORIES, accountantDocumentAccessWhere, auditorDocumentUploadError, documentAccessByIdWhere } from './document-access.js';
+import { ACCOUNTANT_DOCUMENT_CATEGORIES, accountantDocumentAccessWhere, auditorDocumentUploadError, boardDocumentAccessWhere, documentAccessByIdWhere } from './document-access.js';
 
 test('accountant document query is restricted to primary financial source documents', () => {
   const where = accountantDocumentAccessWhere();
@@ -20,4 +20,16 @@ test('auditor may create a separate audit act but cannot append a version to an 
   assert.equal(auditorDocumentUploadError('AUDIT_ACT', null), null);
   assert.equal(auditorDocumentUploadError('AUDIT_ACT', 'existing-audit-act-id'), 'AUDITOR_CANNOT_APPEND_EXISTING_DOCUMENT');
   assert.equal(auditorDocumentUploadError('CLAIM', null), 'AUDITOR_CAN_UPLOAD_AUDIT_ACT_ONLY');
+});
+
+
+test('Board document visibility is independent of chairman-controlled visibleRoles for cooperative records', () => {
+  const where = boardDocumentAccessWhere('board-user-id', ['BOARD']);
+  assert.deepEqual(where, { OR: [
+    { category: { notIn: ['APPLICATION'] } },
+    { category: { in: ['APPLICATION'] }, visibleRoles: { hasSome: ['BOARD'] } },
+    { category: { in: ['APPLICATION'] }, ownerUserId: 'board-user-id', workflowStatus: { in: ['APPROVED', 'SIGNED', 'ARCHIVED', 'DRAFT', 'IN_REVIEW'] } },
+  ] });
+  // A cooperative record such as a budget/protocol/contract is visible even when visibleRoles omits BOARD.
+  assert.deepEqual((where.OR as Array<Record<string, unknown>>)[0], { category: { notIn: ['APPLICATION'] } });
 });
