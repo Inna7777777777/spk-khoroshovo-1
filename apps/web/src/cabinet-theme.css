@@ -23,6 +23,12 @@ body,
 .portal-shell .ant-menu-dark > .ant-menu {
   background: #0B3B45 !important;
 }
+.portal-mark,
+.portal-brand-mark { border-color: var(--spk-cabinet-teal) !important; color: var(--spk-cabinet-teal) !important; }
+.portal-stat-card,
+.portal-login-card { border-top-color: var(--spk-cabinet-teal) !important; }
+.portal-shell .ant-menu-item-selected,
+.portal-shell .ant-menu-submenu-selected > .ant-menu-submenu-title { color: #fff !important; background: var(--spk-cabinet-teal) !important; }
 .portal-shell .ant-menu-dark .ant-menu-item-selected,
 .portal-shell .ant-menu-dark .ant-menu-submenu-selected > .ant-menu-submenu-title {
   color: #fff !important;
