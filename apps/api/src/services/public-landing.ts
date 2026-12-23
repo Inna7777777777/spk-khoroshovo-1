@@ -128,10 +128,11 @@ export function sanitizePublicLandingContent(content:Record<string,unknown>){
  sanitized.messengerLinks={...messengerSection,items:Array.isArray(messengerSection.items)?messengerSection.items.filter(item=>obj(item)&&item.id!=='telegram-bot'&&(item.id!=='telegram'||item.url==='https://t.me/SPK_Khoroshovo_1')&&!(typeof item.url==='string'&&/t\.me\/[^/]*bot(?:\?|$)/i.test(item.url))):[]};
  const rawContacts=obj(content.contacts)?content.contacts:{};
  const rawHelpers=obj(content.localHelpers)?content.localHelpers:{};
+ const rawHelperItems=Array.isArray(content.localHelpers)?content.localHelpers:Array.isArray(rawHelpers.items)?rawHelpers.items:[];
  const phonePattern=/(?:\+?7|8)[\s().-]*\d{3}[\s().-]*\d{3}[\s().-]*\d{2}[\s().-]*\d{2}/i;
  const stripPhonePattern=/(?:\+?7|8)[\s().-]*\d{3}[\s().-]*\d{3}[\s().-]*\d{2}[\s().-]*\d{2}/gi;
  const possibleNamePattern=/(?<![А-ЯЁа-яё])[А-ЯЁ][а-яё]{2,}(?:\s+[А-ЯЁ][а-яё]{2,}){1,2}(?![А-ЯЁа-яё])/u;
- const helperItems=Array.isArray(rawHelpers.items)?rawHelpers.items.filter(obj).map((item,index)=>({
+ const helperItems=rawHelperItems.filter(obj).map((item,index)=>({
   ...item,
   id:`helper-${index+1}`,
   role:typeof item.role==='string'&&possibleNamePattern.test(item.role)?'Сервис кооператива':item.role,
