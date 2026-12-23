@@ -36,7 +36,7 @@ import { PrismaMaxConversationLinkStore } from './services/max-link-store.js';
 import { oneCStatus, parseOneCFile, syncOneC } from './services/oneC.js';
 import { konturStatus, readKonturReports, syncKontur } from './services/kontur.js';
 import { IMPORT_MIME, MAX_IMPORT_BYTES } from './services/document-import.js';
-import {LANDING_SECTIONS,canEditLandingSection,validateLandingSectionPayload,savePublicLandingSection,filterPublicBudgetSections} from './services/public-landing.js';
+import {LANDING_SECTIONS,canEditLandingSection,validateLandingSectionPayload,savePublicLandingSection,sanitizePublicLandingContent} from './services/public-landing.js';
 import { sendExternalNotification } from './services/notifications.js';
 import { registerIdempotencyHooks } from './services/idempotency.js';
 import { accountantDocumentAccessWhere, auditorDocumentUploadError, boardDocumentAccessWhere, documentAccessByIdWhere } from './services/document-access.js';
@@ -1953,20 +1953,18 @@ if(!content.gateCameras){content.gateCameras={items:[{id:'central',label:'Цен
 // (267 with rights / 16 without) instead of reporting a misleading 0 / 283.
 const registryComplete=plotRecordsCount>=283&&plotsWithRights>=267;
 const withRights=267;
-const filteredBudgets=filterPublicBudgetSections(content);
-content.membershipBudget=filteredBudgets.membershipBudget;
-content.targetBudget=filteredBudgets.targetBudget;
-const budgetPeriod={membership:content.membershipBudget?.periods??{},target:content.targetBudget?.periods??{}};
-const budgetTotals=filteredBudgets.budgetTotals;
-const published=filteredBudgets.published;
-const sectionItems=(section:string)=>Array.isArray(content[section]?.items)?content[section].items:[];
-const publicGateCameras=sectionItems('gateCameras').filter((camera:any)=>typeof camera.url==='string'&&safePublicHttpsUrl(camera.url)===camera.url);
+const publicLanding=sanitizePublicLandingContent(content);
+const publicContent=publicLanding.content as Record<string,any>;
+const budgetPeriod={membership:publicContent.membershipBudget?.periods??{},target:publicContent.targetBudget?.periods??{}};
+const budgetTotals=publicLanding.budgetTotals;
+const published=publicLanding.published;
+const sectionItems=(section:string)=>Array.isArray(publicContent[section]?.items)?publicContent[section].items:[];
 return {
- content,organization:content.organization,legal:content.legal,location:content.location,territoryStats:content.territoryStats,
- budget:content.membershipBudget??null,targetBudget:content.targetBudget??null,budgetTotals,budgetPeriod,published,
+ content:publicContent,organization:publicContent.organization,legal:publicContent.legal,location:publicContent.location,territoryStats:publicContent.territoryStats,
+ budget:publicContent.membershipBudget??null,targetBudget:publicContent.targetBudget??null,budgetTotals,budgetPeriod,published,
  announcements:sectionItems('announcements'),infrastructure:sectionItems('infrastructure'),
  documents:sectionItems('documents').filter((document:any)=>document.isPublic===true),
- localHelpers:sectionItems('localHelpers'),gateCameras:publicGateCameras,contacts:sectionItems('contacts'),
+ localHelpers:sectionItems('localHelpers'),contacts:sectionItems('contacts'),
  weather,meetings,plotStats:{total:283,withRights,withoutRights:283-withRights,registryComplete,recordsInDatabase:plotRecordsCount},
  messengerBots:getMessengerBotPublicConfig()
 };});
