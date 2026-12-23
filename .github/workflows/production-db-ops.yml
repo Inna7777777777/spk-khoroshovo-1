@@ -686,13 +686,7 @@ jobs:
       BACKUP_DATABASE_URL: ${{ secrets.BACKUP_DATABASE_URL }}
       BACKUP_AGE_RECIPIENT: ${{ vars.BACKUP_AGE_RECIPIENT }}
       BACKUP_AGE_IDENTITY: ${{ secrets.BACKUP_AGE_IDENTITY }}
-      BACKUP_S3_BUCKET: ${{ vars.BACKUP_S3_BUCKET }}
-      BACKUP_S3_ENDPOINT: ${{ vars.BACKUP_S3_ENDPOINT }}
-      BACKUP_S3_REGION: ${{ vars.BACKUP_S3_REGION }}
-      BACKUP_S3_PREFIX: ${{ vars.BACKUP_S3_PREFIX }}
-      BACKUP_RETENTION_DAYS: ${{ vars.BACKUP_RETENTION_DAYS || '90' }}
-      BACKUP_S3_ACCESS_KEY_ID: ${{ secrets.BACKUP_S3_ACCESS_KEY_ID }}
-      BACKUP_S3_SECRET_ACCESS_KEY: ${{ secrets.BACKUP_S3_SECRET_ACCESS_KEY }}
+      BACKUP_KEY_EXPORT_PASSPHRASE: ${{ secrets.BACKUP_KEY_EXPORT_PASSPHRASE }}
       POSTGRES_CLIENT_IMAGE: ${{ vars.POSTGRES_CLIENT_IMAGE || 'postgres:16' }}
     steps:
       - name: Require explicit migration confirmation
@@ -736,10 +730,10 @@ jobs:
         if: ${{ vars.ALLOW_PROD_DB_MUTATION == 'true' }}
         run: |
           set -euo pipefail
-          for name in DATABASE_URL BACKUP_DATABASE_URL BACKUP_AGE_RECIPIENT BACKUP_AGE_IDENTITY BACKUP_S3_BUCKET BACKUP_S3_ENDPOINT BACKUP_S3_REGION BACKUP_S3_ACCESS_KEY_ID BACKUP_S3_SECRET_ACCESS_KEY; do
+          for name in DATABASE_URL BACKUP_DATABASE_URL BACKUP_AGE_RECIPIENT BACKUP_AGE_IDENTITY BACKUP_KEY_EXPORT_PASSPHRASE; do
             test -n "${!name:-}" || { echo "Required production operation setting is missing: $name"; exit 1; }
           done
-          for tool in node psql age aws docker; do
+          for tool in node psql age openssl docker; do
             command -v "$tool" >/dev/null || { echo "Required tool missing on protected DB runner: $tool"; exit 1; }
           done
           install -d -m 700 "$PROD_DB_WORK_DIR"
@@ -749,10 +743,55 @@ jobs:
       - name: Preflight and capture existing table row counts
         if: ${{ vars.ALLOW_PROD_DB_MUTATION == 'true' }}
         run: bash deploy/scripts/production-db-ops.sh snapshot
-      - name: Create encrypted backup and verify isolated restore
+      - name: Create encrypted downloadable PostgreSQL backup
         if: ${{ vars.ALLOW_PROD_DB_MUTATION == 'true' }}
-        run: bash deploy/scripts/production-db-ops.sh backup
-      - name: Apply Prisma migrations only after verified backup
+        run: bash deploy/scripts/production-db-ops.sh backup_export
+      - name: Restore the encrypted backup into isolated PostgreSQL
+        if: ${{ vars.ALLOW_PROD_DB_MUTATION == 'true' }}
+        env:
+          KEEP_ENCRYPTED_BACKUP_EXPORT: "true"
+        run: bash deploy/scripts/production-db-ops.sh restore_test
+      - name: Encrypt recovery identity for the downloadable artifact
+        if: ${{ vars.ALLOW_PROD_DB_MUTATION == 'true' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          artifact_dir="$PROD_DB_WORK_DIR/downloadable-artifact"
+          install -d -m 700 "$artifact_dir"
+          cp "$PROD_DB_WORK_DIR/latest-export.dump.age" "$artifact_dir/production.dump.age"
+          cp "$PROD_DB_WORK_DIR/source-counts.txt" "$artifact_dir/source-counts.txt"
+          printf '%s\\n' "$BACKUP_AGE_IDENTITY" > "$artifact_dir/backup-age-identity.txt"
+          chmod 600 "$artifact_dir/backup-age-identity.txt"
+          openssl enc -aes-256-cbc -salt -pbkdf2 -iter 600000 \\
+            -in "$artifact_dir/backup-age-identity.txt" \\
+            -out "$artifact_dir/backup-age-identity.txt.enc" \\
+            -pass env:BACKUP_KEY_EXPORT_PASSPHRASE
+          openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 \\
+            -in "$artifact_dir/backup-age-identity.txt.enc" \\
+            -out "$artifact_dir/backup-age-identity.verify.txt" \\
+            -pass env:BACKUP_KEY_EXPORT_PASSPHRASE
+          cmp -s "$artifact_dir/backup-age-identity.txt" "$artifact_dir/backup-age-identity.verify.txt"
+          rm -f "$artifact_dir/backup-age-identity.txt" "$artifact_dir/backup-age-identity.verify.txt"
+          chmod 600 "$artifact_dir/backup-age-identity.txt.enc"
+          (cd "$artifact_dir" && sha256sum production.dump.age > production.dump.age.sha256)
+          (cd "$artifact_dir" && sha256sum backup-age-identity.txt.enc >> production.dump.age.sha256)
+          (cd "$artifact_dir" && sha256sum -c production.dump.age.sha256)
+          test -s "$artifact_dir/production.dump.age"
+          test -s "$artifact_dir/backup-age-identity.txt.enc"
+          echo "MIGRATION_BACKUP_ARTIFACT_READY encrypted=true restore=verified"
+      - name: Publish encrypted backup artifact before migration
+        if: ${{ vars.ALLOW_PROD_DB_MUTATION == 'true' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: spk-production-db-backup-before-migration-${{ github.run_id }}
+          path: |
+            ${{ runner.temp }}/spk-production-db-ops/downloadable-artifact/production.dump.age
+            ${{ runner.temp }}/spk-production-db-ops/downloadable-artifact/production.dump.age.sha256
+            ${{ runner.temp }}/spk-production-db-ops/downloadable-artifact/backup-age-identity.txt.enc
+            ${{ runner.temp }}/spk-production-db-ops/downloadable-artifact/source-counts.txt
+          if-no-files-found: error
+          retention-days: 30
+      - name: Apply Prisma migrations only after verified downloadable backup
         if: ${{ vars.ALLOW_PROD_DB_MUTATION == 'true' }}
         run: pnpm --filter @spk/db exec prisma migrate deploy --schema prisma/schema.prisma
       - name: Verify no existing table lost rows
@@ -761,3 +800,12 @@ jobs:
       - name: Verify Prisma migration state after deployment
         if: ${{ vars.ALLOW_PROD_DB_MUTATION == 'true' }}
         run: pnpm --filter @spk/db exec prisma migrate status --schema prisma/schema.prisma
+      - name: Remove private temporary backup workspace
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -n "${PROD_DB_WORK_DIR:-}" && -d "$PROD_DB_WORK_DIR" ]]; then
+            find "$PROD_DB_WORK_DIR" -type f -exec chmod u+rw {} \\; 2>/dev/null || true
+            rm -rf "$PROD_DB_WORK_DIR"
+          fi
