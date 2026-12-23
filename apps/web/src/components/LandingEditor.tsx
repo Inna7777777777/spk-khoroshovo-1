@@ -38,7 +38,7 @@ const perms: Record<string, string> = {
 const defaults = (key: string): Record<string, unknown> => {
   if (['infrastructure', 'accessPoints', 'announcements', 'messengerLinks', 'agendaProjects', 'revisionNotes', 'contacts'].includes(key)) return { items: [] };
   if (['membershipBudget', 'targetBudget'].includes(key)) return { lines: [] };
-  if (key === 'budgetApproval') return { approved: false, protocolDate: '', protocolNumber: '' };
+  if (key === 'budgetApproval') return { approved: false, protocolDate: '', protocolNumber: '', periodIds: [] };
   if (key === 'accountingSummary') return { rows: [] };
   return { note: '' };
 };
@@ -219,11 +219,14 @@ export default function LandingEditor({ role }: { role: RoleCode }) {
         </Form.List>}
         {section === 'budgetApproval' && <>
           <Form.Item name="approved" label="Статус" rules={[{ required: true }]}><Select options={[{ value: false, label: 'Проект / не утверждено' }, { value: true, label: 'Утверждено Общим собранием' }]} /></Form.Item>
-          <Alert type="info" showIcon message="Для статуса «Утверждено» обязательны дата и номер протокола Общего собрания." style={{ marginBottom: 16 }} />
+          <Alert type="info" showIcon message="Для статуса «Утверждено» обязательны дата, номер протокола и выбор утверждённых периодов. Неутверждённые периоды не передаются в публичный API." style={{ marginBottom: 16 }} />
           <Form.Item noStyle shouldUpdate={(a, b) => a.approved !== b.approved}>
             {({ getFieldValue }) => getFieldValue('approved') ? <>
               <Form.Item name="protocolDate" label="Дата протокола" rules={[{ required: true, message: 'Укажите дату протокола' }, { pattern: /^\d{4}-\d{2}-\d{2}$/, message: 'Формат ГГГГ-ММ-ДД' }]}><Input placeholder="ГГГГ-ММ-ДД" /></Form.Item>
               <Form.Item name="protocolNumber" label="Номер протокола" rules={[{ required: true, whitespace: true }]}><Input maxLength={80} /></Form.Item>
+              <Form.Item name="periodIds" label="Утверждённые периоды сметы" rules={[{ required: true, type: 'array', min: 1, message: 'Выберите хотя бы один утверждённый период' }]}>
+                <Select mode="multiple" options={Object.values(BUDGET_PERIODS).map(period => ({ value: period.periodId, label: period.label }))} placeholder="Выбери периоды из протокола" />
+              </Form.Item>
             </> : null}
           </Form.Item>
         </>}
