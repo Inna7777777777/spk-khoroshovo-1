@@ -248,6 +248,7 @@ async function fetchApiData(force: boolean): Promise<LoadedPublicData> {
         accessPoints:sectionItems('accessPoints',accessFallback) as AccessPoint[],
         messengerLinks:mergeServerBotUrls(sectionItems('messengerLinks',messengersFallback) as MessengerLink[]),
         documents:sectionItems('documents',base.documents??[]) as PublicDocument[],
+        localHelpers:sectionItems('localHelpers',base.localHelpers??[]) as LocalHelper[],
       },
       announcements:withPaymentAnnouncement(sectionItems('announcements',announcementsFallback) as Announcement[]),
       meetings:[
