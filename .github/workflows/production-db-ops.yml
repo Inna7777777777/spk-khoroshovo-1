@@ -456,6 +456,8 @@ jobs:
           sed -i 's#latest-export.dump.age#production.dump.age#' "$RUNNER_TEMP/spk-backup-download/production.dump.age.sha256"
           (cd "$RUNNER_TEMP/spk-backup-download" && sha256sum -c production.dump.age.sha256)
           echo "ENCRYPTED_BACKUP_READY_FOR_DOWNLOAD checksum=verified"
+      - name: Install age for recovery identity verification
+        run: sudo apt-get update && sudo apt-get install -y age
       - name: Export age recovery identity encrypted with the user-held passphrase
         shell: bash
         env:
@@ -471,6 +473,16 @@ jobs:
               'cat "$HOME/.local/share/spk-private/backup-age-identity.txt"' \
               > "$RUNNER_TEMP/spk-backup-download/backup-age-identity.txt"
           test -s "$RUNNER_TEMP/spk-backup-download/backup-age-identity.txt"
+          umask 077
+          verify_dump="$RUNNER_TEMP/spk-backup-download/backup-identity-verify.dump"
+          trap 'rm -f "$verify_dump"' EXIT
+          age --decrypt --identity "$RUNNER_TEMP/spk-backup-download/backup-age-identity.txt" \
+              -o "$verify_dump" "$RUNNER_TEMP/spk-backup-download/production.dump.age"
+          docker run --rm -v "$RUNNER_TEMP/spk-backup-download:/backup:ro" postgres:16 \
+              pg_restore --list /backup/backup-identity-verify.dump >/dev/null
+          rm -f "$verify_dump"
+          trap - EXIT
+          echo "RECOVERY_IDENTITY_MATCHES_BACKUP_OK"
           openssl enc -aes-256-cbc -salt -pbkdf2 -iter 600000 \
               -in "$RUNNER_TEMP/spk-backup-download/backup-age-identity.txt" \
               -out "$RUNNER_TEMP/spk-backup-download/backup-age-identity.txt.enc" \
