@@ -60,6 +60,11 @@ test('saving a landing section writes the section and audit row in one transacti
  assert.deepEqual(calls,['transaction:start','section:read','section:upsert','audit:insert','transaction:commit']);
 });
 
+test('public contacts retain the official cooperative email when no rows are configured',()=>{
+ const sanitized=sanitizePublicLandingContent({}).content;
+ assert.deepEqual(sanitized.contacts,{items:[{id:'chair',role:'Председатель правления',email:'spk.horoshovo-1@yandex.ru'}]});
+});
+
 test('unapproved budget amounts are removed from the public payload',()=>{
  const filtered=filterPublicBudgetSections({
   budgetApproval:{approved:false,protocolDate:null,protocolNumber:'',periodIds:[]},
