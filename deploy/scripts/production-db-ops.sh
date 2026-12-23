@@ -116,6 +116,12 @@ DATABASE_URL="$(route_database_url "$DATABASE_URL")"
 MODE="${1:-audit}"
 CURRENT_PHASE="$MODE"
 WORK_DIR="${PROD_DB_WORK_DIR:-/var/tmp/spk-production-db-ops-${MODE}}"
+# The isolated restore test must consume the artifact produced by backup_export.
+# Keep its pointer, encrypted dump and source-count snapshot in the same private
+# operation directory across the two separately dispatched workflow runs.
+if [[ "$MODE" == "restore_test" && -z "${PROD_DB_WORK_DIR:-}" ]]; then
+  WORK_DIR="/var/tmp/spk-production-db-ops-backup_export"
+fi
 install -d -m 700 "$WORK_DIR"
 chmod 700 "$WORK_DIR"
 
@@ -545,6 +551,10 @@ backup_export() {
   tmp_encrypted="$WORK_DIR/.latest-export.dump.age.tmp"
   client_image="${POSTGRES_CLIENT_IMAGE:-postgres:16}"
   rm -f "$dump" "$tmp_encrypted"
+  # Capture the source table inventory/counts so restore_check can compare the
+  # downloaded backup against the source database after isolated restoration.
+  snapshot_counts "$WORK_DIR/source-counts.txt"
+  LC_ALL=C sort -t '|' -k1,1 -k2,2 -o "$WORK_DIR/source-counts.txt" "$WORK_DIR/source-counts.txt"
   CURRENT_PHASE=backup-export-dump
   docker run --rm --network "$DB_DOCKER_NETWORK" -e DATABASE_URL -e DUMP_FILE="$(basename "$dump")" -v "$WORK_DIR:/backup" "$client_image" sh -ec \
     'pg_dump "$DATABASE_URL" --format=custom --no-owner --no-acl --file="/backup/$DUMP_FILE" && pg_restore --list "/backup/$DUMP_FILE" >/dev/null'
@@ -557,12 +567,22 @@ backup_export() {
   mv -f "$tmp_encrypted" "$encrypted"
   (cd "$WORK_DIR" && sha256sum latest-export.dump.age > latest-export.dump.age.sha256)
   chmod 600 "$encrypted" "$encrypted.sha256"
-  echo "DOWNLOADABLE_BACKUP_OK encrypted=true checksum=created plaintext_dump=removed"
+  printf '%s\\n' "$encrypted" > "$WORK_DIR/latest-encrypted-backup-path"
+  chmod 600 "$WORK_DIR/latest-encrypted-backup-path" "$WORK_DIR/source-counts.txt"
+  echo "DOWNLOADABLE_BACKUP_OK encrypted=true checksum=created plaintext_dump=removed restore_metadata=ready"
 }
 
 restore_check() {
   CURRENT_PHASE=restore-check
   : "${BACKUP_AGE_IDENTITY:?BACKUP_AGE_IDENTITY secret is required for restore verification}"
+  [[ -s "$WORK_DIR/latest-encrypted-backup-path" ]] || {
+    echo "RESTORE_CHECK_FAILED reason=downloadable_backup_pointer_missing; run backup_download first." >&2
+    return 1
+  }
+  [[ -s "$WORK_DIR/source-counts.txt" ]] || {
+    echo "RESTORE_CHECK_FAILED reason=source_count_snapshot_missing; create a fresh downloadable backup first." >&2
+    return 1
+  }
   local encrypted dump name identity_file client_image
   client_image="${POSTGRES_CLIENT_IMAGE:-postgres:16}"
   encrypted="$(cat "$WORK_DIR/latest-encrypted-backup-path")"
