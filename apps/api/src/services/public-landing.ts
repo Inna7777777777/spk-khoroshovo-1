@@ -132,8 +132,8 @@ export function sanitizePublicLandingContent(content:Record<string,unknown>){
  const helperItems=Array.isArray(rawHelpers.items)?rawHelpers.items.filter(obj).map(item=>({
   ...item,
   role:typeof item.role==='string'&&possibleNamePattern.test(item.role)?'Сервис кооператива':item.role,
-  contact:typeof item.contact==='string'&&phonePattern.test(item.contact)?'Контакт через правление':item.contact,
-  note:typeof item.note==='string'?item.note.replace(stripPhonePattern,'контакт через правление'):item.note,
+  contact:typeof item.contact==='string'&&(phonePattern.test(item.contact)||possibleNamePattern.test(item.contact))?'Контакт через правление':item.contact,
+  note:typeof item.note==='string'?item.note.replace(stripPhonePattern,'контакт через правление').replace(possibleNamePattern,'').trim():item.note,
  })):[]; 
  sanitized.localHelpers={items:helperItems};
  const roleById:Record<string,string>={chair:'Председатель правления',board:'Правление','board-member':'Член правления'};
