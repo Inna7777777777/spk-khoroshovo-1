@@ -106,6 +106,7 @@ export const ROLE_PERMISSIONS: Record<RoleCode, readonly Permission[]> = {
     'membership:read_all',
     'meters:read_all',
     'meters:verify',
+    'billing:read_all', // Ustav 10.13: control of contributions, assets, accounting and reporting; read-only.
     'contracts:read_all',
     'contracts:generate',
     'meetings:read',
