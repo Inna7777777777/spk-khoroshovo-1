@@ -120,9 +120,9 @@ export function filterPublicBudgetSections(content:Record<string,unknown>):{
 }
 
 export function sanitizePublicLandingContent(content:Record<string,unknown>){
- const sanitized={...content};
- delete sanitized.gateCameras;
- const filteredBudgets=filterPublicBudgetSections(sanitized);
+ const publicKeys=['organization','legal','location','territoryStats','accountingSummaryGirBo','accountingNote','accountingSummary','localHelpers','infrastructure','accessPoints','announcements','messengerLinks','membershipBudget','targetBudget','documents','contacts'];
+ const sanitized=Object.fromEntries(publicKeys.filter(key=>Object.prototype.hasOwnProperty.call(content,key)).map(key=>[key,content[key]])) as Record<string,unknown>;
+ const filteredBudgets=filterPublicBudgetSections(content);
  sanitized.membershipBudget=filteredBudgets.membershipBudget;
  sanitized.targetBudget=filteredBudgets.targetBudget;
  return {content:sanitized,...filteredBudgets};
