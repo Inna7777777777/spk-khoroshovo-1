@@ -24,7 +24,7 @@ async function giga(messages:ChatMessage[]){return requestChat('https://api.giga
 async function deepseek(messages:ChatMessage[]){const k=process.env.DEEPSEEK_API_KEY?.trim();if(!k)throw new Error('DEEPSEEK_NOT_CONFIGURED');return requestChat('https://api.deepseek.com/chat/completions',k,process.env.DEEPSEEK_MODEL||'deepseek-chat',messages);}
 async function alice(messages:ChatMessage[]){const k=process.env.YANDEX_AI_API_KEY?.trim(),folder=process.env.YANDEX_FOLDER_ID?.trim();if(!k||!folder)throw new Error('ALICE_NOT_CONFIGURED');return requestChat('https://ai.api.cloud.yandex.net/v1/chat/completions',k,process.env.YANDEX_AI_MODEL||'gpt://'+folder+'/aliceai-llm/latest',messages,{'OpenAI-Project':folder,Authorization:'Api-Key '+k});}
 async function ollama(messages:ChatMessage[]){let base=(process.env.OLLAMA_BASE_URL||'http://ollama:11434').trim();while(base.endsWith('/'))base=base.slice(0,-1);const model=(process.env.OLLAMA_MODEL||'llama3.2:3b').trim();if(!base||!model)throw new Error('OLLAMA_NOT_CONFIGURED');const endpoint=base.endsWith('/v1/chat/completions')?base:base+'/v1/chat/completions';return requestChat(endpoint,'ollama',model,messages);}
-export function assistantProviderStatus(){return {ollama:Boolean(process.env.OLLAMA_ENABLED==='true'),gigachat:Boolean(process.env.GIGACHAT_AUTH_KEY)&&['GIGACHAT_API_B2B','GIGACHAT_API_CORP'].includes(process.env.GIGACHAT_SCOPE||'GIGACHAT_API_B2B'),deepseek:Boolean(process.env.DEEPSEEK_API_KEY),alice:Boolean(process.env.YANDEX_AI_API_KEY&&process.env.YANDEX_FOLDER_ID),defaultProvider:process.env.ASSISTANT_DEFAULT_PROVIDER||'auto'};}
+export function assistantProviderStatus(){return {ollama:Boolean(process.env.OLLAMA_ENABLED==='true'),gigachat:Boolean(process.env.GIGACHAT_AUTH_KEY?.trim())&&['GIGACHAT_API_B2B','GIGACHAT_API_CORP'].includes(process.env.GIGACHAT_SCOPE||'GIGACHAT_API_B2B'),deepseek:Boolean(process.env.DEEPSEEK_API_KEY?.trim()),alice:Boolean(process.env.YANDEX_AI_API_KEY?.trim()&&process.env.YANDEX_FOLDER_ID?.trim()),defaultProvider:process.env.ASSISTANT_DEFAULT_PROVIDER||'auto'};}
 function providerConfigured(provider: 'gigachat' | 'deepseek' | 'alice') {
   if (provider === 'gigachat') return Boolean(process.env.GIGACHAT_AUTH_KEY?.trim()) && ['GIGACHAT_API_B2B', 'GIGACHAT_API_CORP'].includes(process.env.GIGACHAT_SCOPE || 'GIGACHAT_API_B2B');
   if (provider === 'deepseek') return Boolean(process.env.DEEPSEEK_API_KEY?.trim());
@@ -64,6 +64,12 @@ export async function answerAssistant(input:{provider?:AssistantProvider;message
     ...(process.env.OLLAMA_ENABLED === 'true' ? ['ollama' as const] : []),
     ...remoteOrder.filter(providerConfigured),
   ];
+  if (sequence.length === 0) {
+    return {
+      provider: 'unavailable',
+      answer: 'Ассистент не настроен: на сервере не подключён ни один AI-провайдер. Публичная страница и личные кабинеты продолжают работать.',
+    };
+  }
   for (const provider of sequence) {
     try {
       const answer = provider === 'ollama' ? await ollama(messages) :

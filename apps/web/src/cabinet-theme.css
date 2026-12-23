@@ -1,0 +1,245 @@
+/* Cabinet theme: Turquoise + Ochre. Scoped to authenticated workspace. */
+:root {
+  --spk-cabinet-paper: #FDF6E7;
+  --spk-cabinet-ink: #0A3D42;
+  --spk-cabinet-teal: #1A7A82;
+  --spk-cabinet-teal-hover: #2A9AA3;
+  --spk-cabinet-line: #D9CDB8;
+  --spk-cabinet-muted: #355F63;
+  --spk-cabinet-ochre: #94651E;
+  --spk-cabinet-ochre-hover: #7A5118;
+}
+body,
+.portal-shell,
+.portal-shell .ant-layout,
+.portal-content,
+.portal-shell .ant-layout-content,
+.portal-login-wrap {
+  color: var(--spk-cabinet-ink);
+  background: var(--spk-cabinet-paper) !important;
+}
+.portal-shell .ant-layout-sider,
+.portal-shell .ant-menu-dark,
+.portal-shell .ant-menu-dark > .ant-menu {
+  background: #0B3B45 !important;
+}
+.portal-mark,
+.portal-brand-mark { border-color: var(--spk-cabinet-teal) !important; color: var(--spk-cabinet-teal) !important; }
+.portal-stat-card,
+.portal-login-card { border-top-color: var(--spk-cabinet-teal) !important; }
+.portal-shell .ant-menu-item-selected,
+.portal-shell .ant-menu-submenu-selected > .ant-menu-submenu-title { color: #fff !important; background: var(--spk-cabinet-teal) !important; }
+.portal-shell .ant-menu-dark .ant-menu-item-selected,
+.portal-shell .ant-menu-dark .ant-menu-submenu-selected > .ant-menu-submenu-title {
+  color: #fff !important;
+  background: var(--spk-cabinet-teal) !important;
+}
+.portal-shell .ant-menu-dark .ant-menu-item:hover,
+.portal-shell .ant-menu-dark .ant-menu-submenu-title:hover {
+  color: #fff !important;
+  background: var(--spk-cabinet-teal-hover) !important;
+}
+.portal-shell .portal-header,
+.portal-shell .ant-layout-header {
+  color: var(--spk-cabinet-ink);
+  background: #FFFDF7 !important;
+  border-bottom: 1px solid var(--spk-cabinet-line);
+}
+.portal-shell .portal-page-title,
+.portal-shell .ant-typography,
+.portal-shell .ant-card-head-title,
+.portal-shell .ant-form-item-label > label,
+.portal-shell .ant-statistic-title,
+.portal-shell .ant-table,
+.portal-shell .ant-descriptions {
+  color: var(--spk-cabinet-ink);
+}
+.portal-shell .portal-muted,
+.portal-shell .ant-typography-secondary,
+.portal-shell .ant-form-item-extra,
+.portal-shell .ant-table-thead > tr > th {
+  color: var(--spk-cabinet-muted) !important;
+}
+.portal-shell .ant-card,
+.portal-shell .ant-table-wrapper,
+.portal-shell .ant-table,
+.portal-shell .ant-collapse,
+.portal-shell .ant-list,
+.portal-shell .ant-tabs-card > .ant-tabs-nav .ant-tabs-tab,
+.portal-shell .ant-descriptions-view {
+  color: var(--spk-cabinet-ink);
+  background: #fff !important;
+  border-color: var(--spk-cabinet-line) !important;
+}
+.portal-shell .ant-table-thead > tr > th {
+  background: #F8F0DF !important;
+  border-color: var(--spk-cabinet-line) !important;
+}
+.portal-shell .ant-table-tbody > tr > td,
+.portal-shell .ant-list-item,
+.portal-shell .ant-descriptions-row > th,
+.portal-shell .ant-descriptions-row > td {
+  border-color: var(--spk-cabinet-line) !important;
+}
+.portal-shell a,
+.portal-shell .ant-typography a,
+.portal-shell .ant-menu:not(.ant-menu-dark) .ant-menu-item,
+.portal-shell .ant-tabs-tab-btn,
+.portal-shell .ant-pagination a {
+  color: var(--spk-cabinet-teal) !important;
+}
+.portal-shell a:hover,
+.portal-shell .ant-typography a:hover,
+.portal-shell .ant-tabs-tab:hover .ant-tabs-tab-btn {
+  color: var(--spk-cabinet-teal-hover) !important;
+}
+.portal-shell .ant-tabs-tab-active .ant-tabs-tab-btn,
+.portal-shell .ant-tabs-ink-bar,
+.portal-shell .ant-radio-checked .ant-radio-inner,
+.portal-shell .ant-checkbox-checked .ant-checkbox-inner,
+.portal-shell .ant-switch-checked {
+  color: var(--spk-cabinet-teal) !important;
+  border-color: var(--spk-cabinet-teal) !important;
+  background: var(--spk-cabinet-teal);
+}
+#root .portal-shell .ant-btn-primary,
+#root .portal-shell .ant-btn-primary:hover,
+#root .portal-shell .ant-btn-primary:focus,
+.ant-modal-root .ant-btn-primary,
+.ant-drawer .ant-btn-primary {
+  color: #fff !important;
+  background: var(--spk-cabinet-ochre) !important;
+  border-color: var(--spk-cabinet-ochre) !important;
+}
+#root .portal-shell .ant-btn-primary:hover,
+#root .portal-shell .ant-btn-primary:focus,
+.ant-modal-root .ant-btn-primary:hover,
+.ant-drawer .ant-btn-primary:hover {
+  background: var(--spk-cabinet-ochre-hover) !important;
+  border-color: var(--spk-cabinet-ochre-hover) !important;
+}
+.portal-shell .ant-tag-gold,
+.portal-shell .ant-tag-orange,
+.portal-shell .ant-tag-warning {
+  color: #fff !important;
+  background: var(--spk-cabinet-ochre) !important;
+  border-color: var(--spk-cabinet-ochre) !important;
+}
+.portal-shell .ant-tag-green,
+.portal-shell .ant-tag-success,
+.portal-shell .ant-badge-status-success .ant-badge-status-dot {
+  color: var(--spk-cabinet-teal) !important;
+  background: #E5F2F2 !important;
+  border-color: var(--spk-cabinet-teal) !important;
+}
+.portal-shell :where(input, textarea, .ant-select-selector, .ant-picker, .ant-input-number) {
+  color: var(--spk-cabinet-ink);
+  background: #fff;
+  border-color: var(--spk-cabinet-line);
+}
+.portal-shell :where(.ant-empty-description, .ant-empty-normal .ant-empty-description) {
+  color: var(--spk-cabinet-muted);
+}
+.portal-shell :focus-visible,
+.ant-modal-root :focus-visible,
+.ant-drawer :focus-visible {
+  outline: 3px solid rgba(61, 184, 192, 0.45) !important;
+  outline-offset: 3px !important;
+  box-shadow: 0 0 0 3px rgba(61, 184, 192, 0.45) !important;
+}
+.ant-modal-root .ant-modal-content,
+.ant-drawer .ant-drawer-content {
+  color: var(--spk-cabinet-ink);
+  background: #FFFDF7 !important;
+}
+.ant-modal-root .ant-modal-title,
+.ant-drawer .ant-drawer-title {
+  color: var(--spk-cabinet-ink) !important;
+}
+.ant-modal-root .ant-modal-body,
+.ant-drawer .ant-drawer-body {
+  color: var(--spk-cabinet-ink);
+}
+.ant-popover .ant-popover-inner,
+.ant-dropdown .ant-dropdown-menu,
+.ant-select-dropdown,
+.ant-picker-dropdown {
+  color: var(--spk-cabinet-ink);
+  background: #FFFDF7 !important;
+  border: 1px solid var(--spk-cabinet-line);
+}
+.ant-popover .ant-popover-inner-content,
+.ant-dropdown .ant-dropdown-menu-item,
+.ant-select-item,
+.ant-picker-cell {
+  color: var(--spk-cabinet-ink);
+}
+html[data-contrast="high"] .portal-shell,
+html[data-contrast="high"] .portal-shell .ant-layout,
+html[data-contrast="high"] .portal-content,
+html[data-contrast="high"] .portal-shell .ant-layout-content,
+html[data-contrast="high"] .portal-shell .ant-card,
+html[data-contrast="high"] .portal-shell .ant-table,
+html[data-contrast="high"] .portal-shell .ant-table-container,
+html[data-contrast="high"] .portal-shell .ant-list,
+html[data-contrast="high"] .portal-shell .ant-collapse,
+html[data-contrast="high"] .ant-modal-root .ant-modal-content,
+html[data-contrast="high"] .ant-drawer .ant-drawer-content,
+html[data-contrast="high"] .ant-popover .ant-popover-inner,
+html[data-contrast="high"] .ant-dropdown .ant-dropdown-menu,
+html[data-contrast="high"] .ant-select-dropdown,
+html[data-contrast="high"] .ant-picker-dropdown {
+  color: #000 !important;
+  background: #fff !important;
+  border: 2px solid #000 !important;
+  box-shadow: none !important;
+}
+html[data-contrast="high"] .portal-shell :where(
+  .ant-typography, .ant-card-head-title, .ant-form-item-label > label,
+  .ant-table, .ant-table-cell, .ant-list-item, .ant-descriptions,
+  .ant-statistic-title, .ant-statistic-content, .ant-empty-description,
+  .ant-typography-secondary, .portal-muted
+),
+html[data-contrast="high"] .ant-modal-root :where(.ant-modal-title, .ant-modal-body, .ant-typography),
+html[data-contrast="high"] .ant-drawer :where(.ant-drawer-title, .ant-drawer-body, .ant-typography),
+html[data-contrast="high"] .ant-popover :where(.ant-popover-inner-content),
+html[data-contrast="high"] .ant-dropdown .ant-dropdown-menu-item,
+html[data-contrast="high"] .ant-select-item,
+html[data-contrast="high"] .ant-picker-cell {
+  color: #000 !important;
+}
+html[data-contrast="high"] .portal-shell :where(
+  .ant-input, .ant-input-affix-wrapper, .ant-select-selector,
+  .ant-picker, .ant-input-number, .ant-btn-default, .ant-checkbox-wrapper
+) {
+  color: #000 !important;
+  background: #fff !important;
+  border: 2px solid #000 !important;
+}
+html[data-contrast="high"] .portal-shell a,
+html[data-contrast="high"] .portal-shell .ant-tabs-tab-btn,
+html[data-contrast="high"] .ant-modal-root a,
+html[data-contrast="high"] .ant-drawer a {
+  color: #004F55 !important;
+  text-decoration: underline;
+}
+html[data-contrast="high"] #root .portal-shell .ant-btn-primary,
+html[data-contrast="high"] #root .portal-shell .ant-btn-primary:hover,
+html[data-contrast="high"] .ant-modal-root .ant-btn-primary,
+html[data-contrast="high"] .ant-drawer .ant-btn-primary {
+  color: #fff !important;
+  background: #0B3B45 !important;
+  border: 2px solid #0B3B45 !important;
+}
+html[data-contrast="high"] .portal-shell .ant-menu-dark .ant-menu-item-selected {
+  color: #fff !important;
+  background: #004F55 !important;
+  outline: 2px solid #fff;
+}
+html[data-contrast="high"] .portal-shell :focus-visible,
+html[data-contrast="high"] .ant-modal-root :focus-visible,
+html[data-contrast="high"] .ant-drawer :focus-visible {
+  outline: 3px solid #000 !important;
+  outline-offset: 3px !important;
+  box-shadow: 0 0 0 2px #fff !important;
+}
