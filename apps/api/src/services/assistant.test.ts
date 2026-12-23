@@ -126,6 +126,30 @@ describe('SPK assistant local provider', () => {
     assert.equal(result.answer, 'Ответ резервной модели');
   });
 
+  it('shows an explicit not-configured state when every provider is absent', async () => {
+    process.env.OLLAMA_ENABLED = 'false';
+    delete process.env.DEEPSEEK_API_KEY;
+    delete process.env.GIGACHAT_AUTH_KEY;
+    delete process.env.YANDEX_AI_API_KEY;
+    delete process.env.YANDEX_FOLDER_ID;
+    let calls = 0;
+    globalThis.fetch = (async () => {
+      calls += 1;
+      throw new TypeError('network must not be called');
+    }) as typeof fetch;
+
+    const status = assistantProviderStatus();
+    assert.equal(status.ollama, false);
+    assert.equal(status.gigachat, false);
+    assert.equal(status.deepseek, false);
+    assert.equal(status.alice, false);
+
+    const result = await answerAssistant({ provider: 'auto', message: 'Как пользоваться форумом?' });
+    assert.equal(result.provider, 'unavailable');
+    assert.match(result.answer, /Ассистент не настроен/);
+    assert.equal(calls, 0);
+  });
+
   it('returns a controlled response when no provider is configured or reachable', async () => {
     process.env.OLLAMA_ENABLED = 'true';
     process.env.OLLAMA_BASE_URL = 'http://ollama.internal:11434';
