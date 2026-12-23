@@ -1,4 +1,4 @@
-import test from 'node:test';import assert from 'node:assert/strict';import {canEditLandingSection,validateLandingSectionPayload,savePublicLandingSection,filterPublicBudgetSections} from './public-landing.js';
+import test from 'node:test';import assert from 'node:assert/strict';import {canEditLandingSection,validateLandingSectionPayload,savePublicLandingSection,filterPublicBudgetSections,sanitizePublicLandingContent} from './public-landing.js';
 test('role matrix',()=>{assert.equal(canEditLandingSection('ADMIN','revisionNotes'),true);assert.equal(canEditLandingSection('CHAIRMAN','infrastructure'),true);assert.equal(canEditLandingSection('CHAIRMAN','financialNotes'),false);assert.equal(canEditLandingSection('BOARD','agendaProjects'),false);assert.equal(canEditLandingSection('BOARD','budgetApproval'),false);assert.equal(canEditLandingSection('ACCOUNTANT','membershipBudget'),true);assert.equal(canEditLandingSection('ACCOUNTANT','budgetApproval'),false);assert.equal(canEditLandingSection('ACCOUNTANT','financialNotes'),false);assert.equal(canEditLandingSection('AUDITOR','revisionNotes'),true);assert.equal(canEditLandingSection('GARDENER_MEMBER','announcements'),false);});
 test('budget values validation',()=>{assert.doesNotThrow(()=>validateLandingSectionPayload('membershipBudget',{lines:[{id:'x',label:'Дороги',planRub:2,spentRub:null}]}));assert.throws(()=>validateLandingSectionPayload('targetBudget',{lines:[{id:'x',label:'Дороги',planRub:-1,spentRub:null}]}),/INVALID_BUDGET_LINES/);});
 test('approved budget requires protocol and an explicit approved-period list',()=>{assert.throws(()=>validateLandingSectionPayload('budgetApproval',{approved:true}),/ASSEMBLY_PROTOCOL_REQUIRED/);assert.throws(()=>validateLandingSectionPayload('budgetApproval',{approved:true,protocolDate:'2026-12-15',protocolNumber:'12'}),/BUDGET_APPROVED_PERIODS_REQUIRED/);assert.equal(validateLandingSectionPayload('budgetApproval',{approved:true,protocolDate:'2026-12-15',protocolNumber:'12',periodIds:['2025-2026']}).approved,true);assert.throws(()=>validateLandingSectionPayload('budgetApproval',{approved:true,protocolDate:'2026-12-15',protocolNumber:'12',periodIds:['draft'] }),/BUDGET_APPROVED_PERIODS_REQUIRED/);});
@@ -90,4 +90,14 @@ test('only protocol-approved budget periods are exposed publicly',()=>{
  assert.equal(filtered.targetBudget.periods['2025-2026'].published,true);
  assert.equal(filtered.targetBudget.periods['2026-2027'].published,false);
  assert.equal(filtered.published,true);
+});
+
+test('public landing payload never exposes gate camera stream settings',()=>{
+ const sanitized=sanitizePublicLandingContent({
+  gateCameras:{items:[{id:'central',url:'https://camera.example.test/live.m3u8'}]},
+  budgetApproval:{approved:false,protocolDate:null,protocolNumber:'',periodIds:[]},
+  membershipBudget:{periods:{}},
+  targetBudget:{periods:{}},
+ });
+ assert.equal('gateCameras' in sanitized.content,false);
 });
