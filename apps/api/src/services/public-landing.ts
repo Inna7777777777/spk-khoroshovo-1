@@ -26,7 +26,7 @@ const publicPhonePattern=/(?:\+?7|8)[\s().-]*\d{3}[\s().-]*\d{3}[\s().-]*\d{2}[\
 const stripPublicPhonePattern=/(?:\+?7|8)[\s().-]*\d{3}[\s().-]*\d{3}[\s().-]*\d{2}[\s().-]*\d{2}/gi;
 const publicNamePattern=/(?<![А-ЯЁа-яё])[А-ЯЁ][а-яё]{2,}(?:\s+[А-ЯЁ][а-яё]{2,}){1,2}(?![А-ЯЁа-яё])/u;
 const stripPublicNamePattern=/(?<![А-ЯЁа-яё])[А-ЯЁ][а-яё]{2,}(?:\s+[А-ЯЁ][а-яё]{2,}){1,2}(?![А-ЯЁа-яё])/gu;
-const sanitizePublicText=(value:string)=>value.replace(stripPublicPhonePattern,'').replace(stripPublicNamePattern,'').trim();
+export const sanitizePublicText=(value:string)=>value.replace(stripPublicPhonePattern,'').replace(stripPublicNamePattern,'').trim();
 const rub=(v:unknown)=>v===null||(typeof v==='number'&&Number.isFinite(v)&&v>=0);const safeHttps=(v:unknown)=>{if(v===undefined||v===null)return true;if(typeof v!=='string')return false;try{const u=new URL(v);return u.protocol==='https:'&&!u.username&&!u.password;}catch{return false;}};
 const sectionItems=(value:unknown):Record<string,unknown>[]=>Array.isArray(value)?value.filter(obj):obj(value)&&Array.isArray(value.items)?value.items.filter(obj):[];
 const safePublicUrl=(value:unknown):string|null=>{
