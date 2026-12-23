@@ -187,7 +187,7 @@ jobs:
             [[ -n "${!name:-}" ]] || missing+=("$name")
           done
           if (( ${#missing[@]} > 0 )); then
-            printf 'S3_BACKUP_CONFIGURATION_INCOMPLETE missing=%s\\n' "$(IFS=,; echo "${missing[*]}")" >&2
+            printf 'S3_BACKUP_CONFIGURATION_INCOMPLETE missing=%s\n' "$(IFS=,; echo "${missing[*]}")" >&2
             echo "Configure the missing values in GitHub Settings > Environments > vps." >&2
             echo "Required: BACKUP_S3_BUCKET, BACKUP_S3_ACCESS_KEY_ID, BACKUP_S3_SECRET_ACCESS_KEY; endpoint and region may use the documented defaults." >&2
             echo "Legacy aliases accepted: YC_BUCKET, YC_S3_ACCESS_KEY_ID, YC_S3_SECRET_ACCESS_KEY. Values are never printed." >&2
