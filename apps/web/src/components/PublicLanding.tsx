@@ -239,6 +239,8 @@ async function fetchApiData(force: boolean): Promise<LoadedPublicData> {
     const result:LoadedPublicData={
       content:{
         ...base,
+        accountingSummaryGirBo:Array.isArray(sections.accountingSummaryGirBo)?sections.accountingSummaryGirBo:base.accountingSummaryGirBo,
+        accountingNote:typeof sections.accountingNote==='string'?sections.accountingNote:base.accountingNote,
         infrastructure:sectionItems('infrastructure',infrastructureFallback) as InfrastructureItem[],
         budget:[],
         targetBudget:[],
