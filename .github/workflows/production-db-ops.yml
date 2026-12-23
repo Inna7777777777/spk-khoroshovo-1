@@ -741,6 +741,9 @@ jobs:
       - name: Preflight and capture existing table row counts
         if: ${{ vars.ALLOW_PROD_DB_MUTATION == 'true' }}
         run: bash deploy/scripts/production-db-ops.sh snapshot
+      - name: Compare production migration history with the exact checked-out commit
+        if: ${{ vars.ALLOW_PROD_DB_MUTATION == 'true' }}
+        run: bash deploy/scripts/production-db-ops.sh migration_inventory
       - name: Create encrypted downloadable PostgreSQL backup
         if: ${{ vars.ALLOW_PROD_DB_MUTATION == 'true' }}
         run: bash deploy/scripts/production-db-ops.sh backup_export
