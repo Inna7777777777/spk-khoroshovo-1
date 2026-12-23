@@ -182,9 +182,17 @@ jobs:
         run: |
           set +x
           set -euo pipefail
+          missing=()
           for name in BACKUP_S3_ENDPOINT BACKUP_S3_REGION BACKUP_S3_BUCKET BACKUP_S3_ACCESS_KEY_ID BACKUP_S3_SECRET_ACCESS_KEY; do
-            test -n "${!name:-}" || { echo "Required Yandex S3 setting unavailable after fallback: $name"; exit 1; }
+            [[ -n "${!name:-}" ]] || missing+=("$name")
           done
+          if (( ${#missing[@]} > 0 )); then
+            printf 'S3_BACKUP_CONFIGURATION_INCOMPLETE missing=%s\\n' "$(IFS=,; echo "${missing[*]}")" >&2
+            echo "Configure the missing values in GitHub Settings > Environments > vps." >&2
+            echo "Required: BACKUP_S3_BUCKET, BACKUP_S3_ACCESS_KEY_ID, BACKUP_S3_SECRET_ACCESS_KEY; endpoint and region may use the documented defaults." >&2
+            echo "Legacy aliases accepted: YC_BUCKET, YC_S3_ACCESS_KEY_ID, YC_S3_SECRET_ACCESS_KEY. Values are never printed." >&2
+            exit 1
+          fi
           python3 -c 'import json,os,sys; json.dump({k:os.environ[k] for k in ("BACKUP_S3_ENDPOINT","BACKUP_S3_REGION","BACKUP_S3_BUCKET","BACKUP_S3_ACCESS_KEY_ID","BACKUP_S3_SECRET_ACCESS_KEY","BACKUP_S3_PREFIX")},sys.stdout)' | \
             ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$HOME/.ssh/known_hosts" -p "${VPS_PORT:-22}" "$VPS_USER@$VPS_HOST" \
             'python3 -c '\''import json,os,sys,tempfile; root="/opt/spk-khoroshovo-1"; src=os.path.join(root,".env"); dst=os.path.join(root,".env.backup"); parse=lambda lines,key: next((v.strip().strip(chr(34)).strip(chr(39)) for line in reversed(lines) if line.strip().removeprefix("export ").partition("=")[0].strip()==key for v in [line.strip().removeprefix("export ").partition("=")[2]]),""); main=open(src,encoding="utf-8").readlines(); old=open(dst,encoding="utf-8").readlines() if os.path.exists(dst) else []; db=parse(old,"DATABASE_URL") or parse(main,"DATABASE_URL"); assert db,"BACKUP_ENV_INIT_FAILED reason=DATABASE_URL_missing_from_main_env"; lines=old if old else ["DATABASE_URL="+db+chr(10)]; names=[line.partition("=")[0].strip() for line in lines]; incoming=json.load(sys.stdin); incoming["DATABASE_URL"]=parse(lines,"DATABASE_URL") or db; keys=set(incoming); out=[(name+"="+incoming[name]+chr(10)) if name in keys else line for name,line in zip(names,lines)]; seen=set(names)&keys; out.extend(k+"="+v+chr(10) for k,v in incoming.items() if k not in seen); fd,tmp=tempfile.mkstemp(prefix=".env.backup.",dir=root); os.fchmod(fd,0o600); stream=os.fdopen(fd,"w",encoding="utf-8"); stream.writelines(out); stream.close(); os.replace(tmp,dst); os.chmod(dst,0o600); print("BACKUP_ENV_INIT_OK permissions=0600 values=redacted")'\'''
