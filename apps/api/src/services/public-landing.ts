@@ -190,8 +190,8 @@ export function sanitizePublicLandingContent(content:Record<string,unknown>){
  if(officialChairIndex>=0)contactItems[officialChairIndex]=officialChair;
  else contactItems.unshift(officialChair);
  sanitized.contacts={items:contactItems};
- if(obj(content.accountingSummary)&&Array.isArray(accountingSummary.rows))sanitized.accountingSummaryGirBo=accountingSummary.rows;
- else if(Array.isArray(content.accountingSummaryGirBo))sanitized.accountingSummaryGirBo=content.accountingSummaryGirBo;
+  const rawAccountingRows=Array.isArray(accountingSummary.rows)?accountingSummary.rows:Array.isArray(content.accountingSummaryGirBo)?content.accountingSummaryGirBo:[];
+  sanitized.accountingSummaryGirBo=rawAccountingRows.filter(obj).filter(row=>Number.isInteger(row.year)&&typeof row.receivedRub==='number'&&Number.isFinite(row.receivedRub)&&typeof row.spentRub==='number'&&Number.isFinite(row.spentRub)&&typeof row.cashEndRub==='number'&&Number.isFinite(row.cashEndRub)).map(row=>({year:row.year,receivedRub:row.receivedRub,spentRub:row.spentRub,cashEndRub:row.cashEndRub}));
  const rawAccountingNote=typeof financialNotes.note==='string'?financialNotes.note:typeof content.accountingNote==='string'?content.accountingNote:null;
  if(rawAccountingNote!==null)sanitized.accountingNote=rawAccountingNote.replace(stripPublicPhonePattern,'').replace(stripPublicNamePattern,'').trim();
  const filteredBudgets=filterPublicBudgetSections(content);
