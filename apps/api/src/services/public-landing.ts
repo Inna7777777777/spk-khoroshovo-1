@@ -124,6 +124,15 @@ export function sanitizePublicLandingContent(content:Record<string,unknown>){
  const sanitized=Object.fromEntries(publicKeys.filter(key=>Object.prototype.hasOwnProperty.call(content,key)).map(key=>[key,content[key]])) as Record<string,unknown>;
  const accountingSummary:Record<string,unknown>=obj(content.accountingSummary)?content.accountingSummary:{};
  const financialNotes:Record<string,unknown>=obj(content.financialNotes)?content.financialNotes:{};
+ const rawContacts=obj(content.contacts)?content.contacts:{};
+ const roleById:Record<string,string>={chair:'Председатель правления',board:'Правление','board-member':'Член правления'};
+ const contactItems=Array.isArray(rawContacts.items)?rawContacts.items.filter(obj).flatMap(item=>{
+  const id=typeof item.id==='string'?item.id:'';
+  const role=roleById[id];
+  if(!role)return [];
+  return [{id,role,...(item.email==='spk.horoshovo-1@yandex.ru'?{email:item.email}:{})}];
+ }):[];
+ sanitized.contacts={items:contactItems};
  sanitized.accountingSummaryGirBo=Array.isArray(accountingSummary.rows)?accountingSummary.rows:Array.isArray(content.accountingSummaryGirBo)?content.accountingSummaryGirBo:[];
  sanitized.accountingNote=typeof financialNotes.note==='string'?financialNotes.note:typeof content.accountingNote==='string'?content.accountingNote:'';
  const filteredBudgets=filterPublicBudgetSections(content);
