@@ -649,3 +649,38 @@ jobs:
       - name: Verify Prisma migration state after deployment
         if: ${{ vars.ALLOW_PROD_DB_MUTATION == 'true' }}
         run: pnpm --filter @spk/db exec prisma migrate status --schema prisma/schema.prisma
+
+  s3-endpoint-dns-diagnostic:
+    name: Read-only S3 endpoint DNS diagnostic on VPS
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.operation == 's3_dns_check' }}
+    runs-on: ubuntu-latest
+    environment: vps
+    timeout-minutes: 10
+    steps:
+      - name: Prepare VPS SSH credentials
+        shell: bash
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          VPS_KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          for name in VPS_HOST VPS_USER VPS_SSH_KEY VPS_KNOWN_HOSTS; do
+            test -n "${!name:-}" || { echo "Required Environment vps setting is missing: $name"; exit 1; }
+          done
+          install -d -m 700 "$HOME/.ssh"
+          printf '%s\\n' "$VPS_SSH_KEY" > "$HOME/.ssh/id_ed25519"
+          chmod 600 "$HOME/.ssh/id_ed25519"
+          printf '%s\\n' "$VPS_KNOWN_HOSTS" > "$HOME/.ssh/known_hosts"
+          chmod 600 "$HOME/.ssh/known_hosts"
+      - name: Check S3 endpoint DNS only (no database or storage writes)
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+          VPS_PORT: ${{ vars.VPS_PORT }}
+          S3_ENDPOINT: ${{ secrets.BACKUP_S3_ENDPOINT || vars.BACKUP_S3_ENDPOINT || 'https://storage.yandexcloud.net' }}
+        run: |
+          set -euo pipefail
+          python3 -c 'import os; from urllib.parse import urlsplit; u=urlsplit(os.environ["S3_ENDPOINT"]); assert u.scheme=="https" and u.hostname, "S3_ENDPOINT_INVALID"; print("S3_ENDPOINT_HOST="+u.hostname)' | \\
+            ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$HOME/.ssh/known_hosts" -p "${VPS_PORT:-22}" "$VPS_USER@$VPS_HOST" 'python3 -c '\''import socket,sys; host=sys.stdin.read().strip().split("=",1)[1]; print("VPS_DNS_CHECK_HOST="+host); rows=socket.getaddrinfo(host,443,type=socket.SOCK_STREAM); ips=sorted({r[4][0] for r in rows}); print("VPS_DNS_RESOLUTION_OK addresses="+",".join(ips))'\'''
