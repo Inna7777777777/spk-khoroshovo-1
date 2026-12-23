@@ -658,7 +658,12 @@ SQL
   echo "ISOLATED_RESTORE_OK user_tables=$tables row_counts=identical audit_append_only=verified"
   cleanup
   trap - EXIT
-  rm -f "$dump" "$encrypted" "$WORK_DIR/latest-encrypted-backup-path" "$WORK_DIR/preflight.sql"
+  rm -f "$dump" "$WORK_DIR/preflight.sql"
+  # Keep the encrypted export and its verification metadata only when a later
+  # workflow step must publish the artifact (the migration gate does this).
+  if [[ "${KEEP_ENCRYPTED_BACKUP_EXPORT:-false}" != "true" ]]; then
+    rm -f "$encrypted" "$WORK_DIR/latest-encrypted-backup-path" "$WORK_DIR/source-counts.txt"
+  fi
 }
 
 compare_counts() {
@@ -681,19 +686,21 @@ case "$MODE" in
   audit) audit ;;
   backup_export) audit; backup_export ;;
   snapshot) audit; snapshot_counts "$WORK_DIR/counts-before.txt"; echo "ROW_COUNT_SNAPSHOT_OK tables=$(wc -l < "$WORK_DIR/counts-before.txt" | tr -d ' ')" ;;
-  backup|restore_test)
-    if [[ "$MODE" == "restore_test" ]]; then
-      echo "RESTORE_TEST_REQUESTED mode=fresh_encrypted_backup_plus_isolated_restore"
-    fi
+  backup)
     audit
     backup
-    if [[ -s "$WORK_DIR/latest-encrypted-backup-path" ]]; then
-      restore_check
-    else
-      echo "BACKUP_RESTORE_SKIPPED reason=no_encrypted_backup_was_created"
-    fi
+    if [[ -s "$WORK_DIR/latest-encrypted-backup-path" ]]; then restore_check; else echo "BACKUP_RESTORE_SKIPPED reason=no_encrypted_backup_was_created"; fi
     rm -f "$WORK_DIR"/production-*.dump.age "$WORK_DIR"/production-*.dump.age.sha256 "$WORK_DIR"/source-counts.txt "$WORK_DIR"/restore-counts.txt "$WORK_DIR"/latest-encrypted-backup-path
     ;;
+  restore_test)
+    echo "RESTORE_TEST_REQUESTED mode=existing_downloadable_backup_plus_isolated_restore"
+    audit
+    restore_check
+    rm -f "$WORK_DIR"/restore-counts.txt
+    if [[ "${KEEP_ENCRYPTED_BACKUP_EXPORT:-false}" != "true" ]]; then
+      rm -f "$WORK_DIR"/latest-export.dump.age "$WORK_DIR"/latest-export.dump.age.sha256 "$WORK_DIR"/source-counts.txt "$WORK_DIR"/latest-encrypted-backup-path
+    fi
+    ;;
   compare) compare_counts ;;
-  *) echo "Usage: $0 {audit|snapshot|backup|restore_test|compare}" >&2; exit 2 ;;
+  *) echo "Usage: $0 {audit|snapshot|backup_export|backup|restore_test|compare}" >&2; exit 2 ;;
 esac
