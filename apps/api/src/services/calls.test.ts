@@ -3,7 +3,7 @@ import { describe, it } from 'node:test';
 import { issueCallAccess, startCallRecording, stopCallRecording } from './calls.js';
 
 const member = { userId: 'member-1', roles: ['GARDENER_MEMBER'] as const };
-const admin = { userId: 'admin-1', roles: ['ADMIN'] as const };
+const chairman = { userId: 'chairman-1', roles: ['CHAIRMAN'] as const };
 
 describe('LiveKit call authorization and safety', () => {
   it('rejects call-token requests without calls:join before reading media configuration', async () => {
@@ -22,14 +22,14 @@ describe('LiveKit call authorization and safety', () => {
 
   it('requires explicit recording consent before accessing meeting or LiveKit services', async () => {
     await assert.rejects(
-      () => startCallRecording({} as never, admin, { meetingId: 'meeting-1', recordingConsent: false }),
+      () => startCallRecording({} as never, chairman, { meetingId: 'meeting-1', recordingConsent: false }),
       /RECORDING_CONSENT_REQUIRED/,
     );
   });
 
   it('requires an egress identifier before stopping a recording', async () => {
     await assert.rejects(
-      () => stopCallRecording({} as never, admin, { meetingId: 'meeting-1', egressId: '' }),
+      () => stopCallRecording({} as never, chairman, { meetingId: 'meeting-1', egressId: '' }),
       /EGRESS_ID_REQUIRED/,
     );
   });
@@ -40,7 +40,7 @@ describe('LiveKit call authorization and safety', () => {
     for (const key of keys) delete process.env[key];
     try {
       await assert.rejects(
-        () => issueCallAccess({} as never, admin, { kind: 'CHAT' }),
+        () => issueCallAccess({} as never, chairman, { kind: 'CHAT' }),
         /LIVEKIT_CONFIGURATION_MISSING/,
       );
     } finally {

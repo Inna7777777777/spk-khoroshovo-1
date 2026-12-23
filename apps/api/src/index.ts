@@ -39,7 +39,7 @@ import { IMPORT_MIME, MAX_IMPORT_BYTES } from './services/document-import.js';
 import {LANDING_SECTIONS,canEditLandingSection,validateLandingSectionPayload,savePublicLandingSection} from './services/public-landing.js';
 import { sendExternalNotification } from './services/notifications.js';
 import { registerIdempotencyHooks } from './services/idempotency.js';
-import { accountantDocumentAccessWhere, auditorDocumentUploadError, documentAccessByIdWhere } from './services/document-access.js';
+import { accountantDocumentAccessWhere, auditorDocumentUploadError, boardDocumentAccessWhere, documentAccessByIdWhere } from './services/document-access.js';
 import { answerAssistant, assistantProviderStatus } from './services/assistant.js';
 import { recognizeDocumentOcr, MAX_OCR_BYTES } from './services/ocr.js';
 
@@ -1342,7 +1342,8 @@ const DOCUMENT_STATUSES = ['DRAFT','IN_REVIEW','APPROVED','SIGNED','ARCHIVED'];
 async function documentAccessWhere(current: ReturnType<typeof actor>): Promise<Record<string, unknown>> {
   const roles = current.roles;
   if (roles.includes('ADMIN')) return {};
-  if (roles.includes('CHAIRMAN') || roles.includes('BOARD')) return { OR: [
+  if (roles.includes('BOARD')) return boardDocumentAccessWhere(current.userId, roles);
+  if (roles.includes('CHAIRMAN')) return { OR: [
     { visibleRoles: { hasSome: roles } },
     { category: { in: PERSONAL_DOCUMENT_CATEGORIES }, ownerUserId: current.userId, workflowStatus: { in: [...PUBLIC_DOCUMENT_STATUSES, 'DRAFT', 'IN_REVIEW'] } },
   ] };

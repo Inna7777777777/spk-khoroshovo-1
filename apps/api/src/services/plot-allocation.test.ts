@@ -28,7 +28,7 @@ function mockDb() {
   const db: any = { $transaction: async (callback: any) => { state.transactionCalls++; return callback(tx); } };
   return { db, state };
 }
-const actor = { userId: 'admin-1', roles: ['ADMIN'] as const };
+const actor = { userId: 'board-member-1', roles: ['BOARD'] as const };
 const validInput = { fullName: 'Иванов Иван Иванович', phone: '+79990000000', decisionDate: '2026-12-19', protocolRef: 'Протокол № 12', status: 'OCCUPIED_MEMBER' as const, consentAccepted: true };
 
 describe('unassigned plot transfer', () => {
