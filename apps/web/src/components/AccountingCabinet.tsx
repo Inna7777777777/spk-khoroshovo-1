@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react';
 import { Alert, Button, Card, Col, Row, Select, Space, Statistic, Table, Tag, Typography, message } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import BulkImportPanel from './BulkImportPanel';
-import IntegrationsPanel from './IntegrationsPanel';
 
 import { BUDGET_PERIODS, calculateBudgetPeriod, dataAdapter, type BudgetPeriod, type BudgetPeriodId } from '../lib/dataAdapter';
 
@@ -61,7 +60,6 @@ export default function AccountingCabinet({role='ACCOUNTANT'}:{role?:string}){
   <Card title="Загрузка и авторазбор выгрузок CSV / JSON / XLSX"><BulkImportPanel role={role}/><Text type="secondary">Перед сохранением проверь распознанные строки, период и фактические суммы.</Text></Card>
   <Card title="Сводка ГИР БО и сверка"><ParagraphFallback text={note}/><Table rowKey="year" size="small" pagination={false} dataSource={gir} columns={[{title:'Год',dataIndex:'year'},{title:'Поступления, ₽',dataIndex:'receivedRub'},{title:'Расходы, ₽',dataIndex:'spentRub'},{title:'Остаток, ₽',dataIndex:'cashEndRub'}]}/><Tag color="gold">Сверка требует подтверждения первичными документами</Tag></Card>
   <Card title="Реестр документов"><Table rowKey="id" size="small" dataSource={documents} pagination={{pageSize:8}} columns={[{title:'Документ',dataIndex:'title'},{title:'Категория',dataIndex:'category',render:v=>v??'—'},{title:'Дата загрузки',dataIndex:'uploadedAt',render:v=>v?new Date(v).toLocaleDateString('ru-RU'):'—'}]}/></Card>
-  <Card title="Интеграции: 1С и Контур.Экстерн"><IntegrationsPanel role={role}/></Card>
  </Space>;
 }
 function ParagraphFallback({text}:{text:string}){return <p>{text}</p>}
