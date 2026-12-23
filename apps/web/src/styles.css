@@ -6136,3 +6136,7 @@ a:hover { color:#2A9AA3; }
     radial-gradient(circle at 14% 92%,rgba(26,122,130,.56),transparent 48%),
     linear-gradient(135deg,#0A3D42 0%,#0E4A52 56%,#136068 100%) !important;
 }
+
+/* Never truncate the cooperative's full name in the cabinet brand. */
+.portal-brand-title { white-space:normal; overflow-wrap:anywhere; word-break:normal; }
+.portal-brand { min-width:0; }
