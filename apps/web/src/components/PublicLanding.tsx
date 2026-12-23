@@ -524,7 +524,7 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
     { id: '2025-2026' as const, label: '2025–2026 гг.' },
     { id: '2026-2027' as const, label: '2026–2027 гг.' },
   ];
-  const publishedBudgetPeriods = allBudgetPeriods.filter(period=>Boolean(content?.budgetPeriods?.[period.id]));
+  const publishedBudgetPeriods = allBudgetPeriods.filter(period=>content?.budgetPeriods?.[period.id]?.membership?.published===true||content?.budgetPeriods?.[period.id]?.target?.published===true);
   const activeBudgetPeriod = publishedBudgetPeriods.find(period=>period.id===budgetPeriodId)??publishedBudgetPeriods[0]??allBudgetPeriods[0]!;
   const activeBudgetPeriodId=activeBudgetPeriod.id;
   const savedBudgetPeriod = content?.budgetPeriods?.[activeBudgetPeriodId];
