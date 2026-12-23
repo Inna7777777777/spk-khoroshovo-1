@@ -61,3 +61,8 @@ Only the periods explicitly named in that approval record are returned to the pu
 ## Gate camera privacy
 
 Gate camera stream URLs and camera configuration are private cabinet data. The public landing API must omit the `gateCameras` section entirely, including nested content and top-level fields. The public page may state that live video is available to cooperative participants in the authenticated personal cabinet, but it must not expose stream URLs or render a live camera feed.
+
+
+## Public API section allowlist
+
+The public landing response is an explicit allowlist, not a copy of every stored cabinet section. Internal `financialNotes`, `revisionNotes`, draft `agendaProjects`, private `radioSettings`, `budgetApproval` metadata, and `gateCameras` must not be returned inside `content` or as top-level public fields. The authenticated cabinet continues to read its protected sections through its own permission-checked endpoints.
