@@ -126,9 +126,9 @@ export function sanitizePublicLandingContent(content:Record<string,unknown>){
  const financialNotes:Record<string,unknown>=obj(content.financialNotes)?content.financialNotes:{};
  const rawContacts=obj(content.contacts)?content.contacts:{};
  const rawHelpers=obj(content.localHelpers)?content.localHelpers:{};
- const phonePattern=/(?:\\+?7|8)[\\s().-]*\\d{3}[\\s().-]*\\d{3}[\\s().-]*\\d{2}[\\s().-]*\\d{2}/i;
- const stripPhonePattern=/(?:\\+?7|8)[\\s().-]*\\d{3}[\\s().-]*\\d{3}[\\s().-]*\\d{2}[\\s().-]*\\d{2}/gi;
- const possibleNamePattern=/\\b[А-ЯЁ][а-яё]{2,}(?:\\s+[А-ЯЁ][а-яё]{2,}){1,2}\\b/;
+ const phonePattern=/(?:\+?7|8)[\s().-]*\d{3}[\s().-]*\d{3}[\s().-]*\d{2}[\s().-]*\d{2}/i;
+ const stripPhonePattern=/(?:\+?7|8)[\s().-]*\d{3}[\s().-]*\d{3}[\s().-]*\d{2}[\s().-]*\d{2}/gi;
+ const possibleNamePattern=/\b[А-ЯЁ][а-яё]{2,}(?:\s+[А-ЯЁ][а-яё]{2,}){1,2}\b/;
  const helperItems=Array.isArray(rawHelpers.items)?rawHelpers.items.filter(obj).map(item=>({
   ...item,
   role:typeof item.role==='string'&&possibleNamePattern.test(item.role)?'Сервис кооператива':item.role,
