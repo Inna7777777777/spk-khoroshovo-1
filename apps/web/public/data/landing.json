@@ -28,7 +28,6 @@
     "membershipFeeYearRub": 12000,
     "membershipDueDay": "Ежемесячно, не позднее 10-го числа следующего месяца (п. 6.3 Устава)",
     "targetFeeYearRub": 5000,
-    "targetFeeDueDate": "Единоразово, до 30.06.2025 (по тексту проекта ФЭО)",
     "entranceFeeRub": 1000,
     "shareFeeRub": 200000,
     "reserveFundRule": "15% от паевого взноса (п. 5.8 Устава)",
