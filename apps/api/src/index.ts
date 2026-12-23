@@ -10,6 +10,7 @@ import { PrismaClient, type Prisma } from '@spk/db';
 import { ROLE_CODES, ROLE_PERMISSIONS, hasPermission, type RoleCode } from '@spk/permissions';
 import type { ChargeCategoryContract } from '@spk/contracts';
 import { authenticateSession, clearSessionCookie, issueSessionToken, refreshSessionCookie, revokeCurrentSession, setSessionCookie, tryAuthenticateSession, validateLoginPassword } from './middleware/session.js';
+import { isExpectedSessionRejection } from './middleware/session-errors.js';
 import { requirePermission } from './services/authorization.js';
 import { generatePeriodCharges, accrueVerifiedElectricity, accrueChargePenalty, listCharges } from './services/billing.js';
 import { listCalendarEvents, createCalendarEvent } from './services/calendar.js';
@@ -255,8 +256,17 @@ app.addHook('preHandler', async (request, reply) => {
     request.actor = authenticatedActor;
     refreshSessionCookie(reply, request, authenticatedActor);
   } catch (error) {
-    request.log.warn({ err: error }, 'Session authentication failed');
-    await sendExternalNotification({ event: 'security.incident', entityId: request.id, summary: 'Отклонена попытка доступа с недействительной или отсутствующей сессией.' });
+    if (!isExpectedSessionRejection(error)) {
+      // Do not misreport database or infrastructure failures as an expired user session.
+      request.log.error({ err: error, requestId: request.id }, 'Session authentication is temporarily unavailable');
+      return reply.code(503).send({ error: 'AUTHENTICATION_UNAVAILABLE' });
+    }
+    request.log.warn({ err: error }, 'Session authentication rejected');
+    try {
+      await sendExternalNotification({ event: 'security.incident', entityId: request.id, summary: 'Отклонена попытка доступа с недействительной или отсутствующей сессией.' });
+    } catch (notificationError) {
+      request.log.warn({ err: notificationError }, 'Could not send session security notification');
+    }
     const hasSessionCookie = (request.headers.cookie ?? '').split(';').some((part) => part.trim().startsWith('spk_session='));
     const isInitialSessionProbeWithoutCookie = requestPath === '/api/auth/me' && !hasSessionCookie;
     return reply.code(401).send({ error: isInitialSessionProbeWithoutCookie ? 'UNAUTHENTICATED' : 'SESSION_EXPIRED' });
