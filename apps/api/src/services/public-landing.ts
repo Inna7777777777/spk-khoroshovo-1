@@ -144,8 +144,10 @@ export function sanitizePublicLandingContent(content:Record<string,unknown>){
   return [{id,role,...(item.email==='spk.horoshovo-1@yandex.ru'?{email:item.email}:{})}];
  }):[];
  sanitized.contacts={items:contactItems};
- sanitized.accountingSummaryGirBo=Array.isArray(accountingSummary.rows)?accountingSummary.rows:Array.isArray(content.accountingSummaryGirBo)?content.accountingSummaryGirBo:[];
- sanitized.accountingNote=(typeof financialNotes.note==='string'?financialNotes.note:typeof content.accountingNote==='string'?content.accountingNote:'').replace(stripPhonePattern,'').replace(possibleNamePattern,'').trim();
+ if(obj(content.accountingSummary)&&Array.isArray(accountingSummary.rows))sanitized.accountingSummaryGirBo=accountingSummary.rows;
+ else if(Array.isArray(content.accountingSummaryGirBo))sanitized.accountingSummaryGirBo=content.accountingSummaryGirBo;
+ const rawAccountingNote=typeof financialNotes.note==='string'?financialNotes.note:typeof content.accountingNote==='string'?content.accountingNote:null;
+ if(rawAccountingNote!==null)sanitized.accountingNote=rawAccountingNote.replace(stripPhonePattern,'').replace(possibleNamePattern,'').trim();
  const filteredBudgets=filterPublicBudgetSections(content);
  sanitized.membershipBudget=filteredBudgets.membershipBudget;
  sanitized.targetBudget=filteredBudgets.targetBudget;
