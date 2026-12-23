@@ -98,9 +98,9 @@ export function filterPublicBudgetSections(content:Record<string,unknown>):{
   const raw=obj(content[key])?content[key]:{};
   const rawPeriods=obj(raw.periods)?raw.periods:{};
   const periods=Object.fromEntries(Object.entries(rawPeriods).map(([periodId,value])=>{
-   const period=obj(value)?value:{};
-   const lines=approvedPeriods.has(periodId)&&Array.isArray(period.lines)?period.lines:[];
-   const published=lines.some(line=>obj(line)&&typeof line.planRub==='number'&&Number.isFinite(line.planRub));
+   const period:Record<string,unknown>=obj(value)?value:{};
+   const lines:unknown[]=approvedPeriods.has(periodId)&&Array.isArray(period.lines)?period.lines:[];
+   const published=lines.some((line:unknown)=>obj(line)&&typeof line.planRub==='number'&&Number.isFinite(line.planRub));
    return [periodId,{...period,lines,published}];
   })) as Record<string,PublicBudgetPeriod>;
   return {...raw,lines:[],periods} as PublicBudgetSection;
@@ -108,9 +108,9 @@ export function filterPublicBudgetSections(content:Record<string,unknown>):{
  const membershipBudget=filterSection('membershipBudget');
  const targetBudget=filterSection('targetBudget');
  const summarize=(periods:Record<string,PublicBudgetPeriod>):Record<string,PublicBudgetSummary>=>Object.fromEntries(Object.entries(periods).map(([periodId,value])=>{
-  const period=obj(value)?value:{};
-  const lines=Array.isArray(period.lines)?period.lines:[];
-  const total=(field:'planRub'|'spentRub')=>lines.length&&lines.every(line=>obj(line)&&typeof line[field]==='number'&&Number.isFinite(line[field]))?lines.reduce((sum:number,line:any)=>sum+line[field],0):null;
+  const period:Record<string,unknown>=obj(value)?value:{};
+  const lines:unknown[]=Array.isArray(period.lines)?period.lines:[];
+   const total=(field:'planRub'|'spentRub')=>lines.length>0&&lines.every((line:unknown)=>obj(line)&&typeof line[field]==='number'&&Number.isFinite(line[field]))?lines.reduce((sum:number,line:unknown)=>sum+(obj(line)?Number(line[field]):0),0):null;
   return [periodId,{published:period.published===true,planRub:total('planRub'),spentRub:total('spentRub')}];
  })) as Record<string,PublicBudgetSummary>;
  const membershipTotals=summarize(obj(membershipBudget.periods)?membershipBudget.periods:{});
