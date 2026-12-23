@@ -23,6 +23,7 @@ function sanitizeLandingValue(value: unknown): unknown {
  return value;
 }
 const publicPhonePattern=/(?:\+?7|8)[\s().-]*\d{3}[\s().-]*\d{3}[\s().-]*\d{2}[\s().-]*\d{2}/i;
+const stripPublicPhonePattern=/(?:\+?7|8)[\s().-]*\d{3}[\s().-]*\d{3}[\s().-]*\d{2}[\s().-]*\d{2}/gi;
 const publicNamePattern=/(?<![А-ЯЁа-яё])[А-ЯЁ][а-яё]{2,}(?:\s+[А-ЯЁ][а-яё]{2,}){1,2}(?![А-ЯЁа-яё])/u;
 const stripPublicNamePattern=/(?<![А-ЯЁа-яё])[А-ЯЁ][а-яё]{2,}(?:\s+[А-ЯЁ][а-яё]{2,}){1,2}(?![А-ЯЁа-яё])/gu;
 const sanitizePublicText=(value:string)=>value.replace(stripPublicPhonePattern,'').replace(stripPublicNamePattern,'').trim();
