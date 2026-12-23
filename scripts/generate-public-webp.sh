@@ -22,3 +22,9 @@ convert Cartina.png Cartina.webp
 convert Cartina.png Cartina-800.webp 800
 convert meadow-bright.webp meadow-bright-800.webp 800
 convert meadow-bright.webp meadow-bright-480.webp 480
+
+# Keep a browser-safe PNG fallback for the original WebP-only landscape asset.
+command -v dwebp >/dev/null 2>&1 || { echo "PNG fallback generation requires dwebp (provided by the webp package)." >&2; exit 1; }
+dwebp -quiet "$IMAGE_DIR/meadow-bright.webp" -o "$IMAGE_DIR/meadow-bright.png"
+test -s "$IMAGE_DIR/meadow-bright.png" || { echo "Meadow PNG fallback generation failed." >&2; exit 1; }
+echo "PNG_FALLBACK_GENERATED meadow-bright.png"
