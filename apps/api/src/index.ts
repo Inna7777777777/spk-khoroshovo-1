@@ -36,7 +36,7 @@ import { PrismaMaxConversationLinkStore } from './services/max-link-store.js';
 import { oneCStatus, parseOneCFile, syncOneC } from './services/oneC.js';
 import { konturStatus, readKonturReports, syncKontur } from './services/kontur.js';
 import { IMPORT_MIME, MAX_IMPORT_BYTES } from './services/document-import.js';
-import {LANDING_SECTIONS,canEditLandingSection,validateLandingSectionPayload,savePublicLandingSection} from './services/public-landing.js';
+import {LANDING_SECTIONS,canEditLandingSection,validateLandingSectionPayload,savePublicLandingSection,filterPublicBudgetSections} from './services/public-landing.js';
 import { sendExternalNotification } from './services/notifications.js';
 import { registerIdempotencyHooks } from './services/idempotency.js';
 import { accountantDocumentAccessWhere, auditorDocumentUploadError, boardDocumentAccessWhere, documentAccessByIdWhere } from './services/document-access.js';
@@ -1953,15 +1953,12 @@ if(!content.gateCameras){content.gateCameras={items:[{id:'central',label:'Цен
 // (267 with rights / 16 without) instead of reporting a misleading 0 / 283.
 const registryComplete=plotRecordsCount>=283&&plotsWithRights>=267;
 const withRights=267;
+const filteredBudgets=filterPublicBudgetSections(content);
+content.membershipBudget=filteredBudgets.membershipBudget;
+content.targetBudget=filteredBudgets.targetBudget;
 const budgetPeriod={membership:content.membershipBudget?.periods??{},target:content.targetBudget?.periods??{}};
-const summarizeBudget=(periods:Record<string,any>)=>Object.fromEntries(Object.entries(periods).map(([periodId,period])=>{
- const lines=Array.isArray(period?.lines)?period.lines:[];
- const total=(field:'planRub'|'spentRub')=>lines.length&&lines.every((line:any)=>typeof line?.[field]==='number'&&Number.isFinite(line[field]))?lines.reduce((sum:number,line:any)=>sum+line[field],0):null;
- const published=typeof period?.published==='boolean'?period.published:lines.some((line:any)=>typeof line?.planRub==='number'&&Number.isFinite(line.planRub));
- return [periodId,{published,planRub:total('planRub'),spentRub:total('spentRub')}];
-}));
-const budgetTotals={membership:summarizeBudget(budgetPeriod.membership),target:summarizeBudget(budgetPeriod.target)};
-const published=Object.values(budgetTotals.membership).some((item:any)=>item.published)||Object.values(budgetTotals.target).some((item:any)=>item.published);
+const budgetTotals=filteredBudgets.budgetTotals;
+const published=filteredBudgets.published;
 const sectionItems=(section:string)=>Array.isArray(content[section]?.items)?content[section].items:[];
 const publicGateCameras=sectionItems('gateCameras').filter((camera:any)=>typeof camera.url==='string'&&safePublicHttpsUrl(camera.url)===camera.url);
 return {
