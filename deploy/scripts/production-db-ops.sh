@@ -688,7 +688,7 @@ migration_inventory() {
   [[ -d "$migrations_dir" ]] || { echo "MIGRATION_INVENTORY_FAILED reason=repository_migrations_directory_missing" >&2; return 1; }
   expected_file="$WORK_DIR/expected-migrations.txt"
   actual_file="$WORK_DIR/actual-migrations.txt"
-  find "$migrations_dir" -mindepth 1 -maxdepth 1 -type d -printf '%f\\n' | LC_ALL=C sort > "$expected_file"
+  find "$migrations_dir" -mindepth 1 -maxdepth 1 -type d -printf '%f\n' | LC_ALL=C sort > "$expected_file"
   [[ -s "$expected_file" ]] || { echo "MIGRATION_INVENTORY_FAILED reason=empty_repository_migration_inventory" >&2; return 1; }
   psql_safe -At -F '|' -c "
     SELECT migration_name,
@@ -723,12 +723,12 @@ migration_inventory() {
     [[ -n "${expected[$migration]:-}" ]] || unknown+=("$migration")
   done
   if (("${#unknown[@]}" > 0 || "${#incomplete[@]}" > 0)); then
-    printf 'MIGRATION_INVENTORY_FAILED unknown=%s incomplete=%s\\n' "${unknown[*]:-none}" "${incomplete[*]:-none}" >&2
+    printf 'MIGRATION_INVENTORY_FAILED unknown=%s incomplete=%s\n' "${unknown[*]:-none}" "${incomplete[*]:-none}" >&2
     return 1
   fi
-  printf 'MIGRATION_INVENTORY_OK applied=%s pending=%s\\n' "${#applied[@]}" "${#pending[@]}"
+  printf 'MIGRATION_INVENTORY_OK applied=%s pending=%s\n' "${#applied[@]}" "${#pending[@]}"
   if (("${#pending[@]}" > 0)); then
-    printf 'MIGRATION_PENDING: %s\\n' "${pending[*]}"
+    printf 'MIGRATION_PENDING: %s\n' "${pending[*]}"
   else
     echo "MIGRATION_PENDING: none"
   fi
