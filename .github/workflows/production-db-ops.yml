@@ -726,7 +726,7 @@ jobs:
             printf 'BACKUP_DATABASE_URL=%s\n' "$BACKUP_DATABASE_URL"
             printf 'BACKUP_AGE_RECIPIENT=%s\n' "$BACKUP_AGE_RECIPIENT"
             printf 'BACKUP_AGE_IDENTITY=%s\n' "$BACKUP_AGE_IDENTITY"
-            printf 'POSTGRES_CLIENT_IMAGE=%s\\n' "$POSTGRES_CLIENT_IMAGE"
+            printf 'POSTGRES_CLIENT_IMAGE=%s\n' "$POSTGRES_CLIENT_IMAGE"
           } > "$env_file"
           chmod 600 "$env_file"
           echo "PROD_DB_ENV_FILE=$env_file" >> "$GITHUB_ENV"
