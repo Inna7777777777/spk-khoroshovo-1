@@ -10,14 +10,18 @@ process.env.JWT_SECRET = 'session-revocation-test-secret-that-is-at-least-32-byt
 function requestFor(token: string): FastifyRequest {
   return {
     headers: { cookie: `${SESSION_COOKIE_NAME}=${encodeURIComponent(token)}` },
+    log: { warn: () => undefined },
   } as unknown as FastifyRequest;
 }
 
-function database() {
+function database(options: { missingRevokedSessionTable?: boolean } = {}) {
   const revoked = new Set<string>();
   const db = {
     revokedSession: {
-      findUnique: async ({ where }: { where: { id: string } }) => revoked.has(where.id) ? { id: where.id } : null,
+      findUnique: async ({ where }: { where: { id: string } }) => {
+        if (options.missingRevokedSessionTable) throw Object.assign(new Error('table does not exist'), { code: 'P2021', meta: { table: 'public.RevokedSession' } });
+        return revoked.has(where.id) ? { id: where.id } : null;
+      },
       create: async ({ data }: { data: { id: string } }) => { if (revoked.has(data.id)) throw Object.assign(new Error('duplicate'), { code: 'P2002' }); revoked.add(data.id); return { id: data.id }; },
     },
     user: {
@@ -63,6 +67,14 @@ describe('session lifetime and renewal', () => {
 });
 
 describe('session revocation', () => {
+  it('keeps a valid session usable while the additive revocation table migration is pending', async () => {
+    const { db } = database({ missingRevokedSessionTable: true });
+    const token = issueSessionToken('session-user', 'USER_NON_MEMBER');
+    const actor = await authenticateSession(db, requestFor(token));
+    assert.equal(actor.userId, 'session-user');
+    assert.equal(await revokeCurrentSession(db, requestFor(token)), false);
+  });
+
   it('revokes a signed session token immediately and keeps its revocation persistent', async () => {
     const { db, revoked } = database();
     const token = issueSessionToken('session-user', 'USER_NON_MEMBER');
