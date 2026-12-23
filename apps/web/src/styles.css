@@ -6128,3 +6128,11 @@ a:hover { color:#2A9AA3; }
   .portal-shell .ant-card, .public-landing .ant-card { transition:box-shadow .18s ease, transform .18s ease; }
   .portal-shell .ant-card:hover, .public-landing .ant-card:hover { box-shadow:0 18px 42px -20px rgba(10,61,66,.3); }
 }
+
+/* The public hero uses turquoise depth and warm ochre light — no green accent. */
+.public-hero {
+  background:
+    radial-gradient(circle at 88% 18%,rgba(212,160,60,.38),transparent 42%),
+    radial-gradient(circle at 14% 92%,rgba(26,122,130,.56),transparent 48%),
+    linear-gradient(135deg,#0A3D42 0%,#0E4A52 56%,#136068 100%) !important;
+}
