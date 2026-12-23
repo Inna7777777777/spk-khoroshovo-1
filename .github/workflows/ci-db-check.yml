@@ -91,6 +91,32 @@ jobs:
           chmod 600 "$env_file"
           PROD_DB_ENV_FILE="$env_file" bash deploy/scripts/production-db-ops.sh migration_inventory
 
+      - name: Install age for encrypted backup integration test
+        run: sudo apt-get update && sudo apt-get install -y age
+
+      - name: Exercise S3-free encrypted backup and isolated restore
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          umask 077
+          identity_file="$RUNNER_TEMP/spk-backup-test-age-identity.txt"
+          env_file="$RUNNER_TEMP/spk-backup-test.env"
+          work_dir="$RUNNER_TEMP/spk-backup-export-test"
+          age-keygen -o "$identity_file"
+          recipient="$(age-keygen -y "$identity_file")"
+          identity_value="$(grep '^AGE-SECRET-KEY-' "$identity_file")"
+          {
+            printf 'DATABASE_URL=%s\\n' "$DATABASE_URL"
+            printf 'BACKUP_DATABASE_URL=%s\\n' "$DATABASE_URL"
+            printf 'BACKUP_AGE_RECIPIENT=%s\\n' "$recipient"
+            printf 'BACKUP_AGE_IDENTITY=%s\\n' "$identity_value"
+            printf 'POSTGRES_CLIENT_IMAGE=postgres:16\\n'
+          } > "$env_file"
+          chmod 600 "$identity_file" "$env_file"
+          PROD_DB_ENV_FILE="$env_file" PROD_DB_WORK_DIR="$work_dir" bash deploy/scripts/production-db-ops.sh backup_export_test
+          rm -f "$identity_file" "$env_file"
+          rm -rf "$work_dir"
+
       - name: Verify audit log UPDATE, DELETE and TRUNCATE guards
         shell: bash
         run: |
