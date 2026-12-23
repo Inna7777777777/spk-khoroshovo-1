@@ -36,7 +36,7 @@ import { PrismaMaxConversationLinkStore } from './services/max-link-store.js';
 import { oneCStatus, parseOneCFile, syncOneC } from './services/oneC.js';
 import { konturStatus, readKonturReports, syncKontur } from './services/kontur.js';
 import { IMPORT_MIME, MAX_IMPORT_BYTES } from './services/document-import.js';
-import {LANDING_SECTIONS,canEditLandingSection,validateLandingSectionPayload,savePublicLandingSection,sanitizePublicLandingContent} from './services/public-landing.js';
+import {LANDING_SECTIONS,canEditLandingSection,validateLandingSectionPayload,savePublicLandingSection,sanitizePublicLandingContent,sanitizePublicText} from './services/public-landing.js';
 import { sendExternalNotification } from './services/notifications.js';
 import { registerIdempotencyHooks } from './services/idempotency.js';
 import { accountantDocumentAccessWhere, auditorDocumentUploadError, boardDocumentAccessWhere, documentAccessByIdWhere } from './services/document-access.js';
@@ -1965,7 +1965,7 @@ return {
  announcements:sectionItems('announcements'),infrastructure:sectionItems('infrastructure'),
  documents:sectionItems('documents').filter((document:any)=>document.isPublic===true),
  localHelpers:sectionItems('localHelpers'),contacts:sectionItems('contacts'),
- weather,meetings,plotStats:{total:283,withRights,withoutRights:283-withRights,registryComplete,recordsInDatabase:plotRecordsCount},
+ weather,meetings:meetings.map(meeting=>({...meeting,title:sanitizePublicText(meeting.title)||'Собрание кооператива'})),plotStats:{total:283,withRights,withoutRights:283-withRights,registryComplete,recordsInDatabase:plotRecordsCount},
  messengerBots:getMessengerBotPublicConfig()
 };});
 app.get('/api/portal/summary', async (request) => {
