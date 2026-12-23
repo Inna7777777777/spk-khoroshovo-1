@@ -420,7 +420,7 @@ jobs:
           git checkout --force FETCH_HEAD
           test "$(git rev-parse HEAD)" = "${GITHUB_SHA}"
           test -s deploy/scripts/production-db-ops.sh
-      - name: Create encrypted PostgreSQL dump on VPS
+      - name: Create and verify encrypted PostgreSQL backup on VPS
         shell: bash
         env:
           VPS_HOST: ${{ secrets.VPS_HOST }}
@@ -431,7 +431,7 @@ jobs:
           ssh -o BatchMode=yes -o StrictHostKeyChecking=yes \
               -o UserKnownHostsFile="$HOME/.ssh/known_hosts" \
               -p "${VPS_PORT:-22}" "${VPS_USER}@${VPS_HOST}" \
-              'PATH="$HOME/.local/bin:$PATH" PROD_DB_ENV_FILE=/opt/spk-khoroshovo-1/.env.backup bash -s -- backup_export' < deploy/scripts/production-db-ops.sh
+              'PATH="$HOME/.local/bin:$PATH" PROD_DB_ENV_FILE=/opt/spk-khoroshovo-1/.env.backup bash -s -- backup_export_and_restore_test' < deploy/scripts/production-db-ops.sh
       - name: Download encrypted dump from VPS
         shell: bash
         env:
