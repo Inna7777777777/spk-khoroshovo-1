@@ -474,14 +474,14 @@ jobs:
               > "$RUNNER_TEMP/spk-backup-download/backup-age-identity.txt"
           test -s "$RUNNER_TEMP/spk-backup-download/backup-age-identity.txt"
           umask 077
+          chmod 600 "$RUNNER_TEMP/spk-backup-download/backup-age-identity.txt"
           verify_dump="$RUNNER_TEMP/spk-backup-download/backup-identity-verify.dump"
-          trap 'rm -f "$verify_dump"' EXIT
+          trap 'rm -f "$verify_dump" "$RUNNER_TEMP/spk-backup-download/backup-age-identity.txt" "$RUNNER_TEMP/spk-backup-download/backup-age-identity.verify.txt"' EXIT
           age --decrypt --identity "$RUNNER_TEMP/spk-backup-download/backup-age-identity.txt" \
               -o "$verify_dump" "$RUNNER_TEMP/spk-backup-download/production.dump.age"
           docker run --rm -v "$RUNNER_TEMP/spk-backup-download:/backup:ro" postgres:16 \
               pg_restore --list /backup/backup-identity-verify.dump >/dev/null
           rm -f "$verify_dump"
-          trap - EXIT
           echo "RECOVERY_IDENTITY_MATCHES_BACKUP_OK"
           openssl enc -aes-256-cbc -salt -pbkdf2 -iter 600000 \
               -in "$RUNNER_TEMP/spk-backup-download/backup-age-identity.txt" \
