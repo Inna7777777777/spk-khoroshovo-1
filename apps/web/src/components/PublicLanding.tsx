@@ -533,7 +533,7 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
   const budgetPublished = savedBudget?.published ?? rawBudgetLines.some(line => typeof line.planRub === 'number' && Number.isFinite(line.planRub));
   const budgetLines = budgetPublished ? rawBudgetLines : [];
   const displayedBudgetLines = useMemo(() => budgetLines.filter(item => (item.label + ' ' + (item.note ?? '')).toLocaleLowerCase('ru-RU').includes(budgetQuery.trim().toLocaleLowerCase('ru-RU'))).sort((a,b) => budgetSort === 'label' ? a.label.localeCompare(b.label,'ru') : (b.planRub ?? -1) - (a.planRub ?? -1)), [budgetLines,budgetQuery,budgetSort]);
-  const hasPublishedPlanAmounts = budgetLines.some(line => typeof line.planRub === 'number' && Number.isFinite(line.planRub));
+  const hasPublishedPlanAmounts = budgetLines.length>0&&budgetLines.every(line => typeof line.planRub === 'number' && Number.isFinite(line.planRub));
   const budgetPeriodTotal = hasPublishedPlanAmounts ? budgetLines.reduce((sum,line)=>sum+(typeof line.planRub === 'number' && Number.isFinite(line.planRub) ? line.planRub : 0),0) : null;
   const budgetYearTotal = budgetPeriodTotal === null ? null : activeBudgetPeriodId === '2026-2027' ? budgetPeriodTotal * 12 / 17 : budgetPeriodTotal;
   const exportBudget = (format: 'csv' | 'json') => {
