@@ -109,6 +109,12 @@ export function clearSessionCookie(reply: FastifyReply): void {
   reply.header('Set-Cookie', `${SESSION_COOKIE_NAME}=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Lax`);
 }
 
+function isMissingRevokedSessionTable(error: unknown): boolean {
+  if (!error || typeof error !== 'object' || !('code' in error) || error.code !== 'P2021') return false;
+  if (!('meta' in error) || !error.meta || typeof error.meta !== 'object' || !('table' in error.meta)) return false;
+  return /(?:^|\.)"?RevokedSession"?$/i.test(String(error.meta.table));
+}
+
 export async function revokeCurrentSession(db: PrismaClient, request: FastifyRequest): Promise<boolean> {
   const token = parseCookie(request);
   if (!token) return false;
@@ -119,6 +125,7 @@ export async function revokeCurrentSession(db: PrismaClient, request: FastifyReq
     return true;
   } catch (error) {
     if (error && typeof error === 'object' && 'code' in error && error.code === 'P2002') return false;
+    if (isMissingRevokedSessionTable(error)) return false; // Logout still clears the cookie while the additive migration is pending.
     throw error;
   }
 }
@@ -128,8 +135,13 @@ export async function authenticateSession(db: PrismaClient, request: FastifyRequ
   if (!token) throw new Error('UNAUTHENTICATED');
   const claims = verifySessionToken(token);
   if (claims.jti) {
-    const revoked = await db.revokedSession.findUnique({ where: { id: claims.jti }, select: { id: true } });
-    if (revoked) throw new Error('SESSION_REVOKED');
+    try {
+      const revoked = await db.revokedSession.findUnique({ where: { id: claims.jti }, select: { id: true } });
+      if (revoked) throw new Error('SESSION_REVOKED');
+    } catch (error) {
+      if (!isMissingRevokedSessionTable(error)) throw error;
+      request.log.warn({ err: error }, 'RevokedSession table is not migrated yet; temporary compatibility mode is active');
+    }
   }
   const user = await db.user.findUnique({
     where: { id: claims.sub },
