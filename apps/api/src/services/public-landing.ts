@@ -120,8 +120,12 @@ export function filterPublicBudgetSections(content:Record<string,unknown>):{
 }
 
 export function sanitizePublicLandingContent(content:Record<string,unknown>){
- const publicKeys=['organization','legal','location','territoryStats','accountingSummaryGirBo','accountingNote','accountingSummary','localHelpers','infrastructure','accessPoints','announcements','messengerLinks','membershipBudget','targetBudget','documents','contacts'];
+ const publicKeys=['organization','legal','location','territoryStats','localHelpers','infrastructure','accessPoints','announcements','messengerLinks','membershipBudget','targetBudget','documents','contacts'];
  const sanitized=Object.fromEntries(publicKeys.filter(key=>Object.prototype.hasOwnProperty.call(content,key)).map(key=>[key,content[key]])) as Record<string,unknown>;
+ const accountingSummary=obj(content.accountingSummary)?content.accountingSummary:{};
+ const financialNotes=obj(content.financialNotes)?content.financialNotes:{};
+ sanitized.accountingSummaryGirBo=Array.isArray(accountingSummary.rows)?accountingSummary.rows:Array.isArray(content.accountingSummaryGirBo)?content.accountingSummaryGirBo:[];
+ sanitized.accountingNote=typeof financialNotes.note==='string'?financialNotes.note:typeof content.accountingNote==='string'?content.accountingNote:'';
  const filteredBudgets=filterPublicBudgetSections(content);
  sanitized.membershipBudget=filteredBudgets.membershipBudget;
  sanitized.targetBudget=filteredBudgets.targetBudget;
