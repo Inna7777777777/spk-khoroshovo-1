@@ -119,7 +119,7 @@ WORK_DIR="${PROD_DB_WORK_DIR:-/var/tmp/spk-production-db-ops-${MODE}}"
 # The isolated restore test must consume the artifact produced by backup_export.
 # Keep its pointer, encrypted dump and source-count snapshot in the same private
 # operation directory across the two separately dispatched workflow runs.
-if [[ "$MODE" == "restore_test" && -z "${PROD_DB_WORK_DIR:-}" ]]; then
+if [[ ( "$MODE" == "restore_test" || "$MODE" == "backup_export_and_restore_test" ) && -z "${PROD_DB_WORK_DIR:-}" ]]; then
   WORK_DIR="/var/tmp/spk-production-db-ops-backup_export"
 fi
 install -d -m 700 "$WORK_DIR"
@@ -685,6 +685,12 @@ compare_counts() {
 case "$MODE" in
   audit) audit ;;
   backup_export) audit; backup_export ;;
+  backup_export_and_restore_test)
+    audit
+    backup_export
+    KEEP_ENCRYPTED_BACKUP_EXPORT=true
+    restore_check
+    ;;
   snapshot) audit; snapshot_counts "$WORK_DIR/counts-before.txt"; echo "ROW_COUNT_SNAPSHOT_OK tables=$(wc -l < "$WORK_DIR/counts-before.txt" | tr -d ' ')" ;;
   backup)
     audit
@@ -702,5 +708,5 @@ case "$MODE" in
     fi
     ;;
   compare) compare_counts ;;
-  *) echo "Usage: $0 {audit|snapshot|backup_export|backup|restore_test|compare}" >&2; exit 2 ;;
+  *) echo "Usage: $0 {audit|snapshot|backup_export|backup_export_and_restore_test|backup|restore_test|compare}" >&2; exit 2 ;;
 esac
