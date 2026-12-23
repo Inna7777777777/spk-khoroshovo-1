@@ -195,10 +195,16 @@ test('authenticated cookie sessions, role-isolated cabinets and logout revocatio
     assert.equal(login.statusCode, 200, `${role} login: ${login.body}`);
     const cookieHeader = login.headers['set-cookie'];
     assert.ok(cookieHeader, `${role} login must issue a cookie session`);
+    const cookieText = Array.isArray(cookieHeader) ? cookieHeader.join('; ') : String(cookieHeader);
+    assert.match(cookieText, /HttpOnly/i, 'session cookie must be HttpOnly');
+    assert.match(cookieText, /Secure/i, 'session cookie must be Secure');
+    assert.match(cookieText, /SameSite=Lax/i, 'session cookie must use SameSite=Lax');
+    assert.match(cookieText, /Path=\//i, 'session cookie must be available to the application path');
     const cookie = String(cookieHeader).split(';', 1)[0]!;
 
+    // A separate request with the same browser cookie simulates session restoration after F5.
     const me = await app.inject({ method: 'GET', url: '/api/auth/me', headers: { cookie } });
-    assert.equal(me.statusCode, 200, `${role} /me: ${me.body}`);
+    assert.equal(me.statusCode, 200, `${role} /me must restore the session after reload: ${me.body}`);
     assert.equal(me.json().userId, userId);
     assert.ok(me.json().assignedRoles.includes(role));
 

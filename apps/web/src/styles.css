@@ -3524,7 +3524,7 @@ html,body,#root { color:#0B3B45; background:#F3FBFC; }
 body,.portal-shell,.portal-content,.portal-login-wrap { background:#F3FBFC!important; color:#0B3B45!important; }
 #root .ant-typography,#root .ant-card,#root .ant-form-item-label>label { color:#0B3B45; }
 #root a:not(.ant-btn) { color:#1A7A82; } #root a:not(.ant-btn):hover { color:#136068; }
-#root .ant-btn-primary,#root .public-landing .ant-btn-primary,#root .public-cta-primary { color:#fff!important; background:#B8832A!important; border-color:#B8832A!important; box-shadow:0 5px 14px rgba(122,79,20,.14); }
+#root .ant-btn-primary,#root .public-landing .ant-btn-primary,#root .public-cta-primary { color:#fff!important; background:#94651E!important; border-color:#94651E!important; box-shadow:0 5px 14px rgba(122,79,20,.14); }
 #root .ant-btn-primary:hover,#root .public-landing .ant-btn-primary:hover,#root .public-cta-primary:hover { color:#fff!important; background:#9A6B1F!important; border-color:#9A6B1F!important; }
 #root .ant-btn-default { color:#0B3B45; border-color:#B8EBEE; } #root .ant-btn-default:hover { color:#136068; border-color:#1A7A82; }
 .portal-header { background:#fff!important; border-bottom:1px solid #B8EBEE!important; } .portal-content { background:#F3FBFC!important; }
@@ -6007,3 +6007,44 @@ html[data-contrast="high"] #root :where(.ant-btn,button,.ant-menu-item) { min-he
   font-weight:800!important;
 }
 #root :where(.portal-shell,.portal-content,.local-cabinet) :where(.ant-btn-primary) :where(span,svg,.anticon) { color:#FFFFFF!important; }
+
+
+/* Final unified palette: Бирюза + Охра. Applied after legacy component rules. */
+:root {
+  --spk-paper:#FDF6E7; --spk-ink:#0A3D42; --spk-teal:#0B3B45;
+  --spk-link:#1A7A82; --spk-link-hover:#2A9AA3; --spk-ochre:#B8832A;
+  --spk-focus:rgba(61,184,192,.45);
+}
+.public-landing {
+  --pub-paper:#FDF6E7; --pub-card:#FFFFFF; --pub-pine:#0B3B45;
+  --pub-pine-2:#0A3D42; --pub-clay:#B8832A; --pub-ink:#0A3D42;
+  --pub-muted:#43585A; --pub-line:#D8E4DF;
+  color:#0A3D42!important; background:#FDF6E7!important;
+}
+html, body, #root { background:#FDF6E7; color:#0A3D42; }
+body, .portal-shell, .portal-content, .portal-login-wrap { background-color:#FDF6E7!important; color:#0A3D42; }
+.portal-content, .portal-shell .ant-layout-content { background:#FDF6E7!important; }
+#root :where(.ant-btn-primary,.portal-shell .ant-btn-primary,.public-landing .ant-btn-primary) {
+  color:#fff!important; background:#0B3B45!important; border-color:#0B3B45!important;
+}
+#root :where(.ant-btn-primary,.portal-shell .ant-btn-primary,.public-landing .ant-btn-primary):hover {
+  color:#fff!important; background:#1A7A82!important; border-color:#1A7A82!important;
+}
+#root :where(.ant-btn-primary.public-cta-primary,.public-landing .public-cta-primary) {
+  color:#fff!important; background:#94651E!important; border-color:#94651E!important;
+}
+#root :where(.ant-btn-primary.public-cta-primary,.public-landing .public-cta-primary):hover {
+  color:#fff!important; background:#7A5118!important; border-color:#7A5118!important;
+}
+#root :where(a,.ant-typography a,.public-landing a) { color:#1A7A82; }
+#root :where(a,.ant-typography a,.public-landing a):hover { color:#2A9AA3; }
+#root :where(.portal-shell,.portal-content,.local-cabinet,.public-landing) :focus-visible {
+  outline:3px solid #3DB8C0!important; outline-offset:3px!important;
+  box-shadow:0 0 0 3px rgba(61,184,192,.45)!important;
+}
+html[data-contrast="high"] :where(html,body,#root,.portal-shell,.portal-content,.portal-login-wrap,.public-landing) { color:#0A0A0A!important; background:#fff!important; }
+html[data-contrast="high"] #root :where(.ant-typography,.ant-card,.ant-card-head-title,.ant-form-item-label,.portal-muted,.public-landing p,.public-landing span,.public-landing small) { color:#0A0A0A!important; }
+html[data-contrast="high"] #root :where(.ant-card,.ant-input,.ant-select-selector,.ant-btn-default,.territory-point) { color:#0A0A0A!important; background:#fff!important; border:2px solid #0A0A0A!important; box-shadow:none!important; }
+html[data-contrast="high"] #root :where(a,.ant-typography a) { color:#00545A!important; text-decoration:underline; }
+html[data-contrast="high"] #root :where(.ant-btn-primary,.ant-btn-primary:hover) { color:#fff!important; background:#0B3B45!important; border:2px solid #0B3B45!important; }
+html[data-contrast="high"] #root :focus-visible { outline:3px solid #000!important; outline-offset:3px!important; box-shadow:0 0 0 2px #fff!important; }

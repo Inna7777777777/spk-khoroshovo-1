@@ -16,10 +16,10 @@ type NetworkStatus = 'ok' | 'seasonal' | 'warning' | 'pending';
 type WeatherData = {
   status?: 'available' | 'unavailable';
   fetchedAt?: string;
-  current: { temperatureC: number; windSpeedKmh: number; precipitationMm: number } | null;
-  daily?: Array<{date:string;minC:number;maxC:number;precipitationMm:number;snowfallCm:number;maxWindKmh:number;weatherCode?:number}>;
+  current: { temperatureC: number; windSpeedKmh: number; precipitationMm: number; snowfallCm?: number } | null;
+  daily?: Array<{date:string;minC:number;maxC:number;precipitationMm:number;rainMm?:number;snowfallCm:number;maxWindKmh:number;weatherCode?:number}>;
   sourceAvailable?: boolean;
-  flags?: { frost?: boolean; strongWind?: boolean; snowfall?: boolean; rain?: boolean };
+  flags?: { frost?: boolean; strongWind?: boolean; snowOrRain?: boolean; snowfall?: boolean; rain?: boolean };
 };
 type Announcement = { id?: string; title: string; body: string; publishedAt?: string; pinned?: boolean; kind?: 'payment-details'; intro?: string; paymentDetails?: Array<{label:string;value:string}>; paymentNote?: string; paymentPurposes?: string[]; paymentFooter?: string };
 const PAYMENT_ANNOUNCEMENT: Announcement = {"id":"payment-details","pinned":true,"kind":"payment-details","title":"Напоминание: реквизиты для оплаты взносов и электричества","intro":"Оплачивать взносы по членским и целевым взносам необходимо по следующим реквизитам:","body":"Оплачивать взносы по членским и целевым взносам необходимо по следующим реквизитам:","paymentDetails":[{"label":"ИНН","value":"7720352009"},{"label":"КПП","value":"772401001"},{"label":"ОГРН","value":"1167746829579"},{"label":"Р/с","value":"40703810663070000020"},{"label":"Банк","value":"Московский РФ АО «Россельхозбанк» г. Москва"},{"label":"К/с","value":"30101810045250000430"},{"label":"БИК","value":"044525430"}],"paymentNote":"Не забывайте указывать номер участка и назначение платежа. Назначение платежа может быть:","paymentPurposes":["Членские взносы","Целевой взнос","Электричество"],"paymentFooter":"Электричество оплачивается тоже на этот р/с, но только теми, кто не подписывал прямые договоры с Мосэнерго."};
@@ -130,6 +130,30 @@ async function fetchJson<T>(path: string, force: boolean, timeoutMs = 8000): Pro
   }
 }
 
+function mapWeatherPayload(value: unknown): WeatherData | null {
+  if (!value || typeof value !== 'object') return null;
+  const raw = value as Record<string, any>;
+  if (raw.status !== 'available' || !raw.current || typeof raw.current !== 'object') return null;
+  const current = raw.current as Record<string, unknown>;
+  const temperatureC = current.temperatureC;
+  const windSpeedKmh = current.windSpeedKmh;
+  const precipitationMm = current.precipitationMm;
+  if (![temperatureC, windSpeedKmh, precipitationMm].every(item => typeof item === 'number' && Number.isFinite(item))) return null;
+  const daily = Array.isArray(raw.daily) ? raw.daily.filter((day: any) => day && typeof day.date === 'string' &&
+    [day.minC, day.maxC, day.precipitationMm, day.snowfallCm, day.maxWindKmh].every((item: unknown) => typeof item === 'number' && Number.isFinite(item))) : [];
+  return {
+    status: 'available', fetchedAt: typeof raw.fetchedAt === 'string' ? raw.fetchedAt : undefined,
+    sourceAvailable: raw.sourceAvailable === true,
+    current: { temperatureC: temperatureC as number, windSpeedKmh: windSpeedKmh as number, precipitationMm: precipitationMm as number,
+      ...(typeof current.snowfallCm === 'number' ? { snowfallCm: current.snowfallCm } : {}) },
+    daily: daily.map((day: any) => ({ date: day.date, minC: day.minC, maxC: day.maxC, precipitationMm: day.precipitationMm,
+      ...(typeof day.rainMm === 'number' ? { rainMm: day.rainMm } : {}), snowfallCm: day.snowfallCm, maxWindKmh: day.maxWindKmh,
+      ...(typeof day.weatherCode === 'number' ? { weatherCode: day.weatherCode } : {}) })),
+    flags: raw.flags && typeof raw.flags === 'object' ? { frost: Boolean(raw.flags.frost), strongWind: Boolean(raw.flags.strongWind),
+      snowOrRain: Boolean(raw.flags.snowOrRain), snowfall: Boolean(raw.flags.snowfall), rain: Boolean(raw.flags.rain) } : undefined,
+  };
+}
+
 function normaliseMeetings(items: MeetingData[]): PublicMeeting[] {
   return items.map(item => {
     if (item.startsAt) {
@@ -228,7 +252,7 @@ async function fetchApiData(force: boolean): Promise<LoadedPublicData> {
         ...normaliseMeetings(Array.isArray(landing.meetings)?landing.meetings:[]),
         ...sectionItems('meetings',[]).map((m:any,i:number)=>({id:String(m.id??'import-'+i),title:String(m.title??'Собрание'),date:String(m.date??m.body??'Дата не указана')})),
       ],
-      weather:landing.weather??await fetchJson<WeatherData>(API_BASE_URL ? `${API_BASE_URL}/weather` : '/api/weather',force).catch(()=>null),
+      weather:mapWeatherPayload(landing.weather),
       weatherFallback:weatherFallbackData.message??'',
       updatedAt:new Date().toISOString(),
       plotStats:(landing as any).plotStats??null,
@@ -241,16 +265,17 @@ async function fetchApiData(force: boolean): Promise<LoadedPublicData> {
   const optional = async <T,>(path: string, fallback: T): Promise<T> => {
     try { return await request<T>(path); } catch { return fallback; }
   };
-  const [infrastructure, budgetMembership, budgetTarget, announcements, meetings, messengers, accessPoints, weather] = await Promise.all([
+  const [infrastructure, budgetMembership, budgetTarget, announcements, messengers, accessPoints] = await Promise.all([
     optional('/infrastructure', landing.infrastructure ?? []),
     optional('/budget-membership', landing.budgetMembership ?? []),
     optional('/budget-target', landing.budgetTarget ?? []),
     optional('/announcements', landing.announcements ?? []),
-    optional('/meetings', landing.meetings ?? []),
     optional('/messengers', landing.messengers ?? []),
     optional('/access-points', landing.accessPoints ?? []),
-    fetchJson<WeatherData>(API_BASE_URL ? `${API_BASE_URL}/weather` : '/api/weather',force).catch(()=>landing.weather??null),
   ]);
+  // Public meetings are included in GET /api/public/landing. Never call protected GET /api/meetings here.
+  const meetings = Array.isArray(landing.meetings) ? landing.meetings : [];
+  const weather = mapWeatherPayload(landing.weather);
 
   if (!landing.landing || !Array.isArray(infrastructure) || !Array.isArray(budgetMembership) ||
       !Array.isArray(budgetTarget) || !Array.isArray(announcements) || !Array.isArray(meetings) ||
