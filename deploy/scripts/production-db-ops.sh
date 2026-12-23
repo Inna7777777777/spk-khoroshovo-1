@@ -703,14 +703,13 @@ migration_inventory() {
     GROUP BY migration_name
     ORDER BY migration_name
   " > "$actual_file"
-  declare -A expected=() actual=() applied=()
+  declare -A expected=() applied=()
   local pending=() unknown=() incomplete=() checksum_mismatch=()
   while IFS= read -r migration; do
     [[ -n "$migration" ]] && expected["$migration"]=1
   done < "$expected_file"
   while IFS='|' read -r migration checksum variants status; do
     [[ -n "$migration" ]] || continue
-    actual["$migration"]=1
     if [[ -z "${expected[$migration]:-}" ]]; then
       unknown+=("$migration")
       continue
