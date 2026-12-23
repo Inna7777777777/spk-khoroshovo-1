@@ -22,6 +22,11 @@ function sanitizeLandingValue(value: unknown): unknown {
  if (obj(value)) return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, sanitizeLandingValue(item)]));
  return value;
 }
+const publicPhonePattern=/(?:\\+?7|8)[\\s().-]*\\d{3}[\\s().-]*\\d{3}[\\s().-]*\\d{2}[\\s().-]*\\d{2}/i;
+const stripPublicPhonePattern=/(?:\\+?7|8)[\\s().-]*\\d{3}[\\s().-]*\\d{3}[\\s().-]*\\d{2}[\\s().-]*\\d{2}/gi;
+const publicNamePattern=/(?<![А-ЯЁа-яё])[А-ЯЁ][а-яё]{2,}(?:\\s+[А-ЯЁ][а-яё]{2,}){1,2}(?![А-ЯЁа-яё])/u;
+const stripPublicNamePattern=/(?<![А-ЯЁа-яё])[А-ЯЁ][а-яё]{2,}(?:\\s+[А-ЯЁ][а-яё]{2,}){1,2}(?![А-ЯЁа-яё])/gu;
+const sanitizePublicText=(value:string)=>value.replace(stripPublicPhonePattern,'').replace(stripPublicNamePattern,'').trim();
 const rub=(v:unknown)=>v===null||(typeof v==='number'&&Number.isFinite(v)&&v>=0);const safeHttps=(v:unknown)=>{if(v===undefined||v===null)return true;if(typeof v!=='string')return false;try{const u=new URL(v);return u.protocol==='https:'&&!u.username&&!u.password;}catch{return false;}};
 function lines(v:unknown):boolean{return Array.isArray(v)&&v.length<=500&&v.every(x=>obj(x)&&typeof x.id==='string'&&typeof x.label==='string'&&!!x.label.trim()&&rub(x.planRub)&&rub(x.spentRub)&&(x.note===undefined||typeof x.note==='string'));}
 export function validateLandingSectionPayload(section:string,payload:unknown):Record<string,unknown>{
@@ -97,13 +102,37 @@ export function filterPublicBudgetSections(content:Record<string,unknown>):{
  const filterSection=(key:'membershipBudget'|'targetBudget')=>{
   const raw=obj(content[key])?content[key]:{};
   const rawPeriods=obj(raw.periods)?raw.periods:{};
-  const periods=Object.fromEntries(Object.entries(rawPeriods).map(([periodId,value])=>{
+  const periods=Object.fromEntries(Object.entries(rawPeriods).filter(([periodId])=>BUDGET_PERIOD_IDS.includes(periodId as (typeof BUDGET_PERIOD_IDS)[number])).map(([periodId,value])=>{
    const period:Record<string,unknown>=obj(value)?value:{};
-   const lines:unknown[]=approvedPeriods.has(periodId)&&Array.isArray(period.lines)?period.lines:[];
-   const published=lines.some((line:unknown)=>obj(line)&&typeof line.planRub==='number'&&Number.isFinite(line.planRub));
-   return [periodId,{...period,lines,published}];
+   const sourceLines:unknown[]=approvedPeriods.has(periodId)&&Array.isArray(period.lines)?period.lines:[];
+   const safeLines=sourceLines.filter(obj).map(line=>({
+    id:typeof line.id==='string'?line.id:'',
+    label:typeof line.label==='string'?sanitizePublicText(line.label):'',
+    planRub:rub(line.planRub)?line.planRub:null,
+    spentRub:rub(line.spentRub)?line.spentRub:null,
+    ...(typeof line.note==='string'&&line.note.trim()?{note:sanitizePublicText(line.note)}:{})
+   })).filter(line=>line.id&&line.label);
+   const published=safeLines.some(line=>typeof line.planRub==='number'&&Number.isFinite(line.planRub));
+   const planComplete=safeLines.length>0&&safeLines.every(line=>typeof line.planRub==='number'&&Number.isFinite(line.planRub));
+   const planTotal=planComplete?safeLines.reduce((sum,line)=>sum+(line.planRub as number),0):null;
+   const months=typeof period.months==='number'&&Number.isFinite(period.months)&&period.months>0?period.months:null;
+   const ownerPlots=typeof period.ownerPlots==='number'&&Number.isFinite(period.ownerPlots)&&period.ownerPlots>0?period.ownerPlots:null;
+   const yearTotalRub=planTotal===null?null:months===17?planTotal*12/17:planTotal;
+   return [periodId,{
+    periodId,
+    label:typeof period.label==='string'?sanitizePublicText(period.label):periodId,
+    ...(ownerPlots===null?{}:{ownerPlots}),
+    ...(months===null?{}:{months}),
+    lines:safeLines,
+    published,
+    yearTotalRub,
+    periodTotalRub:planTotal,
+    monthTotalRub:planTotal===null||months===null?null:planTotal/months,
+    perPlotYearRub:yearTotalRub===null||ownerPlots===null?null:yearTotalRub/ownerPlots,
+    perPlotPeriodRub:planTotal===null||ownerPlots===null?null:planTotal/ownerPlots
+   }];
   })) as Record<string,PublicBudgetPeriod>;
-  return {...raw,lines:[],periods} as PublicBudgetSection;
+  return {lines:[],periods} as PublicBudgetSection;
  };
  const membershipBudget=filterSection('membershipBudget');
  const targetBudget=filterSection('targetBudget');
