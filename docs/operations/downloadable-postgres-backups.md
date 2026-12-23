@@ -1,6 +1,6 @@
 # Downloadable encrypted PostgreSQL backup
 
-The \`backup_download\` operation in \`.github/workflows/production-db-ops.yml\` creates a PostgreSQL custom-format dump on the VPS, encrypts it with age, and publishes only encrypted files as a GitHub Actions artifact.
+The \`backup_download\` operation in \`.github/workflows/production-db-ops.yml\` creates a PostgreSQL custom-format dump on the VPS, encrypts it with age, verifies it by restoring into an isolated PostgreSQL container, and only then publishes encrypted files as a GitHub Actions artifact. It does not require S3.
 
 ## One-time setup
 
