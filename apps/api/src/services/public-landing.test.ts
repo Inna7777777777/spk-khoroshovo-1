@@ -95,9 +95,18 @@ test('only protocol-approved budget periods are exposed publicly',()=>{
 test('public landing payload never exposes gate camera stream settings',()=>{
  const sanitized=sanitizePublicLandingContent({
   gateCameras:{items:[{id:'central',url:'https://camera.example.test/live.m3u8'}]},
+  financialNotes:{note:'internal finance note'},
+  revisionNotes:{items:[{title:'internal review',body:'not public'}]},
+  radioSettings:{playlistUrl:'https://music.yandex.ru/users/private/playlist/1'},
+  agendaProjects:{items:[{title:'draft',body:'internal'}]},
   budgetApproval:{approved:false,protocolDate:null,protocolNumber:'',periodIds:[]},
   membershipBudget:{periods:{}},
   targetBudget:{periods:{}},
  });
  assert.equal('gateCameras' in sanitized.content,false);
+ assert.equal('financialNotes' in sanitized.content,false);
+ assert.equal('revisionNotes' in sanitized.content,false);
+ assert.equal('radioSettings' in sanitized.content,false);
+ assert.equal('agendaProjects' in sanitized.content,false);
+ assert.equal('budgetApproval' in sanitized.content,false);
 });
