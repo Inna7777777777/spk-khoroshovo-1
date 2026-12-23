@@ -1,7 +1,7 @@
-import test from 'node:test';import assert from 'node:assert/strict';import {canEditLandingSection,validateLandingSectionPayload,savePublicLandingSection} from './public-landing.js';
+import test from 'node:test';import assert from 'node:assert/strict';import {canEditLandingSection,validateLandingSectionPayload,savePublicLandingSection,filterPublicBudgetSections} from './public-landing.js';
 test('role matrix',()=>{assert.equal(canEditLandingSection('ADMIN','revisionNotes'),true);assert.equal(canEditLandingSection('CHAIRMAN','infrastructure'),true);assert.equal(canEditLandingSection('CHAIRMAN','financialNotes'),false);assert.equal(canEditLandingSection('BOARD','agendaProjects'),false);assert.equal(canEditLandingSection('BOARD','budgetApproval'),false);assert.equal(canEditLandingSection('ACCOUNTANT','membershipBudget'),true);assert.equal(canEditLandingSection('ACCOUNTANT','budgetApproval'),false);assert.equal(canEditLandingSection('ACCOUNTANT','financialNotes'),false);assert.equal(canEditLandingSection('AUDITOR','revisionNotes'),true);assert.equal(canEditLandingSection('GARDENER_MEMBER','announcements'),false);});
 test('budget values validation',()=>{assert.doesNotThrow(()=>validateLandingSectionPayload('membershipBudget',{lines:[{id:'x',label:'Дороги',planRub:2,spentRub:null}]}));assert.throws(()=>validateLandingSectionPayload('targetBudget',{lines:[{id:'x',label:'Дороги',planRub:-1,spentRub:null}]}),/INVALID_BUDGET_LINES/);});
-test('approved budget requires protocol',()=>{assert.throws(()=>validateLandingSectionPayload('budgetApproval',{approved:true}),/ASSEMBLY_PROTOCOL_REQUIRED/);assert.equal(validateLandingSectionPayload('budgetApproval',{approved:true,protocolDate:'2026-12-15',protocolNumber:'12'}).approved,true);});
+test('approved budget requires protocol and an explicit approved-period list',()=>{assert.throws(()=>validateLandingSectionPayload('budgetApproval',{approved:true}),/ASSEMBLY_PROTOCOL_REQUIRED/);assert.throws(()=>validateLandingSectionPayload('budgetApproval',{approved:true,protocolDate:'2026-12-15',protocolNumber:'12'}),/BUDGET_APPROVED_PERIODS_REQUIRED/);assert.equal(validateLandingSectionPayload('budgetApproval',{approved:true,protocolDate:'2026-12-15',protocolNumber:'12',periodIds:['2025-2026']}).approved,true);assert.throws(()=>validateLandingSectionPayload('budgetApproval',{approved:true,protocolDate:'2026-12-15',protocolNumber:'12',periodIds:['draft'] }),/BUDGET_APPROVED_PERIODS_REQUIRED/);});
 test('six access points required',()=>assert.throws(()=>validateLandingSectionPayload('accessPoints',{items:[]}),/INVALID_ACCESS_POINTS/));
 
 test('chairman and board cannot change accountant-only spentRub values',async()=>{
@@ -58,4 +58,36 @@ test('saving a landing section writes the section and audit row in one transacti
  const result=await savePublicLandingSection(fake,{actorId:'admin-1',role:'ADMIN',section:'financialNotes',content:{note:'after'},ip:'127.0.0.1'});
  assert.equal(result.section,'financialNotes');
  assert.deepEqual(calls,['transaction:start','section:read','section:upsert','audit:insert','transaction:commit']);
+});
+
+test('unapproved budget amounts are removed from the public payload',()=>{
+ const filtered=filterPublicBudgetSections({
+  budgetApproval:{approved:false,protocolDate:null,protocolNumber:'',periodIds:[]},
+  membershipBudget:{periods:{'2025-2026':{periodId:'2025-2026',lines:[{id:'road',label:'Дороги',planRub:100,spentRub:null}],published:true}}},
+  targetBudget:{periods:{'2025-2026':{periodId:'2025-2026',lines:[{id:'gate',label:'Ворота',planRub:50,spentRub:null}],published:true}}},
+ });
+ assert.deepEqual(filtered.membershipBudget.periods['2025-2026'].lines,[]);
+ assert.equal(filtered.membershipBudget.periods['2025-2026'].published,false);
+ assert.equal(filtered.budgetTotals.membership['2025-2026'].planRub,null);
+ assert.equal(filtered.published,false);
+});
+
+test('only protocol-approved budget periods are exposed publicly',()=>{
+ const filtered=filterPublicBudgetSections({
+  budgetApproval:{approved:true,protocolDate:'2026-12-15',protocolNumber:'12',periodIds:['2025-2026']},
+  membershipBudget:{periods:{
+   '2025-2026':{periodId:'2025-2026',lines:[{id:'road',label:'Дороги',planRub:100,spentRub:null}]},
+   '2026-2027':{periodId:'2026-2027',lines:[{id:'gate',label:'Ворота',planRub:200,spentRub:null}]},
+  }},
+  targetBudget:{periods:{
+   '2025-2026':{periodId:'2025-2026',lines:[{id:'lights',label:'Освещение',planRub:40,spentRub:null}]},
+   '2026-2027':{periodId:'2026-2027',lines:[{id:'road',label:'Дороги',planRub:60,spentRub:null}]},
+  }},
+ });
+ assert.equal(filtered.membershipBudget.periods['2025-2026'].published,true);
+ assert.equal(filtered.membershipBudget.periods['2026-2027'].published,false);
+ assert.deepEqual(filtered.membershipBudget.periods['2026-2027'].lines,[]);
+ assert.equal(filtered.targetBudget.periods['2025-2026'].published,true);
+ assert.equal(filtered.targetBudget.periods['2026-2027'].published,false);
+ assert.equal(filtered.published,true);
 });
