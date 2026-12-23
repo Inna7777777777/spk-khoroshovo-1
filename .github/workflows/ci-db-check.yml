@@ -82,7 +82,14 @@ jobs:
           sudo apt-get install --yes postgresql-client
 
       - name: Verify repository migration inventory and checksums against isolated PostgreSQL
-        run: bash deploy/scripts/production-db-ops.sh migration_inventory
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          env_file="$(mktemp)"
+          trap 'rm -f "$env_file"' EXIT
+          printf 'DATABASE_URL=%s\\n' "$DATABASE_URL" > "$env_file"
+          chmod 600 "$env_file"
+          PROD_DB_ENV_FILE="$env_file" bash deploy/scripts/production-db-ops.sh migration_inventory
 
       - name: Verify audit log UPDATE, DELETE and TRUNCATE guards
         shell: bash
