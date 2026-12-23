@@ -1,3 +1,19 @@
+export const BOARD_RESTRICTED_DOCUMENT_CATEGORIES = ['APPLICATION'] as const;
+
+/**
+ * The Board's charter duties include accounting for cooperative property and funds,
+ * maintaining the archive, bookkeeping and reporting (Ustav 10.13-10.14).
+ * Therefore document visibility flags cannot hide cooperative records from a Board member.
+ * Individual applications remain private unless shared with the Board or owned by the caller.
+ */
+export function boardDocumentAccessWhere(userId: string, roles: readonly string[]): Record<string, unknown> {
+  return { OR: [
+    { category: { notIn: [...BOARD_RESTRICTED_DOCUMENT_CATEGORIES] } },
+    { category: { in: [...BOARD_RESTRICTED_DOCUMENT_CATEGORIES] }, visibleRoles: { hasSome: [...roles] } },
+    { category: { in: [...BOARD_RESTRICTED_DOCUMENT_CATEGORIES] }, ownerUserId: userId, workflowStatus: { in: ['APPROVED', 'SIGNED', 'ARCHIVED', 'DRAFT', 'IN_REVIEW'] } },
+  ] };
+}
+
 export const ACCOUNTANT_DOCUMENT_CATEGORIES = [
   'RECEIPT',
   'RECONCILIATION',
