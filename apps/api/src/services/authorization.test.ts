@@ -3,9 +3,17 @@ import { describe, it } from 'node:test';
 import { hasPermission, PERMISSIONS, ROLE_PERMISSIONS } from '@spk/permissions';
 
 describe('cooperative role permission boundaries', () => {
-  it('keeps the technical ADMIN as the only all-permissions role', () => {
-    assert.equal(ROLE_PERMISSIONS.ADMIN.length, PERMISSIONS.length);
-    for (const permission of PERMISSIONS) assert.equal(hasPermission(['ADMIN'], permission), true);
+  it('keeps ADMIN technical: all-cabinet read and platform controls without legal or financial execution', () => {
+    for (const permission of ['cabinet:admin', 'cabinet:chairman', 'cabinet:board', 'cabinet:accountant', 'cabinet:auditor',
+      'users:manage', 'roles:assign', 'integrations:manage', 'audit:read', 'plots:read_all', 'membership:read_all',
+      'meters:read_all', 'billing:read_all', 'contracts:read_all', 'meetings:read', 'docs:read', 'docs:write'] as const) {
+      assert.equal(hasPermission(['ADMIN'], permission), true, permission);
+    }
+    for (const permission of ['plots:write', 'plots:verify_legal_status', 'membership:manage', 'billing:write', 'billing:penalties',
+      'payments:confirm_manual', 'receipts:fiscalize', 'meetings:manage', 'meetings:vote', 'protocols:write', 'claims:manage',
+      'revision:read_sources', 'revision:upload_act', 'budget:write_actuals', 'export:1c', 'export:kontur_tax', 'export:ledgers_xlsx'] as const) {
+      assert.equal(hasPermission(['ADMIN'], permission), false, permission);
+    }
     for (const role of ['CHAIRMAN', 'BOARD', 'ACCOUNTANT', 'AUDITOR', 'GARDENER_MEMBER', 'USER_NON_MEMBER'] as const) {
       assert.equal(hasPermission([role], 'users:manage'), false, role);
       assert.equal(hasPermission([role], 'roles:assign'), false, role);
