@@ -128,7 +128,6 @@ jobs:
           VPS_USER: ${{ secrets.VPS_USER }}
           VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
           VPS_KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
-          BACKUP_KEY_EXPORT_PASSPHRASE: ${{ secrets.BACKUP_KEY_EXPORT_PASSPHRASE }}
         run: |
           set -euo pipefail
           for name in VPS_HOST VPS_USER VPS_SSH_KEY VPS_KNOWN_HOSTS; do
@@ -390,6 +389,8 @@ jobs:
     if: ${{ github.event_name == 'workflow_dispatch' && inputs.operation == 'backup_download' }}
     runs-on: ubuntu-latest
     environment: vps
+    env:
+      BACKUP_KEY_EXPORT_PASSPHRASE: ${{ secrets.BACKUP_KEY_EXPORT_PASSPHRASE }}
     timeout-minutes: 45
     steps:
       - name: Check required VPS SSH configuration
@@ -399,7 +400,7 @@ jobs:
           VPS_USER: ${{ secrets.VPS_USER }}
           VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
           VPS_KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
-            run: |
+        run: |
           set -euo pipefail
           for name in VPS_HOST VPS_USER VPS_SSH_KEY VPS_KNOWN_HOSTS BACKUP_KEY_EXPORT_PASSPHRASE; do
             test -n "${!name:-}" || { echo "Required Environment vps setting is missing: $name"; exit 1; }
