@@ -68,7 +68,7 @@ test('public contacts retain the official cooperative email when no rows are con
 test('unapproved budget amounts are removed from the public payload',()=>{
  const filtered=filterPublicBudgetSections({
   budgetApproval:{approved:false,protocolDate:null,protocolNumber:'',periodIds:[]},
-  membershipBudget:{periods:{'2025-2026':{periodId:'2025-2026',lines:[{id:'road',label:'Дороги',planRub:100,spentRub:null}],published:true}}},
+  membershipBudget:{totalPlanRub:999,internalNote:'do not expose',periods:{'2025-2026':{periodId:'2025-2026',label:'2025–2026 гг.',ownerPlots:267,months:12,yearTotalRub:1200,periodTotalRub:1200,monthTotalRub:100,perPlotPeriodRub:4.49,privateNote:'private',lines:[{id:'road',label:'Дороги',planRub:100,spentRub:null,privatePlotNumber:'123'}],published:true}}},
   targetBudget:{periods:{'2025-2026':{periodId:'2025-2026',lines:[{id:'gate',label:'Ворота',planRub:50,spentRub:null}],published:true}}},
  });
  assert.deepEqual(filtered.membershipBudget.periods['2025-2026']!.lines,[]);
