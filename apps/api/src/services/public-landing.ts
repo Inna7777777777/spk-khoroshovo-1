@@ -130,7 +130,7 @@ export function sanitizePublicLandingContent(content:Record<string,unknown>){
  const rawHelpers=obj(content.localHelpers)?content.localHelpers:{};
  const phonePattern=/(?:\+?7|8)[\s().-]*\d{3}[\s().-]*\d{3}[\s().-]*\d{2}[\s().-]*\d{2}/i;
  const stripPhonePattern=/(?:\+?7|8)[\s().-]*\d{3}[\s().-]*\d{3}[\s().-]*\d{2}[\s().-]*\d{2}/gi;
- const possibleNamePattern=/\b[А-ЯЁ][а-яё]{2,}(?:\s+[А-ЯЁ][а-яё]{2,}){1,2}\b/;
+ const possibleNamePattern=/(?<![А-ЯЁа-яё])[А-ЯЁ][а-яё]{2,}(?:\s+[А-ЯЁ][а-яё]{2,}){1,2}(?![А-ЯЁа-яё])/u;
  const helperItems=Array.isArray(rawHelpers.items)?rawHelpers.items.filter(obj).map((item,index)=>({
   ...item,
   id:`helper-${index+1}`,
