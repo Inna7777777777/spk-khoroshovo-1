@@ -683,32 +683,42 @@ compare_counts() {
 }
 
 migration_inventory() {
-  local migrations_dir expected_file actual_file migration status
+  local migrations_dir expected_file actual_file migration checksum variants status local_checksum
   migrations_dir="${PROD_DB_MIGRATIONS_DIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../../packages/db/prisma/migrations" && pwd)}"
   [[ -d "$migrations_dir" ]] || { echo "MIGRATION_INVENTORY_FAILED reason=repository_migrations_directory_missing" >&2; return 1; }
   expected_file="$WORK_DIR/expected-migrations.txt"
   actual_file="$WORK_DIR/actual-migrations.txt"
-  find "$migrations_dir" -mindepth 1 -maxdepth 1 -type d -printf '%f\n' | LC_ALL=C sort > "$expected_file"
+  find "$migrations_dir" -mindepth 1 -maxdepth 1 -type d -printf '%f\\n' | LC_ALL=C sort > "$expected_file"
   [[ -s "$expected_file" ]] || { echo "MIGRATION_INVENTORY_FAILED reason=empty_repository_migration_inventory" >&2; return 1; }
   psql_safe -At -F '|' -c "
     SELECT migration_name,
+      MIN(checksum),
+      COUNT(DISTINCT checksum),
       CASE
         WHEN bool_or(finished_at IS NOT NULL AND rolled_back_at IS NULL) THEN 'APPLIED'
         WHEN bool_or(rolled_back_at IS NOT NULL) THEN 'ROLLED_BACK'
         ELSE 'INCOMPLETE'
       END
-    FROM public.\"_prisma_migrations\"
+    FROM public.\\\"_prisma_migrations\\\"
     GROUP BY migration_name
     ORDER BY migration_name
   " > "$actual_file"
   declare -A expected=() actual=() applied=()
-  local pending=() unknown=() incomplete=()
+  local pending=() unknown=() incomplete=() checksum_mismatch=()
   while IFS= read -r migration; do
     [[ -n "$migration" ]] && expected["$migration"]=1
   done < "$expected_file"
-  while IFS='|' read -r migration status; do
+  while IFS='|' read -r migration checksum variants status; do
     [[ -n "$migration" ]] || continue
     actual["$migration"]=1
+    if [[ -z "${expected[$migration]:-}" ]]; then
+      unknown+=("$migration")
+      continue
+    fi
+    local_checksum="$(sha256sum "$migrations_dir/$migration/migration.sql" | awk '{print $1}')"
+    if [[ "$variants" != "1" || "$checksum" != "$local_checksum" ]]; then
+      checksum_mismatch+=("$migration")
+    fi
     case "$status" in
       APPLIED) applied["$migration"]=1 ;;
       ROLLED_BACK) ;;
@@ -719,16 +729,13 @@ migration_inventory() {
   for migration in "${!expected[@]}"; do
     [[ -n "${applied[$migration]:-}" ]] || pending+=("$migration")
   done
-  for migration in "${!actual[@]}"; do
-    [[ -n "${expected[$migration]:-}" ]] || unknown+=("$migration")
-  done
-  if (( ${#unknown[@]} > 0 || ${#incomplete[@]} > 0 )); then
-    printf 'MIGRATION_INVENTORY_FAILED unknown=%s incomplete=%s\n' "${unknown[*]:-none}" "${incomplete[*]:-none}" >&2
+  if (( ${#unknown[@]} > 0 || ${#incomplete[@]} > 0 || ${#checksum_mismatch[@]} > 0 )); then
+    printf 'MIGRATION_INVENTORY_FAILED unknown=%s incomplete=%s checksum_mismatch=%s\\n' "${unknown[*]:-none}" "${incomplete[*]:-none}" "${checksum_mismatch[*]:-none}" >&2
     return 1
   fi
-  printf 'MIGRATION_INVENTORY_OK applied=%s pending=%s\n' "${#applied[@]}" "${#pending[@]}"
+  printf 'MIGRATION_INVENTORY_OK applied=%s pending=%s\\n' "${#applied[@]}" "${#pending[@]}"
   if (( ${#pending[@]} > 0 )); then
-    printf 'MIGRATION_PENDING: %s\n' "${pending[*]}"
+    printf 'MIGRATION_PENDING: %s\\n' "${pending[*]}"
   else
     echo "MIGRATION_PENDING: none"
   fi
