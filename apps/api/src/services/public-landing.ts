@@ -146,7 +146,11 @@ export function sanitizePublicLandingContent(content:Record<string,unknown>){
   if(!role)return [];
   return [{id,role,...(item.email==='spk.horoshovo-1@yandex.ru'?{email:item.email}:{})}];
  }):[];
- sanitized.contacts={items:contactItems.length?contactItems:[{id:'chair',role:'Председатель правления',email:'spk.horoshovo-1@yandex.ru'}]};
+ const officialChair={id:'chair',role:'Председатель правления',email:'spk.horoshovo-1@yandex.ru'};
+ const officialChairIndex=contactItems.findIndex(item=>item.id==='chair');
+ if(officialChairIndex>=0)contactItems[officialChairIndex]=officialChair;
+ else contactItems.unshift(officialChair);
+ sanitized.contacts={items:contactItems};
  if(obj(content.accountingSummary)&&Array.isArray(accountingSummary.rows))sanitized.accountingSummaryGirBo=accountingSummary.rows;
  else if(Array.isArray(content.accountingSummaryGirBo))sanitized.accountingSummaryGirBo=content.accountingSummaryGirBo;
  const rawAccountingNote=typeof financialNotes.note==='string'?financialNotes.note:typeof content.accountingNote==='string'?content.accountingNote:null;
