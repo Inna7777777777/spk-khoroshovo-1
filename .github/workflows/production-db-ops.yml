@@ -312,12 +312,19 @@ jobs:
             echo "AGE_INIT_SOURCE=private_identity_file"
           elif [[ -n "$identity" ]]; then
             # Recover the recipient from a valid private identity already in .env.backup.
-            printf '%s\\n' "$identity" > "$identity_file"
+            existing_recipient="$recipient"
+            printf '%s\n' "$identity" > "$identity_file"
             chmod 600 "$identity_file"
-            recipient="$(age-keygen -y "$identity_file" 2>/dev/null)" || {
+            derived_recipient="$(age-keygen -y "$identity_file" 2>/dev/null)" || {
               rm -f "$identity_file"
               echo "AGE_INIT_FAILED reason=env_private_identity_invalid"; exit 1;
             }
+            if [[ -n "$existing_recipient" && "$existing_recipient" != "$derived_recipient" ]]; then
+              rm -f "$identity_file"
+              echo "AGE_INIT_FAILED reason=env_identity_recipient_mismatch; refusing_to_replace_key" >&2
+              exit 1
+            fi
+            recipient="$derived_recipient"
             echo "AGE_INIT_SOURCE=private_env_identity"
           else
             # Do not invent a new identity if an existing recipient has no matching key.
@@ -456,9 +463,9 @@ jobs:
         run: |
           set -euo pipefail
           install -d -m 700 "$HOME/.ssh"
-          printf '%s\\n' "$VPS_SSH_KEY" > "$HOME/.ssh/id_ed25519"
+          printf '%s\n' "$VPS_SSH_KEY" > "$HOME/.ssh/id_ed25519"
           chmod 600 "$HOME/.ssh/id_ed25519"
-          printf '%s\\n' "$VPS_KNOWN_HOSTS" > "$HOME/.ssh/known_hosts"
+          printf '%s\n' "$VPS_KNOWN_HOSTS" > "$HOME/.ssh/known_hosts"
           chmod 600 "$HOME/.ssh/known_hosts"
 
       - name: Check out exact operation script revision
