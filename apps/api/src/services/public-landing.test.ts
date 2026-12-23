@@ -99,7 +99,7 @@ test('public landing payload never exposes gate camera stream settings',()=>{
   accountingSummary:{rows:[{year:2025,receivedRub:100,spentRub:80,cashEndRub:20}]},
   contacts:{items:[{id:'chair',role:'Иванов Иван Иванович',phone:'+7 900 000-00-00',email:'spk.horoshovo-1@yandex.ru'},{id:'board',role:'Петров Пётр',phone:'8 999 111-22-33',email:'personal@example.test'}]},
   localHelpers:{items:[{id:'snow',role:'Иванов Иван Иванович',contact:'+7 900 000-00-00',note:'Телефон Петрова: 8 999 111-22-33'}]},
-  messengerLinks:{items:[{id:'telegram',label:'Telegram',url:'https://t.me/retired'},{id:'max',label:'MAX',url:'https://max.ru/cooperative'}]},
+  messengerLinks:{items:[{id:'telegram',label:'Telegram',url:'https://t.me/SPK_Khoroshovo_1'},{id:'telegram-bot',label:'Telegram bot',url:'https://t.me/SPK_Khoroshovo_1_bot'},{id:'max',label:'MAX',url:'https://max.ru/cooperative'}]},
   revisionNotes:{items:[{title:'internal review',body:'not public'}]},
   radioSettings:{playlistUrl:'https://music.yandex.ru/users/private/playlist/1'},
   agendaProjects:{items:[{title:'draft',body:'internal'}]},
