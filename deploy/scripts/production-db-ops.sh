@@ -682,6 +682,58 @@ compare_counts() {
   echo "DATA_COUNT_GUARD_OK existing_tables_preserved=$(wc -l < "$before" | tr -d ' ')"
 }
 
+migration_inventory() {
+  local migrations_dir expected_file actual_file migration status
+  migrations_dir="${PROD_DB_MIGRATIONS_DIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../../packages/db/prisma/migrations" && pwd)}"
+  [[ -d "$migrations_dir" ]] || { echo "MIGRATION_INVENTORY_FAILED reason=repository_migrations_directory_missing" >&2; return 1; }
+  expected_file="$WORK_DIR/expected-migrations.txt"
+  actual_file="$WORK_DIR/actual-migrations.txt"
+  find "$migrations_dir" -mindepth 1 -maxdepth 1 -type d -printf '%f\\n' | LC_ALL=C sort > "$expected_file"
+  [[ -s "$expected_file" ]] || { echo "MIGRATION_INVENTORY_FAILED reason=empty_repository_migration_inventory" >&2; return 1; }
+  psql_safe -At -F '|' -c "
+    SELECT migration_name,
+      CASE
+        WHEN bool_or(finished_at IS NOT NULL AND rolled_back_at IS NULL) THEN 'APPLIED'
+        WHEN bool_or(rolled_back_at IS NOT NULL) THEN 'ROLLED_BACK'
+        ELSE 'INCOMPLETE'
+      END
+    FROM public.\"_prisma_migrations\"
+    GROUP BY migration_name
+    ORDER BY migration_name
+  " > "$actual_file"
+  declare -A expected=() actual=() applied=()
+  local pending=() unknown=() incomplete=()
+  while IFS= read -r migration; do
+    [[ -n "$migration" ]] && expected["$migration"]=1
+  done < "$expected_file"
+  while IFS='|' read -r migration status; do
+    [[ -n "$migration" ]] || continue
+    actual["$migration"]=1
+    case "$status" in
+      APPLIED) applied["$migration"]=1 ;;
+      ROLLED_BACK) ;;
+      INCOMPLETE) incomplete+=("$migration") ;;
+      *) incomplete+=("$migration:unknown_status") ;;
+    esac
+  done < "$actual_file"
+  for migration in "${!expected[@]}"; do
+    [[ -n "${applied[$migration]:-}" ]] || pending+=("$migration")
+  done
+  for migration in "${!actual[@]}"; do
+    [[ -n "${expected[$migration]:-}" ]] || unknown+=("$migration")
+  done
+  if (("${#unknown[@]}" > 0 || "${#incomplete[@]}" > 0)); then
+    printf 'MIGRATION_INVENTORY_FAILED unknown=%s incomplete=%s\\n' "${unknown[*]:-none}" "${incomplete[*]:-none}" >&2
+    return 1
+  fi
+  printf 'MIGRATION_INVENTORY_OK applied=%s pending=%s\\n' "${#applied[@]}" "${#pending[@]}"
+  if (("${#pending[@]}" > 0)); then
+    printf 'MIGRATION_PENDING: %s\\n' "${pending[*]}"
+  else
+    echo "MIGRATION_PENDING: none"
+  fi
+}
+
 case "$MODE" in
   audit) audit ;;
   backup_export) audit; backup_export ;;
@@ -692,6 +744,7 @@ case "$MODE" in
     restore_check
     ;;
   snapshot) audit; snapshot_counts "$WORK_DIR/counts-before.txt"; echo "ROW_COUNT_SNAPSHOT_OK tables=$(wc -l < "$WORK_DIR/counts-before.txt" | tr -d ' ')" ;;
+  migration_inventory) migration_inventory ;;
   backup)
     audit
     backup
@@ -708,5 +761,5 @@ case "$MODE" in
     fi
     ;;
   compare) compare_counts ;;
-  *) echo "Usage: $0 {audit|snapshot|backup_export|backup_export_and_restore_test|backup|restore_test|compare}" >&2; exit 2 ;;
+  *) echo "Usage: $0 {audit|snapshot|migration_inventory|backup_export|backup_export_and_restore_test|backup|restore_test|compare}" >&2; exit 2 ;;
 esac
