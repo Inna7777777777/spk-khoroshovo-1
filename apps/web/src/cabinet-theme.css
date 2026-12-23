@@ -123,7 +123,7 @@ body,
 .portal-shell .ant-tag-success,
 .portal-shell .ant-badge-status-success .ant-badge-status-dot {
   color: var(--spk-cabinet-teal) !important;
-  background: #E4F2EF !important;
+  background: #E5F2F2 !important;
   border-color: var(--spk-cabinet-teal) !important;
 }
 .portal-shell :where(input, textarea, .ant-select-selector, .ant-picker, .ant-input-number) {
@@ -154,6 +154,20 @@ body,
 .ant-drawer .ant-drawer-body {
   color: var(--spk-cabinet-ink);
 }
+.ant-popover .ant-popover-inner,
+.ant-dropdown .ant-dropdown-menu,
+.ant-select-dropdown,
+.ant-picker-dropdown {
+  color: var(--spk-cabinet-ink);
+  background: #FFFDF7 !important;
+  border: 1px solid var(--spk-cabinet-line);
+}
+.ant-popover .ant-popover-inner-content,
+.ant-dropdown .ant-dropdown-menu-item,
+.ant-select-item,
+.ant-picker-cell {
+  color: var(--spk-cabinet-ink);
+}
 html[data-contrast="high"] .portal-shell,
 html[data-contrast="high"] .portal-shell .ant-layout,
 html[data-contrast="high"] .portal-content,
@@ -164,7 +178,11 @@ html[data-contrast="high"] .portal-shell .ant-table-container,
 html[data-contrast="high"] .portal-shell .ant-list,
 html[data-contrast="high"] .portal-shell .ant-collapse,
 html[data-contrast="high"] .ant-modal-root .ant-modal-content,
-html[data-contrast="high"] .ant-drawer .ant-drawer-content {
+html[data-contrast="high"] .ant-drawer .ant-drawer-content,
+html[data-contrast="high"] .ant-popover .ant-popover-inner,
+html[data-contrast="high"] .ant-dropdown .ant-dropdown-menu,
+html[data-contrast="high"] .ant-select-dropdown,
+html[data-contrast="high"] .ant-picker-dropdown {
   color: #000 !important;
   background: #fff !important;
   border: 2px solid #000 !important;
@@ -177,7 +195,11 @@ html[data-contrast="high"] .portal-shell :where(
   .ant-typography-secondary, .portal-muted
 ),
 html[data-contrast="high"] .ant-modal-root :where(.ant-modal-title, .ant-modal-body, .ant-typography),
-html[data-contrast="high"] .ant-drawer :where(.ant-drawer-title, .ant-drawer-body, .ant-typography) {
+html[data-contrast="high"] .ant-drawer :where(.ant-drawer-title, .ant-drawer-body, .ant-typography),
+html[data-contrast="high"] .ant-popover :where(.ant-popover-inner-content),
+html[data-contrast="high"] .ant-dropdown .ant-dropdown-menu-item,
+html[data-contrast="high"] .ant-select-item,
+html[data-contrast="high"] .ant-picker-cell {
   color: #000 !important;
 }
 html[data-contrast="high"] .portal-shell :where(
