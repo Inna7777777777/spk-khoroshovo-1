@@ -6048,3 +6048,95 @@ html[data-contrast="high"] #root :where(.ant-card,.ant-input,.ant-select-selecto
 html[data-contrast="high"] #root :where(a,.ant-typography a) { color:#00545A!important; text-decoration:underline; }
 html[data-contrast="high"] #root :where(.ant-btn-primary,.ant-btn-primary:hover) { color:#fff!important; background:#0B3B45!important; border:2px solid #0B3B45!important; }
 html[data-contrast="high"] #root :focus-visible { outline:3px solid #000!important; outline-offset:3px!important; box-shadow:0 0 0 2px #fff!important; }
+
+
+/* Final brand harmonisation — SPK Khoroshovo-1: premium turquoise + ochre. */
+:root {
+  --spk-turquoise-950:#0A3D42;
+  --spk-turquoise-900:#0E4A52;
+  --spk-turquoise-800:#136068;
+  --spk-turquoise-700:#1A7A82;
+  --spk-turquoise-600:#2A9AA3;
+  --spk-turquoise-500:#3DB8C0;
+  --spk-turquoise-400:#6BCFD4;
+  --spk-turquoise-200:#B8EBEE;
+  --spk-turquoise-100:#E6F7F8;
+  --spk-turquoise-50:#F3FBFC;
+  --spk-ochre-900:#5C3B0E;
+  --spk-ochre-800:#7A4F14;
+  --spk-ochre-700:#9A6B1F;
+  --spk-ochre-600:#B8832A;
+  --spk-ochre-500:#D4A03C;
+  --spk-ochre-400:#E0B85C;
+  --spk-ochre-200:#F5E6C8;
+  --spk-ochre-100:#FBF3E4;
+  --spk-ink:#0A3D42;
+  --spk-ink-muted:#3D6B70;
+  --spk-card:#FFFFFF;
+  --color-paper:#F3FBFC;
+  --color-surface:#FFFFFF;
+  --color-ink:#0A3D42;
+  --color-muted:#3D6B70;
+  --color-line:#B8EBEE;
+  --color-clay:#9A6B1F;
+  --shadow-card:0 12px 34px -18px rgba(10,61,66,.24);
+  --shadow-hover:0 18px 42px -18px rgba(184,131,42,.28);
+}
+html, body { color:#0A3D42; background:#F3FBFC; }
+a { color:#1A7A82; text-underline-offset:3px; }
+a:hover { color:#2A9AA3; }
+.portal-shell { color:#0A3D42; background:#F3FBFC; }
+.portal-shell .ant-layout,
+.portal-shell .ant-layout-content,
+.portal-content { background:#F3FBFC !important; }
+.portal-shell .ant-layout-sider,
+.portal-shell .ant-menu-dark,
+.portal-shell .ant-menu-dark > .ant-menu { background:#0E4A52 !important; }
+.portal-shell .ant-menu-dark .ant-menu-item-selected,
+.portal-shell .ant-menu-dark .ant-submenu-title-selected { background:#1A7A82 !important; }
+.portal-shell .portal-header,
+.portal-shell .ant-layout-header { background:#FFFFFF !important; border-bottom:1px solid #B8EBEE; }
+.portal-shell .ant-card,
+.public-landing .ant-card { border:1px solid rgba(184,235,238,.85); border-radius:18px; box-shadow:0 12px 34px -22px rgba(10,61,66,.25); }
+.portal-shell .ant-card-head,
+.public-landing .ant-card-head { border-bottom-color:#E6F7F8; }
+.portal-shell .ant-table-wrapper,
+.portal-shell .ant-table { border-radius:14px; overflow:hidden; }
+.portal-shell .ant-table-thead > tr > th { color:#0A3D42 !important; background:#E6F7F8 !important; }
+.portal-shell .ant-table-tbody > tr:hover > td { background:#F3FBFC !important; }
+.portal-shell .ant-btn-primary { color:#fff !important; background:#1A7A82 !important; border-color:#1A7A82 !important; box-shadow:0 6px 16px rgba(26,122,130,.16); }
+.portal-shell .ant-btn-primary:hover { background:#136068 !important; border-color:#136068 !important; }
+.portal-shell .ant-btn-default { color:#136068; border-color:#B8EBEE; }
+.portal-shell .ant-btn-default:hover { color:#1A7A82; border-color:#1A7A82; }
+.public-landing .ant-btn-primary { color:#fff !important; background:#1A7A82 !important; border-color:#1A7A82 !important; }
+.public-landing .ant-btn-primary:hover { background:#136068 !important; border-color:#136068 !important; }
+.public-kicker, .public-eyebrow { color:#7A4F14; }
+.portal-stat-card { border-top:3px solid #D4A03C; }
+.portal-login-card { border-top:4px solid #D4A03C; }
+.portal-shell :where(input, textarea, .ant-select-selector, .ant-picker, .ant-input-number):focus,
+.portal-shell :where(input, textarea, .ant-select-selector, .ant-picker, .ant-input-number):focus-within { border-color:#1A7A82 !important; box-shadow:0 0 0 2px rgba(26,122,130,.12); }
+@media (max-width:768px) {
+  .public-topbar { padding:12px 16px; min-height:68px; }
+  .public-hero { padding:34px 18px 42px; gap:24px; grid-template-columns:1fr; }
+  .public-hero-art { min-height:260px; border-radius:22px; }
+  .public-section { padding:26px 18px; }
+  .portal-content { padding:14px !important; }
+  .portal-header { padding:0 14px !important; }
+  .portal-shell .ant-card { border-radius:14px; }
+}
+@media (prefers-reduced-motion:no-preference) {
+  .portal-shell .ant-card, .public-landing .ant-card { transition:box-shadow .18s ease, transform .18s ease; }
+  .portal-shell .ant-card:hover, .public-landing .ant-card:hover { box-shadow:0 18px 42px -20px rgba(10,61,66,.3); }
+}
+
+/* The public hero uses turquoise depth and warm ochre light — no green accent. */
+.public-hero {
+  background:
+    radial-gradient(circle at 88% 18%,rgba(212,160,60,.38),transparent 42%),
+    radial-gradient(circle at 14% 92%,rgba(26,122,130,.56),transparent 48%),
+    linear-gradient(135deg,#0A3D42 0%,#0E4A52 56%,#136068 100%) !important;
+}
+
+/* Never truncate the cooperative's full name in the cabinet brand. */
+.portal-brand-title { white-space:normal; overflow-wrap:anywhere; word-break:normal; }
+.portal-brand { min-width:0; }
