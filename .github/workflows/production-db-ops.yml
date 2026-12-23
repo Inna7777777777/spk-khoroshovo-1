@@ -714,6 +714,22 @@ jobs:
           set -euo pipefail
           install -d -m 700 "$RUNNER_TEMP/spk-production-db-ops"
           echo "PROD_DB_WORK_DIR=$RUNNER_TEMP/spk-production-db-ops" >> "$GITHUB_ENV"
+      - name: Prepare private database operation environment
+        if: ${{ vars.ALLOW_PROD_DB_MUTATION == 'true' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          env_file="$PROD_DB_WORK_DIR/production-db.env"
+          {
+            printf 'DATABASE_URL=%s\\n' "$DATABASE_URL"
+            printf 'BACKUP_DATABASE_URL=%s\\n' "$BACKUP_DATABASE_URL"
+            printf 'BACKUP_AGE_RECIPIENT=%s\\n' "$BACKUP_AGE_RECIPIENT"
+            printf 'BACKUP_AGE_IDENTITY=%s\\n' "$BACKUP_AGE_IDENTITY"
+            printf 'POSTGRES_CLIENT_IMAGE=%s\\n' "$POSTGRES_CLIENT_IMAGE"
+          } > "$env_file"
+          chmod 600 "$env_file"
+          echo "PROD_DB_ENV_FILE=$env_file" >> "$GITHUB_ENV"
       - name: Install Node.js 22 and pnpm 9.15.0
         if: ${{ vars.ALLOW_PROD_DB_MUTATION == 'true' }}
         uses: actions/setup-node@v7
