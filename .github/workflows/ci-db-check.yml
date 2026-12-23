@@ -106,11 +106,11 @@ jobs:
           recipient="$(age-keygen -y "$identity_file")"
           identity_value="$(grep '^AGE-SECRET-KEY-' "$identity_file")"
           {
-            printf 'DATABASE_URL=%s\\n' "$DATABASE_URL"
-            printf 'BACKUP_DATABASE_URL=%s\\n' "$DATABASE_URL"
-            printf 'BACKUP_AGE_RECIPIENT=%s\\n' "$recipient"
-            printf 'BACKUP_AGE_IDENTITY=%s\\n' "$identity_value"
-            printf 'POSTGRES_CLIENT_IMAGE=postgres:16\\n'
+            printf 'DATABASE_URL=%s\n' "$DATABASE_URL"
+            printf 'BACKUP_DATABASE_URL=%s\n' "$DATABASE_URL"
+            printf 'BACKUP_AGE_RECIPIENT=%s\n' "$recipient"
+            printf 'BACKUP_AGE_IDENTITY=%s\n' "$identity_value"
+            printf 'POSTGRES_CLIENT_IMAGE=postgres:16\n'
           } > "$env_file"
           chmod 600 "$identity_file" "$env_file"
           PROD_DB_ENV_FILE="$env_file" PROD_DB_WORK_DIR="$work_dir" bash deploy/scripts/production-db-ops.sh backup_export_test
