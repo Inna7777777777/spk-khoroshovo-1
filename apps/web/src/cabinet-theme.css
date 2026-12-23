@@ -96,15 +96,19 @@ body,
   border-color: var(--spk-cabinet-teal) !important;
   background: var(--spk-cabinet-teal);
 }
-.portal-shell .ant-btn-primary,
-.portal-shell .ant-btn-primary:hover,
-.portal-shell .ant-btn-primary:focus {
+#root .portal-shell .ant-btn-primary,
+#root .portal-shell .ant-btn-primary:hover,
+#root .portal-shell .ant-btn-primary:focus,
+.ant-modal-root .ant-btn-primary,
+.ant-drawer .ant-btn-primary {
   color: #fff !important;
   background: var(--spk-cabinet-ochre) !important;
   border-color: var(--spk-cabinet-ochre) !important;
 }
-.portal-shell .ant-btn-primary:hover,
-.portal-shell .ant-btn-primary:focus {
+#root .portal-shell .ant-btn-primary:hover,
+#root .portal-shell .ant-btn-primary:focus,
+.ant-modal-root .ant-btn-primary:hover,
+.ant-drawer .ant-btn-primary:hover {
   background: var(--spk-cabinet-ochre-hover) !important;
   border-color: var(--spk-cabinet-ochre-hover) !important;
 }
@@ -191,8 +195,10 @@ html[data-contrast="high"] .ant-drawer a {
   color: #004F55 !important;
   text-decoration: underline;
 }
-html[data-contrast="high"] .portal-shell .ant-btn-primary,
-html[data-contrast="high"] .portal-shell .ant-btn-primary:hover {
+html[data-contrast="high"] #root .portal-shell .ant-btn-primary,
+html[data-contrast="high"] #root .portal-shell .ant-btn-primary:hover,
+html[data-contrast="high"] .ant-modal-root .ant-btn-primary,
+html[data-contrast="high"] .ant-drawer .ant-btn-primary {
   color: #fff !important;
   background: #0B3B45 !important;
   border: 2px solid #0B3B45 !important;
