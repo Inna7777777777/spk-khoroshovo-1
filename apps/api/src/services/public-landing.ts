@@ -104,13 +104,13 @@ export function filterPublicBudgetSections(content:Record<string,unknown>):{
   const periods=Object.fromEntries(Object.entries(rawPeriods).filter(([periodId])=>BUDGET_PERIOD_IDS.includes(periodId as (typeof BUDGET_PERIOD_IDS)[number])).map(([periodId,value])=>{
    const period:Record<string,unknown>=obj(value)?value:{};
    const sourceLines:unknown[]=approvedPeriods.has(periodId)&&Array.isArray(period.lines)?period.lines:[];
-   const safeLines=sourceLines.filter(obj).map(line=>({
-    id:typeof line.id==='string'?line.id:'',
+   const safeLines=sourceLines.filter(obj).map((line,index)=>({
+    id:`budget-line-${index+1}`,
     label:typeof line.label==='string'?sanitizePublicText(line.label):'',
     planRub:rub(line.planRub)?line.planRub:null,
     spentRub:rub(line.spentRub)?line.spentRub:null,
     ...(typeof line.note==='string'&&line.note.trim()?{note:sanitizePublicText(line.note)}:{})
-   })).filter(line=>line.id&&line.label);
+   })).filter(line=>line.label);
    const published=safeLines.some(line=>typeof line.planRub==='number'&&Number.isFinite(line.planRub));
    const planComplete=safeLines.length>0&&safeLines.every(line=>typeof line.planRub==='number'&&Number.isFinite(line.planRub));
    const planTotal=planComplete?safeLines.reduce((sum,line)=>sum+(line.planRub as number),0):null;
