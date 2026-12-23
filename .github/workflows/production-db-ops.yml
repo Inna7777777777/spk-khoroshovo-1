@@ -130,10 +130,9 @@ jobs:
           VPS_USER: ${{ secrets.VPS_USER }}
           VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
           VPS_KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
-          BACKUP_KEY_EXPORT_PASSPHRASE: ${{ secrets.BACKUP_KEY_EXPORT_PASSPHRASE }}
         run: |
           set -euo pipefail
-          for name in VPS_HOST VPS_USER VPS_SSH_KEY VPS_KNOWN_HOSTS BACKUP_KEY_EXPORT_PASSPHRASE; do
+          for name in VPS_HOST VPS_USER VPS_SSH_KEY VPS_KNOWN_HOSTS; do
             test -n "${!name:-}" || { echo "Required Environment vps setting is missing: $name"; exit 1; }
           done
           echo "ready=true" >> "$GITHUB_OUTPUT"
@@ -455,6 +454,7 @@ jobs:
               'cat /var/tmp/spk-production-db-ops-backup_export/latest-export.dump.age.sha256' \
               > "$RUNNER_TEMP/spk-backup-download/production.dump.age.sha256"
           test -s "$RUNNER_TEMP/spk-backup-download/production.dump.age"
+          sed -i 's#latest-export.dump.age#production.dump.age#' "$RUNNER_TEMP/spk-backup-download/production.dump.age.sha256"
           (cd "$RUNNER_TEMP/spk-backup-download" && sha256sum -c production.dump.age.sha256)
           echo "ENCRYPTED_BACKUP_READY_FOR_DOWNLOAD checksum=verified"
       - name: Export age recovery identity encrypted with the user-held passphrase
@@ -477,7 +477,12 @@ jobs:
               -in "$RUNNER_TEMP/spk-backup-download/backup-age-identity.txt" \
               -out "$RUNNER_TEMP/spk-backup-download/backup-age-identity.txt.enc" \
               -pass env:BACKUP_KEY_EXPORT_PASSPHRASE
-          rm -f "$RUNNER_TEMP/spk-backup-download/backup-age-identity.txt"
+          openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 \
+              -in "$RUNNER_TEMP/spk-backup-download/backup-age-identity.txt.enc" \
+              -out "$RUNNER_TEMP/spk-backup-download/backup-age-identity.verify.txt" \
+              -pass env:BACKUP_KEY_EXPORT_PASSPHRASE
+          cmp -s "$RUNNER_TEMP/spk-backup-download/backup-age-identity.txt" "$RUNNER_TEMP/spk-backup-download/backup-age-identity.verify.txt"
+          rm -f "$RUNNER_TEMP/spk-backup-download/backup-age-identity.txt" "$RUNNER_TEMP/spk-backup-download/backup-age-identity.verify.txt"
           chmod 600 "$RUNNER_TEMP/spk-backup-download/backup-age-identity.txt.enc"
           (cd "$RUNNER_TEMP/spk-backup-download" && sha256sum backup-age-identity.txt.enc >> production.dump.age.sha256)
           (cd "$RUNNER_TEMP/spk-backup-download" && sha256sum -c production.dump.age.sha256)
