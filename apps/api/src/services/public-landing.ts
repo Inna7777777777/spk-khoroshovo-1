@@ -131,8 +131,9 @@ export function sanitizePublicLandingContent(content:Record<string,unknown>){
  const phonePattern=/(?:\+?7|8)[\s().-]*\d{3}[\s().-]*\d{3}[\s().-]*\d{2}[\s().-]*\d{2}/i;
  const stripPhonePattern=/(?:\+?7|8)[\s().-]*\d{3}[\s().-]*\d{3}[\s().-]*\d{2}[\s().-]*\d{2}/gi;
  const possibleNamePattern=/\b[А-ЯЁ][а-яё]{2,}(?:\s+[А-ЯЁ][а-яё]{2,}){1,2}\b/;
- const helperItems=Array.isArray(rawHelpers.items)?rawHelpers.items.filter(obj).map(item=>({
+ const helperItems=Array.isArray(rawHelpers.items)?rawHelpers.items.filter(obj).map((item,index)=>({
   ...item,
+  id:`helper-${index+1}`,
   role:typeof item.role==='string'&&possibleNamePattern.test(item.role)?'Сервис кооператива':item.role,
   contact:typeof item.contact==='string'&&(phonePattern.test(item.contact)||possibleNamePattern.test(item.contact))?'Контакт через правление':item.contact,
   note:typeof item.note==='string'?item.note.replace(stripPhonePattern,'контакт через правление').replace(possibleNamePattern,'').trim():item.note,
