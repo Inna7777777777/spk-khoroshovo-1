@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { searchPrivateChatContacts, createPrivateConversation, listPrivateMessages, togglePrivateMessageReaction } from './private-chat.js';
+import { searchPrivateChatContacts, createPrivateConversation, listPrivateMessages, togglePrivateMessageReaction, createPrivateMessage, downloadPrivateMessageAttachment } from './private-chat.js';
 
 const actor = { userId: 'user-a', roles: ['GARDENER_MEMBER'] as const };
 function mockDb(overrides: Record<string, any> = {}) {
@@ -110,6 +110,33 @@ describe('private chat access and persistence', () => {
   });
   it('rejects unsupported reactions', async () => {
     await assert.rejects(() => togglePrivateMessageReaction(mockDb(), actor, 'conversation-a', 'message-a', '🚫'), /PRIVATE_CHAT_REACTION_INVALID/);
+  });
+  it('rejects attachments whose filename extension does not match the declared MIME type', async () => {
+    await assert.rejects(
+      () => createPrivateMessage(mockDb(), actor, 'conversation-a', {
+        body: 'Файл',
+        attachment: { fileName: 'photo.png', mimeType: 'application/pdf', contentBase64: Buffer.from('%PDF-1.7').toString('base64') },
+      }),
+      /PRIVATE_CHAT_ATTACHMENT_TYPE_INVALID/,
+    );
+  });
+  it('rejects attachments with a forged PDF MIME type and invalid file signature', async () => {
+    await assert.rejects(
+      () => createPrivateMessage(mockDb(), actor, 'conversation-a', {
+        body: 'Файл',
+        attachment: { fileName: 'document.pdf', mimeType: 'application/pdf', contentBase64: Buffer.from('not a PDF').toString('base64') },
+      }),
+      /PRIVATE_CHAT_ATTACHMENT_SIGNATURE_INVALID/,
+    );
+  });
+  it('does not query or download an attachment for a non-member', async () => {
+    let attachmentQueried = false;
+    const db = mockDb({
+      privateConversationMember: { findUnique: async () => null },
+      privateMessageAttachment: { findFirst: async () => { attachmentQueried = true; return null; } },
+    });
+    await assert.rejects(() => downloadPrivateMessageAttachment(db, actor, 'secret-conversation', 'attachment-1'), /PRIVATE_CHAT_NOT_FOUND/);
+    assert.equal(attachmentQueried, false);
   });
   it('does not expose a conversation to a non-member', async () => {
     const db = mockDb({ privateConversationMember: { findUnique: async () => null } });

@@ -1,0 +1,54 @@
+import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
+import { issueCallAccess, startCallRecording, stopCallRecording } from './calls.js';
+
+const member = { userId: 'member-1', roles: ['GARDENER_MEMBER'] as const };
+const admin = { userId: 'admin-1', roles: ['ADMIN'] as const };
+
+describe('LiveKit call authorization and safety', () => {
+  it('rejects call-token requests without calls:join before reading media configuration', async () => {
+    await assert.rejects(
+      () => issueCallAccess({} as never, { userId: 'visitor', roles: [] }, { kind: 'CHAT' }),
+      /FORBIDDEN:calls:join/,
+    );
+  });
+
+  it('does not grant recording capability to an ordinary member', async () => {
+    await assert.rejects(
+      () => startCallRecording({} as never, member, { meetingId: 'meeting-1', recordingConsent: true }),
+      /FORBIDDEN:calls:host/,
+    );
+  });
+
+  it('requires explicit recording consent before accessing meeting or LiveKit services', async () => {
+    await assert.rejects(
+      () => startCallRecording({} as never, admin, { meetingId: 'meeting-1', recordingConsent: false }),
+      /RECORDING_CONSENT_REQUIRED/,
+    );
+  });
+
+  it('requires an egress identifier before stopping a recording', async () => {
+    await assert.rejects(
+      () => stopCallRecording({} as never, admin, { meetingId: 'meeting-1', egressId: '' }),
+      /EGRESS_ID_REQUIRED/,
+    );
+  });
+
+  it('returns a controlled not-configured error instead of issuing a token when LiveKit is absent', async () => {
+    const keys = ['LIVEKIT_API_KEY', 'LIVEKIT_API_SECRET', 'LIVEKIT_URL'] as const;
+    const previous = new Map(keys.map(key => [key, process.env[key]]));
+    for (const key of keys) delete process.env[key];
+    try {
+      await assert.rejects(
+        () => issueCallAccess({} as never, admin, { kind: 'CHAT' }),
+        /LIVEKIT_CONFIGURATION_MISSING/,
+      );
+    } finally {
+      for (const key of keys) {
+        const value = previous.get(key);
+        if (value === undefined) delete process.env[key];
+        else process.env[key] = value;
+      }
+    }
+  });
+});
