@@ -138,7 +138,7 @@ export function sanitizePublicLandingContent(content:Record<string,unknown>){
   role:typeof item.role==='string'&&possibleNamePattern.test(item.role)?'Сервис кооператива':item.role,
   contact:typeof item.contact==='string'&&(phonePattern.test(item.contact)||possibleNamePattern.test(item.contact))?'Контакт через правление':item.contact,
   note:typeof item.note==='string'?item.note.replace(stripPhonePattern,'контакт через правление').replace(possibleNamePattern,'').trim():item.note,
- })):[]; 
+  }));
  sanitized.localHelpers={items:helperItems};
  const roleById:Record<string,string>={chair:'Председатель правления',board:'Правление','board-member':'Член правления'};
  const contactItems=Array.isArray(rawContacts.items)?rawContacts.items.filter(obj).flatMap(item=>{
