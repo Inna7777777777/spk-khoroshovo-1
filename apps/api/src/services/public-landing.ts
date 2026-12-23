@@ -82,7 +82,15 @@ export function assertLandingRoleConstraints(role:RoleCode,section:string,next:R
  }
 }
 
-export function filterPublicBudgetSections(content:Record<string,unknown>){
+type PublicBudgetPeriod=Record<string,unknown>&{lines:unknown[];published:boolean};
+type PublicBudgetSection=Record<string,unknown>&{lines:unknown[];periods:Record<string,PublicBudgetPeriod>};
+type PublicBudgetSummary={published:boolean;planRub:number|null;spentRub:number|null};
+export function filterPublicBudgetSections(content:Record<string,unknown>):{
+ membershipBudget:PublicBudgetSection;
+ targetBudget:PublicBudgetSection;
+ budgetTotals:{membership:Record<string,PublicBudgetSummary>;target:Record<string,PublicBudgetSummary>};
+ published:boolean;
+}{
  const approval=obj(content.budgetApproval)?content.budgetApproval:{};
  const validApproval=approval.approved===true&&typeof approval.protocolDate==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(approval.protocolDate)&&typeof approval.protocolNumber==='string'&&!!approval.protocolNumber.trim()&&Array.isArray(approval.periodIds);
  const approvedPeriods=new Set<string>(validApproval?(approval.periodIds as unknown[]).filter((id):id is string=>typeof id==='string'&&BUDGET_PERIOD_IDS.includes(id as (typeof BUDGET_PERIOD_IDS)[number])):[]);
@@ -94,17 +102,17 @@ export function filterPublicBudgetSections(content:Record<string,unknown>){
    const lines=approvedPeriods.has(periodId)&&Array.isArray(period.lines)?period.lines:[];
    const published=lines.some(line=>obj(line)&&typeof line.planRub==='number'&&Number.isFinite(line.planRub));
    return [periodId,{...period,lines,published}];
-  }));
-  return {...raw,lines:[],periods};
+  })) as Record<string,PublicBudgetPeriod>;
+  return {...raw,lines:[],periods} as PublicBudgetSection;
  };
  const membershipBudget=filterSection('membershipBudget');
  const targetBudget=filterSection('targetBudget');
- const summarize=(periods:Record<string,unknown>)=>Object.fromEntries(Object.entries(periods).map(([periodId,value])=>{
+ const summarize=(periods:Record<string,PublicBudgetPeriod>):Record<string,PublicBudgetSummary>=>Object.fromEntries(Object.entries(periods).map(([periodId,value])=>{
   const period=obj(value)?value:{};
   const lines=Array.isArray(period.lines)?period.lines:[];
   const total=(field:'planRub'|'spentRub')=>lines.length&&lines.every(line=>obj(line)&&typeof line[field]==='number'&&Number.isFinite(line[field]))?lines.reduce((sum:number,line:any)=>sum+line[field],0):null;
   return [periodId,{published:period.published===true,planRub:total('planRub'),spentRub:total('spentRub')}];
- }));
+ })) as Record<string,PublicBudgetSummary>;
  const membershipTotals=summarize(obj(membershipBudget.periods)?membershipBudget.periods:{});
  const targetTotals=summarize(obj(targetBudget.periods)?targetBudget.periods:{});
  const published=[...Object.values(membershipTotals),...Object.values(targetTotals)].some((period:any)=>period.published===true);
