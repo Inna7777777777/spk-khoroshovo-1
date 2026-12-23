@@ -97,6 +97,7 @@ test('public landing payload never exposes gate camera stream settings',()=>{
   gateCameras:{items:[{id:'central',url:'https://camera.example.test/live.m3u8'}]},
   financialNotes:{note:'Историческая сверка не отражает текущее состояние денежных средств.'},
   accountingSummary:{rows:[{year:2025,receivedRub:100,spentRub:80,cashEndRub:20}]},
+  contacts:{items:[{id:'chair',role:'Иванов Иван Иванович',phone:'+7 900 000-00-00',email:'spk.horoshovo-1@yandex.ru'},{id:'board',role:'Петров Пётр',phone:'8 999 111-22-33',email:'personal@example.test'}]},
   revisionNotes:{items:[{title:'internal review',body:'not public'}]},
   radioSettings:{playlistUrl:'https://music.yandex.ru/users/private/playlist/1'},
   agendaProjects:{items:[{title:'draft',body:'internal'}]},
@@ -114,4 +115,5 @@ test('public landing payload never exposes gate camera stream settings',()=>{
  assert.equal('financialNotes' in sanitized.content,false);
  assert.deepEqual(sanitized.content.accountingSummaryGirBo,[{year:2025,receivedRub:100,spentRub:80,cashEndRub:20}]);
  assert.equal(sanitized.content.accountingNote,'Историческая сверка не отражает текущее состояние денежных средств.');
+ assert.deepEqual(sanitized.content.contacts,{items:[{id:'chair',role:'Председатель правления',email:'spk.horoshovo-1@yandex.ru'},{id:'board',role:'Правление'}]});
 });
