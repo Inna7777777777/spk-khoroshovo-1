@@ -22,7 +22,7 @@ function database(options: { missingRevokedSessionTable?: boolean } = {}) {
         if (options.missingRevokedSessionTable) throw Object.assign(new Error('table does not exist'), { code: 'P2021', meta: { table: 'public.RevokedSession' } });
         return revoked.has(where.id) ? { id: where.id } : null;
       },
-      create: async ({ data }: { data: { id: string } }) => { if (revoked.has(data.id)) throw Object.assign(new Error('duplicate'), { code: 'P2002' }); revoked.add(data.id); return { id: data.id }; },
+      create: async ({ data }: { data: { id: string } }) => { if (options.missingRevokedSessionTable) throw Object.assign(new Error('table does not exist'), { code: 'P2021', meta: { table: 'public.RevokedSession' } }); if (revoked.has(data.id)) throw Object.assign(new Error('duplicate'), { code: 'P2002' }); revoked.add(data.id); return { id: data.id }; },
     },
     user: {
       findUnique: async () => ({
