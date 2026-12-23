@@ -760,14 +760,14 @@ jobs:
           install -d -m 700 "$artifact_dir"
           cp "$PROD_DB_WORK_DIR/latest-export.dump.age" "$artifact_dir/production.dump.age"
           cp "$PROD_DB_WORK_DIR/source-counts.txt" "$artifact_dir/source-counts.txt"
-          printf '%s\\n' "$BACKUP_AGE_IDENTITY" > "$artifact_dir/backup-age-identity.txt"
+          printf '%s\n' "$BACKUP_AGE_IDENTITY" > "$artifact_dir/backup-age-identity.txt"
           chmod 600 "$artifact_dir/backup-age-identity.txt"
-          openssl enc -aes-256-cbc -salt -pbkdf2 -iter 600000 \\
-            -in "$artifact_dir/backup-age-identity.txt" \\
+          openssl enc -aes-256-cbc -salt -pbkdf2 -iter 600000 \
+            -in "$artifact_dir/backup-age-identity.txt" \
             -out "$artifact_dir/backup-age-identity.txt.enc" \\
             -pass env:BACKUP_KEY_EXPORT_PASSPHRASE
-          openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 \\
-            -in "$artifact_dir/backup-age-identity.txt.enc" \\
+          openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 \
+            -in "$artifact_dir/backup-age-identity.txt.enc" \
             -out "$artifact_dir/backup-age-identity.verify.txt" \\
             -pass env:BACKUP_KEY_EXPORT_PASSPHRASE
           cmp -s "$artifact_dir/backup-age-identity.txt" "$artifact_dir/backup-age-identity.verify.txt"
@@ -806,6 +806,6 @@ jobs:
         run: |
           set -euo pipefail
           if [[ -n "${PROD_DB_WORK_DIR:-}" && -d "$PROD_DB_WORK_DIR" ]]; then
-            find "$PROD_DB_WORK_DIR" -type f -exec chmod u+rw {} \\; 2>/dev/null || true
+            find "$PROD_DB_WORK_DIR" -type f -exec chmod u+rw {} \; 2>/dev/null || true
             rm -rf "$PROD_DB_WORK_DIR"
           fi
