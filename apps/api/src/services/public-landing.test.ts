@@ -95,6 +95,10 @@ test('only protocol-approved budget periods are exposed publicly',()=>{
 test('public landing payload never exposes gate camera stream settings',()=>{
  const sanitized=sanitizePublicLandingContent({
   gateCameras:{items:[{id:'central',url:'https://camera.example.test/live.m3u8'}]},
+  organization:{name:'СПК Хорошово-1',legalAddress:'private legal address'},
+  legal:{fullName:'СПК Хорошово-1',legalAddress:'private legal address'},
+  location:{address:'private street address'},
+  territoryStats:{plotAddresses:['private plot address']},
   financialNotes:{note:'Историческая сверка. Контакт: Иван Иванов, +7 900 000-00-00.'},
   accountingSummary:{rows:[{year:2025,receivedRub:100,spentRub:80,cashEndRub:20}]},
   contacts:{items:[{id:'chair',role:'Иванов Иван Иванович',phone:'+7 900 000-00-00',email:'spk.horoshovo-1@yandex.ru'},{id:'board',role:'Петров Пётр',phone:'8 999 111-22-33',email:'personal@example.test'}]},
@@ -108,6 +112,10 @@ test('public landing payload never exposes gate camera stream settings',()=>{
   targetBudget:{periods:{}},
  });
  assert.equal('gateCameras' in sanitized.content,false);
+ assert.equal('organization' in sanitized.content,false);
+ assert.equal('legal' in sanitized.content,false);
+ assert.equal('location' in sanitized.content,false);
+ assert.equal('territoryStats' in sanitized.content,false);
  assert.equal('financialNotes' in sanitized.content,false);
  assert.equal('revisionNotes' in sanitized.content,false);
  assert.equal('radioSettings' in sanitized.content,false);
