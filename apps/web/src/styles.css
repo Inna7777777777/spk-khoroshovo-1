@@ -6048,3 +6048,43 @@ html[data-contrast="high"] #root :where(.ant-card,.ant-input,.ant-select-selecto
 html[data-contrast="high"] #root :where(a,.ant-typography a) { color:#00545A!important; text-decoration:underline; }
 html[data-contrast="high"] #root :where(.ant-btn-primary,.ant-btn-primary:hover) { color:#fff!important; background:#0B3B45!important; border:2px solid #0B3B45!important; }
 html[data-contrast="high"] #root :focus-visible { outline:3px solid #000!important; outline-offset:3px!important; box-shadow:0 0 0 2px #fff!important; }
+
+
+/* December 2026 usability correction: keep public navigation readable
+   and use a light ochre for the cabinet entry actions. */
+#root .public-topbar .public-desktop-nav a,
+#root .public-topbar .public-desktop-nav a:link,
+#root .public-topbar .public-desktop-nav a:visited {
+  color: #0B5962 !important;
+  -webkit-text-fill-color: #0B5962 !important;
+  font-weight: 700 !important;
+  text-decoration: none !important;
+}
+#root .public-topbar .public-desktop-nav a:hover,
+#root .public-topbar .public-desktop-nav a:focus-visible {
+  color: #087F89 !important;
+  -webkit-text-fill-color: #087F89 !important;
+  text-decoration: underline !important;
+  text-underline-offset: 4px;
+}
+#root .public-topbar .public-desktop-nav a:focus-visible {
+  outline: 3px solid rgba(25, 181, 200, .55);
+  outline-offset: 4px;
+  border-radius: 4px;
+}
+#root .public-landing .public-cta-primary.ant-btn,
+#root .public-topbar .ant-btn-primary {
+  color: #12383D !important;
+  -webkit-text-fill-color: #12383D !important;
+  background: linear-gradient(135deg, #F7DFA8 0%, #EFCB7C 100%) !important;
+  border: 1px solid #D8A13B !important;
+  box-shadow: 0 5px 14px rgba(181, 123, 28, .16) !important;
+  font-weight: 800 !important;
+}
+#root .public-landing .public-cta-primary.ant-btn:hover,
+#root .public-topbar .ant-btn-primary:hover {
+  color: #0B3B45 !important;
+  -webkit-text-fill-color: #0B3B45 !important;
+  background: linear-gradient(135deg, #FBE9C3 0%, #F3D995 100%) !important;
+  border-color: #B8832A !important;
+}
