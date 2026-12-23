@@ -298,7 +298,7 @@ jobs:
               age-keygen -o "$identity_file" >/dev/null 2>&1
               chmod 600 "$identity_file"
             fi
-            identity="$(cat "$identity_file")"
+            identity="$(grep -m1 '^AGE-SECRET-KEY-' "$identity_file")"
             recipient="$(age-keygen -y "$identity_file" 2>/dev/null)"
             export GENERATED_AGE_RECIPIENT="$recipient" GENERATED_AGE_IDENTITY="$identity"
             python3 - "$env_file" <<'PY'
