@@ -112,7 +112,7 @@ export function clearSessionCookie(reply: FastifyReply): void {
 function isMissingRevokedSessionTable(error: unknown): boolean {
   if (!error || typeof error !== 'object' || !('code' in error) || error.code !== 'P2021') return false;
   if (!('meta' in error) || !error.meta || typeof error.meta !== 'object' || !('table' in error.meta)) return false;
-  return /(?:^|\\.)"?RevokedSession"?$/i.test(String(error.meta.table));
+  return /(?:^|\.)"?RevokedSession"?$/i.test(String(error.meta.table));
 }
 
 export async function revokeCurrentSession(db: PrismaClient, request: FastifyRequest): Promise<boolean> {
