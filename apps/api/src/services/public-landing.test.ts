@@ -95,7 +95,8 @@ test('only protocol-approved budget periods are exposed publicly',()=>{
 test('public landing payload never exposes gate camera stream settings',()=>{
  const sanitized=sanitizePublicLandingContent({
   gateCameras:{items:[{id:'central',url:'https://camera.example.test/live.m3u8'}]},
-  financialNotes:{note:'internal finance note'},
+  financialNotes:{note:'Историческая сверка не отражает текущее состояние денежных средств.'},
+  accountingSummary:{rows:[{year:2025,receivedRub:100,spentRub:80,cashEndRub:20}]},
   revisionNotes:{items:[{title:'internal review',body:'not public'}]},
   radioSettings:{playlistUrl:'https://music.yandex.ru/users/private/playlist/1'},
   agendaProjects:{items:[{title:'draft',body:'internal'}]},
@@ -109,4 +110,8 @@ test('public landing payload never exposes gate camera stream settings',()=>{
  assert.equal('radioSettings' in sanitized.content,false);
  assert.equal('agendaProjects' in sanitized.content,false);
  assert.equal('budgetApproval' in sanitized.content,false);
+ assert.equal('accountingSummary' in sanitized.content,false);
+ assert.equal('financialNotes' in sanitized.content,false);
+ assert.deepEqual(sanitized.content.accountingSummaryGirBo,[{year:2025,receivedRub:100,spentRub:80,cashEndRub:20}]);
+ assert.equal(sanitized.content.accountingNote,'Историческая сверка не отражает текущее состояние денежных средств.');
 });
