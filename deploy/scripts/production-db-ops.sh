@@ -722,12 +722,12 @@ migration_inventory() {
   for migration in "${!actual[@]}"; do
     [[ -n "${expected[$migration]:-}" ]] || unknown+=("$migration")
   done
-  if (("${#unknown[@]}" > 0 || "${#incomplete[@]}" > 0)); then
+  if (( ${#unknown[@]} > 0 || ${#incomplete[@]} > 0 )); then
     printf 'MIGRATION_INVENTORY_FAILED unknown=%s incomplete=%s\n' "${unknown[*]:-none}" "${incomplete[*]:-none}" >&2
     return 1
   fi
   printf 'MIGRATION_INVENTORY_OK applied=%s pending=%s\n' "${#applied[@]}" "${#pending[@]}"
-  if (("${#pending[@]}" > 0)); then
+  if (( ${#pending[@]} > 0 )); then
     printf 'MIGRATION_PENDING: %s\n' "${pending[*]}"
   else
     echo "MIGRATION_PENDING: none"
