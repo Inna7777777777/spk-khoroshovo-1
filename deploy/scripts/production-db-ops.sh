@@ -567,7 +567,7 @@ backup_export() {
   mv -f "$tmp_encrypted" "$encrypted"
   (cd "$WORK_DIR" && sha256sum latest-export.dump.age > latest-export.dump.age.sha256)
   chmod 600 "$encrypted" "$encrypted.sha256"
-  printf '%s\\n' "$encrypted" > "$WORK_DIR/latest-encrypted-backup-path"
+  printf '%s\n' "$encrypted" > "$WORK_DIR/latest-encrypted-backup-path"
   chmod 600 "$WORK_DIR/latest-encrypted-backup-path" "$WORK_DIR/source-counts.txt"
   echo "DOWNLOADABLE_BACKUP_OK encrypted=true checksum=created plaintext_dump=removed restore_metadata=ready"
 }
