@@ -292,67 +292,75 @@ jobs:
           }
           recipient="$(read_env_value BACKUP_AGE_RECIPIENT)"
           identity="$(read_env_value BACKUP_AGE_IDENTITY)"
-          if [[ -z "$recipient" && -z "$identity" ]]; then
-            umask 077
-            if [[ ! -s "$identity_file" ]]; then
-              age-keygen -o "$identity_file" >/dev/null 2>&1
-              chmod 600 "$identity_file"
+          # Treat the private identity file as the durable source of truth when it
+          # already exists. This repairs stale/malformed .env.backup copies without
+          # generating a new key or changing the encryption identity.
+          if [[ -s "$identity_file" ]]; then
+            file_identity="$(grep -m1 '^AGE-SECRET-KEY-' "$identity_file" || true)"
+            [[ "$file_identity" == AGE-SECRET-KEY-* ]] || {
+              echo "AGE_INIT_FAILED reason=stored_identity_file_invalid"; exit 1;
+            }
+            file_recipient="$(age-keygen -y "$identity_file" 2>/dev/null)" || {
+              echo "AGE_INIT_FAILED reason=stored_identity_file_unreadable"; exit 1;
+            }
+            if [[ -n "$recipient" && "$recipient" != "$file_recipient" ]]; then
+              echo "AGE_INIT_FAILED reason=stored_identity_file_recipient_mismatch; refusing_to_replace_key" >&2
+              exit 1
             fi
+            identity="$file_identity"
+            recipient="$file_recipient"
+            echo "AGE_INIT_SOURCE=private_identity_file"
+          elif [[ -n "$identity" ]]; then
+            # Recover the recipient from a valid private identity already in .env.backup.
+            printf '%s\\n' "$identity" > "$identity_file"
+            chmod 600 "$identity_file"
+            recipient="$(age-keygen -y "$identity_file" 2>/dev/null)" || {
+              rm -f "$identity_file"
+              echo "AGE_INIT_FAILED reason=env_private_identity_invalid"; exit 1;
+            }
+            echo "AGE_INIT_SOURCE=private_env_identity"
+          else
+            # Do not invent a new identity if an existing recipient has no matching key.
+            if [[ -n "$recipient" ]]; then
+              echo "AGE_INIT_FAILED reason=recipient_exists_but_private_identity_missing; refusing_to_replace_existing_recipient" >&2
+              exit 1
+            fi
+            age-keygen -o "$identity_file" >/dev/null 2>&1
+            chmod 600 "$identity_file"
             identity="$(grep -m1 '^AGE-SECRET-KEY-' "$identity_file")"
             recipient="$(age-keygen -y "$identity_file" 2>/dev/null)"
-            export GENERATED_AGE_RECIPIENT="$recipient" GENERATED_AGE_IDENTITY="$identity"
-            python3 - "$env_file" <<'PY'
+            echo "AGE_INIT_SOURCE=new_key_pair"
+          fi
+          [[ "$recipient" == age1* && "$identity" == AGE-SECRET-KEY-* ]] || {
+            echo "AGE_INIT_FAILED reason=backup_age_settings_missing_or_invalid"; exit 1;
+          }
+          # Persist one canonical, newline-delimited pair atomically; values are never logged.
+          export CANONICAL_AGE_RECIPIENT="$recipient" CANONICAL_AGE_IDENTITY="$identity"
+          python3 - "$env_file" <<'PY'
           import os, sys, tempfile
           path=sys.argv[1]
           with open(path,encoding="utf-8") as stream: lines=stream.readlines()
-          wanted={"BACKUP_AGE_RECIPIENT":os.environ["GENERATED_AGE_RECIPIENT"],"BACKUP_AGE_IDENTITY":os.environ["GENERATED_AGE_IDENTITY"]}
-          names=[line.partition("=")[0].strip() for line in lines]
-          out=[(name+"="+wanted[name]+"\n") if name in wanted else line for name,line in zip(names,lines)]
-          seen=set(names)&set(wanted)
-          out.extend(k+"="+v+"\n" for k,v in wanted.items() if k not in seen)
-          fd,tmp=tempfile.mkstemp(prefix=".env.backup.",dir=os.path.dirname(path))
+          wanted={"BACKUP_AGE_RECIPIENT":os.environ["CANONICAL_AGE_RECIPIENT"],"BACKUP_AGE_IDENTITY":os.environ["CANONICAL_AGE_IDENTITY"]}
+          out=[]; seen=set()
+          for line in lines:
+              key=line.partition("=")[0].strip()
+              if key in wanted:
+                  if key not in seen: out.append(key+"="+wanted[key]+"\\n")
+                  seen.add(key)
+              else: out.append(line)
+          out.extend(key+"="+value+"\\n" for key,value in wanted.items() if key not in seen)
+          fd,tmp=tempfile.mkstemp(prefix=".env.backup.age.",dir=os.path.dirname(path))
           os.fchmod(fd,0o600)
           with os.fdopen(fd,"w",encoding="utf-8") as stream: stream.writelines(out)
           os.replace(tmp,path); os.chmod(path,0o600)
           PY
-            unset GENERATED_AGE_RECIPIENT GENERATED_AGE_IDENTITY
-            echo "AGE_INIT_OK action=generated_missing_key_pair"
-          elif [[ -n "$identity" && -z "$recipient" ]]; then
-            printf '%s\n' "$identity" > "$identity_file"
-            chmod 600 "$identity_file"
-            recipient="$(age-keygen -y "$identity_file" 2>/dev/null)"
-            export GENERATED_AGE_RECIPIENT="$recipient"
-            python3 - "$env_file" <<'PY'
-          import os,sys,tempfile
-          path=sys.argv[1]
-          with open(path,encoding="utf-8") as stream: lines=stream.readlines()
-          key="BACKUP_AGE_RECIPIENT"; value=os.environ["GENERATED_AGE_RECIPIENT"]
-          if not any(line.partition("=")[0].strip()==key for line in lines): lines.append(key+"="+value+"\n")
-          fd,tmp=tempfile.mkstemp(prefix=".env.backup.",dir=os.path.dirname(path)); os.fchmod(fd,0o600)
-          with os.fdopen(fd,"w",encoding="utf-8") as stream: stream.writelines(lines)
-          os.replace(tmp,path); os.chmod(path,0o600)
-          PY
-            unset GENERATED_AGE_RECIPIENT
-            echo "AGE_INIT_OK action=derived_missing_recipient"
-          elif [[ -n "$recipient" && -z "$identity" ]]; then
-            echo "AGE_INIT_FAILED reason=recipient_exists_but_private_identity_missing; refusing_to_replace_existing_recipient" >&2
-            exit 1
-          fi
-          recipient="$(read_env_value BACKUP_AGE_RECIPIENT)"
-          identity="$(read_env_value BACKUP_AGE_IDENTITY)"
-          [[ "$recipient" == age1* && "$identity" == AGE-SECRET-KEY-* ]] || {
-            echo "AGE_INIT_FAILED reason=backup_age_settings_missing_or_invalid"; exit 1;
-          }
-          if [[ ! -s "$identity_file" ]]; then
-            printf '%s\n' "$identity" > "$identity_file"
-            chmod 600 "$identity_file"
-          fi
+          unset CANONICAL_AGE_RECIPIENT CANONICAL_AGE_IDENTITY
           derived_recipient="$(age-keygen -y "$identity_file" 2>/dev/null)"
           [[ "$derived_recipient" == "$recipient" ]] || {
-            echo "AGE_INIT_FAILED reason=stored_identity_does_not_match_recipient"; exit 1;
+            echo "AGE_INIT_FAILED reason=canonical_key_pair_mismatch"; exit 1;
           }
           test "$(stat -c '%a' "$identity_file")" = 600
-          echo "AGE_INIT_OK action=key_pair_verified_or_initialized"
+          echo "AGE_INIT_OK action=canonical_key_pair_verified"
           REMOTE_AGE_INIT
 
       - name: Run production operation on VPS using its private .env
