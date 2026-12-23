@@ -6031,7 +6031,7 @@ body, .portal-shell, .portal-content, .portal-login-wrap { background-color:#FDF
   color:#fff!important; background:#1A7A82!important; border-color:#1A7A82!important;
 }
 #root :where(.ant-btn-primary.public-cta-primary,.public-landing .public-cta-primary) {
-  color:#fff!important; background:#B8832A!important; border-color:#B8832A!important;
+  color:#fff!important; background:#94651E!important; border-color:#94651E!important;
 }
 #root :where(.ant-btn-primary.public-cta-primary,.public-landing .public-cta-primary):hover {
   color:#fff!important; background:#7A5118!important; border-color:#7A5118!important;
