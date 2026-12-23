@@ -125,6 +125,17 @@ export function sanitizePublicLandingContent(content:Record<string,unknown>){
  const accountingSummary:Record<string,unknown>=obj(content.accountingSummary)?content.accountingSummary:{};
  const financialNotes:Record<string,unknown>=obj(content.financialNotes)?content.financialNotes:{};
  const rawContacts=obj(content.contacts)?content.contacts:{};
+ const rawHelpers=obj(content.localHelpers)?content.localHelpers:{};
+ const phonePattern=/(?:\\+?7|8)[\\s().-]*\\d{3}[\\s().-]*\\d{3}[\\s().-]*\\d{2}[\\s().-]*\\d{2}/i;
+ const stripPhonePattern=/(?:\\+?7|8)[\\s().-]*\\d{3}[\\s().-]*\\d{3}[\\s().-]*\\d{2}[\\s().-]*\\d{2}/gi;
+ const possibleNamePattern=/\\b[А-ЯЁ][а-яё]{2,}(?:\\s+[А-ЯЁ][а-яё]{2,}){1,2}\\b/;
+ const helperItems=Array.isArray(rawHelpers.items)?rawHelpers.items.filter(obj).map(item=>({
+  ...item,
+  role:typeof item.role==='string'&&possibleNamePattern.test(item.role)?'Сервис кооператива':item.role,
+  contact:typeof item.contact==='string'&&phonePattern.test(item.contact)?'Контакт через правление':item.contact,
+  note:typeof item.note==='string'?item.note.replace(stripPhonePattern,'контакт через правление'):item.note,
+ })):[]; 
+ sanitized.localHelpers={items:helperItems};
  const roleById:Record<string,string>={chair:'Председатель правления',board:'Правление','board-member':'Член правления'};
  const contactItems=Array.isArray(rawContacts.items)?rawContacts.items.filter(obj).flatMap(item=>{
   const id=typeof item.id==='string'?item.id:'';
