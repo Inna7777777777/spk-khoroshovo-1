@@ -12,7 +12,7 @@ Workflow: `.github/workflows/production-db-ops.yml`
 - **`backup`** — optional legacy S3 backup path. It requires a configured private S3-compatible bucket and is not used by the default downloadable-backup or migration paths.
 - **`migrate`** — protected one-time migration path. It requires the exact confirmation string `APPLY_PRODUCTION_MIGRATIONS` and approval of the `production-migrations` Environment. Before Prisma migrations, it creates a fresh encrypted safety backup and restores it into isolated PostgreSQL. It does not publish another downloadable artifact; the separately downloaded `backup_download` artifact must already be stored safely. Only after the fresh backup and isolated restore succeed does it run `prisma migrate deploy`. It then verifies existing tables have not lost rows and checks Prisma migration status.
 
-The migration job fails closed if the backup, isolated restore, recovery-key encryption, checksum verification, or artifact upload fails. No S3 bucket or paid object-storage account is required for this path.
+The migration job fails closed if the migration-history comparison, encrypted safety backup, isolated restore, reviewer approval, or typed confirmation fails. No S3 bucket or paid object-storage account is required for this path.
 
 ## GitHub Environment configuration
 
