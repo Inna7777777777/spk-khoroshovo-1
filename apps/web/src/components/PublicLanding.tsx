@@ -235,7 +235,8 @@ async function fetchApiData(force: boolean): Promise<LoadedPublicData> {
       fetchJson<{message?:string}>(`${dataBase}weather-fallback.json`,force),
     ]);
     const sectionItems=(key:string,fallback:unknown[])=>Array.isArray(sections[key]?.items)?sections[key].items:fallback;
-    const budgetPeriods = Object.fromEntries((Object.keys(BUDGET_PERIODS) as BudgetPeriodId[]).map(periodId => { const membershipSaved=sections.membershipBudget?.periods?.[periodId]; const targetSaved=sections.targetBudget?.periods?.[periodId]; const membershipLines=Array.isArray(membershipSaved?.lines)?membershipSaved.lines:[]; const targetLines=Array.isArray(targetSaved?.lines)?targetSaved.lines:[]; return [periodId,{membership:membershipSaved??calculateBudgetPeriod(periodId,membershipLines),target:targetSaved??calculateBudgetPeriod(periodId,targetLines)}]; })) as PublicContent['budgetPeriods'];
+    const approvedBudgetPeriodIds=(Object.keys(BUDGET_PERIODS) as BudgetPeriodId[]).filter(periodId=>Boolean(sections.membershipBudget?.periods?.[periodId]||sections.targetBudget?.periods?.[periodId]));
+    const budgetPeriods = Object.fromEntries(approvedBudgetPeriodIds.map(periodId => { const membershipSaved=sections.membershipBudget?.periods?.[periodId]; const targetSaved=sections.targetBudget?.periods?.[periodId]; const membershipLines=Array.isArray(membershipSaved?.lines)?membershipSaved.lines:[]; const targetLines=Array.isArray(targetSaved?.lines)?targetSaved.lines:[]; return [periodId,{membership:membershipSaved??calculateBudgetPeriod(periodId,membershipLines),target:targetSaved??calculateBudgetPeriod(periodId,targetLines)}]; })) as PublicContent['budgetPeriods'];
     const result:LoadedPublicData={
       content:{
         ...base,
