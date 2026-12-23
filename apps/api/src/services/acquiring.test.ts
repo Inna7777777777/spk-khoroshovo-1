@@ -157,7 +157,7 @@ test('RSHB 1C import: online-settled order reference is skipped rather than impo
   'ПолучательСчет=40703810663070000020','ПлательщикСчет=40817810000000000001','Плательщик=Плательщик',
   'НазначениеПлатежа=Членские взносы (участок №17) | Заказ СПК merchant-order-001','КонецДокумента','',
  ].join('\n');
- const result=await importRshb1CClientBankExchange(db,{userId:'admin',roles:['ADMIN']},statement);
+ const result=await importRshb1CClientBankExchange(db,{userId:'admin',roles: ['ACCOUNTANT']},statement);
  assert.deepEqual(result,{imported:0,duplicates:1,skipped:0});assert.equal(findCalls,1);assert.equal(createCalls,0);
 });
 
