@@ -764,11 +764,11 @@ jobs:
           chmod 600 "$artifact_dir/backup-age-identity.txt"
           openssl enc -aes-256-cbc -salt -pbkdf2 -iter 600000 \
             -in "$artifact_dir/backup-age-identity.txt" \
-            -out "$artifact_dir/backup-age-identity.txt.enc" \\
+            -out "$artifact_dir/backup-age-identity.txt.enc" \
             -pass env:BACKUP_KEY_EXPORT_PASSPHRASE
           openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 \
             -in "$artifact_dir/backup-age-identity.txt.enc" \
-            -out "$artifact_dir/backup-age-identity.verify.txt" \\
+            -out "$artifact_dir/backup-age-identity.verify.txt" \
             -pass env:BACKUP_KEY_EXPORT_PASSPHRASE
           cmp -s "$artifact_dir/backup-age-identity.txt" "$artifact_dir/backup-age-identity.verify.txt"
           rm -f "$artifact_dir/backup-age-identity.txt" "$artifact_dir/backup-age-identity.verify.txt"
