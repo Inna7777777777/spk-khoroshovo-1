@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { hasPermission, PERMISSIONS, ROLE_PERMISSIONS } from '@spk/permissions';
+import { hasPermission } from '@spk/permissions';
 
 describe('cooperative role permission boundaries', () => {
   it('keeps ADMIN technical: all-cabinet read and platform controls without legal or financial execution', () => {
