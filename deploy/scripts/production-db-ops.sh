@@ -526,6 +526,40 @@ PY
   done < <(aws s3 ls "s3://$BACKUP_S3_BUCKET/${BACKUP_S3_PREFIX:-spk/production}/" --recursive --endpoint-url "$s3_endpoint_url")
 }
 
+backup_export() {
+  CURRENT_PHASE=backup-export-preflight
+  echo "DOWNLOADABLE_BACKUP_PREFLIGHT_START"
+  [[ -n "${BACKUP_AGE_RECIPIENT:-}" ]] || {
+    echo "DOWNLOADABLE_BACKUP_FAILED reason=BACKUP_AGE_RECIPIENT_missing; no dump created." >&2
+    return 1
+  }
+  command -v age >/dev/null
+  command -v docker >/dev/null
+  if [[ -n "${BACKUP_DATABASE_URL:-}" ]]; then
+    DATABASE_URL="$(route_database_url "$(normalize_database_url "$BACKUP_DATABASE_URL")")"
+  fi
+  local stamp dump encrypted tmp_encrypted client_image
+  stamp="$(date -u +%Y%m%dT%H%M%SZ)"
+  dump="$WORK_DIR/production-$stamp.dump"
+  encrypted="$WORK_DIR/latest-export.dump.age"
+  tmp_encrypted="$WORK_DIR/.latest-export.dump.age.tmp"
+  client_image="${POSTGRES_CLIENT_IMAGE:-postgres:16}"
+  rm -f "$dump" "$tmp_encrypted"
+  CURRENT_PHASE=backup-export-dump
+  docker run --rm --network "$DB_DOCKER_NETWORK" -e DATABASE_URL -e DUMP_FILE="$(basename "$dump")" -v "$WORK_DIR:/backup" "$client_image" sh -ec \
+    'pg_dump "$DATABASE_URL" --format=custom --no-owner --no-acl --file="/backup/$DUMP_FILE" && pg_restore --list "/backup/$DUMP_FILE" >/dev/null'
+  test -s "$dump"
+  CURRENT_PHASE=backup-export-encrypt
+  age --encrypt --recipient "$BACKUP_AGE_RECIPIENT" --output "$tmp_encrypted" "$dump"
+  test -s "$tmp_encrypted"
+  rm -f "$dump"
+  chmod 600 "$tmp_encrypted"
+  mv -f "$tmp_encrypted" "$encrypted"
+  (cd "$WORK_DIR" && sha256sum latest-export.dump.age > latest-export.dump.age.sha256)
+  chmod 600 "$encrypted" "$encrypted.sha256"
+  echo "DOWNLOADABLE_BACKUP_OK encrypted=true checksum=created plaintext_dump=removed"
+}
+
 restore_check() {
   CURRENT_PHASE=restore-check
   : "${BACKUP_AGE_IDENTITY:?BACKUP_AGE_IDENTITY secret is required for restore verification}"
@@ -625,6 +659,7 @@ compare_counts() {
 
 case "$MODE" in
   audit) audit ;;
+  backup_export) audit; backup_export ;;
   snapshot) audit; snapshot_counts "$WORK_DIR/counts-before.txt"; echo "ROW_COUNT_SNAPSHOT_OK tables=$(wc -l < "$WORK_DIR/counts-before.txt" | tr -d ' ')" ;;
   backup|restore_test)
     if [[ "$MODE" == "restore_test" ]]; then
