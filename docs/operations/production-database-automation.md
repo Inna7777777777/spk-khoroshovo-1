@@ -62,7 +62,7 @@ AWS CLI and S3 credentials are not required for the default migration path.
 
 1. Review the read-only audit and resolve any reported data-integrity issue separately.
 2. Run `backup_download` from Actions. Download the encrypted artifact to the computer and store a second copy in a private Google Drive folder or another controlled location.
-3. Run `restore_test` and require `ISOLATED_RESTORE_OK`. The encrypted backup must remain recoverable with the separately stored passphrase.
+3. The `backup_download` run itself must report `ISOLATED_RESTORE_OK` before publishing the artifact. Verify the downloaded checksum and keep the encrypted artifact and passphrase separately. The standalone `restore_test` operation is optional for later revalidation.
 4. Before the migration window, verify the `production-migrations` Environment reviewers, secrets, runner availability, and the exact commit to be migrated.
 5. Start `migrate` manually only after the explicit migration approval and after the separately downloaded backup has passed `restore_test`. The job prints the exact pending migration inventory for this commit and stops on unknown, incomplete, or checksum-mismatched production history; it then creates and verifies a fresh encrypted safety backup and isolated restore from the exact pre-migration database state before applying migrations.
 6. After the migration run, verify `DATA_COUNT_GUARD_OK` and `prisma migrate status`. The downloadable artifact remains the separately completed `backup_download` run; the migration job does not publish a second artifact.
