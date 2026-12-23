@@ -64,7 +64,7 @@ AWS CLI and S3 credentials are not required for the default migration path.
 2. Run `backup_download` from Actions. Download the encrypted artifact to the computer and store a second copy in a private Google Drive folder or another controlled location.
 3. Run `restore_test` and require `ISOLATED_RESTORE_OK`. The encrypted backup must remain recoverable with the separately stored passphrase.
 4. Before the migration window, verify the `production-migrations` Environment reviewers, secrets, runner availability, and the exact commit to be migrated.
-5. Start `migrate` manually only after the explicit migration approval. The job first prints the exact pending migration inventory for this commit and stops on unknown/incomplete production history; it then creates and verifies a fresh backup artifact from the exact pre-migration database state before applying migrations.
+5. Start `migrate` manually only after the explicit migration approval. The job first prints the exact pending migration inventory for this commit and stops on unknown, incomplete, or checksum-mismatched production history; it then creates and verifies a fresh backup artifact from the exact pre-migration database state before applying migrations.
 6. Download the artifact from that migration run and store it outside GitHub. Verify `DATA_COUNT_GUARD_OK` and `prisma migrate status`.
 
 The row-count guard is a loss-detection control, not a byte-for-byte database comparison. It checks that each pre-existing user table still exists and its row count has not decreased. CI separately applies all checked-in migrations to a disposable PostgreSQL database and tests audit immutability and full dump/restore behavior.
