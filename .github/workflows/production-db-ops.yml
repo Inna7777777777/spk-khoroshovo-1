@@ -11,13 +11,14 @@ on:
   workflow_dispatch:
     inputs:
       operation:
-        description: "Read-only audit, encrypted backup, or isolated restore test"
+        description: "Read-only audit, encrypted backup, isolated restore test, or guarded production migration"
         required: true
         type: choice
         options:
           - audit
           - backup
           - restore_test
+          - migrate
         default: audit
       confirm_production_migration:
         description: "For migration only, enter APPLY_PRODUCTION_MIGRATIONS"
