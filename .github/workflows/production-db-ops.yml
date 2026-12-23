@@ -345,10 +345,10 @@ jobs:
           for line in lines:
               key=line.partition("=")[0].strip()
               if key in wanted:
-                  if key not in seen: out.append(key+"="+wanted[key]+"\\n")
+                  if key not in seen: out.append(key+"="+wanted[key]+"\n")
                   seen.add(key)
               else: out.append(line)
-          out.extend(key+"="+value+"\\n" for key,value in wanted.items() if key not in seen)
+          out.extend(key+"="+value+"\n" for key,value in wanted.items() if key not in seen)
           fd,tmp=tempfile.mkstemp(prefix=".env.backup.age.",dir=os.path.dirname(path))
           os.fchmod(fd,0o600)
           with os.fdopen(fd,"w",encoding="utf-8") as stream: stream.writelines(out)
