@@ -159,14 +159,14 @@ export function sanitizePublicLandingContent(content:Record<string,unknown>){
  const rawHelpers=obj(content.localHelpers)?content.localHelpers:{};
  const rawHelperItems=Array.isArray(content.localHelpers)?content.localHelpers:Array.isArray(rawHelpers.items)?rawHelpers.items:[];
  const phonePattern=/(?:\+?7|8)[\s().-]*\d{3}[\s().-]*\d{3}[\s().-]*\d{2}[\s().-]*\d{2}/i;
- const stripPhonePattern=/(?:\+?7|8)[\s().-]*\d{3}[\s().-]*\d{3}[\s().-]*\d{2}[\s().-]*\d{2}/gi;
+ const stripPublicPhonePattern=/(?:\+?7|8)[\s().-]*\d{3}[\s().-]*\d{3}[\s().-]*\d{2}[\s().-]*\d{2}/gi;
  const possibleNamePattern=/(?<![А-ЯЁа-яё])[А-ЯЁ][а-яё]{2,}(?:\s+[А-ЯЁ][а-яё]{2,}){1,2}(?![А-ЯЁа-яё])/u;
  const helperItems=rawHelperItems.filter(obj).map((item,index)=>({
   ...item,
   id:`helper-${index+1}`,
-  role:typeof item.role==='string'&&possibleNamePattern.test(item.role)?'Сервис кооператива':item.role,
-  contact:typeof item.contact==='string'&&(phonePattern.test(item.contact)||possibleNamePattern.test(item.contact))?'Контакт через правление':item.contact,
-  note:typeof item.note==='string'?item.note.replace(stripPhonePattern,'контакт через правление').replace(possibleNamePattern,'').trim():item.note,
+  role:typeof item.role==='string'&&publicNamePattern.test(item.role)?'Сервис кооператива':item.role,
+  contact:typeof item.contact==='string'&&(publicPhonePattern.test(item.contact)||publicNamePattern.test(item.contact))?'Контакт через правление':item.contact,
+  note:typeof item.note==='string'?item.note.replace(stripPublicPhonePattern,'контакт через правление').replace(stripPublicNamePattern,'').trim():item.note,
   }));
  sanitized.localHelpers={items:helperItems};
  const roleById:Record<string,string>={chair:'Председатель правления',board:'Правление','board-member':'Член правления'};
@@ -184,7 +184,7 @@ export function sanitizePublicLandingContent(content:Record<string,unknown>){
  if(obj(content.accountingSummary)&&Array.isArray(accountingSummary.rows))sanitized.accountingSummaryGirBo=accountingSummary.rows;
  else if(Array.isArray(content.accountingSummaryGirBo))sanitized.accountingSummaryGirBo=content.accountingSummaryGirBo;
  const rawAccountingNote=typeof financialNotes.note==='string'?financialNotes.note:typeof content.accountingNote==='string'?content.accountingNote:null;
- if(rawAccountingNote!==null)sanitized.accountingNote=rawAccountingNote.replace(stripPhonePattern,'').replace(possibleNamePattern,'').trim();
+ if(rawAccountingNote!==null)sanitized.accountingNote=rawAccountingNote.replace(stripPublicPhonePattern,'').replace(stripPublicNamePattern,'').trim();
  const filteredBudgets=filterPublicBudgetSections(content);
  sanitized.membershipBudget=filteredBudgets.membershipBudget;
  sanitized.targetBudget=filteredBudgets.targetBudget;
