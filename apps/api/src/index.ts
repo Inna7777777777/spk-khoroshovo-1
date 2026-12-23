@@ -1960,7 +1960,7 @@ const budgetTotals=publicLanding.budgetTotals;
 const published=publicLanding.published;
 const sectionItems=(section:string)=>Array.isArray(publicContent[section]?.items)?publicContent[section].items:[];
 return {
- content:publicContent,organization:publicContent.organization,legal:publicContent.legal,location:publicContent.location,territoryStats:publicContent.territoryStats,
+ content:publicContent,
  budget:publicContent.membershipBudget??null,targetBudget:publicContent.targetBudget??null,budgetTotals,budgetPeriod,published,
  announcements:sectionItems('announcements'),infrastructure:sectionItems('infrastructure'),
  documents:sectionItems('documents').filter((document:any)=>document.isPublic===true),
