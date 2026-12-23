@@ -460,7 +460,6 @@ jobs:
           VPS_HOST: ${{ secrets.VPS_HOST }}
           VPS_USER: ${{ secrets.VPS_USER }}
           VPS_PORT: ${{ vars.VPS_PORT }}
-          BACKUP_KEY_EXPORT_PASSPHRASE: ${{ secrets.BACKUP_KEY_EXPORT_PASSPHRASE }}
         run: |
           set -euo pipefail
           test -n "${BACKUP_KEY_EXPORT_PASSPHRASE:-}" || { echo "BACKUP_KEY_EXPORT_PASSPHRASE is missing from Environment vps"; exit 1; }
