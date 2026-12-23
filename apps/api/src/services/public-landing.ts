@@ -172,11 +172,10 @@ export function sanitizePublicLandingContent(content:Record<string,unknown>){
  const rawHelpers=obj(content.localHelpers)?content.localHelpers:{};
  const rawHelperItems=Array.isArray(content.localHelpers)?content.localHelpers:Array.isArray(rawHelpers.items)?rawHelpers.items:[];
  const helperItems=rawHelperItems.filter(obj).map((item,index)=>({
-  ...item,
   id:`helper-${index+1}`,
-  role:typeof item.role==='string'&&publicNamePattern.test(item.role)?'Сервис кооператива':item.role,
-  contact:typeof item.contact==='string'&&(publicPhonePattern.test(item.contact)||publicNamePattern.test(item.contact))?'Контакт через правление':item.contact,
-  note:typeof item.note==='string'?item.note.replace(stripPublicPhonePattern,'контакт через правление').replace(stripPublicNamePattern,'').trim():item.note,
+  role:typeof item.role==='string'?(publicNamePattern.test(item.role)?'Сервис кооператива':sanitizePublicText(item.role)):'Сервис кооператива',
+  contact:typeof item.contact==='string'&&(publicPhonePattern.test(item.contact)||publicNamePattern.test(item.contact))?'Контакт через правление':typeof item.contact==='string'?sanitizePublicText(item.contact):'Контакт через правление',
+  note:typeof item.note==='string'?item.note.replace(stripPublicPhonePattern,'контакт через правление').replace(stripPublicNamePattern,'').trim():'',
   }));
  sanitized.localHelpers={items:helperItems};
  const roleById:Record<string,string>={chair:'Председатель правления',board:'Правление','board-member':'Член правления'};
