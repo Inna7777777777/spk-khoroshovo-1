@@ -145,7 +145,7 @@ export function sanitizePublicLandingContent(content:Record<string,unknown>){
  }):[];
  sanitized.contacts={items:contactItems};
  sanitized.accountingSummaryGirBo=Array.isArray(accountingSummary.rows)?accountingSummary.rows:Array.isArray(content.accountingSummaryGirBo)?content.accountingSummaryGirBo:[];
- sanitized.accountingNote=typeof financialNotes.note==='string'?financialNotes.note:typeof content.accountingNote==='string'?content.accountingNote:'';
+ sanitized.accountingNote=(typeof financialNotes.note==='string'?financialNotes.note:typeof content.accountingNote==='string'?content.accountingNote:'').replace(stripPhonePattern,'').replace(possibleNamePattern,'').trim();
  const filteredBudgets=filterPublicBudgetSections(content);
  sanitized.membershipBudget=filteredBudgets.membershipBudget;
  sanitized.targetBudget=filteredBudgets.targetBudget;
