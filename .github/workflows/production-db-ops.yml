@@ -16,6 +16,7 @@ on:
         type: choice
         options:
           - audit
+          - backup_download
           - backup
           - restore_test
           - migrate
@@ -385,6 +386,84 @@ jobs:
               -p "${VPS_PORT:-22}" \
               "$VPS_USER@$VPS_HOST" 'PATH="$HOME/.local/bin:$PATH" PROD_DB_ENV_FILE=/opt/spk-khoroshovo-1/.env.backup bash -s -- backup' < deploy/scripts/production-db-ops.sh
 
+  requested-downloadable-backup:
+    name: Create encrypted backup artifact for download
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.operation == 'backup_download' }}
+    runs-on: ubuntu-latest
+    environment: vps
+    timeout-minutes: 45
+    steps:
+      - name: Check required VPS SSH configuration
+        shell: bash
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          VPS_KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          for name in VPS_HOST VPS_USER VPS_SSH_KEY VPS_KNOWN_HOSTS; do
+            test -n "${!name:-}" || { echo "Required Environment vps setting is missing: $name"; exit 1; }
+          done
+          install -d -m 700 "$HOME/.ssh"
+          printf '%s\n' "$VPS_SSH_KEY" > "$HOME/.ssh/id_ed25519"
+          chmod 600 "$HOME/.ssh/id_ed25519"
+          printf '%s\n' "$VPS_KNOWN_HOSTS" > "$HOME/.ssh/known_hosts"
+          chmod 600 "$HOME/.ssh/known_hosts"
+      - name: Check out exact operation script revision
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          git init --object-format=sha256 .
+          git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          git fetch --depth=1 origin "${GITHUB_SHA}"
+          git checkout --force FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "${GITHUB_SHA}"
+          test -s deploy/scripts/production-db-ops.sh
+      - name: Create encrypted PostgreSQL dump on VPS
+        shell: bash
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+          VPS_PORT: ${{ vars.VPS_PORT }}
+        run: |
+          set -euo pipefail
+          ssh -o BatchMode=yes -o StrictHostKeyChecking=yes \
+              -o UserKnownHostsFile="$HOME/.ssh/known_hosts" \
+              -p "${VPS_PORT:-22}" "${VPS_USER}@${VPS_HOST}" \
+              'PATH="$HOME/.local/bin:$PATH" PROD_DB_ENV_FILE=/opt/spk-khoroshovo-1/.env.backup bash -s -- backup_export' < deploy/scripts/production-db-ops.sh
+      - name: Download encrypted dump from VPS
+        shell: bash
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+          VPS_PORT: ${{ vars.VPS_PORT }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/spk-backup-download"
+          ssh -o BatchMode=yes -o StrictHostKeyChecking=yes \
+              -o UserKnownHostsFile="$HOME/.ssh/known_hosts" \
+              -p "${VPS_PORT:-22}" "${VPS_USER}@${VPS_HOST}" \
+              'cat /var/tmp/spk-production-db-ops-backup_export/latest-export.dump.age' \
+              > "$RUNNER_TEMP/spk-backup-download/production.dump.age"
+          ssh -o BatchMode=yes -o StrictHostKeyChecking=yes \
+              -o UserKnownHostsFile="$HOME/.ssh/known_hosts" \
+              -p "${VPS_PORT:-22}" "${VPS_USER}@${VPS_HOST}" \
+              'cat /var/tmp/spk-production-db-ops-backup_export/latest-export.dump.age.sha256' \
+              > "$RUNNER_TEMP/spk-backup-download/production.dump.age.sha256"
+          test -s "$RUNNER_TEMP/spk-backup-download/production.dump.age"
+          (cd "$RUNNER_TEMP/spk-backup-download" && sha256sum -c production.dump.age.sha256)
+          echo "ENCRYPTED_BACKUP_READY_FOR_DOWNLOAD checksum=verified"
+      - name: Publish downloadable encrypted backup artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: spk-production-db-backup-${{ github.run_id }}
+          path: |
+            ${{ runner.temp }}/spk-backup-download/production.dump.age
+            ${{ runner.temp }}/spk-backup-download/production.dump.age.sha256
+          if-no-files-found: error
+          retention-days: 30
   requested-restore-test:
     name: Manual encrypted backup and isolated restore test
     if: ${{ github.event_name == 'workflow_dispatch' && inputs.operation == 'restore_test' }}
