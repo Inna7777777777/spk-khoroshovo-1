@@ -64,6 +64,12 @@ export async function answerAssistant(input:{provider?:AssistantProvider;message
     ...(process.env.OLLAMA_ENABLED === 'true' ? ['ollama' as const] : []),
     ...remoteOrder.filter(providerConfigured),
   ];
+  if (sequence.length === 0) {
+    return {
+      provider: 'unavailable',
+      answer: 'Ассистент не настроен: на сервере не подключён ни один AI-провайдер. Публичная страница и личные кабинеты продолжают работать.',
+    };
+  }
   for (const provider of sequence) {
     try {
       const answer = provider === 'ollama' ? await ollama(messages) :
