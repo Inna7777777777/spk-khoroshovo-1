@@ -111,6 +111,7 @@ jobs:
             topo-plan.png
             Cartina.png
             meadow-bright.webp
+            meadow-bright.png
           )
           for asset in "${assets[@]}"; do
             source="apps/web/public/images/$asset"
@@ -131,7 +132,7 @@ jobs:
             test -s "apps/web/dist/images/$asset" || { echo "Generated WebP missing from final dist: $asset" >&2; exit 1; }
             echo "GENERATED_WEBP_OK $asset"
           done
-          for asset in logo-khoroshovo-1.png territory-plan.png topo-plan.png Cartina.png; do
+          for asset in logo-khoroshovo-1.png territory-plan.png topo-plan.png Cartina.png meadow-bright.png; do
             test -s "apps/web/dist/images/$asset" || { echo "PNG fallback missing from final dist: $asset" >&2; exit 1; }
           done
 
