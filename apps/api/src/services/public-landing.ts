@@ -33,7 +33,7 @@ const safePublicUrl=(value:unknown):string|null=>{
  if(typeof value!=='string'||!safeHttps(value))return null;
  try{
   const url=new URL(value);
-  if(url.hash||[...url.searchParams.keys()].some(key=>/(?:token|secret|api[_-]?key|access[_-]?token|auth)/i.test(key)))return null;
+  if(url.hash||[...url.searchParams.keys()].some(key=>/(?:token|secret|password|pwd|credential|signature|sig|code|api[_-]?key|access[_-]?token|auth)/i.test(key)))return null;
   if(/(?:^|\/)bot[^/]*(?:$|\?)/i.test(url.pathname))return null;
   return url.toString();
  }catch{return null;}
