@@ -81,6 +81,9 @@ jobs:
           sudo apt-get update
           sudo apt-get install --yes postgresql-client
 
+      - name: Verify repository migration inventory and checksums against isolated PostgreSQL
+        run: bash deploy/scripts/production-db-ops.sh migration_inventory
+
       - name: Verify audit log UPDATE, DELETE and TRUNCATE guards
         shell: bash
         run: |
