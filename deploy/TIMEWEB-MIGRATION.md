@@ -21,61 +21,85 @@ Caddy-сертификаты можно выпустить заново на н�
 
 ## Резервная копия на старом VPS — только зашифрованный экспорт
 
-Этот раздел — runbook, а не разрешение выполнять production-экспорт. До отдельного согласования не подключайся к production БД и не создавай архивы.
+Этот раздел — runbook, а не разрешение выполнять production-экспорт. До отдельного согласования не подключайся к production БД, не меняй режим приложения и не создавай архивы.
 
 Перед экспортом:
-1. Уточнить фактический Compose-файл, имя проекта и volume по read-only проверке.
-2. Подготовить age public recipient для шифрования и проверить, что соответствующий private identity сохранён отдельно в безопасном месте.
-3. Создать закрытый рабочий каталог и использовать `umask 077`. Не выводить секреты в терминал или CI logs.
+1. Согласовать окно обслуживания и временно запретить новые записи в приложении на уровне прокси/приложения. PostgreSQL при этом остаётся запущенным. Не возобновлять записи на источнике после финального снимка, пока не завершён cutover или не согласован отдельный перенос изменений.
+2. Read-only проверить Compose project, путь к `.env`, имя контейнера PostgreSQL и имя volume. Не предполагать, что старое имя volume подходит новому проекту.
+3. Подготовить age public recipient и отдельно проверить, что private identity доступен для восстановления. Не класть identity рядом с архивами.
+4. Создать закрытый рабочий каталог, задать `umask 077`, включить `set -o pipefail`. Не выводить значения секретов в терминал или CI logs.
 
-Пример потокового экспорта PostgreSQL без записи открытого dump на диск:
+Пример потокового экспорта PostgreSQL из контейнера PostgreSQL без записи открытого dump на диск:
 
 ```bash
+set -Eeuo pipefail
 umask 077
+ENV_FILE=/secure/path/source.env
+BACKUP_AGE_RECIPIENT='age1...' # только публичный recipient
 install -d -m 700 backups
-pg_dump -Fc "$DATABASE_URL" | age -r "$BACKUP_AGE_RECIPIENT" > backups/spk-postgres.dump.age
+docker compose --env-file "$ENV_FILE" -f deploy/docker-compose.prod.yml exec -T postgres \
+  sh -ec 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc' \
+  | age -r "$BACKUP_AGE_RECIPIENT" > backups/spk-postgres.dump.age
 test -s backups/spk-postgres.dump.age
-age --decrypt --output /dev/null backups/spk-postgres.dump.age
+age --decrypt -i /secure/path/backup-age-identity.txt --output /dev/null backups/spk-postgres.dump.age
 sha256sum backups/spk-postgres.dump.age > backups/SHA256SUMS
 ```
 
-Для файлового volume сначала установить точное имя volume. Архивировать и шифровать поток напрямую:
+Для файлового volume используй точное имя, подтверждённое read-only проверкой. В стандартном Compose project `spk-khoroshovo1` имя обычно `spk-khoroshovo1_app_storage`, но перед выполнением его обязательно нужно сверить:
 
 ```bash
-docker run --rm -v "$APP_STORAGE_VOLUME:/data:ro" alpine \
+APP_STORAGE_VOLUME='spk-khoroshovo1_app_storage' # заменить только на проверенное имя
+docker volume inspect "$APP_STORAGE_VOLUME" >/dev/null
+docker run --rm -v "$APP_STORAGE_VOLUME:/data:ro" alpine:3.20 \
   tar -czf - -C /data . \
   | age -r "$BACKUP_AGE_RECIPIENT" > backups/spk-app-storage.tar.gz.age
 test -s backups/spk-app-storage.tar.gz.age
-age --decrypt --output /dev/null backups/spk-app-storage.tar.gz.age
+age --decrypt -i /secure/path/backup-age-identity.txt --output /dev/null backups/spk-app-storage.tar.gz.age
 sha256sum backups/spk-app-storage.tar.gz.age >> backups/SHA256SUMS
 ```
 
-Файл `.env` тоже содержит секреты. Если он действительно нужен для переноса, передавать его только отдельно зашифрованным каналом или age-файлом. Не копировать открытый `.env` в общие папки, GitHub artifacts или обычный Google Drive. Private age identity хранить отдельно от зашифрованных файлов. Никогда не загружать identity вместе с backup.
+Если для переноса нужен серверный `.env`, зашифруй его отдельно тем же public recipient и проверь расшифровку:
 
-Проверить SHA-256 полученных зашифрованных файлов на целевом устройстве. Сохранить две независимые копии зашифрованного комплекта (например, на планшете и в закрытом облачном хранилище). Удалять исходный VPS или его volumes можно только после успешного восстановления и проверки.
+```bash
+age -r "$BACKUP_AGE_RECIPIENT" --output backups/spk-production.env.age "$ENV_FILE"
+age --decrypt -i /secure/path/backup-age-identity.txt --output /dev/null backups/spk-production.env.age
+sha256sum backups/spk-production.env.age >> backups/SHA256SUMS
+```
+
+Файлы передаются на планшет и в закрытое облачное хранилище только в зашифрованном виде. На целевом устройстве сверить `sha256sum --check SHA256SUMS`. Private age identity хранить отдельно, не загружать в GitHub, Google Drive или рядом с backup. Не создавать plaintext dump, plaintext tar или расшифрованную копию `.env` на общем диске.
+
+Снимок PostgreSQL и файлового volume должен относиться к одному согласованному окну без пользовательских записей. После успешного восстановления проверить документы по размеру/SHA-256 и только затем разрешать записи на целевом сервере. Старый VPS и volumes не удалять до завершения приёмки.
 
 ## Восстановление на Timeweb
 
-1. Скопировать зашифрованные файлы и отдельно защищённый `.env` на новый VPS. Установить age и проверить контрольные суммы: `sha256sum -c SHA256SUMS`.
-2. Запустить только PostgreSQL: `docker compose -f deploy/docker-compose.prod.yml up -d postgres`.
-3. Дождаться healthy. Восстановить dump только в пустую базу PostgreSQL 16, подставив корректный URL/параметры подключения:
+1. Скопировать зашифрованные файлы на новый VPS. Установить age, PostgreSQL 16 client tools и Docker Compose v2. Проверить контрольные суммы: `sha256sum --check SHA256SUMS`.
+2. Восстановить серверный `.env` в закрытый файл с правами `0600`, расшифровывая непосредственно в защищённый путь. Не выводить его содержимое:
+   ```bash
+   umask 077
+   age --decrypt -i /secure/path/backup-age-identity.txt \
+     --output /secure/path/destination.env backups/spk-production.env.age
+   chmod 600 /secure/path/destination.env
+   ```
+3. Запустить только PostgreSQL на целевом VPS: `docker compose --env-file /secure/path/destination.env -f deploy/docker-compose.prod.yml up -d postgres`. Дождаться healthy.
+4. Восстановить dump только в пустую базу PostgreSQL 16:
    ```bash
    age --decrypt -i /secure/path/backup-age-identity.txt backups/spk-postgres.dump.age \
-     | docker compose -f deploy/docker-compose.prod.yml exec -T postgres \
-       sh -lc 'pg_restore --no-owner -U "$POSTGRES_USER" -d "$POSTGRES_DB"'
+     | docker compose --env-file /secure/path/destination.env -f deploy/docker-compose.prod.yml exec -T postgres \
+       sh -lc 'pg_restore --exit-on-error --no-owner --no-privileges -U "$POSTGRES_USER" -d "$POSTGRES_DB"'
    ```
    Не выполнять `pg_restore --clean` против существующей рабочей базы.
-4. Создать/восстановить необходимые DB-роли и grants по действующей инструкции миграций. Runtime-пользователь API не должен получать DDL-права; аудитные триггеры и запреты UPDATE/DELETE/TRUNCATE не изменять.
-5. Создать Docker volume для файлового хранилища и распаковать архив непосредственно в volume, не сохраняя расшифрованный архив на диске:
+5. Создать/восстановить необходимые DB-роли и grants по действующей инструкции. Runtime-пользователь API не должен получать DDL-права; аудитные триггеры и запреты UPDATE/DELETE/TRUNCATE не изменять.
+6. Восстановить файловый volume. Использовать точное имя volume, которое ожидает Compose project на целевом сервере:
    ```bash
-   docker volume create <новый-volume-app_storage>
+   APP_STORAGE_VOLUME='spk-khoroshovo1_app_storage'
+   docker volume create "$APP_STORAGE_VOLUME" >/dev/null
    age --decrypt -i /secure/path/backup-age-identity.txt backups/spk-app-storage.tar.gz.age \
-     | docker run --rm -i -v <новый-volume-app_storage>:/data alpine \
-       sh -c 'tar -xzf - -C /data'
+     | docker run --rm -i -v "$APP_STORAGE_VOLUME:/data" alpine:3.20 \
+       sh -ec 'tar -xzf - -C /data'
    ```
-   В Compose подключить этот volume как `app_storage`; сверить количество файлов и контрольные суммы.
-6. Проверить серверный `.env`, права доступа и доменные параметры. Запуск полного стека выполнять только после отдельного согласования: `docker compose -f deploy/docker-compose.prod.yml up -d --build`.
-7. Проверить `docker compose ps`, логи API/Caddy, затем `/api/health`, `/api/ready`, публичную главную, вход, скачивание публичного документа и загрузку файла в кабинете.
+7. Сверить количество файлов и их SHA-256 с сохранённым manifest/контрольными суммами. Проверить серверный `.env`, права доступа и доменные параметры.
+8. Запуск полного стека выполнять только после отдельного согласования: `docker compose --env-file /secure/path/destination.env -f deploy/docker-compose.prod.yml up -d --build`. Production Prisma migrations также требуют отдельного согласования; не запускать их автоматически в рамках restore.
+9. Проверить `docker compose ps`, логи API/Caddy, затем `/api/health`, `/api/ready`, публичную главную, вход, скачивание и загрузку файлов.
 
 ## Переключение DNS и откат
 
