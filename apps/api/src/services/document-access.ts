@@ -28,9 +28,9 @@ export function accountantDocumentAccessWhere(): { category: { in: readonly stri
 }
 
 
-/** Always combine a requested document ID with the caller's visibility predicate. */
+/** Combine a requested document ID and caller visibility while excluding soft-deleted records. */
 export function documentAccessByIdWhere(documentId: string, accessWhere: Record<string, unknown>): { AND: Array<Record<string, unknown>> } {
-  return { AND: [{ id: documentId }, accessWhere] };
+  return { AND: [{ id: documentId }, { deletedAt: null }, accessWhere] };
 }
 
 /** Auditors may create a new audit-act record, but never append a version to an existing record. */
