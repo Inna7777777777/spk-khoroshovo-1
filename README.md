@@ -105,8 +105,8 @@ pnpm --filter @spk/api export:public-data
 
 GitHub Actions запускает проверки при push в `main`, при pull request и вручную через `workflow_dispatch`.
 
-- **`.github/workflows/ci-build-check.yml`** — получает исходный код, настраивает Node.js 22 и pnpm 9.15.0, устанавливает зависимости, генерирует Prisma Client, выполняет lint/type-check доступных workspace-пакетов, запускает тесты API командой `pnpm --filter @spk/api test` и собирает веб-интерфейс командой `pnpm --filter @spk/web build`.
-- **`.github/workflows/ci-db-check.yml`** — запускает PostgreSQL 16, устанавливает зависимости, форматирует и валидирует Prisma-схему, применяет миграции командой `prisma migrate deploy` и проверяет блокировку операций `UPDATE`, `DELETE` и `TRUNCATE` для журнала аудита.
+- **`.github/workflows/ci-build-check.yml`** — проверяет синтаксис production shell-скриптов и Docker Compose, собирает production-образы web/API, устанавливает Node.js 22 и pnpm 9.15.0, генерирует Prisma Client, выполняет workspace lint/type-check, сборку API, API unit tests, web unit tests и две сборки фронтенда (static и API). Отдельный job проверяет S3-совместимое хранилище на изолированном MinIO с SigV4, контрольными суммами, неизменяемостью и presigned GET.
+- **`.github/workflows/ci-db-check.yml`** — запускает отдельный PostgreSQL 16, валидирует Prisma-схему, применяет все миграции только к этой временной CI-базе, сверяет inventory/checksums миграций, проверяет зашифрованный backup/restore, неизменяемость audit/consent и HTTP integration tests. Production DB jobs при обычной проверке пропускаются; CI не означает разрешение на production-миграции.
 
 Результаты запусков доступны во вкладке **Actions** репозитория.
 
@@ -121,9 +121,11 @@ VITE_BASE_PATH=/spk-khoroshovo-1/ VITE_USE_API=false VITE_DATA_SOURCE=static pnp
 
 Для обновления публичных данных редактируйте обезличенные JSON-файлы в `apps/web/public/data/*.json` и публикуйте коммит. Сервер, PostgreSQL и авторизация в этом режиме не используются; доступны публичная страница и демо-кабинеты. Изменения в демо-кабинете сохраняются локально в браузере. Доступны экспорт локальных данных в JSON и сброс локальных изменений; эти записи не отправляются на сервер и не являются официальными обращениями или результатами голосования.
 
-### 2. Yandex Cloud — Object Storage + Serverless Containers
+### 2. Production VPS — рабочая серверная схема
 
-См. [инструкцию развёртывания](deploy/yandex-cloud/README.md). Object Storage обслуживает статику, Serverless Containers — `@spk/api`, PostgreSQL размещается отдельно и подключается через `DATABASE_URL`. Для реальной авторизации настройте HTTPS reverse proxy / маршрутизацию домена, направляющую `/api` сайта в Serverless Container. Не включайте `VITE_USE_API=true` на чистом Object Storage без такой маршрутизации.
+Production-сборка использует переносимый Docker Compose-стек: web, Fastify API, PostgreSQL 16 и Caddy/nginx reverse proxy. Для фронтенда задаются `VITE_BASE_PATH=/`, `VITE_USE_API=true`, `VITE_DATA_SOURCE=api`, `VITE_API_URL=/api`. API и PostgreSQL работают на сервере; авторизация и кабинеты используют серверную БД и cookie-сессию. Конфигурация не требует Yandex Serverless или Object Storage.
+
+Подробности подготовки и переноса на новый VPS: [runbook миграции](deploy/TIMEWEB-MIGRATION.md). Раздел [deploy/yandex-cloud](deploy/yandex-cloud/README.md) — отдельная историческая/альтернативная схема и не описывает текущий production VPS.
 
 ### 3. Локальная разработка — PostgreSQL 16
 
