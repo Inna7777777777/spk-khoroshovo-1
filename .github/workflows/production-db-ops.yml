@@ -456,8 +456,50 @@ jobs:
           sed -i 's#latest-export.dump.age#production.dump.age#' "$RUNNER_TEMP/spk-backup-download/production.dump.age.sha256"
           (cd "$RUNNER_TEMP/spk-backup-download" && sha256sum -c production.dump.age.sha256)
           echo "ENCRYPTED_BACKUP_READY_FOR_DOWNLOAD checksum=verified"
-      - name: Install age for recovery identity verification
-        run: sudo apt-get update && sudo apt-get install -y age
+      - name: Install pinned age v1.4.0 for recovery identity verification
+        shell: bash
+        run: |
+          set -euo pipefail
+          arch="$(uname -m)"
+          case "$arch" in
+            x86_64|amd64)
+              asset_arch=amd64
+              expected_sha256=63d2f666efd5456eff86c956449ecb322f2b6eb6c5a5af4714ebb318650867cd
+              ;;
+            aarch64|arm64)
+              asset_arch=arm64
+              expected_sha256=2d6f8a8c3eb30f365103993601a71fce71e57eeccf6a4c43c42192f899eab436
+              ;;
+            *)
+              echo "AGE_INSTALL_FAILED reason=unsupported_cpu_architecture" >&2
+              exit 1
+              ;;
+          esac
+          version=v1.4.0
+          archive="age-${version}-linux-${asset_arch}.tar.gz"
+          install_dir="$HOME/.local/bin"
+          download_dir="$(mktemp -d)"
+          trap 'rm -rf "$download_dir"' EXIT
+          mkdir -p "$install_dir"
+          curl --fail --silent --show-error --location \
+            "https://github.com/FiloSottile/age/releases/download/${version}/${archive}" \
+            -o "$download_dir/$archive"
+          actual_sha256="$(sha256sum "$download_dir/$archive" | awk '{print $1}')"
+          [[ "$actual_sha256" == "$expected_sha256" ]] || {
+            echo "AGE_INSTALL_FAILED reason=release_checksum_mismatch" >&2
+            exit 1
+          }
+          tar -xzf "$download_dir/$archive" -C "$download_dir"
+          install -m 700 "$download_dir/age/age" "$install_dir/age"
+          install -m 700 "$download_dir/age/age-keygen" "$install_dir/age-keygen"
+          echo "$install_dir" >> "$GITHUB_PATH"
+          export PATH="$install_dir:$PATH"
+          age_version="$(age --version)"
+          [[ "$age_version" == *"1.4.0"* ]] || {
+            echo "AGE_INSTALL_FAILED reason=unexpected_installed_version" >&2
+            exit 1
+          }
+          echo "AGE_INSTALL_OK version=$age_version checksum=verified"
       - name: Export age recovery identity encrypted with the user-held passphrase
         shell: bash
         env:
