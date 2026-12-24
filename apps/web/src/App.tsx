@@ -486,9 +486,30 @@ function ForumPage({session}:{session:Session}){
  const [topics,setTopics]=useState<ForumTopic[]>(()=>{try{return JSON.parse(localStorage.getItem(key)??'[]') as ForumTopic[]}catch{return []}});
  const [title,setTitle]=useState('');const [body,setBody]=useState('');const [replies,setReplies]=useState<Record<string,string>>({});const [error,setError]=useState('');const [editingId,setEditingId]=useState<string|null>(null);
  useEffect(()=>{if(!USE_API)try{localStorage.setItem(key,JSON.stringify(topics));}catch{}},[topics]);
- const remoteTopics=useMemo<ForumTopic[]>(()=>{const messages=remote.data??[];return messages.filter(m=>!m.replyToId).map(m=>({id:m.id,title:m.body.split('\n')[0]?.replace(/^\[TOPIC\]\s*/,'')??'Обсуждение',body:m.body.split('\n').slice(1).join('\n').trim(),replies:messages.filter(r=>r.replyToId===m.id).map(r=>({id:r.id,body:r.body,at:r.createdAt,author:r.author?.fullName}))}));},[remote.data]);
- async function add(){if(!title.trim()||!body.trim())return;setError('');if(USE_API){try{await api('forum/topics',{method:'POST',body:JSON.stringify({body:'[TOPIC] '+title.trim()+'\n\n'+body.trim()})});setReload(v=>v+1);}catch(e){setError(e instanceof Error?e.message:'Не удалось создать тему');}}else setTopics(v=>[{id:crypto.randomUUID(),title:title.trim(),body:body.trim(),replies:[]},...v]);setTitle('');setBody('');}
- async function reply(topic:ForumTopic){const text=replies[topic.id]?.trim();if(!text)return;setError('');if(USE_API){try{await api('forum/topics/'+topic.id+'/replies',{method:'POST',body:JSON.stringify({body:text})});setReload(v=>v+1);}catch(e){setError(e instanceof Error?e.message:'Не удалось отправить ответ');}}else setTopics(v=>v.map(t=>t.id===topic.id?{...t,replies:[...t.replies,{id:crypto.randomUUID(),body:text,at:new Date().toISOString()}]}:t));setReplies(v=>({...v,[topic.id]:''}));}
+ const remoteTopics=useMemo<ForumTopic[]>(()=> (remote.data??[]).map(m=>({
+  id:m.id,
+  title:m.body.split('\\n')[0]?.replace(/^\\[TOPIC\\]\\s*/,'')??'Обсуждение',
+  body:m.body.split('\\n').slice(1).join('\\n').trim(),
+  canEdit:m.canEdit===true,
+  replies:(m.replies??[]).map(r=>({id:r.id,body:r.body,at:r.createdAt,author:r.author?.displayName}))
+ })),[remote.data]);
+ async function add(){
+  if(!title.trim()||!body.trim())return;
+  setError('');
+  const payload={body:'[TOPIC] '+title.trim()+'\\n\\n'+body.trim()};
+  if(USE_API){
+   try{
+    if(editingId)await api('forum/topics/'+editingId,{method:'PATCH',body:JSON.stringify(payload)});
+    else await api('forum/topics',{method:'POST',body:JSON.stringify(payload)});
+    setReload(v=>v+1);
+   }catch(e){setError(e instanceof Error?e.message:editingId?'Не удалось изменить тему':'Не удалось создать тему');return;}
+  }else if(editingId){
+   setTopics(v=>v.map(t=>t.id===editingId?{...t,title:title.trim(),body:body.trim()}:t));
+  }else{
+   setTopics(v=>[{id:crypto.randomUUID(),title:title.trim(),body:body.trim(),replies:[]},...v]);
+  }
+  setEditingId(null);setTitle('');setBody('');
+}async function reply(topic:ForumTopic){const text=replies[topic.id]?.trim();if(!text)return;setError('');if(USE_API){try{await api('forum/topics/'+topic.id+'/replies',{method:'POST',body:JSON.stringify({body:text})});setReload(v=>v+1);}catch(e){setError(e instanceof Error?e.message:'Не удалось отправить ответ');}}else setTopics(v=>v.map(t=>t.id===topic.id?{...t,replies:[...t.replies,{id:crypto.randomUUID(),body:text,at:new Date().toISOString()}]}:t));setReplies(v=>({...v,[topic.id]:''}));}
  const shown=USE_API?remoteTopics:topics;
  return <><Title level={2}>Форум кооператива</Title>{error&&<Alert type="error" message={error} style={{marginBottom:12}}/>}{USE_API&&remote.error&&<Alert type="warning" message="Не удалось загрузить обсуждения" description={remote.error}/>}<Card title={editingId?'Редактирование темы':'Новая тема'}><Space direction="vertical" style={{width:'100%'}}><Input value={title} onChange={e=>setTitle(e.target.value)} placeholder="Название темы"/><Input.TextArea value={body} onChange={e=>setBody(e.target.value)} rows={3} placeholder="Сообщение"/><Space><Button type="primary" onClick={()=>void add()} disabled={!title.trim()||!body.trim()}>{editingId?'Сохранить тему':'Создать тему'}</Button>{editingId&&<Button onClick={()=>{setEditingId(null);setTitle('');setBody('');}}>Отмена</Button>}</Space></Space></Card><Card title="Обсуждения" style={{marginTop:16}}>{USE_API&&remote.loading?<Spin/>:<List dataSource={shown} locale={{emptyText:'Тем пока нет'}} renderItem={t=><List.Item actions={(USE_API?t.canEdit===true:hasPermission(session.assignedRoles,'chat:moderate')||session.activeRole==='CHAIRMAN'||session.activeRole==='BOARD')?[<Button key="edit" size="small" onClick={()=>{setEditingId(t.id);setTitle(t.title);setBody(t.body);}}>Изменить</Button>]:[]}><div style={{width:'100%'}}><Text strong>{t.title}</Text><Paragraph>{t.body}</Paragraph>{t.replies.map(r=><Paragraph key={r.id}>↳ {r.body}{r.author?' · '+r.author:''}</Paragraph>)}<Space.Compact style={{width:'100%'}}><Input value={replies[t.id]??''} onChange={e=>setReplies(v=>({...v,[t.id]:e.target.value}))} placeholder="Ответить"/><Button onClick={()=>void reply(t)}>Ответить</Button></Space.Compact></div></List.Item>}/>}</Card>{!USE_API&&<Alert type="info" showIcon style={{marginTop:12}} message="Темы и ответы хранятся локально в этом браузере и не синхронизируются с другими устройствами."/>}</>;
 }
