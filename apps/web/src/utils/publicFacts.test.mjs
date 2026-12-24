@@ -36,3 +36,14 @@ test('public helper contacts remain privacy-safe and do not publish personal pho
     assert.doesNotMatch(helper.contact, /(?:\+7|8)\s*[\d(][\d\s()-]{8,}/);
   }
 });
+
+test('public gate-camera section points users to the authenticated cabinet without embedding a live feed', () => {
+  const source = readFileSync(new URL('../components/PublicLanding.tsx', import.meta.url), 'utf8');
+  const sectionStart = source.indexOf('id="gate-cameras"');
+  assert.notEqual(sectionStart, -1, 'public gate-camera information section must remain present');
+  const sectionEnd = source.indexOf('</section>', sectionStart);
+  assert.notEqual(sectionEnd, -1, 'public gate-camera information section must be closed');
+  const section = source.slice(sectionStart, sectionEnd);
+  assert.match(section, /в личном кабинете после авторизации/i);
+  assert.doesNotMatch(section, /<iframe\b|<video\b|rtsp:\/\//i);
+});
