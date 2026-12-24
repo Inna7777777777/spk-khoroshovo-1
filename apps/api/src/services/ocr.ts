@@ -35,7 +35,7 @@ export function normalizeOcrText(value: string): string {
 }
 
 export function assertOcrRasterSize(size: number): void {
-  if (!Number.isSafeInteger(size) || size < 0 || size > MAX_OCR_RASTER_BYTES) {
+  if (!Number.isSafeInteger(size) || size < 1 || size > MAX_OCR_RASTER_BYTES) {
     throw new Error('OCR_RASTER_OUTPUT_TOO_LARGE');
   }
 }
