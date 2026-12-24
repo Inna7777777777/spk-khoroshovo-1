@@ -178,6 +178,50 @@ jobs:
 
           SQL
 
+      - name: Verify consent evidence and withdrawal append-only guards
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          psql "${DATABASE_URL%%\?*}" -v ON_ERROR_STOP=1 <<'SQL'
+          INSERT INTO "User" ("id", "phone", "fullName", "passwordHash")
+          VALUES ('ci-consent-user', '+79990001122', 'CI Consent Subject', 'not-a-real-password');
+          INSERT INTO "ConsentOperatorProfile"
+            ("id", "operatorKind", "legalName", "inn", "ogrn", "address", "contact", "responsible", "responsibleBasis", "policyVersion", "policyUrl", "updatedAt")
+          VALUES
+            ('ci-consent-operator', 'SPK', 'CI SPK', '7720352009', '1167746829579', 'CI address', 'ci@example.invalid', 'CI responsible', 'CI test basis', 'ci-v1', '/ci-policy.html', CURRENT_TIMESTAMP);
+          INSERT INTO "ConsentPurpose"
+            ("id", "operatorKind", "code", "version", "title", "purpose", "dataCategories", "operations", "processingMethods", "legalBasis", "recipients", "retention", "consentTerm", "withdrawalMethod", "consentText", "updatedAt")
+          VALUES
+            ('ci-consent-purpose', 'SPK', 'ci_test', 'v1', 'CI test', 'CI purpose', ARRAY['name'], ARRAY['store'], ARRAY['database'], 'CI basis', 'CI recipients', 'CI retention', 'until withdrawal', 'cabinet withdrawal form', 'CI consent text', CURRENT_TIMESTAMP);
+          INSERT INTO "ConsentRecord"
+            ("id", "userId", "operatorKind", "purposeId", "purposeCode", "purposeVersion", "evidenceSnapshot")
+          VALUES
+            ('ci-consent-record', 'ci-consent-user', 'SPK', 'ci-consent-purpose', 'ci_test', 'v1', '{"test":true}'::jsonb);
+          INSERT INTO "ConsentWithdrawal"
+            ("id", "consentRecordId", "actorUserId")
+          VALUES
+            ('ci-consent-withdrawal', 'ci-consent-record', 'ci-consent-user');
+          SQL
+          assert_blocked() {
+            local expected="$1"
+            local statement="$2"
+            local output
+            if output="$(psql "${DATABASE_URL%%\?*}" -v ON_ERROR_STOP=1 -c "$statement" 2>&1)"; then
+              echo "Expected immutable trigger to reject: $statement" >&2
+              exit 1
+            fi
+            if [[ "$output" != *"$expected"* ]]; then
+              printf '%s\n' "$output" >&2
+              exit 1
+            fi
+          }
+          assert_blocked 'consent evidence is append-only' "UPDATE \"ConsentRecord\" SET \"source\" = 'MUTATED' WHERE \"id\" = 'ci-consent-record'"
+          assert_blocked 'consent evidence is append-only' "DELETE FROM \"ConsentRecord\" WHERE \"id\" = 'ci-consent-record'"
+          assert_blocked 'consent evidence is append-only' 'TRUNCATE TABLE "ConsentRecord" CASCADE'
+          assert_blocked 'consent evidence is append-only' "UPDATE \"ConsentWithdrawal\" SET \"reason\" = 'MUTATED' WHERE \"id\" = 'ci-consent-withdrawal'"
+          assert_blocked 'consent evidence is append-only' "DELETE FROM \"ConsentWithdrawal\" WHERE \"id\" = 'ci-consent-withdrawal'"
+          assert_blocked 'consent evidence is append-only' 'TRUNCATE TABLE "ConsentWithdrawal"'
+
       - name: Generate Prisma Client for API integration tests
         run: pnpm --filter @spk/db exec prisma generate --schema prisma/schema.prisma
 
