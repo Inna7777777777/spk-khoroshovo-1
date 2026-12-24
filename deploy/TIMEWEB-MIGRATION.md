@@ -97,7 +97,7 @@ sha256sum backups/spk-production.env.age >> backups/SHA256SUMS
      | docker run --rm -i -v "$APP_STORAGE_VOLUME:/data" alpine:3.20 \
        sh -ec 'tar -xzf - -C /data'
    ```
-7. Сверить количество файлов и их SHA-256 с сохранённым manifest/контрольными суммами. Проверить серверный `.env`, права доступа и доменные параметры.
+7. Сверить количество файлов; выборочно скачать документы через API и сравнить их SHA-256 с метаданными соответствующих версий в БД. Проверить серверный `.env`, права доступа и доменные параметры.
 8. Запуск полного стека выполнять только после отдельного согласования: `docker compose --env-file /secure/path/destination.env -f deploy/docker-compose.prod.yml up -d --build`. Production Prisma migrations также требуют отдельного согласования; не запускать их автоматически в рамках restore.
 9. Проверить `docker compose ps`, логи API/Caddy, затем `/api/health`, `/api/ready`, публичную главную, вход, скачивание и загрузку файлов.
 
