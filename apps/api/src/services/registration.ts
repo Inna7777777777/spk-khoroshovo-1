@@ -103,6 +103,11 @@ export async function decideRegistration(db: PrismaClient, actor: AuthenticatedA
   if (!request || request.approvalStatus !== 'pending_approval') throw new Error('REGISTRATION_REQUEST_NOT_PENDING');
   if (decision === 'approve') {
     if (!request.emailVerifiedAt || !request.phoneVerifiedAt) throw new Error('REGISTRATION_CONTACTS_NOT_VERIFIED');
+    if (!request.email || !request.phone || !request.fullName || !request.passwordHash) throw new Error('REGISTRATION_DATA_INCOMPLETE');
+    const email = request.email;
+    const phone = request.phone;
+    const fullName = request.fullName;
+    const passwordHash = request.passwordHash;
     const requestedRole = request.requestedRole as RoleCode;
     // A public registration is not evidence of membership or election/appointment.
     // Grant the least-privileged non-member cabinet role; membership and office roles
@@ -113,7 +118,7 @@ export async function decideRegistration(db: PrismaClient, actor: AuthenticatedA
       // a right to that plot. Linking a user here would grant plots:read_own access before
       // documentary review; plot tenure is created only by the separately authorized
       // board transfer/verification workflow.
-      const created = await tx.user.create({ data: { email: request.email, phone: request.phone, fullName: request.fullName, passwordHash: request.passwordHash, activeRole: role, consentAcceptedAt: request.consentAcceptedAt, consentPolicyVersion: request.consentPolicyVersion, consentSource: request.consentSource } });
+      const created = await tx.user.create({ data: { email, phone, fullName, passwordHash, activeRole: role, consentAcceptedAt: request.consentAcceptedAt, consentPolicyVersion: request.consentPolicyVersion, consentSource: request.consentSource } });
       await tx.userRole.create({ data: { userId: created.id, role } });
       await tx.registrationRequest.update({ where: { id: request.id }, data: { approvalStatus: 'approved' } });
       await appendAuditLog(tx, { actorId: actor.userId, action: 'AUTH_REGISTRATION_APPROVED', entity: 'RegistrationRequest', entityId: request.id, meta: { requestedRole, grantedRole: role, authorityVerified: false }, ip });
