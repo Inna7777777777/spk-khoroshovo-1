@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { hasPermission } from '@spk/permissions';
+import { isPlatformAdmin } from './authorization.js';
 
 describe('cooperative role permission boundaries', () => {
   it('keeps ADMIN technical: all-cabinet read and platform controls without legal or financial execution', () => {
@@ -67,5 +68,19 @@ describe('cooperative role permission boundaries', () => {
   it('combines only separately assigned roles; active-role switching is not a grant', () => {
     assert.equal(hasPermission(['GARDENER_MEMBER'], 'cabinet:board'), false);
     assert.equal(hasPermission(['GARDENER_MEMBER', 'BOARD'], 'cabinet:board'), true);
+  });
+});
+
+
+describe('platform administrator authorization', () => {
+  it('recognizes an assigned ADMIN role regardless of the selected cabinet role', () => {
+    assert.equal(isPlatformAdmin(['ADMIN']), true);
+    assert.equal(isPlatformAdmin(['ADMIN', 'AUDITOR']), true);
+  });
+
+  it('does not grant platform administration to cooperative officers or members without ADMIN', () => {
+    for (const roles of [['CHAIRMAN'], ['BOARD'], ['ACCOUNTANT'], ['AUDITOR'], ['GARDENER_MEMBER'], ['USER_NON_MEMBER']] as const) {
+      assert.equal(isPlatformAdmin(roles), false);
+    }
   });
 });

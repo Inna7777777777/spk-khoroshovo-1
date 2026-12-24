@@ -21,3 +21,8 @@ export function requirePermission(actor: AuthenticatedActor, permission: Permiss
 export function hasAnyPermission(actor: AuthenticatedActor, permissions: readonly Permission[]): boolean {
   return permissions.some((permission) => hasPermission(actor.roles, permission));
 }
+
+/** Platform administration follows the assigned ADMIN role, not the selected UI role. */
+export function isPlatformAdmin(roles: readonly RoleCode[]): boolean {
+  return hasPermission(roles, 'users:manage');
+}

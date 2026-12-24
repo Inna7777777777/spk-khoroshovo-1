@@ -12,7 +12,7 @@ import type { ChargeCategoryContract } from '@spk/contracts';
 import { authenticateSession, clearSessionCookie, issueSessionToken, refreshSessionCookie, revokeCurrentSession, setSessionCookie, tryAuthenticateSession, validateLoginPassword } from './middleware/session.js';
 import { isExpectedSessionRejection } from './middleware/session-errors.js';
 import { BoundedRateLimiter } from './middleware/request-rate-limit.js';
-import { requirePermission } from './services/authorization.js';
+import { isPlatformAdmin, requirePermission } from './services/authorization.js';
 import { generatePeriodCharges, accrueVerifiedElectricity, accrueChargePenalty, listCharges } from './services/billing.js';
 import { listCalendarEvents, createCalendarEvent } from './services/calendar.js';
 import { listChannelMessages, createChannelMessage, moderateChannelMessage } from './services/chat.js';
@@ -336,7 +336,7 @@ app.post('/api/auth/verify-contact', async (request, reply) => {
 
 app.get('/api/admin/registration-requests', async (request, reply) => {
   const current = actor(request);
-  if (current.activeRole !== 'ADMIN') return reply.code(403).send({ error: 'ADMIN_REQUIRED' });
+  if (!isPlatformAdmin(current.roles)) return reply.code(403).send({ error: 'ADMIN_REQUIRED' });
   try { return await listRegistrationRequests(prisma, current); } catch { return reply.code(403).send({ error: 'FORBIDDEN' }); }
 });
 app.post('/api/admin/registration-requests/:requestId/:decision', async (request, reply) => {
@@ -778,7 +778,7 @@ app.post('/api/admin/memberships/:membershipId/exit', async (request, reply) => 
 });
 
 function requireAdminRole(request: FastifyRequest, reply: import('fastify').FastifyReply): boolean {
-  if (actor(request).activeRole !== 'ADMIN') {
+  if (!isPlatformAdmin(actor(request).roles)) {
     reply.code(403).send({ error: 'ADMIN_REQUIRED' });
     return false;
   }
