@@ -335,8 +335,11 @@ app.post('/api/auth/register', async (request, reply) => {
     return await createRegistration(prisma, input, request.ip);
   } catch (error) {
     const message = error instanceof Error ? error.message : 'REGISTRATION_FAILED';
-    const status = message === 'REGISTRATION_ALREADY_EXISTS' ? 409 : message === 'REGISTRATION_PLOT_NOT_FOUND' ? 400 : 400;
-    return reply.code(status).send({ error: message });
+    const unavailable = message === 'REGISTRATION_ALREADY_EXISTS' || message === 'REGISTRATION_PLOT_NOT_FOUND';
+    // Do not expose whether a declared plot number or contact is already present in the registry.
+    // Both cases return the same public response; detailed review remains inside the admin workflow.
+    if (unavailable) return reply.code(400).send({ error: 'REGISTRATION_NOT_AVAILABLE' });
+    return reply.code(400).send({ error: message });
   }
 });
 
