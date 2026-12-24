@@ -42,6 +42,7 @@ import { sendExternalNotification } from './services/notifications.js';
 import { registerIdempotencyHooks } from './services/idempotency.js';
 import { accountantDocumentAccessWhere, auditorDocumentUploadError, boardDocumentAccessWhere, documentAccessByIdWhere, rightsholderDocumentVisibilityRole } from './services/document-access.js';
 import { answerAssistant, assistantProviderStatus } from './services/assistant.js';
+import { canReadPaymentStatus } from './services/payment-access.js';
 import { recognizeDocumentOcr, MAX_OCR_BYTES } from './services/ocr.js';
 
 async function bcryptHash(value: string, rounds = 12): Promise<string> {
@@ -2178,7 +2179,7 @@ app.get('/api/payments/:paymentId/status', async (request) => {
   if (!payment) throw new Error('PAYMENT_NOT_FOUND');
   const current = actor(request);
   const ownsPlot = payment.plotNumber ? await prisma.plot.findFirst({ where: { plotNumber: payment.plotNumber, tenures: { some: { userId: current.userId, validTo: null } } }, select: { id: true } }) : null;
-  if (!ownsPlot && !['ADMIN','CHAIRMAN','ACCOUNTANT'].includes(current.activeRole)) throw new Error('FORBIDDEN');
+  if (!canReadPaymentStatus(current.roles, Boolean(ownsPlot))) throw new Error('FORBIDDEN');
   return payment;
 });
 app.post('/api/payments/receipts', async (request) => {
