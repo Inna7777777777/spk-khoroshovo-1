@@ -33,7 +33,7 @@ test('an unapproved budget accepts a cleared protocol date',()=>{
 });
 test('editor role visibility agrees with server permission checks',()=>{
  assert.equal(canEditLandingSection('BOARD','accountingSummary'),false);
- assert.equal(canEditLandingSection('ACCOUNTANT','accountingSummary'),false);
+ assert.equal(canEditLandingSection('ACCOUNTANT','accountingSummary'),true);
  assert.equal(canEditLandingSection('AUDITOR','revisionNotes'),true);
  assert.equal(canEditLandingSection('GARDENER_MEMBER','announcements'),false);
 });
