@@ -23,7 +23,7 @@ const application = (
     <ConfigProvider locale={ruRU} theme={{
       token: {
         colorPrimary: '#1A7A82', colorPrimaryHover: '#2A9AA3', colorPrimaryActive: '#136068', colorInfo: '#136068', colorSuccess: '#1A7A82',
-        colorWarning: '#B8832A', colorError: '#B42318',
+        colorWarning: '#B18D50', colorError: '#B42318',
         colorText: '#0A3D42', colorTextSecondary: '#3D6B70', colorTextTertiary: '#3D6B70',
         colorBgLayout: '#F3FBFC', colorBgContainer: '#FFFFFF', colorTextLightSolid: '#FFFFFF', colorFill: '#E6F7F8', colorFillSecondary: '#F3FBFC', colorTextDisabled: '#52777A',
         colorBorder: '#B8EBEE', colorLink: '#1A7A82', colorLinkHover: '#2A9AA3',
@@ -36,8 +36,8 @@ const application = (
         Button: { fontWeight: 800, primaryShadow: '0 8px 20px rgba(26,122,130,.18)', controlHeight: 48, defaultColor: '#136068', defaultBorderColor: '#B8EBEE', defaultBg: '#FFFFFF' },
         Card: { headerFontSize: 18 },
         Segmented: { itemSelectedBg: '#E6F7F8', itemSelectedColor: '#0A3D42' },
-        Menu: { itemSelectedBg: '#E6F7F8', itemSelectedColor: '#0A3D42', itemHoverColor: '#2A9AA3' },
-        Tabs: { itemSelectedColor: '#136068', itemHoverColor: '#2A9AA3', inkBarColor: '#D4A03C' }
+        Menu: { itemSelectedBg: '#E6F7F8', itemSelectedColor: '#285B60', itemHoverColor: '#5AA4A8' },
+        Tabs: { itemSelectedColor: '#136068', itemHoverColor: '#2A9AA3', inkBarColor: '#438F94' }
       }
     }}><App /></ConfigProvider>
   </React.StrictMode>
