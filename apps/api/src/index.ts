@@ -1869,8 +1869,8 @@ app.post('/api/plots/:plotNumber/transfer',async(request,reply)=>{
  try{return await transferUnassignedPlot(prisma,actor(request),plotNumber,body<import('./services/plot-allocation.js').PlotTransferInput>(request),request.ip);}
  catch(error){
   const code=error instanceof Error?error.message:'PLOT_TRANSFER_FAILED';
-  const status=code.startsWith('FORBIDDEN:')?403:code==='PDN_CONSENT_REQUIRED'?422:code==='PLOT_NOT_FOUND'?404:code==='PLOT_NOT_UNASSIGNED'||code==='PLOT_TRANSFER_NAME_MISMATCH'?409:400;
-  return reply.code(status).send({error:code,message:code==='PDN_CONSENT_REQUIRED'?'Для оформления передачи необходимо согласие правообладателя на обработку персональных данных.':code==='PLOT_TRANSFER_NAME_MISMATCH'?'Этот телефон уже связан с другой записью ФИО. Проверь данные перед передачей участка.':undefined});
+  const status=code.startsWith('FORBIDDEN:')?403:code==='PDN_CONSENT_REQUIRED'?422:code==='PLOT_NOT_FOUND'?404:code==='PLOT_NOT_UNASSIGNED'||code==='PLOT_TRANSFER_NAME_MISMATCH'||code==='PLOT_TRANSFER_USER_MUST_REGISTER'||code==='MEMBERSHIP_CONFIRMATION_REQUIRED'?409:code==='PLOT_TRANSFER_DATE_INVALID'?422:400;
+  return reply.code(status).send({error:code,message:code==='PDN_CONSENT_REQUIRED'?'Для оформления передачи необходимо согласие правообладателя на обработку персональных данных.':code==='PLOT_TRANSFER_USER_MUST_REGISTER'?'Правообладатель должен самостоятельно зарегистрироваться и подтвердить согласие на обработку персональных данных.':code==='MEMBERSHIP_CONFIRMATION_REQUIRED'?'Сначала подтвердите членство отдельной процедурой на основании документов.':code==='PLOT_TRANSFER_NAME_MISMATCH'?'Этот телефон уже связан с другой записью ФИО. Проверь данные перед передачей участка.':undefined});
  }
 });
 
