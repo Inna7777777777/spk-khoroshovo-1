@@ -165,7 +165,7 @@ test('RSHB 1C import: online-settled order reference is skipped rather than impo
 test('webhook ignores stale failure after settlement and rejects refunds before settlement',async()=>{
  let current:any={id:'payment-settled',status:'SUCCEEDED',amountRub:'125.00',plotNumber:'17',fiscalReceiptId:'fiscal-1',fiscalUrl:'https://ofd.example.test/1'};
  let updates=0,audits=0;
- const db:any={payment:{findFirst:async()=>current,update:async({data}:any)=>{updates++;current={...current,...data};return current;}},auditLog:{create:async({data}:any)=>{audits++;return data;}}};
+ const db:any={payment:{findFirst:async()=>current,findUnique:async()=>current,updateMany:async({where,data}:any)=>{if(current.status!==where.status)return {count:0};updates++;current={...current,...data};return {count:1};}},auditLog:{create:async({data}:any)=>{audits++;return data;}}};
  const staleFailure:any={verifyWebhook:async()=>({providerPaymentId:'provider-order-1',status:'FAILED',amountRub:'125.00',currency:'RUB',plotNumber:'17',eventId:'late-failure'})};
  const unchanged=await applyAcquiringWebhook(db,staleFailure,{},'{}');
  assert.equal(unchanged.status,'SUCCEEDED');
@@ -182,7 +182,8 @@ test('shared webhook handler is idempotent and rejects amount mismatches before 
  const db:any={
   payment:{
    findFirst:async()=>current,
-   update:async({data}:any)=>{updates++;current={...current,...data};return current;},
+   findUnique:async()=>current,
+   updateMany:async({where,data}:any)=>{if(current.status!==where.status)return {count:0};updates++;current={...current,...data};return {count:1};},
   },
   auditLog:{create:async({data}:any)=>{audits++;return data;}},
  };
