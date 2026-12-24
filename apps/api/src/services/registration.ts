@@ -12,6 +12,12 @@ export const PDN_POLICY_VERSION = '2026-12-v1';
 const phonePattern = /^\+[1-9]\d{7,14}$/;
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
+export function publicRegistrationErrorCode(message: string): string {
+  return message === 'REGISTRATION_ALREADY_EXISTS' || message === 'REGISTRATION_PLOT_NOT_FOUND'
+    ? 'REGISTRATION_NOT_AVAILABLE'
+    : message;
+}
+
 type DeliveryStatus = 'sent'|'not_configured'|'failed';
 export type RegistrationRuntime = {
   now?: () => Date;
