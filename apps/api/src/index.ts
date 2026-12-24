@@ -2208,7 +2208,7 @@ app.get('/api/payments/mock/checkout', async (request, reply) => {
   return reply.type('text/html; charset=utf-8').send(`<!doctype html><html lang="ru"><meta charset="utf-8"><title>Тестовая оплата</title><body style="font:16px sans-serif;max-width:560px;margin:4rem auto;padding:1rem"><h1>Тестовая оплата</h1><p>Участок №${escape(q.plotNumber)} · ${escape(q.amount)} ₽</p><p>Метод: ${escape(q.method)}</p><p><a href="/api/payments/mock/complete?${ok}">Имитировать успешную оплату</a></p><p><a href="/api/payments/mock/complete?${fail}">Имитировать отказ</a></p></body></html>`);
 });
 app.get('/api/payments/mock/complete', async (request, reply) => {
-  if (process.env.ACQUIRING_PROVIDER !== 'mock') return reply.code(404).send({ error: 'NOT_FOUND' });
+  if (!isMockAcquiringEnabled()) return reply.code(404).send({ error: 'NOT_FOUND' });
   const q = request.query as { id?: string; sig?: string; amount?: string; plotNumber?: string; status?: string };
   const expected = createHmac('sha256', process.env.ACQUIRING_MOCK_WEBHOOK_SECRET ?? '').update(String(q.id ?? '')).digest('hex');
   const supplied = Buffer.from(String(q.sig ?? ''), 'hex'), expectedBytes = Buffer.from(expected, 'hex');
