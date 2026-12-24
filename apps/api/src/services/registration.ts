@@ -103,21 +103,22 @@ export async function decideRegistration(db: PrismaClient, actor: AuthenticatedA
   if (!request || request.approvalStatus !== 'pending_approval') throw new Error('REGISTRATION_REQUEST_NOT_PENDING');
   if (decision === 'approve') {
     if (!request.emailVerifiedAt || !request.phoneVerifiedAt) throw new Error('REGISTRATION_CONTACTS_NOT_VERIFIED');
+    if (!request.email || !request.phone || !request.fullName || !request.passwordHash) throw new Error('REGISTRATION_DATA_INCOMPLETE');
+    const email = request.email;
+    const phone = request.phone;
+    const fullName = request.fullName;
+    const passwordHash = request.passwordHash;
     const requestedRole = request.requestedRole as RoleCode;
     // A public registration is not evidence of membership or election/appointment.
     // Grant the least-privileged non-member cabinet role; membership and office roles
     // are assigned separately only after documentary verification.
     const role: RoleCode = 'USER_NON_MEMBER';
     const user = await db.$transaction(async tx => {
-      const plot = await tx.plot.findUnique({where:{plotNumber:request.plotNumber},select:{id:true,ownerPhone:true,ownerFullName:true,ownerUserId:true}});
-      const created = await tx.user.create({ data: { email: request.email, phone: request.phone, fullName: request.fullName?.trim() || (plot?.ownerPhone===request.phone&&plot.ownerFullName?.trim()?plot.ownerFullName:`Участник участка ${request.plotNumber}`), passwordHash: request.passwordHash, activeRole: role, consentAcceptedAt: request.consentAcceptedAt, consentPolicyVersion: request.consentPolicyVersion, consentSource: request.consentSource } });
-      if(plot&&plot.ownerPhone===request.phone&&!plot.ownerUserId){
-        await tx.plot.update({where:{id:plot.id},data:{ownerUserId:created.id}});
-        const activeTenure=await tx.plotTenure.findFirst({where:{plotId:plot.id,validTo:null},select:{id:true}});
-        // A verified phone match links the account to the existing contact record only;
-        // it is not a title document and must not create a verified ownership tenure.
-        if(!activeTenure)await tx.plotTenure.create({data:{plotId:plot.id,userId:created.id,rightKind:'UNKNOWN',validFrom:request.consentAcceptedAt??new Date()}});
-      }
+      // Registration contact details and a declared plot number are not evidence of
+      // a right to that plot. Linking a user here would grant plots:read_own access before
+      // documentary review; plot tenure is created only by the separately authorized
+      // board transfer/verification workflow.
+      const created = await tx.user.create({ data: { email, phone, fullName, passwordHash, activeRole: role, consentAcceptedAt: request.consentAcceptedAt, consentPolicyVersion: request.consentPolicyVersion, consentSource: request.consentSource } });
       await tx.userRole.create({ data: { userId: created.id, role } });
       await tx.registrationRequest.update({ where: { id: request.id }, data: { approvalStatus: 'approved' } });
       await appendAuditLog(tx, { actorId: actor.userId, action: 'AUTH_REGISTRATION_APPROVED', entity: 'RegistrationRequest', entityId: request.id, meta: { requestedRole, grantedRole: role, authorityVerified: false }, ip });

@@ -8,9 +8,9 @@ const originalDeliveryEnv = new Map(deliveryKeys.map(key => [key, process.env[ke
 beforeEach(() => { for (const key of deliveryKeys) delete process.env[key]; });
 afterEach(() => { for (const key of deliveryKeys) { const value = originalDeliveryEnv.get(key); if (value === undefined) delete process.env[key]; else process.env[key] = value; } });
 function mockDb() {
-  const state: any = { request: null, codes: [], users: [], roles: [], audit: [], tenures: [], nextId: 1 };
+  const state: any = { request: null, codes: [], users: [], roles: [], audit: [], tenures: [], plotUpdates: [], nextId: 1 };
   const db: any = {
-    plot: { findUnique: async () => ({ id: 'plot-1', ownerPhone: '+79990000000', ownerFullName: 'Test Member', ownerUserId: null }), update: async () => ({ id: 'plot-1' }) },
+    plot: { findUnique: async () => ({ id: 'plot-1', ownerPhone: '+79990000000', ownerFullName: 'Test Member', ownerUserId: null }), update: async (args: any) => { state.plotUpdates.push(args); return { id: 'plot-1' }; } },
     plotTenure: { findFirst: async () => null, create: async ({ data }: any) => { state.tenures.push(data); return data; } },
     registrationRequest: {
       findFirst: async () => null,
@@ -38,7 +38,7 @@ const admin = { userId: 'admin-1', roles: ['ADMIN'] as const };
 const registrationInput = { fullName: 'Test Member', plotNumber: '120', membershipStatus: 'MEMBER', plotRelation: 'OWNER', phone: '+79990000000', email: 'member@example.org', password: 'long-password-123', requestedRole: 'USER_NON_MEMBER', consentAccepted: true };
 
 describe('registration lifecycle', () => {
-  it('keeps registration pending, reports unconfigured delivery without leaking codes, verifies both contacts, and grants only the non-member role', async () => {
+  it('keeps registration pending, verifies both contacts, grants only the non-member role, and never links a plot by phone match', async () => {
     const { db, state } = mockDb();
     const codes = ['123456', '654321'];
     const result = await createRegistration(db, registrationInput, '192.0.2.20', {
@@ -72,8 +72,8 @@ describe('registration lifecycle', () => {
     assert.equal(decision.grantedRole, 'USER_NON_MEMBER');
     assert.equal(decision.authorityVerified, false);
     assert.deepEqual(state.roles.map((item: any) => item.role), ['USER_NON_MEMBER']);
-    assert.equal(state.tenures.length, 1);
-    assert.equal(state.tenures[0]!.rightKind, 'UNKNOWN');
+    assert.equal(state.tenures.length, 0);
+    assert.equal(state.plotUpdates.length, 0);
     assert.equal(state.audit.some((item: any) => item.action === 'AUTH_REGISTRATION_APPROVED'), true);
   });
 
