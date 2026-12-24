@@ -560,7 +560,7 @@ a:hover, .ant-typography a:hover { color:#5AA4A8; }
 .public-cta-primary:hover,.public-landing .ant-btn-primary.public-cta-primary:hover {
   background:linear-gradient(135deg,#68ADB0,#4A9297)!important;
 }
-.public-desktop-nav a,.public-brand,.public-brand strong { color:#397D82!important; }
+.public-desktop-nav a,.public-brand { color:#397D82!important; }
 .public-desktop-nav a:hover { color:#5AA4A8!important; }
 .budget-total-panel {
   color:var(--spk-ink)!important;
