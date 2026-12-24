@@ -54,7 +54,7 @@ test('HTTP idempotency sequential replay preserves status and body without dupli
   } finally { await app.close(); }
 });
 
-test('HTTP idempotency concurrent replay waits and returns the original committed response', async () => {
+test('HTTP idempotency rejects changed query parameters under the same key', async () => {\n  const { app, state } = harness();\n  try {\n    const first = await app.inject({ method: 'POST', url: '/mutate?period=2026-12', headers: headers('query-conflict-1'), payload: { value: 'same' } });\n    const conflict = await app.inject({ method: 'POST', url: '/mutate?period=2027-01', headers: headers('query-conflict-1'), payload: { value: 'same' } });\n    assert.equal(first.statusCode, 200);\n    assert.equal(conflict.statusCode, 409);\n    assert.equal(conflict.json().error, 'IDEMPOTENCY_KEY_REUSED_WITH_DIFFERENT_REQUEST');\n    assert.equal(state.mutations, 1);\n    assert.equal(state.audit, 1);\n  } finally { await app.close(); }\n});\n\ntest('HTTP idempotency concurrent replay waits and returns the original committed response', async () => {
   const { app, state } = harness();
   try {
     const [first, parallel] = await Promise.all([
