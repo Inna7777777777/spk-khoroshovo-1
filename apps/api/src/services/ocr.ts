@@ -7,6 +7,9 @@ import { join } from 'node:path';
 const execFileAsync = promisify(execFile);
 export const MAX_OCR_BYTES = 15 * 1024 * 1024;
 export const MAX_OCR_PDF_PAGES = 50;
+export const MAX_OCR_RASTER_DIMENSION = 2200;
+export const MAX_OCR_RASTER_BYTES = 20 * 1024 * 1024;
+export const MAX_OCR_TEXT_CHARS = 2_000_000;
 export type OcrResult = { text: string; pagesCount: number; engine: 'tesseract-rus-eng' };
 const MIME_BY_EXTENSION: Record<string, string> = {
   pdf: 'application/pdf', jpg: 'image/jpeg', jpeg: 'image/jpeg',
@@ -29,6 +32,10 @@ export function validateOcrUpload(fileName: string, mimeType: string, bytes: Buf
 
 export function normalizeOcrText(value: string): string {
   return value.replace(/\u0000/g, '').replace(/\r\n?/g, '\n').split('\n').map(line => line.trimEnd()).join('\n').trim();
+}
+
+export function buildPdfRasterArgs(pdfPath: string, prefix: string, page: number): string[] {
+  return ['-png', '-scale-to', String(MAX_OCR_RASTER_DIMENSION), '-f', String(page), '-l', String(page), pdfPath, prefix];
 }
 
 async function run(command: string, args: string[], timeout = 180_000): Promise<string> {
@@ -54,13 +61,24 @@ export async function recognizeDocumentOcr(fileName: string, mimeType: string, b
     if (!Number.isInteger(pages) || pages < 1) throw new Error('OCR_PDF_PAGE_COUNT_UNAVAILABLE');
     if (pages > MAX_OCR_PDF_PAGES) throw new Error('OCR_PDF_TOO_MANY_PAGES');
     const prefix = join(directory, 'page');
-    await run('pdftoppm', ['-png', '-r', '200', '-f', '1', '-l', String(pages), pdfPath, prefix], 180_000);
+    const deadline = Date.now() + 180_000;
     const pageTexts: string[] = [];
+    let totalTextChars = 0;
     for (let page = 1; page <= pages; page++) {
+      const remaining = deadline - Date.now();
+      if (remaining <= 0) throw new Error('OCR_PROCESSING_TIMEOUT');
       const imagePath = prefix + '-' + page + '.png';
-      await readFile(imagePath); // Fail closed if rasterization did not produce the expected page.
-      const text = normalizeOcrText(await run('tesseract', [imagePath, 'stdout', '-l', 'rus+eng']));
-      pageTexts.push('--- Страница ' + page + ' ---\n' + text);
+      await run('pdftoppm', buildPdfRasterArgs(pdfPath, prefix, page), remaining);
+      try {
+        const imageBytes = await readFile(imagePath); // Fail closed if rasterization did not produce the expected page.
+        if (imageBytes.length > MAX_OCR_RASTER_BYTES) throw new Error('OCR_RASTER_OUTPUT_TOO_LARGE');
+        const text = normalizeOcrText(await run('tesseract', [imagePath, 'stdout', '-l', 'rus+eng'], Math.max(1, deadline - Date.now())));
+        totalTextChars += text.length;
+        if (totalTextChars > MAX_OCR_TEXT_CHARS) throw new Error('OCR_TEXT_TOO_LARGE');
+        pageTexts.push('--- Страница ' + page + ' ---\n' + text);
+      } finally {
+        await rm(imagePath, { force: true }).catch(() => undefined);
+      }
     }
     return { text: pageTexts.join('\n\n').trim(), pagesCount: pages, engine: 'tesseract-rus-eng' };
   } finally {
