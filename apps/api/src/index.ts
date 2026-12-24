@@ -39,7 +39,7 @@ import { IMPORT_MIME, MAX_IMPORT_BYTES } from './services/document-import.js';
 import {LANDING_SECTIONS,canEditLandingSection,validateLandingSectionPayload,savePublicLandingSection,sanitizePublicLandingContent,sanitizePublicText} from './services/public-landing.js';
 import { sendExternalNotification } from './services/notifications.js';
 import { registerIdempotencyHooks } from './services/idempotency.js';
-import { accountantDocumentAccessWhere, auditorDocumentUploadError, boardDocumentAccessWhere, documentAccessByIdWhere } from './services/document-access.js';
+import { accountantDocumentAccessWhere, auditorDocumentUploadError, boardDocumentAccessWhere, documentAccessByIdWhere, rightsholderDocumentVisibilityRole } from './services/document-access.js';
 import { answerAssistant, assistantProviderStatus } from './services/assistant.js';
 import { recognizeDocumentOcr, MAX_OCR_BYTES } from './services/ocr.js';
 
@@ -1372,7 +1372,7 @@ async function documentAccessWhere(current: ReturnType<typeof actor>): Promise<R
     AND: [
       {
         OR: [
-          { AND: [{ workflowStatus: { in: PUBLIC_DOCUMENT_STATUSES } }, { category: { notIn: PERSONAL_DOCUMENT_CATEGORIES } }, { visibleRoles: { has: 'GARDENER_MEMBER' } }] },
+          { AND: [{ workflowStatus: { in: PUBLIC_DOCUMENT_STATUSES } }, { category: { notIn: PERSONAL_DOCUMENT_CATEGORIES } }, { visibleRoles: { has: rightsholderDocumentVisibilityRole(roles) } }] },
           ownPrivate,
         ],
       },
