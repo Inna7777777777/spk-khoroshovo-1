@@ -710,3 +710,32 @@ a:hover, .ant-typography a:hover { color:#5AA4A8; }
   .portal-header { padding-inline:12px!important; }
   .portal-header-actions { gap:8px!important; }
 }
+
+
+/* Final contrast corrections: remove legacy dark budget panel and white-on-light controls. */
+.public-budget-total-panel {
+  color:var(--spk-ink)!important;
+  background:linear-gradient(135deg,#DDEBEA 0%,#F8FBFA 100%)!important;
+  border:1px solid var(--spk-line)!important;
+  box-shadow:0 14px 34px -24px rgba(36,74,77,.28)!important;
+}
+.public-budget-total-panel :where(span,strong,.ant-typography,h1,h2,h3,p) {
+  color:var(--spk-ink)!important;
+}
+.public-budget-total-panel .public-eyebrow,
+.public-budget-total-panel .public-large-icon { color:#9B7940!important; }
+.public-hero .public-hero-title { color:var(--spk-ink)!important; }
+.public-hero .public-cta-secondary {
+  color:#397D82!important;
+  border-color:#B9D3D3!important;
+  background:rgba(248,251,250,.82)!important;
+}
+.public-hero .public-cta-secondary:hover {
+  color:#285B60!important;
+  border-color:#8FB9BA!important;
+  background:#FFFFFF!important;
+}
+.portal-shell .ant-layout-sider .ant-menu-submenu-title:hover {
+  color:#285B60!important;
+  background:#D5E7E6!important;
+}
