@@ -10,9 +10,9 @@ test('accountant document query is restricted to primary financial source docume
 });
 
 
-test('accountant direct-ID lookups remain constrained by the financial category predicate', () => {
+test('accountant direct-ID lookups remain constrained by category and exclude soft-deleted documents', () => {
   const where = documentAccessByIdWhere('claim-document-id', accountantDocumentAccessWhere());
-  assert.deepEqual(where, { AND: [{ id: 'claim-document-id' }, { category: { in: ['RECEIPT','RECONCILIATION','CONTRACT','WORK_ACT','BUDGET'] } }] });
+  assert.deepEqual(where, { AND: [{ id: 'claim-document-id' }, { deletedAt: null }, { category: { in: ['RECEIPT','RECONCILIATION','CONTRACT','WORK_ACT','BUDGET'] } }] });
   assert.equal(ACCOUNTANT_DOCUMENT_CATEGORIES.includes('CLAIM' as never), false);
 });
 
