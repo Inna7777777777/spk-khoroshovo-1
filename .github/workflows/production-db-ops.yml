@@ -467,16 +467,28 @@ jobs:
         run: |
           set -euo pipefail
           test -n "${BACKUP_KEY_EXPORT_PASSPHRASE:-}" || { echo "BACKUP_KEY_EXPORT_PASSPHRASE is missing from Environment vps"; exit 1; }
+          raw_identity="$RUNNER_TEMP/spk-backup-download/backup-age-identity.raw"
+          identity_file="$RUNNER_TEMP/spk-backup-download/backup-age-identity.txt"
           ssh -o BatchMode=yes -o StrictHostKeyChecking=yes \
               -o UserKnownHostsFile="$HOME/.ssh/known_hosts" \
               -p "${VPS_PORT:-22}" "${VPS_USER}@${VPS_HOST}" \
               'cat "$HOME/.local/share/spk-private/backup-age-identity.txt"' \
-              > "$RUNNER_TEMP/spk-backup-download/backup-age-identity.txt"
-          test -s "$RUNNER_TEMP/spk-backup-download/backup-age-identity.txt"
+              > "$raw_identity"
           umask 077
-          chmod 600 "$RUNNER_TEMP/spk-backup-download/backup-age-identity.txt"
+          chmod 600 "$raw_identity"
+          # age-keygen files contain comment metadata as well as the secret key.
+          # Export exactly one canonical identity line; do not pass metadata lines
+          # to age's identity parser (some packaged versions reject that format).
+          awk '/^AGE-SECRET-KEY-[A-Z0-9]+$/ { print; count++ } END { if (count != 1) exit 1 }' \
+              "$raw_identity" > "$identity_file" || {
+                echo "RECOVERY_IDENTITY_FORMAT_INVALID expected_exactly_one_secret_identity" >&2
+                exit 1
+              }
+          rm -f "$raw_identity"
+          test -s "$identity_file"
+          chmod 600 "$identity_file"
           verify_dump="$RUNNER_TEMP/spk-backup-download/backup-identity-verify.dump"
-          trap 'rm -f "$verify_dump" "$RUNNER_TEMP/spk-backup-download/backup-age-identity.txt" "$RUNNER_TEMP/spk-backup-download/backup-age-identity.verify.txt"' EXIT
+          trap 'rm -f "$verify_dump" "$raw_identity" "$identity_file" "$RUNNER_TEMP/spk-backup-download/backup-age-identity.verify.txt"' EXIT
           age --decrypt --identity "$RUNNER_TEMP/spk-backup-download/backup-age-identity.txt" \
               -o "$verify_dump" "$RUNNER_TEMP/spk-backup-download/production.dump.age"
           docker run --rm -v "$RUNNER_TEMP/spk-backup-download:/backup:ro" postgres:16 \
