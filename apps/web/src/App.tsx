@@ -479,7 +479,8 @@ function PersonalCabinet({title,path,member,roles}:{title:string;path:string;mem
 }
 
 type ForumTopic = {id:string;title:string;body:string;replies:Array<{id:string;body:string;at:string;author?:string}>;canEdit?:boolean};
-type ForumMessage = {id:string;body:string;createdAt:string;canEdit?:boolean;author?:{displayName?:string;role?:string};replies?:Array<{id:string;body:string;createdAt:string;author?:{displayName?:string;role?:string}}}>;
+type ForumReply = {id:string;body:string;createdAt:string;author?:{displayName?:string;role?:string}};
+type ForumMessage = {id:string;body:string;createdAt:string;canEdit?:boolean;author?:{displayName?:string;role?:string};replies?:ForumReply[]};
 function ForumPage({session}:{session:Session}){
  const key='spk-forum-local-v1';const [reload,setReload]=useState(0);
  const remote=useResource<ForumMessage[]>('forum/topics?refresh='+reload);
