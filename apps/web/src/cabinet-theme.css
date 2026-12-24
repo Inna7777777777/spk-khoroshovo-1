@@ -245,40 +245,41 @@ html[data-contrast="high"] .ant-drawer :focus-visible {
 }
 
 
-/* Final overrides shared with the public application theme. */
+/* Final overrides shared with the public application theme. Keep cabinet
+   surfaces and controls on the approved teal / pearl / ochre token set. */
 :root {
-  --spk-cabinet-paper:#F3FBFC;
-  --spk-cabinet-ink:#0A3D42;
-  --spk-cabinet-teal:#1A7A82;
-  --spk-cabinet-teal-hover:#2A9AA3;
-  --spk-cabinet-line:#B8EBEE;
-  --spk-cabinet-muted:#3D6B70;
-  --spk-cabinet-ochre:#B8832A;
-  --spk-cabinet-ochre-hover:#9A6B1F;
+  --spk-cabinet-paper:#F1F8F8;
+  --spk-cabinet-ink:#103F45;
+  --spk-cabinet-teal:#167985;
+  --spk-cabinet-teal-hover:#218F99;
+  --spk-cabinet-line:#C7DADB;
+  --spk-cabinet-muted:#49696D;
+  --spk-cabinet-ochre:#B38332;
+  --spk-cabinet-ochre-hover:#936A28;
 }
 .portal-shell .ant-layout-sider,
 .portal-shell .ant-menu-dark,
-.portal-shell .ant-menu-dark > .ant-menu { background:#0E4A52 !important; }
+.portal-shell .ant-menu-dark > .ant-menu { background:#073E46 !important; }
 .portal-shell .ant-menu-dark .ant-menu-item-selected,
-.portal-shell .ant-menu-dark .ant-submenu-selected > .ant-menu-submenu-title { background:#1A7A82 !important; }
+.portal-shell .ant-menu-dark .ant-submenu-selected > .ant-menu-submenu-title { background:#0F6872 !important; }
 .portal-shell .portal-header,
-.portal-shell .ant-layout-header { background:#FFFFFF !important; border-bottom:1px solid #B8EBEE !important; }
+.portal-shell .ant-layout-header { background:#FFFFFF !important; border-bottom:1px solid #C7DADB !important; }
 #root .portal-shell .ant-btn-primary,
 #root .portal-shell .ant-btn-primary:hover,
 #root .portal-shell .ant-btn-primary:focus,
 .ant-modal-root .ant-btn-primary,
 .ant-drawer .ant-btn-primary {
   color:#fff !important;
-  background:#1A7A82 !important;
-  border-color:#1A7A82 !important;
+  background:#167985 !important;
+  border-color:#167985 !important;
 }
 #root .portal-shell .ant-btn-primary:hover,
 #root .portal-shell .ant-btn-primary:focus,
 .ant-modal-root .ant-btn-primary:hover,
-.ant-drawer .ant-btn-primary:hover { background:#136068 !important; border-color:#136068 !important; }
-.portal-shell .ant-btn-default { color:#136068 !important; border-color:#B8EBEE !important; }
-.portal-shell .ant-btn-default:hover { color:#1A7A82 !important; border-color:#1A7A82 !important; }
-.portal-shell .ant-table-thead > tr > th { background:#E6F7F8 !important; }
+.ant-drawer .ant-btn-primary:hover { background:#0F6872 !important; border-color:#0F6872 !important; }
+.portal-shell .ant-btn-default { color:#0F6872 !important; border-color:#C7DADB !important; }
+.portal-shell .ant-btn-default:hover { color:#167985 !important; border-color:#167985 !important; }
+.portal-shell .ant-table-thead > tr > th { background:#EAF4F4 !important; }
 .portal-shell .ant-card,
 .portal-shell .ant-table-wrapper,
 .portal-shell .ant-collapse,
@@ -294,15 +295,15 @@ html[data-contrast="high"] .ant-drawer :focus-visible {
 .portal-shell .ant-layout-sider .ant-menu:not(.ant-menu-dark) .ant-menu-item,
 .portal-shell .ant-layout-sider .ant-menu:not(.ant-menu-dark) .ant-menu-submenu-title { color:#D5E8E6 !important; }
 .portal-shell .ant-layout-sider .ant-menu:not(.ant-menu-dark) .ant-menu-item .anticon,
-.portal-shell .ant-layout-sider .ant-menu:not(.ant-menu-dark) .ant-menu-submenu-title .anticon { color:#B8EBEE !important; }
+.portal-shell .ant-layout-sider .ant-menu:not(.ant-menu-dark) .ant-menu-submenu-title .anticon { color:#B9DCDD !important; }
 .portal-shell .ant-layout-sider .ant-menu:not(.ant-menu-dark) .ant-menu-item-selected {
   color:#FFFFFF !important;
-  background:#1A7A82 !important;
+  background:#0F6872 !important;
 }
 .portal-shell .ant-layout-sider .ant-menu:not(.ant-menu-dark) .ant-menu-item-selected .anticon { color:#FFFFFF !important; }
 .portal-shell .ant-layout-sider .ant-menu:not(.ant-menu-dark) .ant-menu-item:hover,
 .portal-shell .ant-layout-sider .ant-menu:not(.ant-menu-dark) .ant-menu-submenu-title:hover {
   color:#FFFFFF !important;
-  background:rgba(42,154,163,.28) !important;
+  background:rgba(33,143,153,.28) !important;
 }
-.portal-shell .ant-layout-sider .ant-menu:not(.ant-menu-dark) .ant-menu-item-selected::after { border-inline-end-color:#D4A03C !important; }
+.portal-shell .ant-layout-sider .ant-menu:not(.ant-menu-dark) .ant-menu-item-selected::after { border-inline-end-color:#B38332 !important; }
