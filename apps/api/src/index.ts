@@ -1403,7 +1403,7 @@ app.post('/api/documents/ocr', async (request, reply) => {
     return reply.code(403).send({ error: 'FORBIDDEN:document_import' });
   }
   const input = body<{ fileName?: string; mimeType?: string; contentBase64?: string }>(request);
-  const fileName = input.fileName?.split(/[\/]/).pop()?.trim() ?? '';
+  const fileName = input.fileName?.split(/[\\/]/).pop()?.trim() ?? '';
   if (!fileName || typeof input.mimeType !== 'string' || typeof input.contentBase64 !== 'string'
     || !/^[A-Za-z0-9+/]*={0,2}$/.test(input.contentBase64) || input.contentBase64.length % 4 !== 0) {
     return reply.code(400).send({ error: 'OCR_REQUEST_INVALID' });
