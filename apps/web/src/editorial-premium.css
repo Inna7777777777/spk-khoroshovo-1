@@ -739,3 +739,73 @@ a:hover, .ant-typography a:hover { color:#5AA4A8; }
   color:#285B60!important;
   background:#D5E7E6!important;
 }
+
+
+/* Approved brand palette: keep the rendered CSS aligned with Ant Design tokens. */
+:root {
+  --spk-paper:#F1F8F8;
+  --spk-surface:#FFFFFF;
+  --spk-surface-soft:#EAF4F4;
+  --spk-ink:#103F45;
+  --spk-muted:#49696D;
+  --spk-teal-950:#073E46;
+  --spk-teal-900:#0B515A;
+  --spk-teal-800:#0F6872;
+  --spk-teal-700:#167985;
+  --spk-teal-600:#218F99;
+  --spk-teal-200:#B9DCDD;
+  --spk-teal-100:#DDEDEE;
+  --spk-ochre-800:#76521D;
+  --spk-ochre-700:#936A28;
+  --spk-ochre-600:#B38332;
+  --spk-ochre-400:#D9B86F;
+  --spk-line:#C7DADB;
+  --spk-cabinet-paper:#F1F8F8;
+  --spk-cabinet-ink:#103F45;
+  --spk-cabinet-teal:#167985;
+  --spk-cabinet-teal-hover:#218F99;
+  --spk-cabinet-line:#C7DADB;
+  --spk-cabinet-muted:#49696D;
+  --spk-cabinet-ochre:#B38332;
+  --spk-cabinet-ochre-hover:#936A28;
+}
+html,body,#root { color:var(--spk-ink); }
+a,.ant-typography a { color:var(--spk-teal-700); }
+a:hover,.ant-typography a:hover { color:var(--spk-ochre-700); }
+.ant-btn-primary,.ant-btn-primary:not(:disabled),
+.portal-shell .ant-btn-primary,.portal-login-wrap .ant-btn-primary,
+.ant-modal-root .ant-btn-primary,.ant-drawer .ant-btn-primary {
+  color:#fff!important;
+  background:linear-gradient(135deg,var(--spk-teal-700),var(--spk-teal-900))!important;
+  border-color:var(--spk-teal-700)!important;
+}
+.ant-btn-primary:hover:not(:disabled),
+.portal-shell .ant-btn-primary:hover,.portal-login-wrap .ant-btn-primary:hover,
+.ant-modal-root .ant-btn-primary:hover,.ant-drawer .ant-btn-primary:hover {
+  color:#fff!important;
+  background:linear-gradient(135deg,var(--spk-teal-600),var(--spk-teal-800))!important;
+  border-color:var(--spk-teal-600)!important;
+}
+.ant-tabs-ink-bar { background:var(--spk-teal-700)!important; }
+.ant-tabs-tab-active .ant-tabs-tab-btn { color:var(--spk-teal-800)!important; }
+.ant-checkbox-checked .ant-checkbox-inner,
+.ant-radio-checked .ant-radio-inner,
+.ant-switch-checked { background-color:var(--spk-teal-700)!important; border-color:var(--spk-teal-700)!important; }
+.portal-shell a,.portal-shell .ant-typography a,
+.portal-shell .ant-tabs-tab-btn,.portal-shell .ant-pagination a { color:var(--spk-teal-700)!important; }
+.portal-shell a:hover,.portal-shell .ant-typography a:hover { color:var(--spk-ochre-700)!important; }
+.portal-shell .ant-menu-item-selected { color:var(--spk-teal-900)!important; }
+.portal-shell .ant-menu-item-selected .ant-menu-item-icon { color:var(--spk-teal-700)!important; }
+.portal-shell .ant-menu-item:hover,.portal-shell .ant-menu-submenu-title:hover {
+  color:var(--spk-teal-900)!important;
+}
+.portal-shell .ant-table-thead>tr>th { color:var(--spk-teal-900)!important; }
+.portal-shell .portal-muted,.portal-shell .ant-typography-secondary,
+.portal-shell .ant-form-item-extra { color:var(--spk-muted)!important; }
+.portal-shell .ant-input:focus,.portal-shell .ant-select-focused .ant-select-selector,
+.portal-shell .ant-picker-focused { border-color:var(--spk-teal-600)!important; }
+.portal-shell :focus-visible,.portal-login-wrap :focus-visible,
+.ant-modal-root :focus-visible,.ant-drawer :focus-visible {
+  outline:3px solid var(--spk-ochre-400)!important;
+  outline-offset:3px!important;
+}
