@@ -11,6 +11,10 @@ const idempotentMutationPaths = [
   /^privacy\/staff-acknowledgements$/,
   /^privacy\/own-data-consent$/,
   /^privacy\/own-data-consent\/withdraw$/,
+  /^privacy\/consents$/,
+  /^privacy\/consents\/[^/]+\/withdraw$/,
+  /^admin\/privacy\/consents\/purposes$/,
+  /^admin\/privacy\/consents\/purposes\/[^/]+\/activate$/,
   /^documents\/upload$/,
 ];
 const pendingIdempotencyKeys = new Map<string, string>();
