@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import type { Prisma } from '@spk/db';
-import { consumeMfaRecoveryCode, consumeMfaTotpStep } from './mfa.js';
+import { activateMfaSetup, consumeMfaRecoveryCode, consumeMfaTotpStep } from './mfa.js';
 
 describe('MFA one-time proof consumption', () => {
   it('allows a recovery code to be consumed only once under concurrent requests', async () => {
@@ -46,6 +46,27 @@ describe('MFA one-time proof consumption', () => {
     ]);
     assert.deepEqual(outcomes.sort(), [false, true]);
     assert.equal(storedStep, 123n);
+  });
+
+  it('activates a pending MFA setup only once for the same encrypted secret', async () => {
+    let enabled = false;
+    const tx = {
+      user: {
+        updateMany: async ({ where, data }: { where: { id: string; totpSecret: string; totpEnabled: false; totpLastUsedStep: null }; data: { totpEnabled: true; totpLastUsedStep: bigint } }) => {
+          assert.equal(where.id, 'user-1');
+          assert.equal(where.totpSecret, 'encrypted-secret');
+          if (enabled) return { count: 0 };
+          enabled = true;
+          assert.equal(data.totpEnabled, true);
+          return { count: 1 };
+        },
+      },
+    } as unknown as Prisma.TransactionClient;
+    const outcomes = await Promise.all([
+      activateMfaSetup(tx, 'user-1', 'encrypted-secret', 321n),
+      activateMfaSetup(tx, 'user-1', 'encrypted-secret', 321n),
+    ]);
+    assert.deepEqual(outcomes.sort(), [false, true]);
   });
 
   it('does not overwrite a newer TOTP step with an older one', async () => {
