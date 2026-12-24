@@ -12,7 +12,7 @@ describe('ESIA pending authorization state', () => {
       ['active', attempt('active', 599_000)],
       ['future', attempt('future', 700_000)],
     ]);
-    prunePendingEsiaAttempts(store, 600_000, 10);
+    prunePendingEsiaAttempts(store, 601_001, 10);
     assert.deepEqual([...store.keys()], ['active']);
   });
 
