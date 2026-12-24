@@ -162,13 +162,40 @@ test('RSHB 1C import: online-settled order reference is skipped rather than impo
  assert.deepEqual(result,{imported:0,duplicates:1,skipped:0});assert.equal(findCalls,1);assert.equal(createCalls,0);
 });
 
+test('webhook ignores stale failure after settlement and rejects refunds before settlement',async()=>{
+ let current:any={id:'payment-settled',status:'SUCCEEDED',amountRub:'125.00',plotNumber:'17',fiscalReceiptId:'fiscal-1',fiscalUrl:'https://ofd.example.test/1'};
+ let updates=0,audits=0;
+ const db:any={payment:{findFirst:async()=>current,findUnique:async()=>current,updateMany:async({where,data}:any)=>{if(current.status!==where.status)return {count:0};updates++;current={...current,...data};return {count:1};}},auditLog:{create:async({data}:any)=>{audits++;return data;}}};
+ const staleFailure:any={verifyWebhook:async()=>({providerPaymentId:'provider-order-1',status:'FAILED',amountRub:'125.00',currency:'RUB',plotNumber:'17',eventId:'late-failure'})};
+ const unchanged=await applyAcquiringWebhook(db,staleFailure,{},'{}');
+ assert.equal(unchanged.status,'SUCCEEDED');
+ assert.equal(updates,0);assert.equal(audits,0);
+ current={...current,status:'PENDING',fiscalReceiptId:null,fiscalUrl:null};
+ const prematureRefund:any={verifyWebhook:async()=>({providerPaymentId:'provider-order-1',status:'REFUNDED',amountRub:'125.00',currency:'RUB',plotNumber:'17',eventId:'premature-refund'})};
+ await assert.rejects(()=>applyAcquiringWebhook(db,prematureRefund,{},'{}'),/INVALID_PAYMENT_STATUS_TRANSITION/);
+ assert.equal(updates,0);assert.equal(audits,0);
+});
+ 
+test('webhook compare-and-set rechecks a payment settled concurrently',async()=>{
+ let current:any={id:'payment-race',status:'PENDING',amountRub:'125.00',plotNumber:'17',fiscalReceiptId:null,fiscalUrl:null};
+ let updateAttempts=0,audits=0;
+ const db:any={payment:{
+  findFirst:async()=>current,findUnique:async()=>current,
+  updateMany:async({where}:any)=>{updateAttempts++;assert.equal(where.status,'PENDING');current={...current,status:'SUCCEEDED',fiscalReceiptId:'fiscal-race',fiscalUrl:'https://ofd.example.test/race'};return {count:0};},
+ },auditLog:{create:async()=>{audits++;}}};
+ const staleFailure:any={verifyWebhook:async()=>({providerPaymentId:'provider-race',status:'FAILED',amountRub:'125.00',currency:'RUB',plotNumber:'17',eventId:'late-race-failure'})};
+ const result=await applyAcquiringWebhook(db,staleFailure,{},'{}');
+ assert.equal(result.status,'SUCCEEDED');assert.equal(updateAttempts,1);assert.equal(audits,0);
+});
+
 test('shared webhook handler is idempotent and rejects amount mismatches before mutation',async()=>{
  let current:any={id:'payment-1',status:'PENDING',amountRub:'125.00',plotNumber:'17',fiscalReceiptId:null,fiscalUrl:null};
  let updates=0,audits=0;
  const db:any={
   payment:{
    findFirst:async()=>current,
-   update:async({data}:any)=>{updates++;current={...current,...data};return current;},
+   findUnique:async()=>current,
+   updateMany:async({where,data}:any)=>{if(current.status!==where.status)return {count:0};updates++;current={...current,...data};return {count:1};},
   },
   auditLog:{create:async({data}:any)=>{audits++;return data;}},
  };

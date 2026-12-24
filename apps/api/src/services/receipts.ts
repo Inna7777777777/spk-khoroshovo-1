@@ -140,14 +140,35 @@ export async function applyAcquiringWebhook(db: PrismaClient, provider: Acquirin
   const activeProvider = provider ?? acquiringProvider;
   if (!activeProvider) throw new Error('ACQUIRING_PROVIDER_NOT_CONFIGURED');
   const event = await activeProvider.verifyWebhook(headers, rawBody);
-  const payment = await db.payment.findFirst({ where: { externalId: event.providerPaymentId } });
-  if (!payment) throw new Error('PAYMENT_NOT_FOUND');
+  const initialPayment = await db.payment.findFirst({ where: { externalId: event.providerPaymentId } });
+  if (!initialPayment) throw new Error('PAYMENT_NOT_FOUND');
+  let payment: NonNullable<typeof initialPayment> = initialPayment;
   if (!new Prisma.Decimal(event.amountRub).equals(payment.amountRub) || event.currency !== 'RUB' || event.plotNumber !== payment.plotNumber) throw new Error('PROVIDER_PAYMENT_DETAILS_MISMATCH');
   if (event.status === 'SUCCEEDED' && (!event.fiscalReceiptId || !event.fiscalUrl || !event.fiscalUrl.startsWith('https://'))) throw new Error('FISCAL_RECEIPT_REQUIRED');
-  if (payment.status === event.status && payment.fiscalReceiptId === event.fiscalReceiptId && payment.fiscalUrl === event.fiscalUrl) return payment;
-  const updated = await db.payment.update({ where: { id: payment.id }, data: { status: event.status, fiscalReceiptId: event.fiscalReceiptId, fiscalUrl: event.fiscalUrl } });
-  await appendAuditLog(db, { action: 'PAYMENT_PROVIDER_WEBHOOK', entity: 'Payment', entityId: payment.id, meta: { providerEventId: event.eventId ?? null, status: event.status, fiscalReceiptId: event.fiscalReceiptId ?? null }, ip });
-  return updated;
+
+  // Compare-and-set the observed status so simultaneous callbacks cannot
+  // overwrite a newer settlement. Re-read and re-evaluate after a lost race.
+  for (let attempt = 0; attempt < 4; attempt += 1) {
+    if (payment.status === 'REFUNDED') return payment;
+    if (payment.status === 'SUCCEEDED' && event.status === 'FAILED') return payment;
+    if (event.status === 'REFUNDED' && payment.status !== 'SUCCEEDED') throw new Error('INVALID_PAYMENT_STATUS_TRANSITION');
+    if (payment.status === event.status && payment.fiscalReceiptId === event.fiscalReceiptId && payment.fiscalUrl === event.fiscalUrl) return payment;
+
+    const changed = await db.payment.updateMany({
+      where: { id: payment.id, status: payment.status },
+      data: { status: event.status, fiscalReceiptId: event.fiscalReceiptId, fiscalUrl: event.fiscalUrl },
+    });
+    if (changed.count === 1) {
+      const updated = await db.payment.findUnique({ where: { id: payment.id } });
+      if (!updated) throw new Error('PAYMENT_NOT_FOUND');
+      await appendAuditLog(db, { action: 'PAYMENT_PROVIDER_WEBHOOK', entity: 'Payment', entityId: payment.id, meta: { providerEventId: event.eventId ?? null, status: event.status, fiscalReceiptId: event.fiscalReceiptId ?? null }, ip });
+      return updated;
+    }
+    const latest: NonNullable<typeof initialPayment> | null = await db.payment.findUnique({ where: { id: payment.id } });
+    if (!latest) throw new Error('PAYMENT_NOT_FOUND');
+    payment = latest;
+  }
+  throw new Error('PAYMENT_STATUS_CONFLICT');
 }
 
 export async function confirmManualPayment(db: PrismaClient, actor: AuthenticatedActor, paymentId: string, input: { fiscalReceiptId?: string; fiscalUrl?: string }, ip?: string) {
