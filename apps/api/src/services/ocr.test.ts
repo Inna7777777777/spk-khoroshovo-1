@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { buildPdfRasterArgs, MAX_OCR_BYTES, MAX_OCR_RASTER_DIMENSION, normalizeOcrText, validateOcrUpload } from './ocr.js';
+import { assertOcrRasterSize, buildPdfRasterArgs, MAX_OCR_BYTES, MAX_OCR_RASTER_BYTES, MAX_OCR_RASTER_DIMENSION, normalizeOcrText, validateOcrUpload } from './ocr.js';
 
 const png = Buffer.from([137,80,78,71,13,10,26,10,0]);
 const jpeg = Buffer.from([0xff,0xd8,0xff,0,1]);
@@ -38,5 +38,15 @@ describe('PDF OCR raster limits', () => {
       '-png', '-scale-to', String(MAX_OCR_RASTER_DIMENSION), '-f', '7', '-l', '7', '/tmp/source.pdf', '/tmp/page',
     ]);
     assert.equal(MAX_OCR_RASTER_DIMENSION, 2200);
+  });
+});
+
+describe('OCR raster output size guard', () => {
+  it('accepts a raster at the configured limit and rejects oversized or invalid sizes', () => {
+    assert.doesNotThrow(() => assertOcrRasterSize(MAX_OCR_RASTER_BYTES));
+    assert.throws(() => assertOcrRasterSize(MAX_OCR_RASTER_BYTES + 1), /OCR_RASTER_OUTPUT_TOO_LARGE/);
+    assert.throws(() => assertOcrRasterSize(0), /OCR_RASTER_OUTPUT_TOO_LARGE/);
+    assert.throws(() => assertOcrRasterSize(-1), /OCR_RASTER_OUTPUT_TOO_LARGE/);
+    assert.throws(() => assertOcrRasterSize(Number.NaN), /OCR_RASTER_OUTPUT_TOO_LARGE/);
   });
 });
