@@ -176,6 +176,18 @@ test('webhook ignores stale failure after settlement and rejects refunds before 
  assert.equal(updates,0);assert.equal(audits,0);
 });
  
+test('webhook compare-and-set rechecks a payment settled concurrently',async()=>{
+ let current:any={id:'payment-race',status:'PENDING',amountRub:'125.00',plotNumber:'17',fiscalReceiptId:null,fiscalUrl:null};
+ let updateAttempts=0,audits=0;
+ const db:any={payment:{
+  findFirst:async()=>current,findUnique:async()=>current,
+  updateMany:async({where}:any)=>{updateAttempts++;assert.equal(where.status,'PENDING');current={...current,status:'SUCCEEDED',fiscalReceiptId:'fiscal-race',fiscalUrl:'https://ofd.example.test/race'};return {count:0};},
+ },auditLog:{create:async()=>{audits++;}}};
+ const staleFailure:any={verifyWebhook:async()=>({providerPaymentId:'provider-race',status:'FAILED',amountRub:'125.00',currency:'RUB',plotNumber:'17',eventId:'late-race-failure'})};
+ const result=await applyAcquiringWebhook(db,staleFailure,{},'{}');
+ assert.equal(result.status,'SUCCEEDED');assert.equal(updateAttempts,1);assert.equal(audits,0);
+});
+
 test('shared webhook handler is idempotent and rejects amount mismatches before mutation',async()=>{
  let current:any={id:'payment-1',status:'PENDING',amountRub:'125.00',plotNumber:'17',fiscalReceiptId:null,fiscalUrl:null};
  let updates=0,audits=0;
