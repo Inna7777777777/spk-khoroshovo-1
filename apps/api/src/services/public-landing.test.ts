@@ -1,7 +1,7 @@
-import test from 'node:test';import assert from 'node:assert/strict';import {canEditLandingSection,validateLandingSectionPayload,savePublicLandingSection} from './public-landing.js';
-test('role matrix',()=>{assert.equal(canEditLandingSection('ADMIN','revisionNotes'),true);assert.equal(canEditLandingSection('CHAIRMAN','infrastructure'),true);assert.equal(canEditLandingSection('CHAIRMAN','financialNotes'),false);assert.equal(canEditLandingSection('BOARD','agendaProjects'),false);assert.equal(canEditLandingSection('BOARD','budgetApproval'),false);assert.equal(canEditLandingSection('ACCOUNTANT','membershipBudget'),true);assert.equal(canEditLandingSection('ACCOUNTANT','budgetApproval'),false);assert.equal(canEditLandingSection('ACCOUNTANT','financialNotes'),false);assert.equal(canEditLandingSection('AUDITOR','revisionNotes'),true);assert.equal(canEditLandingSection('GARDENER_MEMBER','announcements'),false);});
+import test from 'node:test';import assert from 'node:assert/strict';import {canEditLandingSection,validateLandingSectionPayload,savePublicLandingSection,filterPublicBudgetSections,sanitizePublicLandingContent} from './public-landing.js';
+test('role matrix preserves technical ADMIN boundary and statutory finance roles',()=>{assert.equal(canEditLandingSection('ADMIN','infrastructure'),true);assert.equal(canEditLandingSection('ADMIN','accessPoints'),true);assert.equal(canEditLandingSection('ADMIN','messengerLinks'),true);assert.equal(canEditLandingSection('ADMIN','documents'),true);assert.equal(canEditLandingSection('ADMIN','revisionNotes'),false);assert.equal(canEditLandingSection('ADMIN','budgetApproval'),false);assert.equal(canEditLandingSection('ADMIN','meetings'),false);assert.equal(canEditLandingSection('CHAIRMAN','infrastructure'),true);assert.equal(canEditLandingSection('CHAIRMAN','financialNotes'),false);assert.equal(canEditLandingSection('CHAIRMAN','budgetApproval'),true);assert.equal(canEditLandingSection('BOARD','agendaProjects'),false);assert.equal(canEditLandingSection('BOARD','budgetApproval'),true);assert.equal(canEditLandingSection('ACCOUNTANT','membershipBudget'),true);assert.equal(canEditLandingSection('ACCOUNTANT','budgetApproval'),false);assert.equal(canEditLandingSection('ACCOUNTANT','financialNotes'),true);assert.equal(canEditLandingSection('AUDITOR','revisionNotes'),true);assert.equal(canEditLandingSection('GARDENER_MEMBER','announcements'),false);});
 test('budget values validation',()=>{assert.doesNotThrow(()=>validateLandingSectionPayload('membershipBudget',{lines:[{id:'x',label:'Дороги',planRub:2,spentRub:null}]}));assert.throws(()=>validateLandingSectionPayload('targetBudget',{lines:[{id:'x',label:'Дороги',planRub:-1,spentRub:null}]}),/INVALID_BUDGET_LINES/);});
-test('approved budget requires protocol',()=>{assert.throws(()=>validateLandingSectionPayload('budgetApproval',{approved:true}),/ASSEMBLY_PROTOCOL_REQUIRED/);assert.equal(validateLandingSectionPayload('budgetApproval',{approved:true,protocolDate:'2026-12-15',protocolNumber:'12'}).approved,true);});
+test('approved budget requires protocol and an explicit approved-period list',()=>{assert.throws(()=>validateLandingSectionPayload('budgetApproval',{approved:true}),/ASSEMBLY_PROTOCOL_REQUIRED/);assert.throws(()=>validateLandingSectionPayload('budgetApproval',{approved:true,protocolDate:'2026-12-15',protocolNumber:'12'}),/BUDGET_APPROVED_PERIODS_REQUIRED/);assert.equal(validateLandingSectionPayload('budgetApproval',{approved:true,protocolDate:'2026-12-15',protocolNumber:'12',periodIds:['2025-2026']}).approved,true);assert.throws(()=>validateLandingSectionPayload('budgetApproval',{approved:true,protocolDate:'2026-12-15',protocolNumber:'12',periodIds:['draft'] }),/BUDGET_APPROVED_PERIODS_REQUIRED/);});
 test('six access points required',()=>assert.throws(()=>validateLandingSectionPayload('accessPoints',{items:[]}),/INVALID_ACCESS_POINTS/));
 
 test('chairman and board cannot change accountant-only spentRub values',async()=>{
@@ -33,7 +33,7 @@ test('an unapproved budget accepts a cleared protocol date',()=>{
 });
 test('editor role visibility agrees with server permission checks',()=>{
  assert.equal(canEditLandingSection('BOARD','accountingSummary'),false);
- assert.equal(canEditLandingSection('ACCOUNTANT','accountingSummary'),false);
+ assert.equal(canEditLandingSection('ACCOUNTANT','accountingSummary'),true);
  assert.equal(canEditLandingSection('AUDITOR','revisionNotes'),true);
  assert.equal(canEditLandingSection('GARDENER_MEMBER','announcements'),false);
 });
@@ -55,7 +55,107 @@ test('saving a landing section writes the section and audit row in one transacti
    return result;
   },
  } as unknown as import('@spk/db').PrismaClient;
- const result=await savePublicLandingSection(fake,{actorId:'admin-1',role:'ADMIN',section:'financialNotes',content:{note:'after'},ip:'127.0.0.1'});
+ const result=await savePublicLandingSection(fake,{actorId:'admin-1',role:'ACCOUNTANT',section:'financialNotes',content:{note:'after'},ip:'127.0.0.1'});
  assert.equal(result.section,'financialNotes');
  assert.deepEqual(calls,['transaction:start','section:read','section:upsert','audit:insert','transaction:commit']);
+});
+
+test('public contacts retain the official cooperative email when no rows are configured',()=>{
+ const sanitized=sanitizePublicLandingContent({}).content;
+ assert.deepEqual(sanitized.contacts,{items:[{id:'chair',role:'Председатель правления',email:'spk.horoshovo-1@yandex.ru'}]});
+});
+
+test('unapproved budget amounts are removed from the public payload',()=>{
+ const filtered=filterPublicBudgetSections({
+  budgetApproval:{approved:false,protocolDate:null,protocolNumber:'',periodIds:[]},
+  membershipBudget:{totalPlanRub:999,internalNote:'do not expose',periods:{'2025-2026':{periodId:'2025-2026',label:'2025–2026 гг.',ownerPlots:267,months:12,yearTotalRub:1200,periodTotalRub:1200,monthTotalRub:100,perPlotPeriodRub:4.49,privateNote:'private',lines:[{id:'road',label:'Дороги',planRub:100,spentRub:null,privatePlotNumber:'123'}],published:true}}},
+  targetBudget:{periods:{'2025-2026':{periodId:'2025-2026',lines:[{id:'gate',label:'Ворота',planRub:50,spentRub:null}],published:true}}},
+ });
+ assert.deepEqual(filtered.membershipBudget.periods['2025-2026']!.lines,[]);
+ assert.equal(filtered.membershipBudget.periods['2025-2026']!.published,false);
+ assert.equal(filtered.budgetTotals.membership['2025-2026']!.planRub,null);
+ assert.equal(filtered.published,false);
+});
+
+test('only protocol-approved budget periods are exposed publicly',()=>{
+ const filtered=filterPublicBudgetSections({
+  budgetApproval:{approved:true,protocolDate:'2026-12-15',protocolNumber:'12',periodIds:['2025-2026']},
+  membershipBudget:{periods:{
+   '2025-2026':{periodId:'2025-2026',lines:[{id:'road',label:'Дороги',planRub:100,spentRub:null}]},
+   '2026-2027':{periodId:'2026-2027',lines:[{id:'gate',label:'Ворота',planRub:200,spentRub:null}]},
+  }},
+  targetBudget:{periods:{
+   '2025-2026':{periodId:'2025-2026',lines:[{id:'lights',label:'Освещение',planRub:40,spentRub:null}]},
+   '2026-2027':{periodId:'2026-2027',lines:[{id:'road',label:'Дороги',planRub:60,spentRub:null}]},
+  }},
+ });
+ assert.equal(filtered.membershipBudget.periods['2025-2026']!.published,true);
+ assert.equal(filtered.membershipBudget.periods['2026-2027']!.published,false);
+ assert.deepEqual(filtered.membershipBudget.periods['2026-2027']!.lines,[]);
+ assert.equal(filtered.targetBudget.periods['2025-2026']!.published,true);
+ assert.equal(filtered.targetBudget.periods['2026-2027']!.published,false);
+ assert.equal(filtered.published,true);
+});
+
+test('public landing payload never exposes gate camera stream settings',()=>{
+ const sanitized=sanitizePublicLandingContent({
+  gateCameras:{items:[{id:'central',url:'https://camera.example.test/live.m3u8'}]},
+  organization:{name:'СПК Хорошово-1',legalAddress:'private legal address'},
+  legal:{fullName:'СПК Хорошово-1',legalAddress:'private legal address'},
+  location:{address:'private street address'},
+  territoryStats:{plotAddresses:['private plot address']},
+  financialNotes:{note:'Историческая сверка. Контакт: Иван Иванов, +7 900 000-00-00.'},
+  accountingSummary:{rows:[{year:2025,receivedRub:100,spentRub:80,cashEndRub:20,privateNote:'owner debt'}]},
+   infrastructure:{items:[{id:'plot-12',title:'Освещение',status:'ok',stateLabel:'В работе',detail:'Линия освещения',privatePlotNumber:'12',ownerName:'Иван Иванов'}]},
+   accessPoints:{items:[{id:'home-address',name:'Ворота',detail:'Въезд',lat:55.1,lon:37.2,approximate:true,privateAddress:'ул. Частная, 1'}]},
+   announcements:{items:[{id:'notice-1',title:'Объявление',body:'Контакт: Иван Иванов, +7 900 000-00-00.',publishedAt:'2026-12-20',pinned:true,privateNote:'do not expose'}]},
+   documents:[{id:'doc-public',title:'Устав',fileName:'ustav.pdf',path:'https://raw.githubusercontent.com/example/ustav.pdf',isPublic:true,showTextPreview:true,extractedText:'Иван Иванов, +7 900 000-00-00',privateNote:'do not expose'},{id:'doc-private',title:'Личное дело',fileName:'private.pdf',path:'data/private.pdf',isPublic:false}],
+  contacts:{items:[{id:'chair',role:'Иванов Иван Иванович',phone:'+7 900 000-00-00',email:'spk.horoshovo-1@yandex.ru'},{id:'board',role:'Петров Пётр',phone:'8 999 111-22-33',email:'personal@example.test'}]},
+  localHelpers:[{id:'snow',role:'Иванов Иван Иванович',contact:'+7 900 000-00-00',note:'Номер: 8 999 111-22-33',ownerName:'Иванов'}],
+  messengerLinks:{items:[{id:'telegram',label:'Telegram',url:'https://t.me/SPK_Khoroshovo_1'},{id:'telegram-bot',label:'Telegram bot',url:'https://t.me/SPK_Khoroshovo_1_bot'},{id:'max',label:'MAX',url:'https://max.ru/cooperative?access_token=secret',botUrl:'https://max.ru/bot?token=secret',privateToken:'do not expose'}]},
+  revisionNotes:{items:[{title:'internal review',body:'not public'}]},
+  radioSettings:{playlistUrl:'https://music.yandex.ru/users/private/playlist/1'},
+  agendaProjects:{items:[{title:'draft',body:'internal'}]},
+  budgetApproval:{approved:false,protocolDate:null,protocolNumber:'',periodIds:[]},
+  membershipBudget:{periods:{}},
+  targetBudget:{periods:{}},
+ });
+ assert.equal('gateCameras' in sanitized.content,false);
+ assert.equal('organization' in sanitized.content,false);
+ assert.equal('legal' in sanitized.content,false);
+ assert.equal('location' in sanitized.content,false);
+ assert.equal('territoryStats' in sanitized.content,false);
+ assert.equal('financialNotes' in sanitized.content,false);
+ assert.equal('revisionNotes' in sanitized.content,false);
+ assert.equal('radioSettings' in sanitized.content,false);
+ assert.equal('agendaProjects' in sanitized.content,false);
+ assert.equal('budgetApproval' in sanitized.content,false);
+ assert.equal('accountingSummary' in sanitized.content,false);
+ assert.equal('financialNotes' in sanitized.content,false);
+ assert.deepEqual(sanitized.content.accountingSummaryGirBo,[{year:2025,receivedRub:100,spentRub:80,cashEndRub:20}]);
+  const infrastructure=(sanitized.content.infrastructure as {items:Array<Record<string,unknown>>}).items;
+  assert.deepEqual(infrastructure[0],{id:'infrastructure-1',title:'Освещение',status:'ok',stateLabel:'В работе',detail:'Линия освещения'});
+  const accessPoints=(sanitized.content.accessPoints as {items:Array<Record<string,unknown>>}).items;
+  assert.equal(accessPoints[0]!.id,'access-point-1');
+  assert.equal('privateAddress' in accessPoints[0]!,false);
+  const announcements=(sanitized.content.announcements as {items:Array<Record<string,unknown>>}).items;
+  assert.equal(announcements[0]!.body?.toString().includes('Иван Иванов'),false);
+  assert.equal('privateNote' in announcements[0]!,false);
+  const documents=(sanitized.content.documents as {items:Array<Record<string,unknown>>}).items;
+  assert.equal(documents.length,1);
+  assert.equal(documents[0]!.extractedText?.toString().includes('Иван Иванов'),false);
+  assert.equal('privateNote' in documents[0]!,false);
+ const publicAccountingNote=sanitized.content.accountingNote as string;
+ assert.equal(publicAccountingNote.includes('Иван Иванов'),false);
+ assert.equal(publicAccountingNote.includes('+7'),false);
+ assert.deepEqual(sanitized.content.contacts,{items:[{id:'chair',role:'Председатель правления',email:'spk.horoshovo-1@yandex.ru'},{id:'board',role:'Правление'}]});
+ const publicMessengerItems=(sanitized.content.messengerLinks as {items:Array<{id:string}>}).items;
+ assert.deepEqual(publicMessengerItems.map(item=>item.id),['telegram','max']);
+  const maxLink=(sanitized.content.messengerLinks as {items:Array<Record<string,unknown>>}).items.find(item=>item.id==='max')!;
+  assert.equal(maxLink.url,null);
+  assert.equal('botUrl' in maxLink,false);
+ const helpers=(sanitized.content.localHelpers as {items:Array<Record<string,unknown>>}).items;
+ assert.equal(helpers[0]!.role,'Сервис кооператива');
+ assert.equal(helpers[0]!.contact,'Контакт через правление');
+ assert.equal(helpers[0]!.note,'Номер: контакт через правление');
 });

@@ -36,7 +36,7 @@ import { PrismaMaxConversationLinkStore } from './services/max-link-store.js';
 import { oneCStatus, parseOneCFile, syncOneC } from './services/oneC.js';
 import { konturStatus, readKonturReports, syncKontur } from './services/kontur.js';
 import { IMPORT_MIME, MAX_IMPORT_BYTES } from './services/document-import.js';
-import {LANDING_SECTIONS,canEditLandingSection,validateLandingSectionPayload,savePublicLandingSection} from './services/public-landing.js';
+import {LANDING_SECTIONS,canEditLandingSection,validateLandingSectionPayload,savePublicLandingSection,sanitizePublicLandingContent,sanitizePublicText} from './services/public-landing.js';
 import { sendExternalNotification } from './services/notifications.js';
 import { registerIdempotencyHooks } from './services/idempotency.js';
 import { accountantDocumentAccessWhere, auditorDocumentUploadError, boardDocumentAccessWhere, documentAccessByIdWhere } from './services/document-access.js';
@@ -1947,30 +1947,25 @@ content.localHelpers??={items:[{id:'snow',role:'Расчистка проезд�
 if(Array.isArray(content.documents))content.documents={items:content.documents.filter((document:any)=>document?.isPublic===true)};
 else if(Array.isArray(content.documents?.items))content.documents={...content.documents,items:content.documents.items.filter((document:any)=>document?.isPublic===true)};
 if(!Array.isArray(content.documents?.items)||content.documents.items.length===0)content.documents={items:[{id:'ustav-current',title:'Устав СПК «ХОРОШОВО-1» — действующая редакция (PDF)',fileName:'ustav-spk-khoroshovo-1.pdf',path:'https://raw.githubusercontent.com/Inna7777777777/spk-khoroshovo-1/main/docs/legal/ustav-spk-khoroshovo-1.pdf',category:'legal',isPublic:true}]};
-if(!content.gateCameras){content.gateCameras={items:[{id:'central',label:'Центральные ворота',mode:'hls',url:safePublicHttpsUrl(process.env.CAM_CENTRAL_GATE_URL)},{id:'fire',label:'Пожарные ворота',mode:'hls',url:safePublicHttpsUrl(process.env.CAM_FIRE_GATE_URL)}]};}if(!content.contacts||!Array.isArray(content.contacts.items)||content.contacts.items.length===0)content.contacts={items:[{id:'chair',role:'Председатель правления',email:'spk.horoshovo-1@yandex.ru'}]};
+if(!content.contacts||!Array.isArray(content.contacts.items)||content.contacts.items.length===0)content.contacts={items:[{id:'chair',role:'Председатель правления',email:'spk.horoshovo-1@yandex.ru'}]};
 // The DB seed intentionally creates only the 16 UNVERIFIED placeholders. Until
 // the registry contains all 283 plots, use the published territory baseline
 // (267 with rights / 16 without) instead of reporting a misleading 0 / 283.
 const registryComplete=plotRecordsCount>=283&&plotsWithRights>=267;
 const withRights=267;
-const budgetPeriod={membership:content.membershipBudget?.periods??{},target:content.targetBudget?.periods??{}};
-const summarizeBudget=(periods:Record<string,any>)=>Object.fromEntries(Object.entries(periods).map(([periodId,period])=>{
- const lines=Array.isArray(period?.lines)?period.lines:[];
- const total=(field:'planRub'|'spentRub')=>lines.length&&lines.every((line:any)=>typeof line?.[field]==='number'&&Number.isFinite(line[field]))?lines.reduce((sum:number,line:any)=>sum+line[field],0):null;
- const published=typeof period?.published==='boolean'?period.published:lines.some((line:any)=>typeof line?.planRub==='number'&&Number.isFinite(line.planRub));
- return [periodId,{published,planRub:total('planRub'),spentRub:total('spentRub')}];
-}));
-const budgetTotals={membership:summarizeBudget(budgetPeriod.membership),target:summarizeBudget(budgetPeriod.target)};
-const published=Object.values(budgetTotals.membership).some((item:any)=>item.published)||Object.values(budgetTotals.target).some((item:any)=>item.published);
-const sectionItems=(section:string)=>Array.isArray(content[section]?.items)?content[section].items:[];
-const publicGateCameras=sectionItems('gateCameras').filter((camera:any)=>typeof camera.url==='string'&&safePublicHttpsUrl(camera.url)===camera.url);
+const publicLanding=sanitizePublicLandingContent(content);
+const publicContent=publicLanding.content as Record<string,any>;
+const budgetPeriod={membership:publicContent.membershipBudget?.periods??{},target:publicContent.targetBudget?.periods??{}};
+const budgetTotals=publicLanding.budgetTotals;
+const published=publicLanding.published;
+const sectionItems=(section:string)=>Array.isArray(publicContent[section]?.items)?publicContent[section].items:[];
 return {
- content,organization:content.organization,legal:content.legal,location:content.location,territoryStats:content.territoryStats,
- budget:content.membershipBudget??null,targetBudget:content.targetBudget??null,budgetTotals,budgetPeriod,published,
+ content:publicContent,
+ budget:publicContent.membershipBudget??null,targetBudget:publicContent.targetBudget??null,budgetTotals,budgetPeriod,published,
  announcements:sectionItems('announcements'),infrastructure:sectionItems('infrastructure'),
  documents:sectionItems('documents').filter((document:any)=>document.isPublic===true),
- localHelpers:sectionItems('localHelpers'),gateCameras:publicGateCameras,contacts:sectionItems('contacts'),
- weather,meetings,plotStats:{total:283,withRights,withoutRights:283-withRights,registryComplete,recordsInDatabase:plotRecordsCount},
+ localHelpers:sectionItems('localHelpers'),contacts:sectionItems('contacts'),
+ weather,meetings:meetings.map(meeting=>({...meeting,title:sanitizePublicText(meeting.title)||'Собрание кооператива'})),plotStats:{total:283,withRights,withoutRights:283-withRights,registryComplete,recordsInDatabase:plotRecordsCount},
  messengerBots:getMessengerBotPublicConfig()
 };});
 app.get('/api/portal/summary', async (request) => {

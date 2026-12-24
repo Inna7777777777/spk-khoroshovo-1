@@ -22,7 +22,7 @@ describe('cooperative role permission boundaries', () => {
 
   it('does not turn the chairman into a technical administrator or accountant', () => {
     for (const permission of ['users:manage', 'roles:assign', 'integrations:manage', 'audit:read',
-      'billing:write', 'billing:penalties', 'landing:edit_budget', 'budget:write_actuals', 'payments:confirm_manual', 'receipts:fiscalize',
+      'billing:write', 'billing:penalties', 'budget:write_actuals', 'payments:confirm_manual', 'receipts:fiscalize',
       'export:1c', 'export:kontur_tax', 'export:ledgers_xlsx', 'docs:write'] as const) {
       assert.equal(hasPermission(['CHAIRMAN'], permission), false, permission);
     }
@@ -40,7 +40,7 @@ describe('cooperative role permission boundaries', () => {
     assert.equal(hasPermission(['BOARD'], 'membership:manage'), false);
     assert.equal(hasPermission(['CHAIRMAN'], 'plots:write'), false);
     assert.equal(hasPermission(['BOARD'], 'meetings:manage'), true);
-    assert.equal(hasPermission(['BOARD'], 'landing:edit_budget'), false);
+    assert.equal(hasPermission(['BOARD'], 'landing:edit_budget'), true);
   });
 
   it('keeps accounting, audit, and personal cabinets separated', () => {
@@ -50,7 +50,7 @@ describe('cooperative role permission boundaries', () => {
     assert.equal(hasPermission(['ACCOUNTANT'], 'docs:write'), false);
     assert.equal(hasPermission(['ACCOUNTANT'], 'landing:edit_budget'), false);
     assert.equal(hasPermission(['ACCOUNTANT'], 'budget:write_actuals'), true);
-    assert.equal(hasPermission(['ACCOUNTANT'], 'landing:edit_finance'), false);
+    assert.equal(hasPermission(['ACCOUNTANT'], 'landing:edit_finance'), true);
     assert.equal(hasPermission(['ACCOUNTANT'], 'integrations:manage'), false);
     assert.equal(hasPermission(['ACCOUNTANT'], 'audit:read'), false);
     assert.equal(hasPermission(['AUDITOR'], 'audit:read'), true);

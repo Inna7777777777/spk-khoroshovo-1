@@ -3,10 +3,10 @@ import { appendAuditLog } from '@spk/audit';
 import type { PrismaClient } from '@spk/db';
 export const LANDING_SECTIONS=['infrastructure','accessPoints','announcements','messengerLinks','membershipBudget','targetBudget','agendaProjects','budgetApproval','accountingSummary','financialNotes','revisionNotes','meetings','documents','contacts','gateCameras','radioSettings'] as const;
 export type LandingSection=(typeof LANDING_SECTIONS)[number];
+const BUDGET_PERIOD_IDS=['2025-2026','2026-2027'] as const;
 const PERM:Record<LandingSection,string>={infrastructure:'landing:edit_infrastructure',accessPoints:'landing:edit_access_points',announcements:'landing:edit_announcements',messengerLinks:'landing:edit_messengers',membershipBudget:'landing:edit_projects',targetBudget:'landing:edit_projects',agendaProjects:'landing:edit_projects',budgetApproval:'landing:edit_budget',accountingSummary:'landing:edit_finance',financialNotes:'landing:edit_finance',revisionNotes:'landing:edit_revision',meetings:'meetings:manage',documents:'docs:write',contacts:'landing:edit_messengers',gateCameras:'landing:edit_messengers',radioSettings:'landing:edit_messengers'};
 export function canEditLandingSection(role:RoleCode,section:string):boolean{
  if(!LANDING_SECTIONS.includes(section as LandingSection))return false;
- if(role==='ADMIN')return true;
  if((section==='membershipBudget'||section==='targetBudget')&&role==='ACCOUNTANT')return hasPermission([role],'budget:write_actuals');
  return hasPermission([role],PERM[section as LandingSection] as never);
 }
@@ -21,7 +21,22 @@ function sanitizeLandingValue(value: unknown): unknown {
  if (obj(value)) return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, sanitizeLandingValue(item)]));
  return value;
 }
+const publicPhonePattern=/(?:\+?7|8)[\s().-]*\d{3}[\s().-]*\d{3}[\s().-]*\d{2}[\s().-]*\d{2}/i;
+const stripPublicPhonePattern=/(?:\+?7|8)[\s().-]*\d{3}[\s().-]*\d{3}[\s().-]*\d{2}[\s().-]*\d{2}/gi;
+const publicNamePattern=/(?<![А-ЯЁа-яё])[А-ЯЁ][а-яё]{2,}(?:\s+[А-ЯЁ][а-яё]{2,}){1,2}(?![А-ЯЁа-яё])/u;
+const stripPublicNamePattern=/(?<![А-ЯЁа-яё])[А-ЯЁ][а-яё]{2,}(?:\s+[А-ЯЁ][а-яё]{2,}){1,2}(?![А-ЯЁа-яё])/gu;
+export const sanitizePublicText=(value:string)=>value.replace(stripPublicPhonePattern,'').replace(stripPublicNamePattern,'').trim();
 const rub=(v:unknown)=>v===null||(typeof v==='number'&&Number.isFinite(v)&&v>=0);const safeHttps=(v:unknown)=>{if(v===undefined||v===null)return true;if(typeof v!=='string')return false;try{const u=new URL(v);return u.protocol==='https:'&&!u.username&&!u.password;}catch{return false;}};
+const sectionItems=(value:unknown):Record<string,unknown>[]=>Array.isArray(value)?value.filter(obj):obj(value)&&Array.isArray(value.items)?value.items.filter(obj):[];
+const safePublicUrl=(value:unknown):string|null=>{
+ if(typeof value!=='string'||!safeHttps(value))return null;
+ try{
+  const url=new URL(value);
+  if(url.hash||[...url.searchParams.keys()].some(key=>/(?:token|secret|password|pwd|credential|signature|sig|code|api[_-]?key|access[_-]?token|auth)/i.test(key)))return null;
+  if(/(?:^|\/)bot[^/]*(?:$|\?)/i.test(url.pathname))return null;
+  return url.toString();
+ }catch{return null;}
+};
 function lines(v:unknown):boolean{return Array.isArray(v)&&v.length<=500&&v.every(x=>obj(x)&&typeof x.id==='string'&&typeof x.label==='string'&&!!x.label.trim()&&rub(x.planRub)&&rub(x.spentRub)&&(x.note===undefined||typeof x.note==='string'));}
 export function validateLandingSectionPayload(section:string,payload:unknown):Record<string,unknown>{
  let normalized:Record<string,unknown>;
@@ -51,7 +66,13 @@ export function validateLandingSectionPayload(section:string,payload:unknown):Re
  else if(section==='contacts'){if(!Array.isArray(normalized.items)||normalized.items.length>3||!normalized.items.every(x=>obj(x)&&['chair','board','board-member'].includes(String(x.id))&&typeof x.role==='string'&&(x.phone===undefined||typeof x.phone==='string')&&(x.email===undefined||typeof x.email==='string')))throw Error('INVALID_PUBLIC_CONTACTS');}
  else if(section==='gateCameras'){if(!Array.isArray(normalized.items)||normalized.items.length!==2||!normalized.items.every(x=>obj(x)&&['central','fire'].includes(String(x.id))&&typeof x.label==='string'&&['hls','webrtc','snapshot'].includes(String(x.mode))&&typeof x.url==='string'&&(!x.url||/^https:\/\//.test(x.url))&&!String(x.url).includes('@')))throw Error('INVALID_GATE_CAMERA_SETTINGS');}
  else if(section==='radioSettings'){if(typeof normalized.playlistUrl!=='string'||normalized.playlistUrl.length>2000)throw Error('INVALID_RADIO_SETTINGS');try{const url=new URL(normalized.playlistUrl);if(url.protocol!=='https:'||url.username||url.password||!['music.yandex.ru','music.yandex.by','music.yandex.kz','vk.com','vk.ru','m.vk.com'].includes(url.hostname.toLowerCase()))throw Error('INVALID_RADIO_PLAYLIST_URL');}catch{throw Error('INVALID_RADIO_PLAYLIST_URL');}}
- else if(section==='budgetApproval'){if(typeof normalized.approved!=='boolean')throw Error('INVALID_BUDGET_APPROVAL');if(normalized.approved&&(typeof normalized.protocolDate!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(normalized.protocolDate)||typeof normalized.protocolNumber!=='string'||!normalized.protocolNumber.trim()))throw Error('ASSEMBLY_PROTOCOL_REQUIRED');}
+ else if(section==='budgetApproval'){
+  if(typeof normalized.approved!=='boolean')throw Error('INVALID_BUDGET_APPROVAL');
+  if(normalized.approved){
+   if(typeof normalized.protocolDate!=='string'||! /^\d{4}-\d{2}-\d{2}$/.test(normalized.protocolDate)||typeof normalized.protocolNumber!=='string'||!normalized.protocolNumber.trim())throw Error('ASSEMBLY_PROTOCOL_REQUIRED');
+   if(!Array.isArray(normalized.periodIds)||normalized.periodIds.length<1||normalized.periodIds.length>BUDGET_PERIOD_IDS.length||new Set(normalized.periodIds).size!==normalized.periodIds.length||!normalized.periodIds.every(id=>typeof id==='string'&&BUDGET_PERIOD_IDS.includes(id as (typeof BUDGET_PERIOD_IDS)[number])))throw Error('BUDGET_APPROVED_PERIODS_REQUIRED');
+  }else normalized={...normalized,periodIds:[]};
+ }
  else if(section==='accountingSummary'){if(!Array.isArray(normalized.rows)||normalized.rows.length>50||!normalized.rows.every(x=>obj(x)&&Number.isInteger(x.year)&&rub(x.receivedRub)&&rub(x.spentRub)&&rub(x.cashEndRub)))throw Error('INVALID_ACCOUNTING_SUMMARY');}
  else if(section==='financialNotes'){if(typeof normalized.note!=='string'||normalized.note.length>10000)throw Error('INVALID_FINANCIAL_NOTE');}return normalized;
 }
@@ -73,6 +94,109 @@ export function assertLandingRoleConstraints(role:RoleCode,section:string,next:R
   for(const line of after){if(!obj(line))continue;const old=prior.get(String(line.id))??null;if((line.spentRub??null)!==old)throw Error('FORBIDDEN:accountant_spent_rub_only');}
   for(const line of before){if(obj(line)&&(line.spentRub??null)!==null&&!afterIds.has(String(line.id)))throw Error('FORBIDDEN:cannot_remove_line_with_accountant_actuals');}
  }
+}
+
+type PublicBudgetPeriod=Record<string,unknown>&{lines:unknown[];published:boolean};
+type PublicBudgetSection=Record<string,unknown>&{lines:unknown[];periods:Record<string,PublicBudgetPeriod>};
+type PublicBudgetSummary={published:boolean;planRub:number|null;spentRub:number|null};
+export function filterPublicBudgetSections(content:Record<string,unknown>):{
+ membershipBudget:PublicBudgetSection;
+ targetBudget:PublicBudgetSection;
+ budgetTotals:{membership:Record<string,PublicBudgetSummary>;target:Record<string,PublicBudgetSummary>};
+ published:boolean;
+}{
+ const approval=obj(content.budgetApproval)?content.budgetApproval:{};
+ const validApproval=approval.approved===true&&typeof approval.protocolDate==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(approval.protocolDate)&&typeof approval.protocolNumber==='string'&&!!approval.protocolNumber.trim()&&Array.isArray(approval.periodIds);
+ const approvedPeriods=new Set<string>(validApproval?(approval.periodIds as unknown[]).filter((id):id is string=>typeof id==='string'&&BUDGET_PERIOD_IDS.includes(id as (typeof BUDGET_PERIOD_IDS)[number])):[]);
+ const filterSection=(key:'membershipBudget'|'targetBudget')=>{
+  const raw=obj(content[key])?content[key]:{};
+  const rawPeriods=obj(raw.periods)?raw.periods:{};
+  const periods=Object.fromEntries(Object.entries(rawPeriods).filter(([periodId])=>BUDGET_PERIOD_IDS.includes(periodId as (typeof BUDGET_PERIOD_IDS)[number])).map(([periodId,value])=>{
+   const period:Record<string,unknown>=obj(value)?value:{};
+   const sourceLines:unknown[]=approvedPeriods.has(periodId)&&Array.isArray(period.lines)?period.lines:[];
+   const safeLines=sourceLines.filter(obj).map((line,index)=>({
+    id:`budget-line-${index+1}`,
+    label:typeof line.label==='string'?sanitizePublicText(line.label):'',
+    planRub:rub(line.planRub)?line.planRub:null,
+    spentRub:rub(line.spentRub)?line.spentRub:null,
+    ...(typeof line.note==='string'&&line.note.trim()?{note:sanitizePublicText(line.note)}:{})
+   })).filter(line=>line.label);
+   const published=safeLines.some(line=>typeof line.planRub==='number'&&Number.isFinite(line.planRub));
+   const planComplete=safeLines.length>0&&safeLines.every(line=>typeof line.planRub==='number'&&Number.isFinite(line.planRub));
+   const planTotal=planComplete?safeLines.reduce((sum,line)=>sum+(line.planRub as number),0):null;
+   const months=typeof period.months==='number'&&Number.isFinite(period.months)&&period.months>0?period.months:null;
+   const ownerPlots=typeof period.ownerPlots==='number'&&Number.isFinite(period.ownerPlots)&&period.ownerPlots>0?period.ownerPlots:null;
+   const yearTotalRub=planTotal===null?null:months===17?planTotal*12/17:planTotal;
+   return [periodId,{
+    periodId,
+    label:typeof period.label==='string'?sanitizePublicText(period.label):periodId,
+    ...(ownerPlots===null?{}:{ownerPlots}),
+    ...(months===null?{}:{months}),
+    lines:safeLines,
+    published,
+    yearTotalRub,
+    periodTotalRub:planTotal,
+    monthTotalRub:planTotal===null||months===null?null:planTotal/months,
+    perPlotYearRub:yearTotalRub===null||ownerPlots===null?null:yearTotalRub/ownerPlots,
+    perPlotPeriodRub:planTotal===null||ownerPlots===null?null:planTotal/ownerPlots
+   }];
+  })) as Record<string,PublicBudgetPeriod>;
+  return {lines:[],periods} as PublicBudgetSection;
+ };
+ const membershipBudget=filterSection('membershipBudget');
+ const targetBudget=filterSection('targetBudget');
+ const summarize=(periods:Record<string,PublicBudgetPeriod>):Record<string,PublicBudgetSummary>=>Object.fromEntries(Object.entries(periods).map(([periodId,value])=>{
+  const period:Record<string,unknown>=obj(value)?value:{};
+  const lines:unknown[]=Array.isArray(period.lines)?period.lines:[];
+   const total=(field:'planRub'|'spentRub')=>lines.length>0&&lines.every((line:unknown)=>obj(line)&&typeof line[field]==='number'&&Number.isFinite(line[field]))?lines.reduce((sum:number,line:unknown)=>sum+(obj(line)?Number(line[field]):0),0):null;
+  return [periodId,{published:period.published===true,planRub:total('planRub'),spentRub:total('spentRub')}];
+ })) as Record<string,PublicBudgetSummary>;
+ const membershipTotals=summarize(obj(membershipBudget.periods)?membershipBudget.periods:{});
+ const targetTotals=summarize(obj(targetBudget.periods)?targetBudget.periods:{});
+ const published=[...Object.values(membershipTotals),...Object.values(targetTotals)].some((period:any)=>period.published===true);
+ return {membershipBudget,targetBudget,budgetTotals:{membership:membershipTotals,target:targetTotals},published};
+}
+
+export function sanitizePublicLandingContent(content:Record<string,unknown>){
+ const publicKeys=['localHelpers','infrastructure','accessPoints','announcements','messengerLinks','membershipBudget','targetBudget','documents','contacts'];
+ const sanitized=Object.fromEntries(publicKeys.filter(key=>Object.prototype.hasOwnProperty.call(content,key)).map(key=>[key,content[key]])) as Record<string,unknown>;
+ const accountingSummary:Record<string,unknown>=obj(content.accountingSummary)?content.accountingSummary:{};
+ const financialNotes:Record<string,unknown>=obj(content.financialNotes)?content.financialNotes:{};
+  if(content.infrastructure!==undefined)sanitized.infrastructure={items:sectionItems(content.infrastructure).map((item,index)=>({id:'infrastructure-'+(index+1),title:typeof item.title==='string'?sanitizePublicText(item.title):'',status:['ok','seasonal','warning','pending'].includes(String(item.status))?item.status:'pending',stateLabel:typeof item.stateLabel==='string'?sanitizePublicText(item.stateLabel):'',detail:typeof item.detail==='string'?sanitizePublicText(item.detail):''}))};
+  if(content.accessPoints!==undefined)sanitized.accessPoints={items:sectionItems(content.accessPoints).map((item,index)=>{const hasCoords=typeof item.lat==='number'&&Number.isFinite(item.lat)&&item.lat>=-90&&item.lat<=90&&typeof item.lon==='number'&&Number.isFinite(item.lon)&&item.lon>=-180&&item.lon<=180;return{id:'access-point-'+(index+1),name:typeof item.name==='string'?sanitizePublicText(item.name):'Точка '+(index+1),detail:typeof item.detail==='string'?sanitizePublicText(item.detail):'',...(hasCoords?{lat:item.lat,lon:item.lon}:{}),...(typeof item.xPercent==='number'&&Number.isFinite(item.xPercent)&&item.xPercent>=0&&item.xPercent<=100?{xPercent:item.xPercent}:{}),...(typeof item.yPercent==='number'&&Number.isFinite(item.yPercent)&&item.yPercent>=0&&item.yPercent<=100?{yPercent:item.yPercent}:{}),...(typeof item.approximate==='boolean'?{approximate:item.approximate}:{}),...(typeof item.coordinateNote==='string'?{coordinateNote:sanitizePublicText(item.coordinateNote)}:{})};})};
+  if(content.announcements!==undefined)sanitized.announcements={items:sectionItems(content.announcements).map((item,index)=>({id:item.id==='payment-details'?'payment-details':'announcement-'+(index+1),title:typeof item.title==='string'?sanitizePublicText(item.title):'',body:typeof item.body==='string'?sanitizePublicText(item.body):'',...(typeof item.publishedAt==='string'?{publishedAt:item.publishedAt}:{}),...(typeof item.pinned==='boolean'?{pinned:item.pinned}:{}),...(typeof item.kind==='string'?{kind:item.kind}:{}),...(typeof item.intro==='string'?{intro:sanitizePublicText(item.intro)}:{}),...(typeof item.paymentNote==='string'?{paymentNote:sanitizePublicText(item.paymentNote)}:{}),...(Array.isArray(item.paymentDetails)?{paymentDetails:item.paymentDetails.filter(obj).map(detail=>({label:typeof detail.label==='string'?sanitizePublicText(detail.label):'',value:typeof detail.value==='string'?sanitizePublicText(detail.value):''}))}:{}),...(Array.isArray(item.paymentPurposes)?{paymentPurposes:item.paymentPurposes.filter((value):value is string=>typeof value==='string').map(sanitizePublicText)}:{}),...(typeof item.paymentFooter==='string'?{paymentFooter:sanitizePublicText(item.paymentFooter)}:{})}))};
+  if(content.messengerLinks!==undefined)sanitized.messengerLinks={items:sectionItems(content.messengerLinks).filter(item=>['max','whatsapp','vk','telegram'].includes(String(item.id))&&item.id!=='telegram-bot'&&(item.id!=='telegram'||item.url==='https://t.me/SPK_Khoroshovo_1')&&!(typeof item.url==='string'&&/t\.me\/[^/]*bot(?:\?|$)/i.test(item.url))).map(item=>{const url=item.url===null?null:safePublicUrl(item.url);const botUrl=item.botUrl===null?null:safePublicUrl(item.botUrl);return{id:item.id,label:typeof item.label==='string'?sanitizePublicText(item.label):String(item.id),url,note:typeof item.note==='string'?sanitizePublicText(item.note):'',...(item.botUrl===null?{botUrl:null}:botUrl?{botUrl}:{})};})};
+  if(content.documents!==undefined)sanitized.documents={items:sectionItems(content.documents).filter(item=>item.isPublic===true).map(item=>{const rawPath=typeof item.path==='string'?item.path:'';const safePath=safePublicUrl(rawPath)??(rawPath&&!rawPath.startsWith('//')&&!rawPath.includes('..')&&!rawPath.includes('\\')&&!/%2e|%2f|%5c/i.test(rawPath)&&!/[?#]/.test(rawPath)&&!/^[a-z][a-z0-9+.-]*:/i.test(rawPath)?rawPath:'');return{id:typeof item.id==='string'?item.id:'public-document',title:typeof item.title==='string'?sanitizePublicText(item.title):'',fileName:typeof item.fileName==='string'?sanitizePublicText(item.fileName):'',path:safePath,...(typeof item.sizeLabel==='string'?{sizeLabel:sanitizePublicText(item.sizeLabel)}:{}),...(typeof item.sha256==='string'?{sha256:item.sha256}:{}),...(typeof item.category==='string'?{category:item.category}:{}),isPublic:true,showTextPreview:item.showTextPreview===true,extractedText:item.showTextPreview===true&&typeof item.extractedText==='string'?sanitizePublicText(item.extractedText):'',...(typeof item.uploadedAt==='string'?{uploadedAt:item.uploadedAt}:{})};})};
+ const rawContacts=obj(content.contacts)?content.contacts:{};
+ const rawHelpers=obj(content.localHelpers)?content.localHelpers:{};
+ const rawHelperItems=Array.isArray(content.localHelpers)?content.localHelpers:Array.isArray(rawHelpers.items)?rawHelpers.items:[];
+ const helperItems=rawHelperItems.filter(obj).map((item,index)=>({
+  id:`helper-${index+1}`,
+  role:typeof item.role==='string'?(publicNamePattern.test(item.role)?'Сервис кооператива':sanitizePublicText(item.role)):'Сервис кооператива',
+  contact:typeof item.contact==='string'&&(publicPhonePattern.test(item.contact)||publicNamePattern.test(item.contact))?'Контакт через правление':typeof item.contact==='string'?sanitizePublicText(item.contact):'Контакт через правление',
+  note:typeof item.note==='string'?item.note.replace(stripPublicPhonePattern,'контакт через правление').replace(stripPublicNamePattern,'').trim():'',
+  }));
+ sanitized.localHelpers={items:helperItems};
+ const roleById:Record<string,string>={chair:'Председатель правления',board:'Правление','board-member':'Член правления'};
+ const contactItems=Array.isArray(rawContacts.items)?rawContacts.items.filter(obj).flatMap(item=>{
+  const id=typeof item.id==='string'?item.id:'';
+  const role=roleById[id];
+  if(!role)return [];
+  return [{id,role,...(item.email==='spk.horoshovo-1@yandex.ru'?{email:item.email}:{})}];
+ }):[];
+ const officialChair={id:'chair',role:'Председатель правления',email:'spk.horoshovo-1@yandex.ru'};
+ const officialChairIndex=contactItems.findIndex(item=>item.id==='chair');
+ if(officialChairIndex>=0)contactItems[officialChairIndex]=officialChair;
+ else contactItems.unshift(officialChair);
+ sanitized.contacts={items:contactItems};
+  const rawAccountingRows=Array.isArray(accountingSummary.rows)?accountingSummary.rows:Array.isArray(content.accountingSummaryGirBo)?content.accountingSummaryGirBo:[];
+  sanitized.accountingSummaryGirBo=rawAccountingRows.filter(obj).filter(row=>typeof row.year==='number'&&Number.isInteger(row.year)&&typeof row.receivedRub==='number'&&Number.isFinite(row.receivedRub)&&typeof row.spentRub==='number'&&Number.isFinite(row.spentRub)&&typeof row.cashEndRub==='number'&&Number.isFinite(row.cashEndRub)).map(row=>({year:row.year,receivedRub:row.receivedRub,spentRub:row.spentRub,cashEndRub:row.cashEndRub}));
+ const rawAccountingNote=typeof financialNotes.note==='string'?financialNotes.note:typeof content.accountingNote==='string'?content.accountingNote:null;
+ if(rawAccountingNote!==null)sanitized.accountingNote=rawAccountingNote.replace(stripPublicPhonePattern,'').replace(stripPublicNamePattern,'').trim();
+ const filteredBudgets=filterPublicBudgetSections(content);
+ sanitized.membershipBudget=filteredBudgets.membershipBudget;
+ sanitized.targetBudget=filteredBudgets.targetBudget;
+ return {content:sanitized,...filteredBudgets};
 }
 
 export async function savePublicLandingSection(

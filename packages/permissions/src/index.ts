@@ -124,6 +124,7 @@ export const ROLE_PERMISSIONS: Record<RoleCode, readonly Permission[]> = {
     'landing:edit_announcements',
     'landing:edit_messengers',
     'landing:edit_projects',
+    'landing:edit_budget',
   ],
   BOARD: [
     'cabinet:board',
@@ -151,6 +152,7 @@ export const ROLE_PERMISSIONS: Record<RoleCode, readonly Permission[]> = {
     'calls:record',
     'tickets:manage',
     'news:write',
+    'landing:edit_budget',
   ],
   ACCOUNTANT: [
     'cabinet:accountant',
@@ -171,6 +173,7 @@ export const ROLE_PERMISSIONS: Record<RoleCode, readonly Permission[]> = {
     'chat:use',
     'calls:join',
     'budget:write_actuals',
+    'landing:edit_finance',
   ],
   AUDITOR: [
     'cabinet:auditor',
