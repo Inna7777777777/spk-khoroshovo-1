@@ -740,8 +740,11 @@ migration_inventory() {
   fi
 }
 
+# A production audit must compare the live Prisma migration ledger with the exact
+# migration files in this checkout. A healthy SELECT 1 alone does not prove that
+# Prisma models used by authentication and cabinets exist in production.
 case "$MODE" in
-  audit) audit ;;
+  audit) audit; migration_inventory ;;
   backup_export) audit; backup_export ;;
   backup_export_and_restore_test)
     audit
