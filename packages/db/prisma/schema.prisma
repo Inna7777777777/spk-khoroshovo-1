@@ -7,6 +7,16 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
+enum ConsentOperatorKind {
+  SPK
+}
+
+enum ConsentConfigStatus {
+  DRAFT
+  ACTIVE
+  ARCHIVED
+}
+
 enum RoleCode {
   ADMIN
   CHAIRMAN
@@ -240,6 +250,8 @@ model User {
   reviewedRoleAppointments RoleAppointment[] @relation("RoleAppointmentReviewer")
   staffAcknowledgements StaffAcknowledgement[]
   officialPersonalDataConsents OfficialPersonalDataConsent[]
+  consentRecords ConsentRecord[]
+  consentWithdrawals ConsentWithdrawal[] @relation("ConsentWithdrawalActor")
   revokedSessions RevokedSession[]
   mfaRecoveryCodes MfaRecoveryCode[]
   mfaLoginChallenges MfaLoginChallenge[]
@@ -941,4 +953,81 @@ model MessengerConversationLink {
   @@unique([userId, channel])
   @@unique([channel, recipientExternalId])
   @@index([revokedAt])
+}
+
+/// Operator profile for the SPK «Хорошово-1».
+model ConsentOperatorProfile {
+  id                  String              @id @default(cuid())
+  operatorKind        ConsentOperatorKind @unique
+  legalName           String
+  inn                 String
+  ogrn                String
+  address             String
+  contact             String
+  responsible         String
+  responsibleBasis    String
+  policyVersion       String
+  policyUrl           String
+  status              ConsentConfigStatus @default(DRAFT)
+  createdAt           DateTime            @default(now())
+  updatedAt           DateTime            @updatedAt
+  purposes            ConsentPurpose[]
+}
+
+model ConsentPurpose {
+  id                 String              @id @default(cuid())
+  operatorKind       ConsentOperatorKind
+  code               String
+  version            String
+  title              String
+  purpose            String
+  dataCategories     String[]
+  operations         String[]
+  processingMethods String[]
+  legalBasis         String
+  recipients         String
+  retention          String
+  consentTerm        String
+  withdrawalMethod   String
+  simpleElectronicAllowed Boolean @default(false)
+  consentText        String
+  status             ConsentConfigStatus @default(DRAFT)
+  approvedById       String?
+  approvedAt         DateTime?
+  createdAt          DateTime            @default(now())
+  updatedAt          DateTime            @updatedAt
+  operator           ConsentOperatorProfile @relation(fields: [operatorKind], references: [operatorKind], onDelete: Restrict)
+  records            ConsentRecord[]
+  @@unique([operatorKind, code, version])
+  @@index([operatorKind, status])
+}
+
+model ConsentRecord {
+  id                String              @id @default(cuid())
+  userId            String
+  operatorKind      ConsentOperatorKind
+  purposeId         String
+  purposeCode       String
+  purposeVersion    String
+  acceptedAt        DateTime            @default(now())
+  source             String              @default("personal_cabinet")
+  evidenceSnapshot  Json
+  ip                String?
+  userAgent         String?
+  user              User                @relation(fields: [userId], references: [id], onDelete: Restrict)
+  purpose           ConsentPurpose      @relation(fields: [purposeId], references: [id], onDelete: Restrict)
+  withdrawal        ConsentWithdrawal?
+  @@index([userId, operatorKind, acceptedAt])
+}
+
+model ConsentWithdrawal {
+  id                String        @id @default(cuid())
+  consentRecordId   String        @unique
+  actorUserId       String
+  withdrawnAt       DateTime      @default(now())
+  reason            String?
+  ip                String?
+  consentRecord     ConsentRecord @relation(fields: [consentRecordId], references: [id], onDelete: Restrict)
+  actor             User          @relation("ConsentWithdrawalActor", fields: [actorUserId], references: [id], onDelete: Restrict)
+  @@index([actorUserId, withdrawnAt])
 }

@@ -282,6 +282,10 @@ const IDEMPOTENT_MUTATION_PATHS = [
   /^\/api\/privacy\/own-data-consent$/,
   /^\/api\/privacy\/own-data-consent\/withdraw$/,
   /^\/api\/documents\/upload$/,
+  /^\/api\/privacy\/consents$/,
+  /^\/api\/privacy\/consents\/[^/]+\/withdraw$/,
+  /^\/api\/admin\/privacy\/consents\/purposes$/,
+  /^\/api\/admin\/privacy\/consents\/purposes\/[^/]+\/activate$/,
 ] as const;
 registerIdempotencyHooks(app, prisma, IDEMPOTENT_MUTATION_PATHS);
 
@@ -1930,6 +1934,158 @@ app.post('/api/privacy/consent/revoke',async(request)=>{
   await appendAuditLog(tx,{actorId:current.userId,action:'PDN_CONSENT_REVOKED',entity:'User',entityId:current.userId,meta:{source:'account_privacy_settings'},ip:request.ip});
   return {revoked:true,message:'Отзыв согласия зафиксирован. Обработка, для которой сохраняется иное законное основание, может продолжаться в пределах закона.'};
  });
+});
+
+// Separate, versioned consent registry for the SPK «Хорошово-1» only.
+// No profile or purpose is activated by default.
+type ConsentOperatorKindValue = 'SPK';
+function consentText(value: unknown, max = 4000): string {
+  return typeof value === 'string' ? value.trim().slice(0, max) : '';
+}
+function validConsentOperatorKind(value: unknown): value is ConsentOperatorKindValue {
+  return value === 'SPK';
+}
+
+app.get('/api/privacy/consents', async (request, reply) => {
+  const current = actor(request);
+  const kind = (request.query as { operator?: string } | undefined)?.operator ?? 'SPK';
+  if (!validConsentOperatorKind(kind)) return reply.code(400).send({ error: 'INVALID_OPERATOR_KIND' });
+  const [profile, purposes, records] = await Promise.all([
+    prisma.consentOperatorProfile.findFirst({ where: { operatorKind: kind, status: 'ACTIVE' } }),
+    prisma.consentPurpose.findMany({ where: { operatorKind: kind, status: 'ACTIVE' }, orderBy: [{ title: 'asc' }, { version: 'desc' }] }),
+    prisma.consentRecord.findMany({ where: { userId: current.userId, operatorKind: kind }, include: { withdrawal: true }, orderBy: { acceptedAt: 'desc' }, take: 100 }),
+  ]);
+  return { operatorKind: kind, configured: Boolean(profile), operator: profile, purposes, records };
+});
+
+app.get('/api/admin/privacy/consents', async (request, reply) => {
+  if (!requireAdminRole(request, reply)) return;
+  const [profiles, purposes] = await Promise.all([
+    prisma.consentOperatorProfile.findMany({ orderBy: { operatorKind: 'asc' } }),
+    prisma.consentPurpose.findMany({ orderBy: [{ operatorKind: 'asc' }, { createdAt: 'desc' }] }),
+  ]);
+  return { profiles, purposes };
+});
+
+app.put('/api/admin/privacy/consents/operator', async (request, reply) => {
+  if (!requireAdminRole(request, reply)) return;
+  const input = body<{ operatorKind?: string; legalName?: string; inn?: string; ogrn?: string; address?: string; contact?: string; responsible?: string; responsibleBasis?: string; policyVersion?: string; policyUrl?: string; activate?: boolean; legalReviewConfirmed?: boolean }>(request);
+  if (!validConsentOperatorKind(input.operatorKind)) return reply.code(400).send({ error: 'INVALID_OPERATOR_KIND' });
+  const data = {
+    legalName: consentText(input.legalName, 300), inn: consentText(input.inn, 12),
+    ogrn: consentText(input.ogrn, 15), address: consentText(input.address, 500),
+    contact: consentText(input.contact, 300), responsible: consentText(input.responsible, 300),
+    responsibleBasis: consentText(input.responsibleBasis, 500), policyVersion: consentText(input.policyVersion, 80), policyUrl: consentText(input.policyUrl, 500),
+  };
+  if (Object.values(data).some(value => !value)) return reply.code(422).send({ error: 'CONSENT_OPERATOR_FIELDS_REQUIRED' });
+  if (!(data.policyUrl.startsWith('https://') || (data.policyUrl.startsWith('/') && !data.policyUrl.startsWith('//'))) || data.policyUrl.includes('..') || data.policyUrl.includes(' ')) return reply.code(422).send({ error: 'CONSENT_OPERATOR_POLICY_URL_INVALID' });
+  if (!/^(?:\d{10}|\d{12})$/.test(data.inn) || !/^(?:\d{13}|\d{15})$/.test(data.ogrn)) return reply.code(422).send({ error: 'CONSENT_OPERATOR_REQUISITES_INVALID' });
+  if (input.activate === true && input.legalReviewConfirmed !== true) return reply.code(422).send({ error: 'LEGAL_REVIEW_CONFIRMATION_REQUIRED' });
+  if (input.activate === true && input.operatorKind === 'SPK' && /требует документального подтверждения|отдельный акт .*не предоставлен/i.test(data.responsibleBasis)) return reply.code(422).send({ error: 'RESPONSIBLE_APPOINTMENT_BASIS_REQUIRED' });
+  const row = await prisma.consentOperatorProfile.upsert({
+    where: { operatorKind: input.operatorKind },
+    create: { operatorKind: input.operatorKind, ...data, status: input.activate === true ? 'ACTIVE' : 'DRAFT' },
+    update: { ...data, status: input.activate === true ? 'ACTIVE' : 'DRAFT' },
+  });
+  await appendAuditLog(prisma, { actorId: actor(request).userId, action: input.activate ? 'CONSENT_OPERATOR_PROFILE_ACTIVATED' : 'CONSENT_OPERATOR_PROFILE_SAVED', entity: 'ConsentOperatorProfile', entityId: row.id, meta: { operatorKind: row.operatorKind, status: row.status }, ip: request.ip });
+  return row;
+});
+
+app.post('/api/admin/privacy/consents/purposes', async (request, reply) => {
+  if (!requireAdminRole(request, reply)) return;
+  const input = body<{ operatorKind?: string; code?: string; version?: string; title?: string; purpose?: string; dataCategories?: string[]; operations?: string[]; legalBasis?: string; recipients?: string; retention?: string; consentTerm?: string; withdrawalMethod?: string; processingMethods?: string[]; consentText?: string }>(request);
+  if (!validConsentOperatorKind(input.operatorKind)) return reply.code(400).send({ error: 'INVALID_OPERATOR_KIND' });
+  const code = consentText(input.code, 64), version = consentText(input.version, 80);
+  const title = consentText(input.title, 200), purpose = consentText(input.purpose, 1000);
+  const legalBasis = consentText(input.legalBasis, 1000), recipients = consentText(input.recipients, 1000);
+  const retention = consentText(input.retention, 500), consentTerm = consentText(input.consentTerm, 500), withdrawalMethod = consentText(input.withdrawalMethod, 500), consentTextValue = consentText(input.consentText, 8000);
+  const dataCategories = Array.isArray(input.dataCategories) ? [...new Set(input.dataCategories.map(x => consentText(x, 120)).filter(Boolean))].slice(0, 30) : [];
+  const operations = Array.isArray(input.operations) ? [...new Set(input.operations.map(x => consentText(x, 120)).filter(Boolean))].slice(0, 30) : [];
+  const processingMethods = Array.isArray(input.processingMethods) ? [...new Set(input.processingMethods.map(x => consentText(x, 120)).filter(Boolean))].slice(0, 30) : [];
+  if (!/^[a-z][a-z0-9_]{1,63}$/.test(code) || !version || !title || !purpose || !legalBasis || !recipients || !retention || !consentTerm || !withdrawalMethod || !consentTextValue || !dataCategories.length || !operations.length || !processingMethods.length) {
+    return reply.code(422).send({ error: 'CONSENT_PURPOSE_FIELDS_REQUIRED' });
+  }
+  const profile = await prisma.consentOperatorProfile.findUnique({ where: { operatorKind: input.operatorKind } });
+  if (!profile) return reply.code(409).send({ error: 'CONSENT_OPERATOR_PROFILE_REQUIRED' });
+  const row = await prisma.consentPurpose.create({ data: {
+    operatorKind: input.operatorKind, code, version, title, purpose, dataCategories, operations, processingMethods,
+    legalBasis, recipients, retention, consentTerm, withdrawalMethod, consentText: consentTextValue, status: 'DRAFT',
+  } });
+  await appendAuditLog(prisma, { actorId: actor(request).userId, action: 'CONSENT_PURPOSE_DRAFT_CREATED', entity: 'ConsentPurpose', entityId: row.id, meta: { operatorKind: row.operatorKind, code: row.code, version: row.version }, ip: request.ip });
+  return reply.code(201).send(row);
+});
+
+app.post('/api/admin/privacy/consents/purposes/:purposeId/activate', async (request, reply) => {
+  if (!requireAdminRole(request, reply)) return;
+  const input = body<{ legalReviewConfirmed?: boolean; simpleElectronicAllowed?: boolean }>(request);
+  if (input.legalReviewConfirmed !== true) return reply.code(422).send({ error: 'LEGAL_REVIEW_CONFIRMATION_REQUIRED' });
+  if (input.simpleElectronicAllowed !== true) return reply.code(422).send({ error: 'SIMPLE_ELECTRONIC_CONSENT_NOT_APPROVED' });
+  const { purposeId } = request.params as { purposeId: string };
+  const purpose = await prisma.consentPurpose.findUnique({ where: { id: purposeId }, include: { operator: true } });
+  if (!purpose) return reply.code(404).send({ error: 'CONSENT_PURPOSE_NOT_FOUND' });
+  if (purpose.operator.status !== 'ACTIVE') return reply.code(409).send({ error: 'CONSENT_OPERATOR_NOT_ACTIVE' });
+  if ([purpose.title, purpose.purpose, purpose.legalBasis, purpose.recipients, purpose.retention, purpose.consentText].some(value => !value.trim()) || !purpose.dataCategories.length || !purpose.operations.length || !purpose.processingMethods.length || !purpose.consentTerm.trim() || !purpose.withdrawalMethod.trim()) {
+    return reply.code(422).send({ error: 'CONSENT_PURPOSE_INCOMPLETE' });
+  }
+  const row = await prisma.consentPurpose.update({ where: { id: purpose.id }, data: { status: 'ACTIVE', simpleElectronicAllowed: true, approvedById: actor(request).userId, approvedAt: new Date() } });
+  await appendAuditLog(prisma, { actorId: actor(request).userId, action: 'CONSENT_PURPOSE_ACTIVATED', entity: 'ConsentPurpose', entityId: row.id, meta: { operatorKind: row.operatorKind, code: row.code, version: row.version }, ip: request.ip });
+  return row;
+});
+
+app.post('/api/privacy/consents', async (request, reply) => {
+  const current = actor(request);
+  const input = body<{ operatorKind?: string; purposeId?: string; confirmed?: boolean }>(request);
+  if (!validConsentOperatorKind(input.operatorKind) || typeof input.purposeId !== 'string' || input.confirmed !== true) return reply.code(422).send({ error: 'CONSENT_CONFIRMATION_REQUIRED' });
+  const purpose = await prisma.consentPurpose.findFirst({ where: { id: input.purposeId, operatorKind: input.operatorKind, status: 'ACTIVE', simpleElectronicAllowed: true, operator: { is: { status: 'ACTIVE' } } }, include: { operator: true } });
+  if (!purpose) return reply.code(409).send({ error: 'CONSENT_PURPOSE_NOT_AVAILABLE' });
+  const subject = await prisma.user.findUnique({ where: { id: current.userId }, select: { id: true, fullName: true } });
+  if (!subject) return reply.code(401).send({ error: 'UNAUTHENTICATED' });
+  const snapshot = {
+    subject: { userId: subject.id, fullName: subject.fullName },
+    operator: { operatorKind: purpose.operator.operatorKind, legalName: purpose.operator.legalName, inn: purpose.operator.inn, ogrn: purpose.operator.ogrn, address: purpose.operator.address, contact: purpose.operator.contact, responsible: purpose.operator.responsible, responsibleBasis: purpose.operator.responsibleBasis, policyVersion: purpose.operator.policyVersion, policyUrl: purpose.operator.policyUrl },
+    purpose: { code: purpose.code, version: purpose.version, title: purpose.title, purpose: purpose.purpose, dataCategories: purpose.dataCategories, operations: purpose.operations, processingMethods: purpose.processingMethods, legalBasis: purpose.legalBasis, recipients: purpose.recipients, retention: purpose.retention, consentTerm: purpose.consentTerm, withdrawalMethod: purpose.withdrawalMethod, consentText: purpose.consentText },
+  };
+  try {
+    const row = await prisma.$transaction(async tx => {
+      const currentConsent = await tx.consentRecord.findFirst({ where: { userId: current.userId, operatorKind: purpose.operatorKind, purposeCode: purpose.code, purposeVersion: purpose.version, withdrawal: null } });
+      if (currentConsent) throw Object.assign(new Error('CONSENT_ALREADY_ACTIVE'), { code: 'CONSENT_ALREADY_ACTIVE' });
+      const created = await tx.consentRecord.create({ data: {
+        userId: current.userId, operatorKind: purpose.operatorKind, purposeId: purpose.id,
+        purposeCode: purpose.code, purposeVersion: purpose.version, evidenceSnapshot: snapshot,
+        source: 'personal_cabinet', ip: request.ip,
+      }, include: { withdrawal: true } });
+      await appendAuditLog(tx, { actorId: current.userId, action: 'PERSONAL_DATA_CONSENT_ACCEPTED', entity: 'ConsentRecord', entityId: created.id, meta: { operatorKind: created.operatorKind, purposeCode: created.purposeCode, purposeVersion: created.purposeVersion }, ip: request.ip });
+      return created;
+    }, { isolationLevel: 'Serializable' });
+    return reply.code(201).send(row);
+  } catch (error) {
+    const code = error && typeof error === 'object' && 'code' in error ? String(error.code) : '';
+    if (code === 'P2002' || code === 'P2034' || code === 'CONSENT_ALREADY_ACTIVE') return reply.code(409).send({ error: 'CONSENT_ALREADY_ACTIVE' });
+    throw error;
+  }
+});
+
+app.post('/api/privacy/consents/:recordId/withdraw', async (request, reply) => {
+  const current = actor(request);
+  const { recordId } = request.params as { recordId: string };
+  const record = await prisma.consentRecord.findFirst({ where: { id: recordId, userId: current.userId }, include: { withdrawal: true } });
+  if (!record) return reply.code(404).send({ error: 'CONSENT_RECORD_NOT_FOUND' });
+  if (record.withdrawal) return record.withdrawal;
+  try {
+    const result = await prisma.$transaction(async tx => {
+      const created = await tx.consentWithdrawal.create({ data: { consentRecordId: record.id, actorUserId: current.userId, ip: request.ip } });
+      await appendAuditLog(tx, { actorId: current.userId, action: 'PERSONAL_DATA_CONSENT_WITHDRAWN', entity: 'ConsentRecord', entityId: record.id, meta: { operatorKind: record.operatorKind, purposeCode: record.purposeCode, purposeVersion: record.purposeVersion }, ip: request.ip });
+      return created;
+    });
+    return reply.code(201).send(result);
+  } catch (error) {
+    const code = error && typeof error === 'object' && 'code' in error ? String(error.code) : '';
+    if (code === 'P2002') {
+      const existing = await prisma.consentWithdrawal.findUnique({ where: { consentRecordId: record.id } });
+      if (existing) return existing;
+    }
+    throw error;
+  }
 });
 
 app.get('/api/public/landing',async()=>{const [stored,weather,meetings,plotsWithRights,plotRecordsCount]=await Promise.all([
