@@ -45,6 +45,7 @@ describe('OCR raster output size guard', () => {
   it('accepts a raster at the configured limit and rejects oversized or invalid sizes', () => {
     assert.doesNotThrow(() => assertOcrRasterSize(MAX_OCR_RASTER_BYTES));
     assert.throws(() => assertOcrRasterSize(MAX_OCR_RASTER_BYTES + 1), /OCR_RASTER_OUTPUT_TOO_LARGE/);
+    assert.throws(() => assertOcrRasterSize(0), /OCR_RASTER_OUTPUT_TOO_LARGE/);
     assert.throws(() => assertOcrRasterSize(-1), /OCR_RASTER_OUTPUT_TOO_LARGE/);
     assert.throws(() => assertOcrRasterSize(Number.NaN), /OCR_RASTER_OUTPUT_TOO_LARGE/);
   });
