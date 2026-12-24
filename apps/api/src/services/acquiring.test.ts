@@ -36,6 +36,7 @@ const rshbCallback=()=>{const fields={mdOrder:'gateway-order-123',orderNumber:'m
 test('returns null when provider is not selected or credentials are incomplete',()=>{
  cleanEnv(); assert.equal(createAcquiringProvider(),null);
  set({ACQUIRING_PROVIDER:'yookassa'}); assert.equal(createAcquiringProvider(),null);
+ cleanEnv(); set({ACQUIRING_PROVIDER:'mock'}); assert.equal(createAcquiringProvider(),null);
 });
 
 test('selects each of the five configured providers',()=>{
