@@ -8,6 +8,27 @@ import { ROLE_CODES, type RoleCode } from '@spk/permissions';
 type Pending = { state: string; nonce: string; verifier: string; createdAt: number };
 const pending = new Map<string, Pending>();
 const TTL = 10 * 60_000;
+const MAX_PENDING_ESIA_ATTEMPTS = 5_000;
+
+type PendingAttemptStore = Map<string, Pending>;
+
+export function prunePendingEsiaAttempts(
+  store: PendingAttemptStore,
+  now = Date.now(),
+  maxEntries = MAX_PENDING_ESIA_ATTEMPTS,
+): void {
+  if (!Number.isFinite(now) || !Number.isInteger(maxEntries) || maxEntries < 1) {
+    throw new Error('ESIA_PENDING_CAPACITY_INVALID');
+  }
+  for (const [key, value] of store) {
+    if (now < value.createdAt || now - value.createdAt > TTL) store.delete(key);
+  }
+  while (store.size > maxEntries) {
+    const oldestKey = store.keys().next().value as string | undefined;
+    if (oldestKey === undefined) break;
+    store.delete(oldestKey);
+  }
+}
 
 function config() {
   return {
@@ -87,8 +108,6 @@ export async function beginEsiaLogin() {
   const clientId = required(cfg.clientId, 'ESIA_CLIENT_ID');
   required(cfg.redirectUri, 'ESIA_REDIRECT_URI'); required(cfg.certPath, 'ESIA_CERT_PATH'); required(cfg.keyPath, 'ESIA_KEY_PATH');
   const state = b64(randomBytes(32)); const nonce = b64(randomBytes(32)); const verifier = b64(randomBytes(48));
-  for (const [key, value] of pending) if (Date.now() - value.createdAt > TTL) pending.delete(key);
-  pending.set(state, { state, nonce, verifier, createdAt: Date.now() });
   const challenge = createHash('sha256').update(verifier).digest('base64url');
   const metadata = await getJson(new URL('.well-known/openid-configuration', issuer.endsWith('/') ? issuer : issuer + '/').toString());
   if (metadata.issuer !== issuer || typeof metadata.authorization_endpoint !== 'string') throw new Error('ESIA_DISCOVERY_ISSUER_MISMATCH');
@@ -97,6 +116,9 @@ export async function beginEsiaLogin() {
     response_type: 'code', client_id: clientId, redirect_uri: cfg.redirectUri!,
     scope: 'openid phone', state, nonce, code_challenge: challenge, code_challenge_method: 'S256',
   }).toString();
+  // Store only a fully prepared authorization attempt; cap active entries to bound heap use.
+  pending.set(state, { state, nonce, verifier, createdAt: Date.now() });
+  prunePendingEsiaAttempts(pending);
   return { url: url.toString(), state };
 }
 
