@@ -72,8 +72,8 @@ describe('registration lifecycle', () => {
     assert.equal(decision.grantedRole, 'USER_NON_MEMBER');
     assert.equal(decision.authorityVerified, false);
     assert.deepEqual(state.roles.map((item: any) => item.role), ['USER_NON_MEMBER']);
-    assert.equal(state.tenures.length, 1);
-    assert.equal(state.tenures[0]!.rightKind, 'UNKNOWN');
+    assert.equal(state.tenures.length, 0);
+    assert.equal(state.plotUpdates.length, 0);
     assert.equal(state.audit.some((item: any) => item.action === 'AUTH_REGISTRATION_APPROVED'), true);
   });
 
