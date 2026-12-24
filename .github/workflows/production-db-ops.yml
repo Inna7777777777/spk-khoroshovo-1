@@ -495,7 +495,7 @@ jobs:
           echo "$install_dir" >> "$GITHUB_PATH"
           export PATH="$install_dir:$PATH"
           age_version="$(age --version)"
-          [[ "$age_version" == *"v1.4.0"* ]] || {
+          [[ "$age_version" == *"1.4.0"* ]] || {
             echo "AGE_INSTALL_FAILED reason=unexpected_installed_version" >&2
             exit 1
           }
