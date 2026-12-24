@@ -226,9 +226,14 @@ function createRshb(): AcquiringProvider {
     },
   };
 }
+export function isMockAcquiringEnabled(): boolean {
+  return process.env.NODE_ENV !== 'production' && env('ACQUIRING_PROVIDER').toLowerCase() === 'mock' && validateCredentials('mock');
+}
+
 export function createAcquiringProvider(provider: string | undefined = env('ACQUIRING_PROVIDER')): AcquiringProvider | null {
   const name = provider?.toLowerCase() as ProviderName | undefined;
   if (!name || !['mock', 'yookassa', 'tkassa', 'cloudpayments', 'rshb'].includes(name) || !validateCredentials(name)) return null;
+  if (name === 'mock' && process.env.NODE_ENV === 'production') return null;
   switch (name) {
     case 'mock': return createMock();
     case 'yookassa': return createYooKassa();

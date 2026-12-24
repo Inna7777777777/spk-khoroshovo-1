@@ -24,7 +24,7 @@ import { previewClaimDocument, sendClaimDocument, listClaimHistory } from './ser
 import { beginEsiaLogin, completeEsiaLogin, esiaStatus, recordEsiaAttempt } from './services/esia.js';
 import { createAppeal, listMyAppeals, listAppealsInbox, getAppeal, replyToAppeal, setAppealStatus } from './services/appeals.js';
 import { createPaymentReceipt, confirmManualPayment, applyAcquiringWebhook, importRshb1CClientBankExchange, configureAcquiringProvider } from './services/receipts.js';
-import { createAcquiringProvider } from './services/acquiring/index.js';
+import { createAcquiringProvider, isMockAcquiringEnabled } from './services/acquiring/index.js';
 import { createVotingReceipt } from './services/voting-receipts.js';
 import { mfaStatus, beginMfaSetup, confirmMfaSetup, disableMfa, createMfaLoginChallenge, verifyMfaLoginChallenge } from './services/mfa.js';
 import { queueMeetingAgendaNotice, generateMeetingProtocolDraft, deliverAgendaNotice, type AgendaNoticeQueue } from './services/meeting-docs.js';
@@ -2199,7 +2199,7 @@ app.post('/api/payments/bank-statement/rshb/import', async (request) => {
   return importRshb1CClientBankExchange(prisma, actor(request), input.fileText, request.ip);
 });
 app.get('/api/payments/mock/checkout', async (request, reply) => {
-  if (process.env.ACQUIRING_PROVIDER !== 'mock') return reply.code(404).send({ error: 'NOT_FOUND' });
+  if (!isMockAcquiringEnabled()) return reply.code(404).send({ error: 'NOT_FOUND' });
   const q = request.query as { id?: string; sig?: string; amount?: string; method?: string; plotNumber?: string };
   const escape = (v: unknown) => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]!));
   const common = new URLSearchParams({ id: q.id ?? '', sig: q.sig ?? '', amount: q.amount ?? '', plotNumber: q.plotNumber ?? '' });
@@ -2208,7 +2208,7 @@ app.get('/api/payments/mock/checkout', async (request, reply) => {
   return reply.type('text/html; charset=utf-8').send(`<!doctype html><html lang="ru"><meta charset="utf-8"><title>Тестовая оплата</title><body style="font:16px sans-serif;max-width:560px;margin:4rem auto;padding:1rem"><h1>Тестовая оплата</h1><p>Участок №${escape(q.plotNumber)} · ${escape(q.amount)} ₽</p><p>Метод: ${escape(q.method)}</p><p><a href="/api/payments/mock/complete?${ok}">Имитировать успешную оплату</a></p><p><a href="/api/payments/mock/complete?${fail}">Имитировать отказ</a></p></body></html>`);
 });
 app.get('/api/payments/mock/complete', async (request, reply) => {
-  if (process.env.ACQUIRING_PROVIDER !== 'mock') return reply.code(404).send({ error: 'NOT_FOUND' });
+  if (!isMockAcquiringEnabled()) return reply.code(404).send({ error: 'NOT_FOUND' });
   const q = request.query as { id?: string; sig?: string; amount?: string; plotNumber?: string; status?: string };
   const expected = createHmac('sha256', process.env.ACQUIRING_MOCK_WEBHOOK_SECRET ?? '').update(String(q.id ?? '')).digest('hex');
   const supplied = Buffer.from(String(q.sig ?? ''), 'hex'), expectedBytes = Buffer.from(expected, 'hex');
