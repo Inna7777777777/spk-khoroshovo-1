@@ -3,7 +3,7 @@ import { pdnOperatorConfig, pdnConsentPurposes, pdnOperatorConfigured } from './
 import { createHash, createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
 import { buildDocumentStoragePath, createReadPresignedUrl, readStoredDocument, removeStoredDocument, storageDriver, writeStoredDocument } from './services/document-storage.js';
 import { createCaptcha, verifyCaptcha, getCaptchaPublicConfig } from './services/captcha.js';
-import { createRegistration, verifyRegistrationContact, listRegistrationRequests, decideRegistration } from './services/registration.js';
+import { createRegistration, verifyRegistrationContact, listRegistrationRequests, decideRegistration, publicRegistrationErrorCode } from './services/registration.js';
 import { transferUnassignedPlot } from './services/plot-allocation.js';
 import { appendAuditLog } from '@spk/audit';
 import { PrismaClient, type Prisma } from '@spk/db';
@@ -335,11 +335,8 @@ app.post('/api/auth/register', async (request, reply) => {
     return await createRegistration(prisma, input, request.ip);
   } catch (error) {
     const message = error instanceof Error ? error.message : 'REGISTRATION_FAILED';
-    const unavailable = message === 'REGISTRATION_ALREADY_EXISTS' || message === 'REGISTRATION_PLOT_NOT_FOUND';
     // Do not expose whether a declared plot number or contact is already present in the registry.
-    // Both cases return the same public response; detailed review remains inside the admin workflow.
-    if (unavailable) return reply.code(400).send({ error: 'REGISTRATION_NOT_AVAILABLE' });
-    return reply.code(400).send({ error: message });
+    return reply.code(400).send({ error: publicRegistrationErrorCode(message) });
   }
 });
 
