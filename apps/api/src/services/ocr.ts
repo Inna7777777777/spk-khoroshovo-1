@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdtemp, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -78,8 +78,7 @@ export async function recognizeDocumentOcr(fileName: string, mimeType: string, b
       try {
         const imageStat = await stat(imagePath); // Check the generated file before allocating its contents in memory.
         assertOcrRasterSize(imageStat.size);
-        const imageBytes = await readFile(imagePath); // Fail closed if rasterization did not produce the expected page.
-        assertOcrRasterSize(imageBytes.length); // Retain a post-read check against an unexpected file change.
+        // Tesseract reads the file directly; avoid loading raster bytes into Node memory.
         const text = normalizeOcrText(await run('tesseract', [imagePath, 'stdout', '-l', 'rus+eng'], Math.max(1, deadline - Date.now())));
         totalTextChars += text.length;
         if (totalTextChars > MAX_OCR_TEXT_CHARS) throw new Error('OCR_TEXT_TOO_LARGE');
