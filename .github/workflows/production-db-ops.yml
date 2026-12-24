@@ -479,7 +479,7 @@ jobs:
           # age-keygen files contain comment metadata as well as the secret key.
           # Export exactly one canonical identity line; do not pass metadata lines
           # to age's identity parser (some packaged versions reject that format).
-          awk '/^AGE-SECRET-KEY-[A-Z0-9]+$/ { print; count++ } END { if (count != 1) exit 1 }' \
+          awk '{ sub(/\r$/, "") } /^AGE-SECRET-KEY-[^[:space:]]+$/ { print; count++ } END { if (count != 1) exit 1 }' \
               "$raw_identity" > "$identity_file" || {
                 echo "RECOVERY_IDENTITY_FORMAT_INVALID expected_exactly_one_secret_identity" >&2
                 exit 1
