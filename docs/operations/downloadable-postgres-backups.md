@@ -1,6 +1,6 @@
 # Downloadable encrypted PostgreSQL backup
 
-The \`backup_download\` operation in \`.github/workflows/production-db-ops.yml\` creates a PostgreSQL custom-format dump on the VPS, encrypts it with age, and publishes only encrypted files as a GitHub Actions artifact.
+The \`backup_download\` operation in \`.github/workflows/production-db-ops.yml\` creates a PostgreSQL custom-format dump on the VPS, encrypts it with age, verifies it by restoring into an isolated PostgreSQL container, and only then publishes encrypted files as a GitHub Actions artifact. It does not require S3.
 
 ## One-time setup
 
@@ -24,6 +24,12 @@ The artifact contains:
 - \`backup-age-identity.txt.enc\` — the age private identity encrypted with the separate passphrase.
 
 Artifacts expire after 30 days, so download and store the ZIP outside GitHub promptly.
+
+## Isolated restore verification
+
+The `backup_download` job already restores the encrypted dump into a disposable PostgreSQL container with networking disabled, compares table row counts with the source snapshot, and checks append-only audit protections before it publishes the artifact. Require the job's `ISOLATED_RESTORE_OK` result before considering the artifact verified. The separate `restore_test` operation remains available for later revalidation; it does not create another backup and is not an extra required step immediately after `backup_download`.
+
+The encrypted dump and recovery identity remain separate from the passphrase. Keep the downloaded artifact and the passphrase in separate secure locations.
 
 ## Restore preparation
 

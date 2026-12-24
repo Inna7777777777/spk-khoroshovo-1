@@ -116,6 +116,12 @@ DATABASE_URL="$(route_database_url "$DATABASE_URL")"
 MODE="${1:-audit}"
 CURRENT_PHASE="$MODE"
 WORK_DIR="${PROD_DB_WORK_DIR:-/var/tmp/spk-production-db-ops-${MODE}}"
+# The isolated restore test must consume the artifact produced by backup_export.
+# Keep its pointer, encrypted dump and source-count snapshot in the same private
+# operation directory across the two separately dispatched workflow runs.
+if [[ ( "$MODE" == "restore_test" || "$MODE" == "backup_export_and_restore_test" ) && -z "${PROD_DB_WORK_DIR:-}" ]]; then
+  WORK_DIR="/var/tmp/spk-production-db-ops-backup_export"
+fi
 install -d -m 700 "$WORK_DIR"
 chmod 700 "$WORK_DIR"
 
@@ -545,6 +551,10 @@ backup_export() {
   tmp_encrypted="$WORK_DIR/.latest-export.dump.age.tmp"
   client_image="${POSTGRES_CLIENT_IMAGE:-postgres:16}"
   rm -f "$dump" "$tmp_encrypted"
+  # Capture the source table inventory/counts so restore_check can compare the
+  # downloaded backup against the source database after isolated restoration.
+  snapshot_counts "$WORK_DIR/source-counts.txt"
+  LC_ALL=C sort -t '|' -k1,1 -k2,2 -o "$WORK_DIR/source-counts.txt" "$WORK_DIR/source-counts.txt"
   CURRENT_PHASE=backup-export-dump
   docker run --rm --network "$DB_DOCKER_NETWORK" -e DATABASE_URL -e DUMP_FILE="$(basename "$dump")" -v "$WORK_DIR:/backup" "$client_image" sh -ec \
     'pg_dump "$DATABASE_URL" --format=custom --no-owner --no-acl --file="/backup/$DUMP_FILE" && pg_restore --list "/backup/$DUMP_FILE" >/dev/null'
@@ -557,12 +567,22 @@ backup_export() {
   mv -f "$tmp_encrypted" "$encrypted"
   (cd "$WORK_DIR" && sha256sum latest-export.dump.age > latest-export.dump.age.sha256)
   chmod 600 "$encrypted" "$encrypted.sha256"
-  echo "DOWNLOADABLE_BACKUP_OK encrypted=true checksum=created plaintext_dump=removed"
+  printf '%s\n' "$encrypted" > "$WORK_DIR/latest-encrypted-backup-path"
+  chmod 600 "$WORK_DIR/latest-encrypted-backup-path" "$WORK_DIR/source-counts.txt"
+  echo "DOWNLOADABLE_BACKUP_OK encrypted=true checksum=created plaintext_dump=removed restore_metadata=ready"
 }
 
 restore_check() {
   CURRENT_PHASE=restore-check
   : "${BACKUP_AGE_IDENTITY:?BACKUP_AGE_IDENTITY secret is required for restore verification}"
+  [[ -s "$WORK_DIR/latest-encrypted-backup-path" ]] || {
+    echo "RESTORE_CHECK_FAILED reason=downloadable_backup_pointer_missing; run backup_download first." >&2
+    return 1
+  }
+  [[ -s "$WORK_DIR/source-counts.txt" ]] || {
+    echo "RESTORE_CHECK_FAILED reason=source_count_snapshot_missing; create a fresh downloadable backup first." >&2
+    return 1
+  }
   local encrypted dump name identity_file client_image
   client_image="${POSTGRES_CLIENT_IMAGE:-postgres:16}"
   encrypted="$(cat "$WORK_DIR/latest-encrypted-backup-path")"
@@ -638,7 +658,12 @@ SQL
   echo "ISOLATED_RESTORE_OK user_tables=$tables row_counts=identical audit_append_only=verified"
   cleanup
   trap - EXIT
-  rm -f "$dump" "$encrypted" "$WORK_DIR/latest-encrypted-backup-path" "$WORK_DIR/preflight.sql"
+  rm -f "$dump" "$WORK_DIR/preflight.sql"
+  # Keep the encrypted export and its verification metadata only when a later
+  # workflow step must publish the artifact (the migration gate does this).
+  if [[ "${KEEP_ENCRYPTED_BACKUP_EXPORT:-false}" != "true" ]]; then
+    rm -f "$encrypted" "$WORK_DIR/latest-encrypted-backup-path" "$WORK_DIR/source-counts.txt"
+  fi
 }
 
 compare_counts() {
@@ -657,23 +682,95 @@ compare_counts() {
   echo "DATA_COUNT_GUARD_OK existing_tables_preserved=$(wc -l < "$before" | tr -d ' ')"
 }
 
+migration_inventory() {
+  local migrations_dir expected_file actual_file migration checksum variants status local_checksum
+  migrations_dir="${PROD_DB_MIGRATIONS_DIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../../packages/db/prisma/migrations" && pwd)}"
+  [[ -d "$migrations_dir" ]] || { echo "MIGRATION_INVENTORY_FAILED reason=repository_migrations_directory_missing" >&2; return 1; }
+  expected_file="$WORK_DIR/expected-migrations.txt"
+  actual_file="$WORK_DIR/actual-migrations.txt"
+  find "$migrations_dir" -mindepth 1 -maxdepth 1 -type d -printf '%f\n' | LC_ALL=C sort > "$expected_file"
+  [[ -s "$expected_file" ]] || { echo "MIGRATION_INVENTORY_FAILED reason=empty_repository_migration_inventory" >&2; return 1; }
+  psql_safe -At -F '|' -c "
+    SELECT migration_name,
+      MIN(checksum),
+      COUNT(DISTINCT checksum),
+      CASE
+        WHEN bool_or(finished_at IS NOT NULL AND rolled_back_at IS NULL) THEN 'APPLIED'
+        WHEN bool_or(rolled_back_at IS NOT NULL) THEN 'ROLLED_BACK'
+        ELSE 'INCOMPLETE'
+      END
+    FROM public.\"_prisma_migrations\"
+    GROUP BY migration_name
+    ORDER BY migration_name
+  " > "$actual_file"
+  declare -A expected=() applied=()
+  local pending=() unknown=() incomplete=() checksum_mismatch=()
+  while IFS= read -r migration; do
+    [[ -n "$migration" ]] && expected["$migration"]=1
+  done < "$expected_file"
+  while IFS='|' read -r migration checksum variants status; do
+    [[ -n "$migration" ]] || continue
+    if [[ -z "${expected[$migration]:-}" ]]; then
+      unknown+=("$migration")
+      continue
+    fi
+    local_checksum="$(sha256sum "$migrations_dir/$migration/migration.sql" | awk '{print $1}')"
+    if [[ "$variants" != "1" || "$checksum" != "$local_checksum" ]]; then
+      checksum_mismatch+=("$migration")
+    fi
+    case "$status" in
+      APPLIED) applied["$migration"]=1 ;;
+      ROLLED_BACK) ;;
+      INCOMPLETE) incomplete+=("$migration") ;;
+      *) incomplete+=("$migration:unknown_status") ;;
+    esac
+  done < "$actual_file"
+  for migration in "${!expected[@]}"; do
+    [[ -n "${applied[$migration]:-}" ]] || pending+=("$migration")
+  done
+  if (( ${#unknown[@]} > 0 || ${#incomplete[@]} > 0 || ${#checksum_mismatch[@]} > 0 )); then
+    printf 'MIGRATION_INVENTORY_FAILED unknown=%s incomplete=%s checksum_mismatch=%s\n' "${unknown[*]:-none}" "${incomplete[*]:-none}" "${checksum_mismatch[*]:-none}" >&2
+    return 1
+  fi
+  printf 'MIGRATION_INVENTORY_OK applied=%s pending=%s\n' "${#applied[@]}" "${#pending[@]}"
+  if (( ${#pending[@]} > 0 )); then
+    printf 'MIGRATION_PENDING: %s\n' "${pending[*]}"
+  else
+    echo "MIGRATION_PENDING: none"
+  fi
+}
+
 case "$MODE" in
   audit) audit ;;
   backup_export) audit; backup_export ;;
+  backup_export_and_restore_test)
+    audit
+    backup_export
+    KEEP_ENCRYPTED_BACKUP_EXPORT=true
+    restore_check
+    ;;
+  backup_export_test)
+    backup_export
+    KEEP_ENCRYPTED_BACKUP_EXPORT=true
+    restore_check
+    ;;
   snapshot) audit; snapshot_counts "$WORK_DIR/counts-before.txt"; echo "ROW_COUNT_SNAPSHOT_OK tables=$(wc -l < "$WORK_DIR/counts-before.txt" | tr -d ' ')" ;;
-  backup|restore_test)
-    if [[ "$MODE" == "restore_test" ]]; then
-      echo "RESTORE_TEST_REQUESTED mode=fresh_encrypted_backup_plus_isolated_restore"
-    fi
+  migration_inventory) migration_inventory ;;
+  backup)
     audit
     backup
-    if [[ -s "$WORK_DIR/latest-encrypted-backup-path" ]]; then
-      restore_check
-    else
-      echo "BACKUP_RESTORE_SKIPPED reason=no_encrypted_backup_was_created"
-    fi
+    if [[ -s "$WORK_DIR/latest-encrypted-backup-path" ]]; then restore_check; else echo "BACKUP_RESTORE_SKIPPED reason=no_encrypted_backup_was_created"; fi
     rm -f "$WORK_DIR"/production-*.dump.age "$WORK_DIR"/production-*.dump.age.sha256 "$WORK_DIR"/source-counts.txt "$WORK_DIR"/restore-counts.txt "$WORK_DIR"/latest-encrypted-backup-path
     ;;
+  restore_test)
+    echo "RESTORE_TEST_REQUESTED mode=existing_downloadable_backup_plus_isolated_restore"
+    audit
+    restore_check
+    rm -f "$WORK_DIR"/restore-counts.txt
+    if [[ "${KEEP_ENCRYPTED_BACKUP_EXPORT:-false}" != "true" ]]; then
+      rm -f "$WORK_DIR"/latest-export.dump.age "$WORK_DIR"/latest-export.dump.age.sha256 "$WORK_DIR"/source-counts.txt "$WORK_DIR"/latest-encrypted-backup-path
+    fi
+    ;;
   compare) compare_counts ;;
-  *) echo "Usage: $0 {audit|snapshot|backup|restore_test|compare}" >&2; exit 2 ;;
+  *) echo "Usage: $0 {audit|snapshot|migration_inventory|backup_export|backup_export_test|backup_export_and_restore_test|backup|restore_test|compare}" >&2; exit 2 ;;
 esac
