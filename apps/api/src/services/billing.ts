@@ -25,7 +25,9 @@ export function calculatePenalty(input: PenaltyInput): Prisma.Decimal {
   let penalty = input.principalRub.mul(input.dailyRate).mul(days).toDecimalPlaces(KOPECKS, Prisma.Decimal.ROUND_HALF_UP);
   if (input.maxPenaltyRatio != null) {
     if (input.maxPenaltyRatio.isNegative() || input.maxPenaltyRatio.greaterThan(ONE_HUNDRED)) throw new RangeError('maxPenaltyRatio must be between 0 and 100 percent');
-    const cap = input.principalRub.mul(input.maxPenaltyRatio).div(ONE_HUNDRED).toDecimalPlaces(KOPECKS, Prisma.Decimal.ROUND_HALF_UP);
+    const capBase = input.capBaseRub ?? input.principalRub;
+    if (capBase.isNegative()) throw new RangeError('cap base must not be negative');
+    const cap = capBase.mul(input.maxPenaltyRatio).div(ONE_HUNDRED).toDecimalPlaces(KOPECKS, Prisma.Decimal.ROUND_HALF_UP);
     if (penalty.greaterThan(cap)) penalty = cap;
   }
   return penalty;
