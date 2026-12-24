@@ -488,7 +488,7 @@ function ForumPage({session}:{session:Session}){
  useEffect(()=>{if(!USE_API)try{localStorage.setItem(key,JSON.stringify(topics));}catch{}},[topics]);
  const remoteTopics=useMemo<ForumTopic[]>(()=> (remote.data??[]).map(m=>({
   id:m.id,
-  title:m.body.split('\n')[0]?.replace(/^\\[TOPIC\\]\\s*/,'')??'Обсуждение',
+  title:m.body.split('\n')[0]?.replace(/^\[TOPIC\]\s*/,'')??'Обсуждение',
   body:m.body.split('\n').slice(1).join('\n').trim(),
   canEdit:m.canEdit===true,
   replies:(m.replies??[]).map(r=>({id:r.id,body:r.body,at:r.createdAt,author:r.author?.displayName}))
