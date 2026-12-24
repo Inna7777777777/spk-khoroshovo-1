@@ -1,5 +1,5 @@
 import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
-import type { PrismaClient } from '@spk/db';
+import type { Prisma, PrismaClient } from '@spk/db';
 import { appendAuditLog } from '@spk/audit';
 import { validateLoginPassword } from '../middleware/session.js';
 
@@ -71,6 +71,45 @@ function newRecoveryCodes(): string[] {
 }
 function recoveryHash(code: string): string { return sha(normalizeRecovery(code)); }
 
+export async function consumeMfaRecoveryCode(
+  tx: Prisma.TransactionClient,
+  userId: string,
+  code: string,
+  consumedAt = new Date(),
+): Promise<boolean> {
+  const result = await tx.mfaRecoveryCode.updateMany({
+    where: { userId, codeHash: recoveryHash(code), consumedAt: null },
+    data: { consumedAt },
+  });
+  return result.count === 1;
+}
+
+export async function consumeMfaTotpStep(
+  tx: Prisma.TransactionClient,
+  userId: string,
+  currentStep: bigint | null,
+  nextStep: bigint,
+): Promise<boolean> {
+  const result = await tx.user.updateMany({
+    where: { id: userId, totpLastUsedStep: currentStep },
+    data: { totpLastUsedStep: nextStep },
+  });
+  return result.count === 1;
+}
+
+export async function activateMfaSetup(
+  tx: Prisma.TransactionClient,
+  userId: string,
+  encryptedSecret: string,
+  firstStep: bigint,
+): Promise<boolean> {
+  const result = await tx.user.updateMany({
+    where: { id: userId, totpSecret: encryptedSecret, totpEnabled: false, totpLastUsedStep: null },
+    data: { totpEnabled: true, totpLastUsedStep: firstStep },
+  });
+  return result.count === 1;
+}
+
 export async function mfaStatus(db: PrismaClient, userId: string) {
   const user = await db.user.findUnique({where:{id:userId},select:{totpEnabled:true}});
   if (!user) throw new Error('USER_NOT_FOUND');
@@ -102,7 +141,8 @@ export async function confirmMfaSetup(db: PrismaClient,userId:string,code:string
   if(step===null)throw new Error('MFA_CODE_INVALID');
   const recoveryCodes=newRecoveryCodes();
   await db.$transaction(async tx=>{
-    await tx.user.update({where:{id:userId},data:{totpEnabled:true,totpLastUsedStep:step}});
+    const activated=await activateMfaSetup(tx,userId,user.totpSecret!,step);
+    if(!activated)throw new Error('MFA_SETUP_ALREADY_CONFIRMED');
     await tx.mfaRecoveryCode.deleteMany({where:{userId}});
     await tx.mfaRecoveryCode.createMany({data:recoveryCodes.map(code=>({userId,codeHash:recoveryHash(code)}))});
     await appendAuditLog(tx,{actorId:userId,action:'MFA_ENABLED',entity:'User',entityId:userId,meta:{recoveryCodesIssued:recoveryCodes.length},ip});
@@ -115,14 +155,19 @@ export async function disableMfa(db:PrismaClient,userId:string,password:string,c
   if(!user?.totpEnabled||!user.totpSecret)throw new Error('MFA_NOT_ENABLED');
   if(!await validateLoginPassword(password,user.passwordHash))throw new Error('INVALID_CREDENTIALS');
   const step=matchedTotpStep(decryptSecret(user.totpSecret),code);
-  const recovery=step===null?await db.mfaRecoveryCode.findFirst({where:{userId,codeHash:recoveryHash(code),consumedAt:null},select:{id:true}}):null;
-  if(step===null&&!recovery)throw new Error('MFA_CODE_INVALID');
+  let usedRecoveryCode=false;
   await db.$transaction(async tx=>{
-    if(recovery)await tx.mfaRecoveryCode.update({where:{id:recovery.id},data:{consumedAt:new Date()}});
-    if(step!==null&&user.totpLastUsedStep!==null&&step<=user.totpLastUsedStep)throw new Error('MFA_CODE_ALREADY_USED');
+    if(step===null){
+      usedRecoveryCode=await consumeMfaRecoveryCode(tx,userId,code);
+      if(!usedRecoveryCode)throw new Error('MFA_CODE_INVALID');
+    }else{
+      if(user.totpLastUsedStep!==null&&step<=user.totpLastUsedStep)throw new Error('MFA_CODE_ALREADY_USED');
+      const advanced=await consumeMfaTotpStep(tx,userId,user.totpLastUsedStep,step);
+      if(!advanced)throw new Error('MFA_CODE_ALREADY_USED');
+    }
     await tx.user.update({where:{id:userId},data:{totpEnabled:false,totpSecret:null,totpLastUsedStep:null}});
     await tx.mfaRecoveryCode.deleteMany({where:{userId}});
-    await appendAuditLog(tx,{actorId:userId,action:'MFA_DISABLED',entity:'User',entityId:userId,meta:{usedRecoveryCode:Boolean(recovery)},ip});
+    await appendAuditLog(tx,{actorId:userId,action:'MFA_DISABLED',entity:'User',entityId:userId,meta:{usedRecoveryCode},ip});
   });
   return {enabled:false};
 }
@@ -144,23 +189,32 @@ export async function verifyMfaLoginChallenge(db:PrismaClient,token:string,code:
     const user=await tx.user.findUnique({where:{id:challenge.userId},select:{id:true,activeRole:true,roles:{select:{role:true},orderBy:{assignedAt:'asc'}},totpEnabled:true,totpSecret:true,totpLastUsedStep:true}});
     if(!user||!user.totpEnabled||!user.totpSecret)return {error:'MFA_NOT_ENABLED' as const};
     const step=matchedTotpStep(decryptSecret(user.totpSecret),code);
-    const recovery=step===null?await tx.mfaRecoveryCode.findFirst({where:{userId:user.id,codeHash:recoveryHash(code),consumedAt:null},select:{id:true}}):null;
-    if(step===null&&!recovery){
-      const attempts=challenge.attempts+1;
-      await tx.mfaLoginChallenge.update({where:{id:challenge.id},data:{attempts,...(attempts>=5?{consumedAt:new Date()}:{})}});
-      await appendAuditLog(tx,{actorId:user.id,action:'MFA_LOGIN_FAILED',entity:'User',entityId:user.id,meta:{attempts},ip});
-      return {error:'MFA_CODE_INVALID' as const};
+    let usedRecoveryCode=false;
+    if(step===null){
+      usedRecoveryCode=await consumeMfaRecoveryCode(tx,user.id,code);
+      if(!usedRecoveryCode){
+        const attempts=challenge.attempts+1;
+        await tx.mfaLoginChallenge.update({where:{id:challenge.id},data:{attempts,...(attempts>=5?{consumedAt:new Date()}:{})}});
+        await appendAuditLog(tx,{actorId:user.id,action:'MFA_LOGIN_FAILED',entity:'User',entityId:user.id,meta:{attempts},ip});
+        return {error:'MFA_CODE_INVALID' as const};
+      }
+    }else{
+      if(user.totpLastUsedStep!==null&&step<=user.totpLastUsedStep){
+        const attempts=challenge.attempts+1;
+        await tx.mfaLoginChallenge.update({where:{id:challenge.id},data:{attempts,...(attempts>=5?{consumedAt:new Date()}:{})}});
+        await appendAuditLog(tx,{actorId:user.id,action:'MFA_LOGIN_REPLAY_REJECTED',entity:'User',entityId:user.id,meta:{attempts},ip});
+        return {error:'MFA_CODE_ALREADY_USED' as const};
+      }
+      const advanced=await consumeMfaTotpStep(tx,user.id,user.totpLastUsedStep,step);
+      if(!advanced){
+        const attempts=challenge.attempts+1;
+        await tx.mfaLoginChallenge.update({where:{id:challenge.id},data:{attempts,...(attempts>=5?{consumedAt:new Date()}:{})}});
+        await appendAuditLog(tx,{actorId:user.id,action:'MFA_LOGIN_REPLAY_REJECTED',entity:'User',entityId:user.id,meta:{attempts},ip});
+        return {error:'MFA_CODE_ALREADY_USED' as const};
+      }
     }
-    if(step!==null&&user.totpLastUsedStep!==null&&step<=user.totpLastUsedStep){
-      const attempts=challenge.attempts+1;
-      await tx.mfaLoginChallenge.update({where:{id:challenge.id},data:{attempts,...(attempts>=5?{consumedAt:new Date()}:{})}});
-      await appendAuditLog(tx,{actorId:user.id,action:'MFA_LOGIN_REPLAY_REJECTED',entity:'User',entityId:user.id,meta:{attempts},ip});
-      return {error:'MFA_CODE_ALREADY_USED' as const};
-    }
-    if(recovery)await tx.mfaRecoveryCode.update({where:{id:recovery.id},data:{consumedAt:new Date()}});
     await tx.mfaLoginChallenge.update({where:{id:challenge.id},data:{consumedAt:new Date()}});
-    if(step!==null)await tx.user.update({where:{id:user.id},data:{totpLastUsedStep:step}});
-    await appendAuditLog(tx,{actorId:user.id,action:'MFA_LOGIN_VERIFIED',entity:'User',entityId:user.id,meta:{usedRecoveryCode:Boolean(recovery)},ip});
+    await appendAuditLog(tx,{actorId:user.id,action:'MFA_LOGIN_VERIFIED',entity:'User',entityId:user.id,meta:{usedRecoveryCode},ip});
     return {result:{userId:user.id,activeRole:user.activeRole,roles:user.roles.map(item=>item.role)}};
   });
   if('error' in outcome)throw new Error(outcome.error);
