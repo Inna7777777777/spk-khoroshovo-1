@@ -97,6 +97,19 @@ export async function consumeMfaTotpStep(
   return result.count === 1;
 }
 
+export async function activateMfaSetup(
+  tx: Prisma.TransactionClient,
+  userId: string,
+  encryptedSecret: string,
+  firstStep: bigint,
+): Promise<boolean> {
+  const result = await tx.user.updateMany({
+    where: { id: userId, totpSecret: encryptedSecret, totpEnabled: false, totpLastUsedStep: null },
+    data: { totpEnabled: true, totpLastUsedStep: firstStep },
+  });
+  return result.count === 1;
+}
+
 export async function mfaStatus(db: PrismaClient, userId: string) {
   const user = await db.user.findUnique({where:{id:userId},select:{totpEnabled:true}});
   if (!user) throw new Error('USER_NOT_FOUND');
@@ -128,7 +141,8 @@ export async function confirmMfaSetup(db: PrismaClient,userId:string,code:string
   if(step===null)throw new Error('MFA_CODE_INVALID');
   const recoveryCodes=newRecoveryCodes();
   await db.$transaction(async tx=>{
-    await tx.user.update({where:{id:userId},data:{totpEnabled:true,totpLastUsedStep:step}});
+    const activated=await activateMfaSetup(tx,userId,user.totpSecret!,step);
+    if(!activated)throw new Error('MFA_SETUP_ALREADY_CONFIRMED');
     await tx.mfaRecoveryCode.deleteMany({where:{userId}});
     await tx.mfaRecoveryCode.createMany({data:recoveryCodes.map(code=>({userId,codeHash:recoveryHash(code)}))});
     await appendAuditLog(tx,{actorId:userId,action:'MFA_ENABLED',entity:'User',entityId:userId,meta:{recoveryCodesIssued:recoveryCodes.length},ip});
