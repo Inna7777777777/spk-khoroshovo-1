@@ -295,15 +295,15 @@ html[data-contrast="high"] .ant-drawer :focus-visible {
 .portal-shell .ant-layout-sider .ant-menu:not(.ant-menu-dark) .ant-menu-item,
 .portal-shell .ant-layout-sider .ant-menu:not(.ant-menu-dark) .ant-menu-submenu-title { color:#D5E8E6 !important; }
 .portal-shell .ant-layout-sider .ant-menu:not(.ant-menu-dark) .ant-menu-item .anticon,
-.portal-shell .ant-layout-sider .ant-menu:not(.ant-menu-dark) .ant-menu-submenu-title .anticon { color:#B8EBEE !important; }
+.portal-shell .ant-layout-sider .ant-menu:not(.ant-menu-dark) .ant-menu-submenu-title .anticon { color:#B9DCDD !important; }
 .portal-shell .ant-layout-sider .ant-menu:not(.ant-menu-dark) .ant-menu-item-selected {
   color:#FFFFFF !important;
-  background:#1A7A82 !important;
+  background:#0F6872 !important;
 }
 .portal-shell .ant-layout-sider .ant-menu:not(.ant-menu-dark) .ant-menu-item-selected .anticon { color:#FFFFFF !important; }
 .portal-shell .ant-layout-sider .ant-menu:not(.ant-menu-dark) .ant-menu-item:hover,
 .portal-shell .ant-layout-sider .ant-menu:not(.ant-menu-dark) .ant-menu-submenu-title:hover {
   color:#FFFFFF !important;
-  background:rgba(42,154,163,.28) !important;
+  background:rgba(33,143,153,.28) !important;
 }
-.portal-shell .ant-layout-sider .ant-menu:not(.ant-menu-dark) .ant-menu-item-selected::after { border-inline-end-color:#D4A03C !important; }
+.portal-shell .ant-layout-sider .ant-menu:not(.ant-menu-dark) .ant-menu-item-selected::after { border-inline-end-color:#B38332 !important; }
