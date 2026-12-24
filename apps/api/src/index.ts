@@ -1451,6 +1451,10 @@ app.post('/api/documents/upload', async (request, reply) => {
   if ((plotNumber || ownerUserId) && !PERSONAL_DOCUMENT_CATEGORIES.includes(input.category)) return reply.code(400).send({ error: 'OWNERSHIP_FIELDS_NOT_ALLOWED_FOR_CATEGORY' });
   if (ownerUserId && !await prisma.user.findUnique({ where: { id: ownerUserId }, select: { id: true } })) return reply.code(400).send({ error: 'DOCUMENT_OWNER_NOT_FOUND' });
   if (plotNumber && !await prisma.plot.findUnique({ where: { plotNumber }, select: { id: true } })) return reply.code(400).send({ error: 'DOCUMENT_PLOT_NOT_FOUND' });
+  if (selfApplicationUpload && plotNumber && !await prisma.plot.findFirst({ where: { plotNumber, OR: [
+    { ownerUserId: current.userId },
+    { tenures: { some: { userId: current.userId, validFrom: { lte: new Date() }, OR: [{ validTo: null }, { validTo: { gt: new Date() } }] } } },
+  ] }, select: { id: true } })) return reply.code(403).send({ error: 'APPLICATION_PLOT_MISMATCH' });
   if (ownerUserId && plotNumber && !selfApplicationUpload && !await prisma.plotTenure.findFirst({ where: { userId: ownerUserId, plot: { plotNumber }, OR: [{ validTo: null }, { validTo: { gt: new Date() } }] }, select: { id: true } })) return reply.code(400).send({ error: 'DOCUMENT_OWNER_PLOT_MISMATCH' });
   const textPrefix = bytes.subarray(0, Math.min(bytes.length, 8192)).toString('utf8').replace(/^\uFEFF/, '').trimStart();
   if ((bytes[0] === 0x4d && bytes[1] === 0x5a) || textPrefix.startsWith('#!') || /^<(?:!doctype\s+html|html\b|script\b|svg\b)/i.test(textPrefix)) return reply.code(400).send({ error: 'DOCUMENT_CONTENT_NOT_ALLOWED' });
