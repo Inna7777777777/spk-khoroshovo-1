@@ -75,12 +75,12 @@ export async function recognizeDocumentOcr(fileName: string, mimeType: string, b
         const text = normalizeOcrText(await run('tesseract', [imagePath, 'stdout', '-l', 'rus+eng'], Math.max(1, deadline - Date.now())));
         totalTextChars += text.length;
         if (totalTextChars > MAX_OCR_TEXT_CHARS) throw new Error('OCR_TEXT_TOO_LARGE');
-        pageTexts.push('--- Страница ' + page + ' ---\\n' + text);
+        pageTexts.push('--- Страница ' + page + ' ---\n' + text);
       } finally {
         await rm(imagePath, { force: true }).catch(() => undefined);
       }
     }
-    return { text: pageTexts.join('\\n\\n').trim(), pagesCount: pages, engine: 'tesseract-rus-eng' };
+    return { text: pageTexts.join('\n\n').trim(), pagesCount: pages, engine: 'tesseract-rus-eng' };
   } finally {
     await rm(directory, { recursive: true, force: true }).catch(() => undefined);
   }
