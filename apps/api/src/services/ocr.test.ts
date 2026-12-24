@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { MAX_OCR_BYTES, normalizeOcrText, validateOcrUpload } from './ocr.js';
+import { buildPdfRasterArgs, MAX_OCR_BYTES, MAX_OCR_RASTER_DIMENSION, normalizeOcrText, validateOcrUpload } from './ocr.js';
 
 const png = Buffer.from([137,80,78,71,13,10,26,10,0]);
 const jpeg = Buffer.from([0xff,0xd8,0xff,0,1]);
@@ -29,5 +29,14 @@ describe('OCR upload validation', () => {
 describe('OCR text normalization', () => {
   it('normalizes line endings, removes NULs and trims trailing whitespace', () => {
     assert.equal(normalizeOcrText('  Протокол\r\nстрока  \r\n\u0000 '), 'Протокол\nстрока');
+  });
+});
+
+describe('PDF OCR raster limits', () => {
+  it('renders one page at a bounded longest-edge size instead of rasterizing the whole PDF at 200 DPI', () => {
+    assert.deepEqual(buildPdfRasterArgs('/tmp/source.pdf', '/tmp/page', 7), [
+      '-png', '-scale-to', String(MAX_OCR_RASTER_DIMENSION), '-f', '7', '-l', '7', '/tmp/source.pdf', '/tmp/page',
+    ]);
+    assert.equal(MAX_OCR_RASTER_DIMENSION, 2200);
   });
 });
