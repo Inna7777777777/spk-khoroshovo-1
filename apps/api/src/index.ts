@@ -24,7 +24,7 @@ import { previewClaimDocument, sendClaimDocument, listClaimHistory } from './ser
 import { beginEsiaLogin, completeEsiaLogin, esiaStatus, recordEsiaAttempt } from './services/esia.js';
 import { createAppeal, listMyAppeals, listAppealsInbox, getAppeal, replyToAppeal, setAppealStatus } from './services/appeals.js';
 import { createPaymentReceipt, confirmManualPayment, applyAcquiringWebhook, importRshb1CClientBankExchange, configureAcquiringProvider } from './services/receipts.js';
-import { createAcquiringProvider } from './services/acquiring/index.js';
+import { createAcquiringProvider, isMockAcquiringEnabled } from './services/acquiring/index.js';
 import { createVotingReceipt } from './services/voting-receipts.js';
 import { mfaStatus, beginMfaSetup, confirmMfaSetup, disableMfa, createMfaLoginChallenge, verifyMfaLoginChallenge } from './services/mfa.js';
 import { queueMeetingAgendaNotice, generateMeetingProtocolDraft, deliverAgendaNotice, type AgendaNoticeQueue } from './services/meeting-docs.js';
@@ -2199,7 +2199,7 @@ app.post('/api/payments/bank-statement/rshb/import', async (request) => {
   return importRshb1CClientBankExchange(prisma, actor(request), input.fileText, request.ip);
 });
 app.get('/api/payments/mock/checkout', async (request, reply) => {
-  if (process.env.ACQUIRING_PROVIDER !== 'mock') return reply.code(404).send({ error: 'NOT_FOUND' });
+  if (!isMockAcquiringEnabled()) return reply.code(404).send({ error: 'NOT_FOUND' });
   const q = request.query as { id?: string; sig?: string; amount?: string; method?: string; plotNumber?: string };
   const escape = (v: unknown) => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]!));
   const common = new URLSearchParams({ id: q.id ?? '', sig: q.sig ?? '', amount: q.amount ?? '', plotNumber: q.plotNumber ?? '' });
