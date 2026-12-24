@@ -4,7 +4,7 @@ import { createForumReply, listForumTopics, toggleForumTopicLike, FORUM_CATEGORI
 const actor = { userId: 'user-1', roles: ['GARDENER_MEMBER'] as const };
 function mockDb(overrides: Record<string, any> = {}) {
  const db: any = {
-  chatChannel:{findUnique:async()=>({id:'channel-1',allowedRoles:['GARDENER_MEMBER']})},
+  chatChannel:{findUnique:async()=>({id:'channel-1',allowedRoles:['GARDENER_MEMBER','BOARD']})},
   chatMessage:{findMany:async()=>[],findFirst:async()=>({id:'topic-1'})},
   auditLog:{create:async()=>({})},
   forumReply:{create:async({data}:any)=>({id:'reply-1',...data,createdAt:new Date('2026-12-17T10:00:00Z'),author:{activeRole:'GARDENER_MEMBER'}})},
