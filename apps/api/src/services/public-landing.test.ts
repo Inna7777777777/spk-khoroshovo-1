@@ -159,3 +159,14 @@ test('public landing payload never exposes gate camera stream settings',()=>{
  assert.equal(helpers[0]!.contact,'Контакт через правление');
  assert.equal(helpers[0]!.note,'Номер: контакт через правление');
 });
+
+
+test('public text strips Russian full names written with initials in either order',()=>{
+ const sanitized=sanitizePublicLandingContent({
+  financialNotes:{note:'Ответственный: Иванов И.И. и Петрова А. Б.'},
+  announcements:{items:[{title:'Сведения',body:'Подписал: И. И. Иванов; согласовала Петрова А.Б.'}]},
+  documents:{items:[{id:'public',title:'Документ',fileName:'doc.txt',category:'other',isPublic:true,showTextPreview:true,extractedText:'Выдал: Иванов И. И.',uploadedAt:'2026-12-24'}]},
+ });
+ const values=[sanitized.content.accountingNote,(sanitized.content.announcements as {items:Array<{body:string}>}).items[0]?.body,(sanitized.content.documents as {items:Array<{extractedText:string}>}).items[0]?.extractedText].join(' ');
+ assert.doesNotMatch(values,/Иванов|Петрова|И\.\s*И\.|А\.\s*Б\./);
+});
