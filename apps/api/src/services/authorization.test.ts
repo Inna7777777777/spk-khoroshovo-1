@@ -84,3 +84,16 @@ describe('platform administrator authorization', () => {
     }
   });
 });
+
+
+describe('assigned-role plot registry access', () => {
+  it('allows any assigned role with plots:read_all even when another role is selected', () => {
+    assert.equal(canReadAllPlots(['GARDENER_MEMBER', 'BOARD']), true);
+    assert.equal(canReadAllPlots(['USER_NON_MEMBER', 'AUDITOR']), true);
+  });
+
+  it('does not expose the full registry to members without plots:read_all', () => {
+    assert.equal(canReadAllPlots(['GARDENER_MEMBER']), false);
+    assert.equal(canReadAllPlots(['USER_NON_MEMBER']), false);
+  });
+});
