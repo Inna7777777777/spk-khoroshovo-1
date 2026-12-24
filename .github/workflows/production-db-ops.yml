@@ -602,6 +602,16 @@ jobs:
           test "$(git rev-parse HEAD)" = "${GITHUB_SHA}"
           test -s deploy/scripts/production-db-ops.sh
 
+      - name: Package exact Prisma migration inventory for read-only audit
+        if: ${{ steps.preflight.outputs.ready == 'true' }}
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          test -s packages/db/prisma/migrations/migration_lock.toml
+          tar -czf "$RUNNER_TEMP/spk-prisma-migrations.tar.gz" -C packages/db/prisma migrations
+          test -s "$RUNNER_TEMP/spk-prisma-migrations.tar.gz"
+          echo "PRISMA_MIGRATION_ARCHIVE_READY"
+
       - name: Run production operation on VPS using its private .env
         if: ${{ steps.preflight.outputs.ready == 'true' }}
         shell: bash
@@ -610,12 +620,20 @@ jobs:
           VPS_USER: ${{ secrets.VPS_USER }}
           VPS_PORT: ${{ vars.VPS_PORT }}
         run: |
-          set -euo pipefail
+          set -Eeuo pipefail
+          archive="$RUNNER_TEMP/spk-prisma-migrations.tar.gz"
+          remote_archive="/tmp/spk-prisma-migrations-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}.tar.gz"
+          scp -o BatchMode=yes \
+              -o StrictHostKeyChecking=yes \
+              -o UserKnownHostsFile="$HOME/.ssh/known_hosts" \
+              -P "${VPS_PORT:-22}" \
+              "$archive" "$VPS_USER@$VPS_HOST:$remote_archive"
+          remote_command="set -Eeuo pipefail; tmp_dir=\$(mktemp -d); trap 'rm -rf \"\$tmp_dir\" \"$remote_archive\"' EXIT; tar -xzf \"$remote_archive\" -C \"\$tmp_dir\"; PROD_DB_MIGRATIONS_DIR=\"\$tmp_dir/migrations\" PROD_DB_ENV_FILE=/opt/spk-khoroshovo-1/.env bash -s -- audit"
           ssh -o BatchMode=yes \
               -o StrictHostKeyChecking=yes \
               -o UserKnownHostsFile="$HOME/.ssh/known_hosts" \
               -p "${VPS_PORT:-22}" \
-              "$VPS_USER@$VPS_HOST" 'PROD_DB_ENV_FILE=/opt/spk-khoroshovo-1/.env bash -s -- audit' < deploy/scripts/production-db-ops.sh
+              "$VPS_USER@$VPS_HOST" "$remote_command" < deploy/scripts/production-db-ops.sh
 
       - name: Read-only live website and image checks from VPS
         if: ${{ steps.preflight.outputs.ready == 'true' }}
