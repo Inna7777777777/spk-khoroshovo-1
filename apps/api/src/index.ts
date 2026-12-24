@@ -12,7 +12,7 @@ import type { ChargeCategoryContract } from '@spk/contracts';
 import { authenticateSession, clearSessionCookie, issueSessionToken, refreshSessionCookie, revokeCurrentSession, setSessionCookie, tryAuthenticateSession, validateLoginPassword } from './middleware/session.js';
 import { isExpectedSessionRejection } from './middleware/session-errors.js';
 import { BoundedRateLimiter } from './middleware/request-rate-limit.js';
-import { isPlatformAdmin, requirePermission } from './services/authorization.js';
+import { canReadAllPlots, isPlatformAdmin, requirePermission } from './services/authorization.js';
 import { generatePeriodCharges, accrueVerifiedElectricity, accrueChargePenalty, listCharges } from './services/billing.js';
 import { listCalendarEvents, createCalendarEvent } from './services/calendar.js';
 import { listChannelMessages, createChannelMessage, moderateChannelMessage } from './services/chat.js';
@@ -341,7 +341,7 @@ app.get('/api/admin/registration-requests', async (request, reply) => {
 });
 app.post('/api/admin/registration-requests/:requestId/:decision', async (request, reply) => {
   const current = actor(request);
-  if (current.activeRole !== 'ADMIN') return reply.code(403).send({ error: 'ADMIN_REQUIRED' });
+  if (!isPlatformAdmin(current.roles)) return reply.code(403).send({ error: 'ADMIN_REQUIRED' });
   const { requestId, decision } = request.params as { requestId: string; decision: string };
   if (decision !== 'approve' && decision !== 'reject') return reply.code(400).send({ error: 'INVALID_REGISTRATION_DECISION' });
   try { return await decideRegistration(prisma, current, requestId, decision, request.ip); }
@@ -1803,7 +1803,7 @@ app.get('/api/plots/available',async(request)=>{actor(request);return prisma.plo
 
 app.get('/api/plots', async (request) => {
   const current = actor(request);
-  const canReadAll = hasPermission([current.activeRole], 'plots:read_all');
+  const canReadAll = canReadAllPlots(current.roles);
   if (!canReadAll) requirePermission(current, 'plots:read_own');
   const rows = await prisma.plot.findMany({
     where: canReadAll ? undefined : { OR: [
