@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -32,6 +32,12 @@ export function validateOcrUpload(fileName: string, mimeType: string, bytes: Buf
 
 export function normalizeOcrText(value: string): string {
   return value.replace(/\u0000/g, '').replace(/\r\n?/g, '\n').split('\n').map(line => line.trimEnd()).join('\n').trim();
+}
+
+export function assertOcrRasterSize(size: number): void {
+  if (!Number.isSafeInteger(size) || size < 0 || size > MAX_OCR_RASTER_BYTES) {
+    throw new Error('OCR_RASTER_OUTPUT_TOO_LARGE');
+  }
 }
 
 export function buildPdfRasterArgs(pdfPath: string, prefix: string, page: number): string[] {
@@ -70,8 +76,10 @@ export async function recognizeDocumentOcr(fileName: string, mimeType: string, b
       const imagePath = prefix + '-' + page + '.png';
       await run('pdftoppm', buildPdfRasterArgs(pdfPath, prefix, page), remaining);
       try {
+        const imageStat = await stat(imagePath); // Check the generated file before allocating its contents in memory.
+        assertOcrRasterSize(imageStat.size);
         const imageBytes = await readFile(imagePath); // Fail closed if rasterization did not produce the expected page.
-        if (imageBytes.length > MAX_OCR_RASTER_BYTES) throw new Error('OCR_RASTER_OUTPUT_TOO_LARGE');
+        assertOcrRasterSize(imageBytes.length); // Retain a post-read check against an unexpected file change.
         const text = normalizeOcrText(await run('tesseract', [imagePath, 'stdout', '-l', 'rus+eng'], Math.max(1, deadline - Date.now())));
         totalTextChars += text.length;
         if (totalTextChars > MAX_OCR_TEXT_CHARS) throw new Error('OCR_TEXT_TOO_LARGE');
