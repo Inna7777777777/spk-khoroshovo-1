@@ -453,25 +453,8 @@ backup() {
   else
     echo "AWS_CLI_MODE=host_binary"
   fi
-  CURRENT_PHASE=backup-dump
-  local stamp dump encrypted checksum key client_image dump_name
-  stamp="$(date -u +%Y%m%dT%H%M%SZ)"
-  dump="$WORK_DIR/production-$stamp.dump"
-  encrypted="$WORK_DIR/production-$stamp.dump.age"
-  checksum="$encrypted.sha256"
-  key="${BACKUP_S3_PREFIX:-spk/production}/$stamp/production.dump.age"
-  client_image="${POSTGRES_CLIENT_IMAGE:-postgres:16}"
-  snapshot_counts "$WORK_DIR/source-counts.txt"
-  LC_ALL=C sort -t '|' -k1,1 -k2,2 -o "$WORK_DIR/source-counts.txt" "$WORK_DIR/source-counts.txt"
-  dump_name="$(basename "$dump")"
-  docker run --rm --network "$DB_DOCKER_NETWORK" -e DATABASE_URL -e DUMP_FILE="$dump_name" -v "$WORK_DIR:/backup" "$client_image" sh -ec \
-    'pg_dump "$DATABASE_URL" --format=custom --no-owner --no-acl --file="/backup/$DUMP_FILE" && pg_restore --list "/backup/$DUMP_FILE" >/dev/null'
-  test -s "$dump"
-  CURRENT_PHASE=backup-encrypt
-  age --encrypt --recipient "$BACKUP_AGE_RECIPIENT" --output "$encrypted" "$dump"
-  test -s "$encrypted"
-  rm -f "$dump"
-  (cd "$WORK_DIR" && sha256sum "$(basename "$encrypted")" > "$(basename "$checksum")")
+  # Validate the remote bucket before taking a database snapshot or creating a dump.
+  # This prevents a known NoSuchBucket / access-policy failure from doing needless DB work.
   export AWS_ACCESS_KEY_ID="$BACKUP_S3_ACCESS_KEY_ID"
   export AWS_SECRET_ACCESS_KEY="$BACKUP_S3_SECRET_ACCESS_KEY"
   export AWS_DEFAULT_REGION="$BACKUP_S3_REGION"
@@ -494,8 +477,33 @@ except OSError:
 if not addresses or any(not ipaddress.ip_address(address).is_global for address in addresses):
     raise SystemExit("BACKUP_EXTERNAL_S3_REQUIRED endpoint_must_resolve_only_to_public_addresses")
 PY
-  CURRENT_PHASE=backup-upload
+  CURRENT_PHASE=backup-s3-preflight
   ensure_s3_endpoint_ready "$s3_endpoint_url"
+  if ! aws s3api head-bucket --bucket "$BACKUP_S3_BUCKET" --endpoint-url "$s3_endpoint_url" >/dev/null 2>&1; then
+    echo "BACKUP_S3_BUCKET_PREFLIGHT_FAILED reason=bucket_missing_or_list_permission_denied; verify bucket name and ListBucket access in GitHub Environment vps." >&2
+    return 1
+  fi
+  echo "BACKUP_S3_BUCKET_PREFLIGHT_OK"
+  CURRENT_PHASE=backup-dump
+  local stamp dump encrypted checksum key client_image dump_name
+  stamp="$(date -u +%Y%m%dT%H%M%SZ)"
+  dump="$WORK_DIR/production-$stamp.dump"
+  encrypted="$WORK_DIR/production-$stamp.dump.age"
+  checksum="$encrypted.sha256"
+  key="${BACKUP_S3_PREFIX:-spk/production}/$stamp/production.dump.age"
+  client_image="${POSTGRES_CLIENT_IMAGE:-postgres:16}"
+  snapshot_counts "$WORK_DIR/source-counts.txt"
+  LC_ALL=C sort -t '|' -k1,1 -k2,2 -o "$WORK_DIR/source-counts.txt" "$WORK_DIR/source-counts.txt"
+  dump_name="$(basename "$dump")"
+  docker run --rm --network "$DB_DOCKER_NETWORK" -e DATABASE_URL -e DUMP_FILE="$dump_name" -v "$WORK_DIR:/backup" "$client_image" sh -ec \
+    'pg_dump "$DATABASE_URL" --format=custom --no-owner --no-acl --file="/backup/$DUMP_FILE" && pg_restore --list "/backup/$DUMP_FILE" >/dev/null'
+  test -s "$dump"
+  CURRENT_PHASE=backup-encrypt
+  age --encrypt --recipient "$BACKUP_AGE_RECIPIENT" --output "$encrypted" "$dump"
+  test -s "$encrypted"
+  rm -f "$dump"
+  (cd "$WORK_DIR" && sha256sum "$(basename "$encrypted")" > "$(basename "$checksum")")
+  CURRENT_PHASE=backup-upload
   aws s3 cp "$encrypted" "s3://$BACKUP_S3_BUCKET/$key" --endpoint-url "$s3_endpoint_url" --only-show-errors
   aws s3 cp "$checksum" "s3://$BACKUP_S3_BUCKET/$key.sha256" --endpoint-url "$s3_endpoint_url" --only-show-errors
   local remote_size local_size
