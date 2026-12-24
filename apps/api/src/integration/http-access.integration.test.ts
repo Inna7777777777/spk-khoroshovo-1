@@ -353,6 +353,23 @@ test('documents enforce accountant CLAIM exclusion by list and direct ID and aud
   const ownApplication = await upload(member.cookie, { category: 'APPLICATION', plotNumber: ownedPlot.plotNumber });
   assert.equal(ownApplication.statusCode, 200, ownApplication.body);
 
+  const tenurePlot = await prisma.plot.create({ data: { plotNumber: 'CI-APP-TENURE' } });
+  await prisma.plotTenure.create({ data: {
+    plotId: tenurePlot.id, userId: member.id, rightKind: 'OWNERSHIP',
+    validFrom: new Date(now.getTime() - 60_000),
+  } });
+  const tenureApplication = await upload(member.cookie, { category: 'APPLICATION', plotNumber: tenurePlot.plotNumber });
+  assert.equal(tenureApplication.statusCode, 200, tenureApplication.body);
+
+  const futureTenurePlot = await prisma.plot.create({ data: { plotNumber: 'CI-APP-FUTURE-TENURE' } });
+  await prisma.plotTenure.create({ data: {
+    plotId: futureTenurePlot.id, userId: member.id, rightKind: 'OWNERSHIP',
+    validFrom: new Date(now.getTime() + 86_400_000),
+  } });
+  const futureTenureApplication = await upload(member.cookie, { category: 'APPLICATION', plotNumber: futureTenurePlot.plotNumber });
+  assert.equal(futureTenureApplication.statusCode, 403, futureTenureApplication.body);
+  assert.equal(futureTenureApplication.json().error, 'APPLICATION_PLOT_MISMATCH');
+
   const claim = await upload(admin.cookie, { category: 'CLAIM', visibleRoles: ['ACCOUNTANT'] });
   assert.equal(claim.statusCode, 200, claim.body);
   const claimId = claim.json().documentId as string;
