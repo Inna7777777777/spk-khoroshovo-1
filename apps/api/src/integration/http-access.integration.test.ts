@@ -312,7 +312,7 @@ test('documents enforce accountant CLAIM exclusion by list and direct ID and aud
     email: 'ci-doc-reviewer@integration.invalid', phone: '+79992229999',
     fullName: 'CI Document Evidence Reviewer', passwordHash, activeRole: 'USER_NON_MEMBER',
   }, select: { id: true } });
-  const makeUser = async (suffix: string, role: 'ADMIN' | 'ACCOUNTANT' | 'AUDITOR') => {
+  const makeUser = async (suffix: string, role: 'ADMIN' | 'ACCOUNTANT' | 'AUDITOR' | 'GARDENER_MEMBER') => {
     const data: Record<string, unknown> = {
       email: `ci-doc-${suffix}@integration.invalid`,
       phone: `+7999222${String([...suffix].reduce((sum, char) => sum + char.charCodeAt(0), 0)).padStart(4, '0')}`,
@@ -341,10 +341,18 @@ test('documents enforce accountant CLAIM exclusion by list and direct ID and aud
   const adminLogin = await app.inject({ method: 'POST', url: '/api/auth/login', payload: { login: 'ci-admin@integration.invalid', password: 'CI-only-password-NotForProduction-42!' } });
   assert.equal(adminLogin.statusCode, 200, adminLogin.body);
   const admin = { id: existingAdmin.id, cookie: String(adminLogin.headers['set-cookie']).split(';', 1)[0]! };
-  const [accountant, auditor] = await Promise.all([makeUser('accountant', 'ACCOUNTANT'), makeUser('auditor', 'AUDITOR')]);
+  const [accountant, auditor, member] = await Promise.all([makeUser('accountant', 'ACCOUNTANT'), makeUser('auditor', 'AUDITOR'), makeUser('member', 'GARDENER_MEMBER')]);
   const pdf = Buffer.from('%PDF-1.4\\nCI integration document').toString('base64');
   let uploadSequence = 0;
   const upload = async (cookie: string, payload: Record<string, unknown>) => app.inject({ method: 'POST', url: '/api/documents/upload', headers: { cookie, 'idempotency-key': `ci-doc-upload-${++uploadSequence}` }, payload: { title: 'CI fixture document', fileName: 'fixture.pdf', mimeType: 'application/pdf', contentBase64: pdf, ...payload } });
+  const ownedPlot = await prisma.plot.create({ data: { plotNumber: 'CI-APP-OWNED', ownerUserId: member.id } });
+  await prisma.plot.create({ data: { plotNumber: 'CI-APP-FOREIGN', ownerUserId: reviewer.id } });
+  const foreignApplication = await upload(member.cookie, { category: 'APPLICATION', plotNumber: 'CI-APP-FOREIGN' });
+  assert.equal(foreignApplication.statusCode, 403, foreignApplication.body);
+  assert.equal(foreignApplication.json().error, 'APPLICATION_PLOT_MISMATCH');
+  const ownApplication = await upload(member.cookie, { category: 'APPLICATION', plotNumber: ownedPlot.plotNumber });
+  assert.equal(ownApplication.statusCode, 200, ownApplication.body);
+
   const claim = await upload(admin.cookie, { category: 'CLAIM', visibleRoles: ['ACCOUNTANT'] });
   assert.equal(claim.statusCode, 200, claim.body);
   const claimId = claim.json().documentId as string;
