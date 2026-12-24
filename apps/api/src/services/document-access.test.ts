@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { ACCOUNTANT_DOCUMENT_CATEGORIES, accountantDocumentAccessWhere, auditorDocumentUploadError, boardDocumentAccessWhere, documentAccessByIdWhere } from './document-access.js';
+import { ACCOUNTANT_DOCUMENT_CATEGORIES, accountantDocumentAccessWhere, auditorDocumentUploadError, boardDocumentAccessWhere, documentAccessByIdWhere, rightsholderDocumentVisibilityRole } from './document-access.js';
 
 test('accountant document query is restricted to primary financial source documents', () => {
   const where = accountantDocumentAccessWhere();
@@ -32,4 +32,11 @@ test('Board document visibility is independent of chairman-controlled visibleRol
   ] });
   // A cooperative record such as a budget/protocol/contract is visible even when visibleRoles omits BOARD.
   assert.deepEqual((where.OR as Array<Record<string, unknown>>)[0], { category: { notIn: ['APPLICATION'] } });
+});
+
+
+test('ordinary rightsholder document visibility follows the authenticated role, not a shared member default', () => {
+  assert.equal(rightsholderDocumentVisibilityRole(['GARDENER_MEMBER']), 'GARDENER_MEMBER');
+  assert.equal(rightsholderDocumentVisibilityRole(['USER_NON_MEMBER']), 'USER_NON_MEMBER');
+  assert.equal(rightsholderDocumentVisibilityRole(['USER_NON_MEMBER', 'GARDENER_MEMBER']), 'GARDENER_MEMBER');
 });

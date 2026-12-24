@@ -39,3 +39,9 @@ export function auditorDocumentUploadError(category: string, existingDocumentId?
   if (existingDocumentId) return 'AUDITOR_CANNOT_APPEND_EXISTING_DOCUMENT';
   return null;
 }
+
+
+/** Select the audience of ordinary rightsholder documents from the caller's verified roles. */
+export function rightsholderDocumentVisibilityRole(roles: readonly string[]): 'GARDENER_MEMBER' | 'USER_NON_MEMBER' {
+  return roles.includes('GARDENER_MEMBER') ? 'GARDENER_MEMBER' : 'USER_NON_MEMBER';
+}
