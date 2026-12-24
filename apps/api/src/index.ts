@@ -11,6 +11,7 @@ import { ROLE_CODES, ROLE_PERMISSIONS, hasPermission, type RoleCode } from '@spk
 import type { ChargeCategoryContract } from '@spk/contracts';
 import { authenticateSession, clearSessionCookie, issueSessionToken, refreshSessionCookie, revokeCurrentSession, setSessionCookie, tryAuthenticateSession, validateLoginPassword } from './middleware/session.js';
 import { isExpectedSessionRejection } from './middleware/session-errors.js';
+import { BoundedRateLimiter } from './middleware/request-rate-limit.js';
 import { requirePermission } from './services/authorization.js';
 import { generatePeriodCharges, accrueVerifiedElectricity, accrueChargePenalty, listCharges } from './services/billing.js';
 import { listCalendarEvents, createCalendarEvent } from './services/calendar.js';
@@ -132,10 +133,9 @@ export const app = Fastify({
   bodyLimit: 22 * 1024 * 1024,
 });
 
-// In-memory per-client throttling. Reverse proxy addresses are honored only through
-// Fastify's trustProxy setting; keep limits conservative for a single API process.
-type RateBucket = { startedAt: number; count: number; windowMs: number };
-const requestRateBuckets = new Map<string, RateBucket>();
+// In-memory per-client throttling. This remains process-local, but its storage is
+// strictly bounded so high-cardinality traffic cannot grow the API heap indefinitely.
+const requestRateLimiter = new BoundedRateLimiter(10_000);
 const RATE_WINDOWS = {
   auth: { limit: 8, windowMs: 15 * 60 * 1000 },
   authIp: { limit: 40, windowMs: 15 * 60 * 1000 },
@@ -158,23 +158,11 @@ app.addHook('preValidation', async (request, reply) => {
     : group === 'register'
       ? [[`register-ip:${request.ip}`, RATE_WINDOWS.registerIp], [`register-account:${request.ip}:${identity}`, RATE_WINDOWS.register]] as const
       : [[`general:${request.ip}`, RATE_WINDOWS.general]] as const;
-  const now = Date.now();
   for (const [key, policy] of policies) {
-    let bucket = requestRateBuckets.get(key);
-    if (!bucket || now - bucket.startedAt >= policy.windowMs) {
-      bucket = { startedAt: now, count: 0, windowMs: policy.windowMs };
-      requestRateBuckets.set(key, bucket);
-    }
-    bucket.count += 1;
-    if (bucket.count > policy.limit) {
-      const retryAfter = Math.max(1, Math.ceil((policy.windowMs - (now - bucket.startedAt)) / 1000));
+    const retryAfter = requestRateLimiter.consume(key, policy);
+    if (retryAfter !== null) {
       reply.header('Retry-After', String(retryAfter));
       return reply.code(429).send({ error: 'RATE_LIMITED', retryAfterSeconds: retryAfter });
-    }
-  }
-  if (requestRateBuckets.size > 10000) {
-    for (const [key, bucket] of requestRateBuckets) {
-      if (now - bucket.startedAt >= bucket.windowMs) requestRateBuckets.delete(key);
     }
   }
 });
