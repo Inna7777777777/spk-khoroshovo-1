@@ -5,6 +5,7 @@
  */
 import { createCrossTabChange, isCrossTabChange, publishCrossTabChange, CROSS_TAB_CHANGE_KEY } from '../utils/crossTabSync';
 import { createLiveSyncHub } from '../utils/liveSync';
+import { createRealtimePushClient } from '../utils/realtimePush';
 import { createLocalRegistrationStore } from './registrationLocalStore';
 
 export type DataMode = 'static' | 'api';
@@ -94,6 +95,22 @@ const liveSync = createLiveSyncHub({
   isActive: () => typeof document === 'undefined' || document.visibilityState === 'visible',
 });
 let dataChannel: BroadcastChannel | null = null;
+let realtimePushStop: (() => void) | null = null;
+function ensureRealtimePush() {
+  if (realtimePushStop || MODE !== 'api' || typeof window === 'undefined') return;
+  realtimePushStop = createRealtimePushClient({
+    endpoint: () => `${API_ROOT}/realtime`,
+    onEvent: event => {
+      if (event.collection === '*') liveSync.notifyAll();
+      else liveSync.notify(event.collection);
+    },
+    onConnectionChange: connected => liveSync.setPushConnected(connected),
+  });
+}
+function stopRealtimePush() {
+  realtimePushStop?.();
+  realtimePushStop = null;
+}
 function notifyDataChanged(collection: string) {
   liveSync.notify(collection);
   const payload = createCrossTabChange(collection);
@@ -185,14 +202,21 @@ export class DataAdapter {
       if (response.status === 401) {
         if (relative === 'auth/login' || relative === 'auth/mfa/verify') throw new Error(payload?.error ?? payload?.message ?? 'INVALID_CREDENTIALS');
         if (payload?.error === 'UNAUTHENTICATED') throw new Error('UNAUTHENTICATED');
+        stopRealtimePush();
         if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('spk:session-expired'));
         throw new Error('SESSION_EXPIRED');
       }
       if (response.status === 403) throw new Error('ACCESS_DENIED');
       throw new Error(payload?.message ?? payload?.error ?? `HTTP_${response.status}`);
     }
-    if (response.status === 204) return undefined as T;
-    return response.json() as Promise<T>;
+    if (response.status === 204) {
+      if (relative === 'auth/logout') stopRealtimePush();
+      return undefined as T;
+    }
+    const payload = await response.json() as T;
+    if (relative === 'auth/login' || relative === 'auth/mfa/verify' || relative === 'auth/me') ensureRealtimePush();
+    if (relative === 'auth/logout') stopRealtimePush();
+    return payload;
   }
   async loadCaptcha(): Promise<CaptchaChallenge> {
     if (this.isStatic) { const a=Math.floor(Math.random()*8)+2,b=Math.floor(Math.random()*8)+2; return {provider:'hmac',question:'Сколько будет '+a+' + '+b+'?',localAnswer:String(a+b),expiresAt:new Date(Date.now()+5*60_000).toISOString()}; }
