@@ -39,11 +39,15 @@ export function createRealtimePushClient(options: RealtimePushClientOptions) {
       const current = new WebSocket(url);
       socket = current;
       current.onopen = () => {
+        if (socket !== current) {
+          current.close(1000, 'stale connection');
+          return;
+        }
         attempts = 0;
         options.onConnectionChange(true);
       };
       current.onmessage = event => {
-        if (typeof event.data !== 'string' || event.data.length > 4096) return;
+        if (socket !== current || typeof event.data !== 'string' || event.data.length > 4096) return;
         try {
           const value = JSON.parse(event.data) as { type?: unknown; collection?: unknown };
           if (value.type === 'invalidate' && typeof value.collection === 'string') {
@@ -53,7 +57,8 @@ export function createRealtimePushClient(options: RealtimePushClientOptions) {
       };
       current.onerror = () => current.close();
       current.onclose = () => {
-        if (socket === current) socket = null;
+        if (socket !== current) return;
+        socket = null;
         options.onConnectionChange(false);
         scheduleReconnect();
       };
@@ -71,8 +76,10 @@ export function createRealtimePushClient(options: RealtimePushClientOptions) {
       connect();
     } else {
       clearRetry();
-      if (socket) socket.close(1000, 'tab hidden');
+      const current = socket;
       socket = null;
+      if (current) current.close(1000, 'tab hidden');
+      options.onConnectionChange(false);
     }
   }
 
