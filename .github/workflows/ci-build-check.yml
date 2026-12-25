@@ -46,7 +46,10 @@ jobs:
           LIVEKIT_URL: wss://spk.example.invalid
           APP_DOMAIN: spk.example.invalid
           ACME_EMAIL: ci@example.invalid
-        run: docker compose --env-file /dev/null -f deploy/docker-compose.prod.yml config --quiet
+          API_REPLICAS: 2
+        run: |
+          docker compose --env-file /dev/null -f deploy/docker-compose.prod.yml config --format json |
+            node -e 'let input = ""; process.stdin.on("data", chunk => input += chunk); process.stdin.on("end", () => { const config = JSON.parse(input); if (config.services?.api?.deploy?.replicas !== 2) { console.error("API_REPLICAS was not propagated to Compose deploy.replicas"); process.exit(1); } });'
 
       - name: Build production web image and verify healthcheck utility
         run: docker build --file deploy/web.Dockerfile --tag spk-web-healthcheck-ci .
