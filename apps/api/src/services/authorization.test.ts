@@ -27,6 +27,14 @@ describe('cooperative role permission boundaries', () => {
     }
   });
 
+  it('grants call joining to every confirmed role and room moderation only to ADMIN, CHAIRMAN and BOARD', () => {
+    for (const role of ['ADMIN', 'CHAIRMAN', 'BOARD', 'ACCOUNTANT', 'AUDITOR', 'GARDENER_MEMBER', 'USER_NON_MEMBER'] as const) {
+      assert.equal(hasPermission([role], 'calls:join'), true, role);
+    }
+    for (const role of ['ADMIN', 'CHAIRMAN', 'BOARD'] as const) assert.equal(hasPermission([role], 'calls:host'), true, role);
+    for (const role of ['ACCOUNTANT', 'AUDITOR', 'GARDENER_MEMBER', 'USER_NON_MEMBER'] as const) assert.equal(hasPermission([role], 'calls:host'), false, role);
+  });
+
   it('does not turn the chairman into a technical administrator or accountant', () => {
     for (const permission of ['users:manage', 'roles:assign', 'integrations:manage', 'audit:read',
       'billing:write', 'billing:penalties', 'budget:write_actuals', 'payments:confirm_manual', 'receipts:fiscalize',
