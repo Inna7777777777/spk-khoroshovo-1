@@ -170,7 +170,10 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          ssh -o BatchMode=yes \
+          timeout --signal=TERM --kill-after=30s 12m ssh -o BatchMode=yes \
+              -o ConnectTimeout=15 \
+              -o ServerAliveInterval=20 \
+              -o ServerAliveCountMax=3 \
               -o StrictHostKeyChecking=yes \
               -o UserKnownHostsFile="$HOME/.ssh/known_hosts" \
               -p "${VPS_PORT:-22}" \
