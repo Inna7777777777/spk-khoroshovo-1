@@ -70,7 +70,7 @@ export function createLiveSyncHub(options: LiveSyncOptions = {}) {
   function setPushConnected(connected: boolean) {
     if (pushConnected === connected) return;
     pushConnected = connected;
-    if (!connected) notifyAll();
+    if (!connected && isActive()) notifyAll();
   }
 
   return { subscribe, notify, notifyAll, setPushConnected, subscriberCount: (collection: string) => entries.get(collection)?.listeners.size ?? 0 };
