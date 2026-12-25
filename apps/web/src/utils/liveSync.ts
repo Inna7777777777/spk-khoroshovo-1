@@ -14,6 +14,7 @@ export function createLiveSyncHub(options: LiveSyncOptions = {}) {
   const schedule = options.setIntervalFn ?? ((callback, delayMs) => setInterval(callback, delayMs));
   const cancel = options.clearIntervalFn ?? (timer => clearInterval(timer));
   const isActive = options.isActive ?? (() => true);
+  let pushConnected = false;
   type Entry = { listeners: Set<() => void>; intervals: Map<() => void, number>; timer?: LiveSyncTimer; intervalMs: number };
   const entries = new Map<string, Entry>();
 
@@ -34,7 +35,7 @@ export function createLiveSyncHub(options: LiveSyncOptions = {}) {
     entry.intervalMs = normalized;
     if (normalized > 0 && entry.listeners.size > 0) {
       entry.timer = schedule(() => {
-        if (isActive()) notify(collection);
+        if (isActive() && !pushConnected) notify(collection);
       }, normalized);
     }
   }
@@ -65,5 +66,12 @@ export function createLiveSyncHub(options: LiveSyncOptions = {}) {
     };
   }
 
-  return { subscribe, notify, subscriberCount: (collection: string) => entries.get(collection)?.listeners.size ?? 0 };
+  function notifyAll() { for (const collection of entries.keys()) notify(collection); }
+  function setPushConnected(connected: boolean) {
+    if (pushConnected === connected) return;
+    pushConnected = connected;
+    if (!connected) notifyAll();
+  }
+
+  return { subscribe, notify, notifyAll, setPushConnected, subscriberCount: (collection: string) => entries.get(collection)?.listeners.size ?? 0 };
 }
