@@ -20,7 +20,7 @@ Increase `API_REPLICAS` only after reviewing CPU/RAM headroom and database conne
 - The API starts accepting traffic only after its PostgreSQL listener is ready.
 - `/api/health`, `/ready`, and `/api/ready` report the realtime bus state; readiness is HTTP 503 while the listener is disconnected.
 - If the bus drops after startup, local notifications still work, the API logs a bounded warning, and readiness turns unhealthy. REST polling remains a browser fallback.
-- Reconnection does not replay old notifications. This is intentional: notifications are invalidations, not durable messages; the client reconciles current state from REST after reconnect.
+- Reconnection does not replay old notifications. This is intentional: notifications are invalidations, not durable messages. Each API replica broadcasts a wildcard invalidation to its connected sockets when its listener reconnects, and clients reconcile current state from REST.
 - Payloads are kept below PostgreSQL's 8 KB NOTIFY limit by splitting participant lists into bounded chunks.
 - No database schema migration, trigger, Redis service, or additional secret is required.
 
