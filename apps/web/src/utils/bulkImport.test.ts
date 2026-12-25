@@ -15,3 +15,5 @@ export function runBulkImportUnitTests():void {
  assert(warnings.some(w=>w.code==='EMAIL'),'email detected');
  assert(warnings.some(w=>w.code==='PASSPORT'),'passport-like sequence detected');
 }
+runBulkImportUnitTests();
+console.log('WEB_UNIT_TEST_OK bulk import parsing, permissions and personal-data checks');
