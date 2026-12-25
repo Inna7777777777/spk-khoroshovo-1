@@ -283,6 +283,8 @@ app.addHook('onResponse', async (request, reply) => {
         select: { userId: true },
       }).catch(() => []);
       for (const member of members) recipients.add(member.userId);
+      const removedUserId = (request.params as { userId?: unknown } | undefined)?.userId;
+      if (typeof removedUserId === 'string') recipients.add(removedUserId);
     } else if (pathname === '/api/private-chats' && request.body && typeof request.body === 'object') {
       const userIds = (request.body as { userIds?: unknown }).userIds;
       if (Array.isArray(userIds)) for (const userId of userIds) if (typeof userId === 'string') recipients.add(userId);
