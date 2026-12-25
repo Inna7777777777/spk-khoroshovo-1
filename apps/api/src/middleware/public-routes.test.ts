@@ -22,6 +22,8 @@ test('public endpoints do not make unlisted methods public', () => {
   assert.equal(isPublicRoute('DELETE', '/api/forum/topics'), false);
   assert.equal(isPublicRoute('PATCH', '/api/public/guest-chat/messages'), false);
   assert.equal(isPublicRoute('POST', '/api/public/guest-chat/messages'), false);
+  assert.equal(isPublicRoute('POST', '/api/public/calls/guest-access'), true);
+  assert.equal(isPublicRoute('GET', '/api/public/calls/guest-access'), false);
 });
 
 test('protected resources and unreviewed public-prefix routes remain protected', () => {
