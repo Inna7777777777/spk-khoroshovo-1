@@ -7,6 +7,7 @@ import type { MenuProps } from 'antd';
 import { AppstoreOutlined, ArrowRightOutlined, CalendarOutlined, CommentOutlined, DashboardOutlined, FileTextOutlined, LogoutOutlined, MessageOutlined, SafetyCertificateOutlined, TeamOutlined, UserOutlined, WalletOutlined, WifiOutlined } from '@ant-design/icons';
 import { api } from './lib/api';
 import PublicLanding from './components/PublicLanding';
+import PrivateChatsPanel from './components/PrivateChatsPanel';
 import LocalCabinet from './components/LocalCabinet';
 import AccountingCabinet from './components/AccountingCabinet';
 import AdminConsole from './components/AdminConsole';
@@ -36,7 +37,7 @@ const USE_API = dataAdapter.mode === 'api';
 const ALLOW_LOCAL_DEMO = !USE_API && typeof window !== 'undefined' && ['localhost','127.0.0.1'].includes(window.location.hostname);
 const { Title, Text, Paragraph } = Typography;
 type Session = SessionContextResponse & { user?: { fullName?: string } };
-type NavKey = 'admin'|'role-appointments'|'overview'|'member'|'non-member'|'chair'|'board'|'accounting'|'audit'|'calendar'|'billing'|'plots'|'chat'|'documents'|'meetings'|'appeals'|'landing'|'weather'|'calls'|'forum'|'integrations'|'contacts'|'claims'|'assistant'|'messengers'|'consents';
+type NavKey = 'private-chat'|'admin'|'role-appointments'|'overview'|'member'|'non-member'|'chair'|'board'|'accounting'|'audit'|'calendar'|'billing'|'plots'|'chat'|'documents'|'meetings'|'appeals'|'landing'|'weather'|'calls'|'forum'|'integrations'|'contacts'|'claims'|'assistant'|'messengers'|'consents';
 type Plot = { id: string; plotNumber: string; areaSotka?: string|number; areaSqm?: string|number|null; status: string; cadastralNumber?: string|null; lineName?:string|null; ownerUserId?:string|null; ownerPhone?:string|null; ownerFullName?:string|null; distributionStage?:string; membershipDate?:string|null; exclusionDate?:string|null; contributionFactor?:string|number; powerAccount?:string|null; directPowerContract?:boolean; boardNote?:string|null; owner?:{fullName:string;phone:string}|null };
 type EventItem = { id: string; title: string; kind?: string; type?: string; startsAt: string; endsAt?: string; description?: string|null; location?: string|null; accessPoint?: string|null; status?: string|null; documents?: Array<{id?:string;title:string;url?:string;path?:string}>; links?: Array<{label:string;url:string}> };
 type MessageItem = { id: string; body: string; createdAt: string; author?: { fullName?: string } };
@@ -63,7 +64,8 @@ const nav: NavItem[] = [
  {key:'billing',label:'Начисления и оплаты',icon:<WalletOutlined/>,anyPermission:['billing:read_all','billing:read_own']},
  {key:'plots',label:'Участки',icon:<AppstoreOutlined/>,anyPermission:['plots:read_all','plots:read_own']},
  {key:'meetings',label:'Собрания и голосования',icon:<SafetyCertificateOutlined/>,permission:'meetings:read'},
- {key:'chat',label:'Чат',icon:<MessageOutlined/>,permission:'chat:use'},
+ {key:'chat',label:'Общий чат',icon:<MessageOutlined/>,permission:'chat:use'},
+ {key:'private-chat',label:'Личные сообщения',icon:<MessageOutlined/>,permission:'chat:use'},
  {key:'appeals',label:'Обращения',icon:<CommentOutlined/>,anyPermission:['tickets:create_own','tickets:manage']},
  {key:'documents',label:'Документы',icon:<CommentOutlined/>,permission:'docs:read'},
  {key:'integrations',label:'Интеграции: 1С и Контур.Экстерн',icon:<FileTextOutlined/>,permission:'integrations:manage'},
@@ -282,9 +284,17 @@ function CalendarPage(){
  </Modal></>;
 }
 function ChatPage(){
- const [body,setBody]=useState('');const [refresh,setRefresh]=useState(0);const r=useResource<MessageItem[]>('chat/general/messages?refresh='+refresh);
- async function send(){const message=body.trim();if(!message)return;try{await api('chat/general/messages',{method:'POST',body:JSON.stringify({body:message})});setBody('');setRefresh(v=>v+1);}catch{/* Resource error remains visible; server owns authorization. */}}
- return <><Title level={2}>Чат кооператива</Title><Card><List dataSource={r.data??[]} loading={r.loading} locale={{emptyText:'Сообщений пока нет'}} renderItem={m=><List.Item><List.Item.Meta title={m.author?.fullName??'Участник'} description={m.body}/><Text type="secondary">{new Date(m.createdAt).toLocaleString('ru-RU')}</Text></List.Item>}/><Space.Compact style={{width:'100%',marginTop:16}}><Input value={body} onChange={e=>setBody(e.target.value)} onPressEnter={send} placeholder="Написать сообщение"/><Button type="primary" onClick={send} disabled={!body.trim()}>Отправить</Button></Space.Compact>{r.error&&<Alert type="info" message={r.error} style={{marginTop:12}}/>}</Card></>;
+ const [body,setBody]=useState('');const [refresh,setRefresh]=useState(0);const [sending,setSending]=useState(false);const [sendError,setSendError]=useState('');
+ const r=useResource<MessageItem[]>('chat/general/messages?refresh='+refresh);
+ useEffect(()=>{
+  const tick=()=>{if(document.visibilityState==='visible')setRefresh(v=>v+1);};
+  const timer=window.setInterval(tick,12000);
+  window.addEventListener('focus',tick);
+  document.addEventListener('visibilitychange',tick);
+  return()=>{window.clearInterval(timer);window.removeEventListener('focus',tick);document.removeEventListener('visibilitychange',tick);};
+ },[]);
+ async function send(){const message=body.trim();if(!message||sending)return;setSending(true);setSendError('');try{await api('chat/general/messages',{method:'POST',body:JSON.stringify({body:message})});setBody('');setRefresh(v=>v+1);}catch(e){setSendError(e instanceof Error?e.message:'Не удалось отправить сообщение');}finally{setSending(false);}}
+ return <><Space align="center" wrap style={{width:'100%',justifyContent:'space-between'}}><Title level={2}>Чат кооператива</Title><Button onClick={()=>setRefresh(v=>v+1)} loading={r.loading}>Обновить</Button></Space><Card><List dataSource={r.data??[]} loading={r.loading} locale={{emptyText:'Сообщений пока нет'}} renderItem={m=><List.Item><List.Item.Meta title={m.author?.fullName??'Участник'} description={m.body}/><Text type="secondary">{new Date(m.createdAt).toLocaleString('ru-RU')}</Text></List.Item>}/><Space.Compact style={{width:'100%',marginTop:16}}><Input value={body} onChange={e=>setBody(e.target.value)} onPressEnter={()=>void send()} placeholder="Написать сообщение" maxLength={10000}/><Button type="primary" loading={sending} onClick={()=>void send()} disabled={!body.trim()||sending}>Отправить</Button></Space.Compact>{r.error&&<Alert type="warning" message="Не удалось обновить чат" description={r.error} style={{marginTop:12}}/>}{sendError&&<Alert type="error" message="Сообщение не отправлено" description={sendError} style={{marginTop:12}}/>}<Text type="secondary">Новые сообщения проверяются автоматически, пока вкладка открыта.</Text></Card></>;
 }
 type MeetingAgendaView = {id:string;orderNo:number;question:string;counts:{FOR:number;AGAINST:number;ABSTAIN:number};total:number;hasVoted:boolean;quorumReached:boolean};
 type MeetingView = {id:string;title:string;startsAt:string;endsAt:string;form:string;eligibleVoters:number;agendaItems:MeetingAgendaView[]};
@@ -487,6 +497,14 @@ function ForumPage({session}:{session:Session}){
  const [topics,setTopics]=useState<ForumTopic[]>(()=>{try{return JSON.parse(localStorage.getItem(key)??'[]') as ForumTopic[]}catch{return []}});
  const [title,setTitle]=useState('');const [body,setBody]=useState('');const [replies,setReplies]=useState<Record<string,string>>({});const [error,setError]=useState('');const [editingId,setEditingId]=useState<string|null>(null);
  useEffect(()=>{if(!USE_API)try{localStorage.setItem(key,JSON.stringify(topics));}catch{}},[topics]);
+ useEffect(()=>{
+  if(!USE_API)return;
+  const tick=()=>{if(document.visibilityState==='visible')setReload(v=>v+1);};
+  const timer=window.setInterval(tick,20000);
+  window.addEventListener('focus',tick);
+  document.addEventListener('visibilitychange',tick);
+  return()=>{window.clearInterval(timer);window.removeEventListener('focus',tick);document.removeEventListener('visibilitychange',tick);};
+ },[]);
  const remoteTopics=useMemo<ForumTopic[]>(()=> (remote.data??[]).map(m=>({
   id:m.id,
   title:m.body.split('\n')[0]?.replace(/^\[TOPIC\]\s*/,'')??'Обсуждение',
@@ -539,7 +557,7 @@ function ContactsPage({session,onEdit}:{session:Session;onEdit:()=>void}){
  </>;
 }
 function Page({page,session}:{page:NavKey;session:Session}) {
- switch(page){case 'role-appointments':return hasPermission(session.assignedRoles,'cabinet:admin')?<RoleAppointmentsPanel/>:<Alert type="error" message="Доступ запрещён"/>;case 'admin':return hasPermission(session.assignedRoles,'cabinet:admin')?<AdminConsole onOpen={key=>window.dispatchEvent(new CustomEvent('spk:navigate',{detail:key}))}/>:<Alert type="error" message="Доступ запрещён"/>;case 'consents':return <ConsentCollectionPanel isAdmin={session.activeRole==='ADMIN'}/>;case 'overview':return <Overview/>;case 'weather':return <WeatherWidget/>;case 'calls':return <CallsPanel/>;case 'claims':return <ClaimsPanel/>;case 'forum':return <ForumPage session={session}/>;case 'assistant':return <AssistantPanel/>;case 'plots':return <Plots session={session}/>;case 'calendar':return <CalendarPage/>;case 'contacts':return <ContactsPage session={session} onEdit={()=>{window.dispatchEvent(new CustomEvent('spk:open-landing-editor'));}}/>;case 'chat':return <ChatPage/>;case 'documents':return <Documents session={session}/>;case 'audit':return <AuditLogPage/>;case 'meetings':return <Meetings session={session}/>;case 'appeals':return <AppealsPage session={session}/>;case 'integrations':return <IntegrationsPanel role={session.activeRole}/>;case 'messengers':return <MessengerAccountPanel/>;case 'landing':return <LandingEditor roles={session.assignedRoles}/>
+ switch(page){case 'role-appointments':return hasPermission(session.assignedRoles,'cabinet:admin')?<RoleAppointmentsPanel/>:<Alert type="error" message="Доступ запрещён"/>;case 'admin':return hasPermission(session.assignedRoles,'cabinet:admin')?<AdminConsole onOpen={key=>window.dispatchEvent(new CustomEvent('spk:navigate',{detail:key}))}/>:<Alert type="error" message="Доступ запрещён"/>;case 'consents':return <ConsentCollectionPanel isAdmin={session.activeRole==='ADMIN'}/>;case 'overview':return <Overview/>;case 'weather':return <WeatherWidget/>;case 'calls':return <CallsPanel/>;case 'claims':return <ClaimsPanel/>;case 'forum':return <ForumPage session={session}/>;case 'assistant':return <AssistantPanel/>;case 'plots':return <Plots session={session}/>;case 'calendar':return <CalendarPage/>;case 'contacts':return <ContactsPage session={session} onEdit={()=>{window.dispatchEvent(new CustomEvent('spk:open-landing-editor'));}}/>;case 'chat':return <ChatPage/>;case 'private-chat':return <PrivateChatsPanel/>;case 'documents':return <Documents session={session}/>;case 'audit':return <AuditLogPage/>;case 'meetings':return <Meetings session={session}/>;case 'appeals':return <AppealsPage session={session}/>;case 'integrations':return <IntegrationsPanel role={session.activeRole}/>;case 'messengers':return <MessengerAccountPanel/>;case 'landing':return <LandingEditor roles={session.assignedRoles}/>
  case 'member':return <PersonalCabinet title="Кабинет садовода — член СПК" path="cabinets/member" member roles={session.assignedRoles}/>;case 'non-member':return <PersonalCabinet title="Кабинет правообладателя без членства" path="cabinets/non-member" member={false} roles={session.assignedRoles}/>;case 'chair':return <ManagementCabinet title="Кабинет председателя" path="cabinets/management/chairman"/>;case 'board':return <ManagementCabinet title="Кабинет Правления" path="cabinets/management/board"/>;case 'accounting':return <AccountingCabinet role={session.activeRole}/>;case 'billing':return <PaymentsPage/>;}
 }
 export default function App(){
