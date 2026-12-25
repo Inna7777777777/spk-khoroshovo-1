@@ -10,6 +10,7 @@ import '@fontsource/manrope/800.css';
 import './styles.css';
 import './cabinet-theme.css';
 import './editorial-premium.css';
+import './industrial-dynamic.css';
 import { dataAdapter, initializeRuntimeConfig } from './lib/dataAdapter';
 
 async function startApplication() {
