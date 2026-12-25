@@ -453,6 +453,7 @@ export class DataAdapter {
   async createForumReply(topicId:string,body:string):Promise<unknown>{const result=await this.request(`forum/topics/${encodeURIComponent(topicId)}/replies`,{method:'POST',body:JSON.stringify({body})});notifyDataChanged('forum-topics');return result;}
   async toggleForumTopicLike(topicId:string):Promise<{likesCount:number;likedByMe:boolean}>{const result=await this.request<{likesCount:number;likedByMe:boolean}>(`forum/topics/${encodeURIComponent(topicId)}/like`,{method:'POST',body:'{}'});notifyDataChanged('forum-topics');return result;}
   async requestCallAccess(input:{kind:'CHAT'|'MEETING';channelSlug?:string;conversationId?:string;meetingId?:string}):Promise<CallAccess|{status:'not_configured';message:string}>{return this.request('calls/access',{method:'POST',body:JSON.stringify(input)});}
+  async requestPublicGuestCallAccess(input:{roomCode?:string;captcha:{token?:string;answer?:string;response?:string}}):Promise<CallAccess>{return this.request('public/calls/guest-access',{method:'POST',body:JSON.stringify(input)});}
   async readSnapshot<T>(key: string): Promise<T | undefined> { return readOverlay<T>(key); }
   async exportLocal(): Promise<Blob> {
     const entries: Record<string, unknown> = {};
