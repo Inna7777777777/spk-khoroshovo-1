@@ -190,8 +190,9 @@ export class DataAdapter {
   get mode(): DataMode { return MODE; }
   get isStatic() { return this.mode === 'static'; }
   async request<T>(path: string, init: RequestInit = {}): Promise<T> {
-    if (this.isStatic) throw new Error('API_OPERATION_UNAVAILABLE_IN_STATIC_MODE');
     const relative = path.startsWith('/api/') ? path.slice(5) : path.replace(/^\//, '');
+    const apiOnlyPath = relative.startsWith('auth/') || relative.startsWith('public/landing') || relative.startsWith('weather');
+    if (this.isStatic && !apiOnlyPath) throw new Error('API_OPERATION_UNAVAILABLE_IN_STATIC_MODE');
     const headers = new Headers(init.headers);
     if (init.body && !(init.body instanceof FormData) && !headers.has('Content-Type')) headers.set('Content-Type','application/json');
     let response: Response;
