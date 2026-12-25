@@ -478,7 +478,8 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
     setAnnouncements(withPaymentAnnouncement(data.announcements));
     setMeetings(data.meetings);
     setPlotStats(data.plotStats ?? null);
-    setWeather(data.weather);
+    // A failed refresh must not erase the last valid live forecast. Static mode may reset it.
+    if (data.weather?.status === 'available' || DATA_SOURCE !== 'api') setWeather(data.weather);
     setWeatherFallbackText(data.weatherFallback);
     setLastUpdated(data.updatedAt);
   }, []);
@@ -728,7 +729,7 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
     <Space wrap>{weather.flags?.frost && <Tag color="cyan">Заморозки</Tag>}{weather.flags?.strongWind && <Tag color="gold">Сильный ветер</Tag>}{weather.flags?.snowfall && <Tag color="cyan">Снег</Tag>}{weather.flags?.rain && <Tag color="cyan">Дождь</Tag>}</Space>
     {weather.daily?.length ? <div className="public-weather-forecast" aria-label="Прогноз на ближайшие дни">{weather.daily.slice(0,7).map(day=><div key={day.date}><strong>{new Intl.DateTimeFormat('ru-RU',{weekday:'short',day:'numeric',month:'short'}).format(new Date(day.date+'T12:00:00'))}</strong><span>{Math.round(day.minC)}…{Math.round(day.maxC)}°</span><small>Осадки {day.precipitationMm} мм · ветер {Math.round(day.maxWindKmh)} км/ч</small></div>)}</div> : null}
     {weather.sourceAvailable===false&&<Text type="secondary">Показаны последние доступные данные.</Text>}
-  </> : <div className="public-weather-fallback"><strong>Данные погоды временно недоступны</strong></div>}
+  </> : <div className="public-weather-fallback"><strong>{weatherFallbackText || 'Данные погоды временно недоступны'}</strong></div>}
   <p className="public-source-note">Источник: Open-Meteo · обновлено: {weather?.fetchedAt ? new Intl.DateTimeFormat('ru-RU',{timeZone:'Europe/Moscow',dateStyle:'short',timeStyle:'short'}).format(new Date(weather.fetchedAt))+' (МСК)' : 'время обновления недоступно'}</p>
 </Card>} /></div>
         <div className="public-meetings">{publicCalendarItems.map(item => <article className="public-meeting" key={item.id}><CalendarOutlined /><div><button type="button" className="public-event-title" onClick={()=>setSelectedPublicEvent(item)}>{item.title}</button><span>{item.date}{" · "}{item.category}</span></div></article>)}</div>
