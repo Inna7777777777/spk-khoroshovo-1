@@ -219,16 +219,17 @@ export class DataAdapter {
     return payload;
   }
   async loadCaptcha(): Promise<CaptchaChallenge> {
-    if (this.isStatic) { const a=Math.floor(Math.random()*8)+2,b=Math.floor(Math.random()*8)+2; return {provider:'hmac',question:'Сколько будет '+a+' + '+b+'?',localAnswer:String(a+b),expiresAt:new Date(Date.now()+5*60_000).toISOString()}; }
     const response=await this.request<CaptchaChallenge & {captchaProvider?:CaptchaProvider}>('auth/captcha');
     return {...response,provider:response.captchaProvider??response.provider??'hmac',siteKey:response.siteKey};
   }
   async submitRegistration(input:RegistrationInput):Promise<RegistrationResult>{ return this.request<RegistrationResult>('auth/register',{method:'POST',body:JSON.stringify(input)}); }
+  async getMe():Promise<{userId:string;assignedRoles:string[];activeRole:string}>{ return this.request('auth/me'); }
+  async login(login:string,password:string,captcha?:CaptchaChallenge['token']|{token?:string;answer?:string;response?:string}){ return this.request('auth/login',{method:'POST',body:JSON.stringify({login,password,captcha})}); }
+  async logout():Promise<void>{ await this.request('auth/logout',{method:'POST',body:'{}'}); }
   async verifyRegistrationContact(requestId:string,channel:'phone'|'email',code:string):Promise<{verified:boolean;channel:string}>{ return this.request('auth/verify-contact',{method:'POST',body:JSON.stringify({requestId,channel,code})}); }
-  async getEsiaStatus():Promise<{status:'configured'|'not_configured';esiaEnabled:boolean}>{ if(this.isStatic)return {status:'not_configured',esiaEnabled:false}; return this.request('auth/esia/status'); }
-  async listRegistrationRequests():Promise<RegistrationAdminItem[]>{ if(this.isStatic)return localRegistrationStore.list(); return this.request('admin/registration-requests'); }
+  async getEsiaStatus():Promise<{status:'configured'|'not_configured';esiaEnabled:boolean}>{ return this.request('auth/esia/status'); }
+  async listRegistrationRequests():Promise<RegistrationAdminItem[]>{ return this.request('admin/registration-requests'); }
   async decideRegistration(requestId:string,decision:'approve'|'reject'):Promise<{approvalStatus:string}>{
-    if(this.isStatic){const result=await localRegistrationStore.decide(requestId,decision);if(!result.found)throw new Error('REGISTRATION_REQUEST_NOT_PENDING');return {approvalStatus:result.approvalStatus};}
     const result=await this.request<{approvalStatus:string}>('admin/registration-requests/'+encodeURIComponent(requestId)+'/'+decision,{method:'POST',body:'{}'});notifyDataChanged('registration-requests');return result;
   }
   async listAdminUsers():Promise<AdminUser[]> {
@@ -242,13 +243,6 @@ export class DataAdapter {
   async updateAdminUser(userId:string,input:AdminUserInput):Promise<AdminUser> {
     if (this.isStatic) throw new Error('ADMIN_USER_MANAGEMENT_REQUIRES_API_MODE');
     const user=await this.request<AdminUser>('admin/users/'+encodeURIComponent(userId),{method:'PATCH',body:JSON.stringify(input)}); notifyDataChanged('admin-users'); return user;
-  }
-  async saveLocalRegistration(input:RegistrationInput):Promise<{requestId:string;phoneCode:string;emailCode:string}>{
-    if(!this.isStatic)throw new Error('LOCAL_REGISTRATION_ONLY_IN_STATIC_MODE');
-    return localRegistrationStore.save({...input,requestedRole:input.requestedRole??'USER_NON_MEMBER'});
-  }
-  async verifyLocalRegistration(requestId:string,channel:'phone'|'email',code:string):Promise<boolean>{
-    return this.isStatic ? localRegistrationStore.verify(requestId,channel,code) : false;
   }
   async loadFile<T>(fileName: string): Promise<T> {
     const collection = Object.keys(STATIC_FILES).find(key => STATIC_FILES[key] === fileName);
