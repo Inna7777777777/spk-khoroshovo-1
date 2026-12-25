@@ -40,7 +40,7 @@ test('SPK operator profile has safe legal-entity defaults and allows environment
   assert.equal(defaults.inn, '7720352009');
   assert.equal(defaults.ogrn, '1167746829579');
   assert.match(defaults.address, /^115408,/);
-  assert.equal(defaults.policyUrl, '/personal-data-policy.html');
+  assert.equal(defaults.policyUrl, '/privacy');
   assert.match(defaults.responsible, /не указан/i);
   const configured = pdnConsentOperatorProfileDefaults({
     PDN_OPERATOR_NAME: 'СПК «ХОРОШОВО-1»',
