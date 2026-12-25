@@ -37,7 +37,7 @@ import { PrismaMaxConversationLinkStore } from './services/max-link-store.js';
 import { oneCStatus, parseOneCFile, syncOneC } from './services/oneC.js';
 import { konturStatus, readKonturReports, syncKontur } from './services/kontur.js';
 import { IMPORT_MIME, MAX_IMPORT_BYTES } from './services/document-import.js';
-import {LANDING_SECTIONS,canEditLandingSection,validateLandingSectionPayload,savePublicLandingSection,sanitizePublicLandingContent,sanitizePublicText} from './services/public-landing.js';
+import {LANDING_SECTIONS,canEditLandingSection,validateLandingSectionPayload,savePublicLandingSection,sanitizePublicLandingContent,sanitizePublicText,portalGateCameraSettings} from './services/public-landing.js';
 import { sendExternalNotification } from './services/notifications.js';
 import { registerIdempotencyHooks } from './services/idempotency.js';
 import { accountantDocumentAccessWhere, auditorDocumentUploadError, boardDocumentAccessWhere, documentAccessByIdWhere, rightsholderDocumentVisibilityRole } from './services/document-access.js';
@@ -2117,6 +2117,11 @@ return {
  weather,meetings:meetings.map(meeting=>({...meeting,title:sanitizePublicText(meeting.title)||'Собрание кооператива'})),plotStats:{total:283,withRights,withoutRights:283-withRights,registryComplete,recordsInDatabase:plotRecordsCount},
  messengerBots:getMessengerBotPublicConfig()
 };});
+app.get('/api/portal/gate-cameras', async (request) => {
+  actor(request); // The session hook protects this endpoint; camera URLs never enter public landing JSON.
+  const saved = await prisma.publicLandingSection.findUnique({ where: { section: 'gateCameras' }, select: { content: true } });
+  return portalGateCameraSettings(saved?.content);
+});
 app.get('/api/portal/summary', async (request) => {
  const current=actor(request); requirePermission(current,'meetings:read');
  const [meetings,plotsWithRights,announcements,recordsInDatabase]=await Promise.all([

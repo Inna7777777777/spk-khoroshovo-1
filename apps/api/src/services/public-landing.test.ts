@@ -178,3 +178,12 @@ test('public text strips Russian full names written with initials in either orde
  const values=[sanitized.content.accountingNote,(sanitized.content.announcements as {items:Array<{body:string}>}).items[0]?.body,(sanitized.content.documents as {items:Array<{extractedText:string}>}).items[0]?.extractedText].join(' ');
  assert.doesNotMatch(values,/Иванов|Петрова|И\.\s*И\.|А\.\s*Б\./);
 });
+
+
+test('public landing never exposes gate camera streams, while portal projection returns only safe HTTPS streams', async()=>{
+ const {portalGateCameraSettings}=await import('./public-landing.js');
+ const source={items:[{id:'central',label:'Центральные ворота',mode:'hls',url:'https://video.example.org/live.m3u8'},{id:'fire',label:'Пожарные ворота',mode:'snapshot',url:'https://video.example.org/fire.jpg?token=secret'}]};
+ assert.equal('gateCameras' in sanitizePublicLandingContent({gateCameras:source}).content,false);
+ assert.deepEqual(portalGateCameraSettings(source),{items:[{id:'central',label:'Центральные ворота',mode:'hls',url:'https://video.example.org/live.m3u8'}]});
+ assert.deepEqual(portalGateCameraSettings(null),{items:[]});
+});
