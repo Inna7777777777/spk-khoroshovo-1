@@ -62,7 +62,7 @@ type LoadedPublicData = {
   updatedAt: string;
 };
 const DATA_SOURCE = import.meta.env.VITE_DATA_SOURCE === 'api' ? 'api' : 'static';
-const API_BASE_URL = (import.meta.env.VITE_API_URL ?? '/api').replace(/\/$/, '');
+const API_BASE_URL = (import.meta.env.VITE_API_URL || '/api').replace(/\/$/, '');
 const CACHE_KEY = `spk-public-data:v2:${DATA_SOURCE}:${API_BASE_URL}:${import.meta.env.BASE_URL}`;
 const CACHE_TTL_MS = 5 * 60 * 1000;
 const formatRub = (value: number | null) => value===null?'—':value.toLocaleString('ru-RU', { style: 'currency', currency: 'RUB', maximumFractionDigits: 2 });
@@ -327,7 +327,12 @@ async function fetchApiData(force: boolean): Promise<LoadedPublicData> {
 export async function loadPublicData(force = false): Promise<LoadedPublicData> {
   if (!force) {
     const cached = readCachedData();
-    if (cached) { const merged = applyImportedSections(cached, readImportedSections()); saveCachedData(merged); return merged; }
+    // In API mode, a cached empty weather snapshot must not suppress a fresh live request.
+    if (cached && (DATA_SOURCE !== 'api' || cached.weather?.status === 'available')) {
+      const merged = applyImportedSections(cached, readImportedSections());
+      saveCachedData(merged);
+      return merged;
+    }
   }
 
   if (DATA_SOURCE === 'api') {
