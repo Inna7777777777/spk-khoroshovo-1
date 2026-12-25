@@ -200,7 +200,7 @@ jobs:
             -f "$COMPOSE_FILE" config -q
 
           # Rebuild/recreate only these two services. No dependencies are started,
-          # stopped, or recreated; postgres, caddy, livekit and mediamtx stay untouched.
+          # stopped, or recreated; Caddy is reloaded in-place below, not restarted.
           docker compose -p spk-khoroshovo1 \
             --env-file "$ENV_FILE" \
             -f "$COMPOSE_FILE" \
