@@ -90,7 +90,7 @@ export function realtimeCollectionForMutation(method: string, pathname: string):
   if (pathname.startsWith('/api/forum')) return 'public-community-forum-v1';
   if (pathname.startsWith('/api/chat/messages/')) return 'public-community-forum-v1';
   if (pathname.startsWith('/api/chat')) return 'public-community-chat-v1';
-  if (pathname.startsWith('/api/calendar')) return 'calendar';
+  if (pathname.startsWith('/api/calendar')) return 'meetings';
   if (pathname.startsWith('/api/documents')) return 'attachments';
   if (pathname.startsWith('/api/appeals')) return 'appeals';
   if (pathname.startsWith('/api/meetings')) return 'meetings';
