@@ -37,7 +37,7 @@ export type PrivateChatMessage = { id:string; body:string; createdAt:string; edi
 export type GuestChatMessage = {id:string;body:string;createdAt:string};
 export type ChannelChatMessage = {id:string;body:string;createdAt:string;mine:boolean;author:{id:string;fullName:string};replyToId?:string|null};
 export type ForumTopicRecord = {id:string;body:string;category:ForumCategory;createdAt:string;canEdit:boolean;pinned:boolean;lastActivityAt:string;author:{displayName:string;role:string};repliesCount:number;replies:Array<{id:string;topicId:string;body:string;createdAt:string;author:{displayName:string;role:string}}>;likesCount:number;likedByMe:boolean};
-export type CallAccess = {serverUrl:string;token:string;roomName:string;kind:'CHAT'|'MEETING';host:boolean};
+export type CallAccess = {serverUrl:string;token:string;roomName:string;kind:'CHAT'|'MEETING'|'PUBLIC';host:boolean};
 
 function bytesToBase64(bytes:Uint8Array):string { let binary=''; for(let i=0;i<bytes.length;i+=0x8000) binary+=String.fromCharCode(...bytes.subarray(i,i+0x8000)); return btoa(binary); }
 function base64ToBlob(value:string,mimeType:string):Blob { const binary=atob(value);const bytes=new Uint8Array(binary.length);for(let i=0;i<binary.length;i++)bytes[i]=binary.charCodeAt(i);return new Blob([bytes],{type:mimeType}); }
