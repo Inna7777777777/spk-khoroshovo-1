@@ -64,7 +64,7 @@ test('anonymous callers cannot create private messages, calls, documents or foru
   }
 });
 
-test('invalid public registration is rejected before creating its request or audit evidence', async () => {
+test('invalid public registration is rejected before creating its request', async () => {
   const sentinelName = 'CI Probe missing consent - isolated assertion';
   const requestsBefore = await prisma.registrationRequest.count({ where: { fullName: sentinelName } });
 
