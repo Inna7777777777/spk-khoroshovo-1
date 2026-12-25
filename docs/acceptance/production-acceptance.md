@@ -13,8 +13,8 @@ send messages, upload documents, or change production data.
   payload/section data; do not add speculative endpoints to the allowlist.
 - `/api/meetings`, documents, camera settings, admin routes and private chat remain
   session-protected.
-- Guest-chat POST is an intentional exception, separately protected by CAPTCHA,
-  input validation, PII masking and rate limiting. It is not a read-only public GET.
+- Guest-chat POST is not in the guest allowlist and therefore requires a valid session;
+  the route also retains CAPTCHA, input validation, PII masking and rate limiting.
 - Session infrastructure failures return `503 AUTHENTICATION_UNAVAILABLE`; invalid
   or absent credentials on protected routes return 401.
 - `/api/health` and `/api/ready` prove API-to-PostgreSQL connectivity only. They do
@@ -34,7 +34,7 @@ The current method-aware entries are:
 | `/api/public/landing` | GET |
 | `/api/weather` | GET |
 | `/api/forum/topics` | GET |
-| `/api/public/guest-chat/messages` | GET, POST (POST is CAPTCHA-gated) |
+| `/api/public/guest-chat/messages` | GET |
 | `/api/health` | GET |
 | `/api/ready` | GET |
 | `/health` | GET |
@@ -65,7 +65,7 @@ BASE_URL=https://153-51-190-90.sslip.io bash scripts/check-public-api.sh
 ```
 
 The script sends no cookie or authorization header. It expects 200 from the public GET
-routes and 401/403 from protected GET routes. It additionally checks that
+routes and 401/403 from protected GET routes and guest-chat POST. It additionally checks that
 `/api/health` reports `database=connected`.
 
 Equivalent spot checks:
