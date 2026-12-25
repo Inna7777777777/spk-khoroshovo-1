@@ -46,10 +46,20 @@ jobs:
           LIVEKIT_URL: wss://spk.example.invalid
           APP_DOMAIN: spk.example.invalid
           ACME_EMAIL: ci@example.invalid
-        run: docker compose --env-file /dev/null -f deploy/docker-compose.prod.yml config --quiet
+          API_REPLICAS: 2
+        run: |
+          docker compose --env-file /dev/null -f deploy/docker-compose.prod.yml config --format json |
+            node -e 'let input = ""; process.stdin.on("data", chunk => input += chunk); process.stdin.on("end", () => { const config = JSON.parse(input); if (config.services?.api?.deploy?.replicas !== 2) { console.error("API_REPLICAS was not propagated to Compose deploy.replicas"); process.exit(1); } });'
 
       - name: Build production web image and verify healthcheck utility
         run: docker build --file deploy/web.Dockerfile --tag spk-web-healthcheck-ci .
+
+      - name: Validate Caddy reverse proxy and dynamic multi-replica upstream configuration
+        env:
+          APP_DOMAIN: spk-ci.example.invalid
+          ACME_EMAIL: ci@example.invalid
+        run: |
+          docker run --rm -e APP_DOMAIN -e ACME_EMAIL -v "$PWD/deploy/caddy/Caddyfile:/etc/caddy/Caddyfile:ro" caddy:2 caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
 
       - name: Build production API image and verify OCR system dependencies
         run: docker build --file deploy/api.Dockerfile --tag spk-api-ocr-ci .

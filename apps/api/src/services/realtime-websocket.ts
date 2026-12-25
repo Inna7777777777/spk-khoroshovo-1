@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { PrismaClient } from '@spk/db';
 import { authenticateSession } from '../middleware/session.js';
+import { PostgresRealtimeBus, type RealtimeBusEvent } from './realtime-postgres-bus.js';
 
 type SocketLike = import('node:net').Socket;
 type Connection = { socket: SocketLike; userId: string; cookie: string; buffer: Buffer; closed: boolean; lastPongAt: number };
@@ -104,10 +105,50 @@ export function createRealtimeWebSocketGateway(options: {
   app: FastifyInstance;
   prisma: PrismaClient;
   allowedOrigin: string;
+  databaseUrl: string;
 }) {
   const connections = new Set<Connection>();
   const timers = new Map<Connection, ReturnType<typeof setInterval>>();
   const server = options.app.server;
+
+  function deliverLocal(collection: string, recipientIds?: Iterable<string>) {
+    const recipients = recipientIds ? new Set(recipientIds) : null;
+    const payload = Buffer.from(JSON.stringify({ type: 'invalidate', collection, at: Date.now() }));
+    for (const connection of connections) {
+      if (connection.closed || (recipients && !recipients.has(connection.userId))) continue;
+      if (connection.socket.writableLength > 1024 * 1024) {
+        closeConnection(connection, 1013, 'client is too slow');
+        cleanup(connection);
+      } else {
+        writeFrame(connection.socket, 0x1, payload);
+      }
+    }
+  }
+
+  function closeUserLocal(userId: string) {
+    for (const connection of connections) {
+      if (connection.userId === userId) {
+        closeConnection(connection, 1008, 'session revoked');
+        cleanup(connection);
+      }
+    }
+  }
+
+  function receiveBusEvent(event: RealtimeBusEvent) {
+    if (event.type === 'invalidate') deliverLocal(event.collection, event.recipients);
+    else if (event.type === 'close-user') closeUserLocal(event.userId);
+  }
+
+  const bus = new PostgresRealtimeBus({
+    databaseUrl: options.databaseUrl,
+    onEvent: receiveBusEvent,
+    onStateChange: connected => {
+      // Reconcile sockets after a listener reconnect; NOTIFY is intentionally not durable.
+      if (connected) deliverLocal('*');
+    },
+    logger: options.app.log,
+  });
+  void bus.start();
 
   async function handleUpgrade(request: import('node:http').IncomingMessage, socket: SocketLike, head: Buffer) {
     let pathname = '';
@@ -193,39 +234,30 @@ export function createRealtimeWebSocketGateway(options: {
     timers.delete(connection);
   }
 
-  function publish(collection: string, recipientIds?: Iterable<string>) {
-    const recipients = recipientIds ? new Set(recipientIds) : null;
-    const payload = Buffer.from(JSON.stringify({ type: 'invalidate', collection, at: Date.now() }));
-    for (const connection of connections) {
-      if (connection.closed || (recipients && !recipients.has(connection.userId))) continue;
-      if (connection.socket.writableLength > 1024 * 1024) {
-        closeConnection(connection, 1013, 'client is too slow');
-        cleanup(connection);
-      } else {
-        writeFrame(connection.socket, 0x1, payload);
-      }
-    }
+  async function publish(collection: string, recipientIds?: Iterable<string>) {
+    const recipients = recipientIds ? [...new Set(recipientIds)] : undefined;
+    const sent = await bus.publishInvalidation(collection, recipients);
+    if (!sent) deliverLocal(collection, recipients);
   }
 
-  function closeUser(userId: string) {
-    for (const connection of connections) {
-      if (connection.userId === userId) {
-        closeConnection(connection, 1008, 'session revoked');
-        cleanup(connection);
-      }
-    }
+  async function closeUser(userId: string) {
+    const sent = await bus.closeUser(userId);
+    if (!sent) closeUserLocal(userId);
   }
 
   server.on('upgrade', handleUpgrade);
   return {
     publish,
     closeUser,
-    closeAll: () => {
+    waitUntilConnected: (timeoutMs?: number) => bus.waitUntilConnected(timeoutMs),
+    isBusConnected: () => bus.isConnected(),
+    closeAll: async () => {
       server.off('upgrade', handleUpgrade);
       for (const connection of connections) {
         closeConnection(connection, 1001, 'server shutdown');
         cleanup(connection);
       }
+      await bus.close();
     },
     connectionCount: () => connections.size,
   };

@@ -194,18 +194,23 @@ app.addContentTypeParser('application/x-www-form-urlencoded', { parseAs: 'string
 app.get('/api/health', async (_request, reply) => {
   try {
     await prisma.$queryRaw`SELECT 1`;
-    return { status: 'ok', api: 'ready', database: 'connected' };
+    const realtime = realtimeGateway.isBusConnected();
+    if (!realtime) return reply.code(503).send({ status: 'not_ready', api: 'ready', database: 'connected', realtime: 'disconnected' });
+    return { status: 'ok', api: 'ready', database: 'connected', realtime: 'connected' };
   } catch {
-    return reply.code(503).send({ status: 'not_ready', api: 'ready', database: 'unavailable' });
+    return reply.code(503).send({ status: 'not_ready', api: 'ready', database: 'unavailable', realtime: realtimeGateway.isBusConnected() ? 'connected' : 'disconnected' });
   }
 });
 app.get('/health', async () => ({ status: 'ok' }));
 const readyHandler = async (_request: FastifyRequest, reply: FastifyReply) => {
   try {
     await prisma.$queryRaw`SELECT 1`;
-    return { status: 'ready', database: 'connected' };
+    if (!realtimeGateway.isBusConnected()) {
+      return reply.code(503).send({ status: 'not_ready', database: 'connected', realtime: 'disconnected' });
+    }
+    return { status: 'ready', database: 'connected', realtime: 'connected' };
   } catch {
-    return reply.code(503).send({ status: 'not_ready', database: 'unavailable' });
+    return reply.code(503).send({ status: 'not_ready', database: 'unavailable', realtime: realtimeGateway.isBusConnected() ? 'connected' : 'disconnected' });
   }
 };
 app.get('/ready', readyHandler);
@@ -267,13 +272,13 @@ app.addHook('preHandler', async (request, reply) => {
 });
 
 
-const realtimeGateway = createRealtimeWebSocketGateway({ app, prisma, allowedOrigin: configuredAppOrigin });
+const realtimeGateway = createRealtimeWebSocketGateway({ app, prisma, allowedOrigin: configuredAppOrigin, databaseUrl: process.env.DATABASE_URL ?? '' });
 app.addHook('onResponse', async (request, reply) => {
   const actor = request.actor;
   if (!actor || !['POST', 'PUT', 'PATCH', 'DELETE'].includes(request.method) || reply.statusCode < 200 || reply.statusCode >= 400) return;
   const pathname = request.url.split('?')[0] ?? '';
   if (pathname === '/api/auth/logout') {
-    realtimeGateway.closeUser(actor.userId);
+    await realtimeGateway.closeUser(actor.userId);
     return;
   }
   const collection = realtimeCollectionForMutation(request.method, pathname);
@@ -292,11 +297,11 @@ app.addHook('onResponse', async (request, reply) => {
       const userIds = (request.body as { userIds?: unknown }).userIds;
       if (Array.isArray(userIds)) for (const userId of userIds) if (typeof userId === 'string') recipients.add(userId);
     }
-    realtimeGateway.publish(collection, recipients);
-    if (collection.startsWith('private-chat:')) realtimeGateway.publish('private-chat-list', recipients);
+    await realtimeGateway.publish(collection, recipients);
+    if (collection.startsWith('private-chat:')) await realtimeGateway.publish('private-chat-list', recipients);
     return;
   }
-  realtimeGateway.publish(collection);
+  await realtimeGateway.publish(collection);
 });
 
 const IDEMPOTENT_MUTATION_PATHS = [
@@ -2415,10 +2420,14 @@ app.setErrorHandler((error, request, reply) => {
   return reply.code(500).send({ error: 'INTERNAL_ERROR' });
 });
 
-app.addHook('onClose', async () => { realtimeGateway.closeAll(); await prisma.$disconnect(); });
+app.addHook('onClose', async () => { await realtimeGateway.closeAll(); await prisma.$disconnect(); });
 const port = Number(process.env.PORT ?? process.env.API_PORT ?? 4000);
 const host = process.env.HOST ?? process.env.API_HOST ?? '0.0.0.0';
 if (process.env.API_DISABLE_LISTEN !== 'true') {
-  try { await app.listen({ port, host }); }
-  catch (error) { app.log.error(error); await prisma.$disconnect(); process.exitCode = 1; }
+  try {
+    const realtimeReady = await realtimeGateway.waitUntilConnected(30_000);
+    if (!realtimeReady) throw new Error('PostgreSQL realtime LISTEN/NOTIFY channel did not become ready');
+    await app.listen({ port, host });
+  }
+  catch (error) { app.log.error(error); await realtimeGateway.closeAll(); await prisma.$disconnect(); process.exitCode = 1; }
 }

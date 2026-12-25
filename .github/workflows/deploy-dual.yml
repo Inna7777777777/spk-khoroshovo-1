@@ -168,26 +168,31 @@ jobs:
           VPS_HOST: ${{ secrets.VPS_HOST }}
           VPS_USER: ${{ secrets.VPS_USER }}
           VPS_PORT: ${{ vars.VPS_PORT }}
+          API_REPLICAS: ${{ vars.API_REPLICAS || '1' }}
         shell: bash
         run: |
           set -euo pipefail
-          timeout --signal=TERM --kill-after=30s 12m ssh -o BatchMode=yes \
+          [[ "$API_REPLICAS" =~ ^[1-9][0-9]?$ ]] || { echo "API_REPLICAS must be a positive integer from 1 to 99"; exit 1; }
+          timeout --signal=TERM --kill-after=30s 18m ssh -o BatchMode=yes \
               -o ConnectTimeout=15 \
               -o ServerAliveInterval=20 \
               -o ServerAliveCountMax=3 \
               -o StrictHostKeyChecking=yes \
               -o UserKnownHostsFile="$HOME/.ssh/known_hosts" \
               -p "${VPS_PORT:-22}" \
-              "$VPS_USER@$VPS_HOST" 'bash -s' <<'REMOTE'
+              "$VPS_USER@$VPS_HOST" "API_REPLICAS='$API_REPLICAS' bash -s" <<'REMOTE'
           set -euo pipefail
 
           APP_DIR=/opt/spk-khoroshovo-1
+          export API_REPLICAS
+          echo "API_REPLICA_TARGET=$API_REPLICAS"
           ENV_FILE="$APP_DIR/.env"
           COMPOSE_FILE="$APP_DIR/deploy/docker-compose.prod.yml"
 
           test -d "$APP_DIR/.git"
           test -f "$ENV_FILE"
           test -f "$COMPOSE_FILE"
+          test -f "$APP_DIR/deploy/caddy/Caddyfile"
           test "$(git -C "$APP_DIR" branch --show-current)" = "main"
           test -z "$(git -C "$APP_DIR" status --porcelain)"
 
@@ -199,36 +204,86 @@ jobs:
             --env-file "$ENV_FILE" \
             -f "$COMPOSE_FILE" config -q
 
-          # Rebuild/recreate only these two services. No dependencies are started,
-          # stopped, or recreated; postgres, caddy, livekit and mediamtx stay untouched.
+          # Reconcile only Caddy first. The one-time mount migration recreates its
+          # container; subsequent deployments keep it running and reload config in-place.
+          docker compose -p spk-khoroshovo1 \
+            --env-file "$ENV_FILE" \
+            -f "$COMPOSE_FILE" \
+            up -d --no-deps caddy
+          caddy_id="$(docker compose -p spk-khoroshovo1 --env-file "$ENV_FILE" -f "$COMPOSE_FILE" ps -q caddy | head -n1)"
+          caddy_mount_type="$(docker inspect "$caddy_id" --format '{{range .Mounts}}{{if eq .Destination "/etc/caddy"}}{{.Type}}{{end}}{{end}}')"
+          test "$caddy_mount_type" = "bind" || { echo "Caddy directory bind mount was not applied"; exit 1; }
+          echo "CADDY_DIRECTORY_MOUNT_OK"
+
+          # Rebuild/recreate only API and web; PostgreSQL, LiveKit and MediaMTX are untouched.
           docker compose -p spk-khoroshovo1 \
             --env-file "$ENV_FILE" \
             -f "$COMPOSE_FILE" \
             up -d --build --no-deps api web
+          # Caddyfile is bind-mounted from the updated checkout; reload config in-place, do not restart Caddy.
+          caddy_reload_ok=false
+          for attempt in $(seq 1 10); do
+            if docker compose -p spk-khoroshovo1 --env-file "$ENV_FILE" -f "$COMPOSE_FILE" exec -T caddy caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile; then
+              caddy_reload_ok=true
+              break
+            fi
+            sleep 2
+          done
+          test "$caddy_reload_ok" = true || { echo "Caddy configuration reload failed"; exit 1; }
+          echo "CADDY_CONFIG_RELOADED"
 
           # Probe both endpoints from inside the API container; no host curl/wget
           # and no dependency on APP_DOMAIN or the public reverse proxy.
           for attempt in $(seq 1 30); do
-            if probe_output="$(docker exec spk-khoroshovo1-api-1 node -e '
+            api_ids="$(docker compose -p spk-khoroshovo1 --env-file "$ENV_FILE" -f "$COMPOSE_FILE" ps -q api)"
+            if [ -n "$api_ids" ]; then
+              probe_ok=true
+              for api_id in $api_ids; do
+                if ! probe_output="$(docker exec "$api_id" node -e '
           (async () => {
             for (const path of ["/api/health", "/ready", "/api/ready"]) {
               const response = await fetch("http://127.0.0.1:4000" + path, {
                 signal: AbortSignal.timeout(8000)
               });
-              if (response.status !== 200) {
-                throw new Error(path + " returned HTTP " + response.status);
-              }
-              console.log(path + ": HTTP 200");
+              if (response.status !== 200) throw new Error(path + " returned HTTP " + response.status);
+              const payload = await response.json();
+              if (payload.realtime !== "connected") throw new Error(path + " realtime bus " + payload.realtime);
             }
-          })().catch((error) => {
-            console.error(error.message);
-            process.exit(1);
-          });
+            console.log("API replica healthy; database and realtime bus connected");
+          })().catch(error => { console.error(error.message); process.exit(1); });
           ' 2>&1)"; then
-              printf '%s\n' "$probe_output"
-              echo "VPS_DEPLOY_OK"
-              echo "DEPLOYED_SHA=$(git -C "$APP_DIR" rev-parse HEAD)"
-              exit 0
+                  probe_ok=false
+                  break
+                fi
+                printf '%s\n' "$probe_output"
+              done
+              if [ "$probe_ok" = true ]; then
+                first_api_id="$(printf '%s\n' "$api_ids" | head -n1)"
+                ws_status="$(docker exec "$first_api_id" node -e '
+          const https = require("node:https");
+          const origin = new URL(process.env.APP_ORIGIN || "");
+          const request = https.request({
+            hostname: "caddy", port: 443, path: "/api/realtime", method: "GET",
+            servername: origin.hostname, rejectUnauthorized: false, timeout: 8000,
+            headers: {
+              Host: origin.host, Origin: origin.origin, Upgrade: "websocket", Connection: "Upgrade",
+              "Sec-WebSocket-Version": "13", "Sec-WebSocket-Key": "MDEyMzQ1Njc4OWFiY2RlZg=="
+            }
+          }, response => {
+            response.resume();
+            response.on("end", () => { console.log(response.statusCode); process.exit(response.statusCode === 401 ? 0 : 1); });
+          });
+          request.on("timeout", () => request.destroy(new Error("WebSocket edge probe timed out")));
+          request.on("error", error => { console.error(error.message); process.exit(1); });
+          request.end();
+          ' 2>&1)"
+                test "$ws_status" = "401" || { echo "WebSocket edge handshake expected anonymous HTTP 401, got $ws_status"; exit 1; }
+                echo "WEBSOCKET_EDGE_OK: Caddy load-balances API replicas and rejects anonymous upgrades"
+                echo "VPS_DEPLOY_OK"
+                echo "DEPLOYED_SHA=$(git -C "$APP_DIR" rev-parse HEAD)"
+                echo "API_REPLICA_COUNT=$(printf '%s\n' "$api_ids" | wc -l)"
+                exit 0
+              fi
             fi
             sleep 10
           done
@@ -478,8 +533,8 @@ jobs:
           const origin = process.env.VPS_PUBLIC_ORIGIN.replace(/\/$/, '');
           const health = await fetch(origin + '/api/health', { signal: AbortSignal.timeout(15000) });
           const healthData = await health.json();
-          if (healthData.database !== 'connected') {
-            throw new Error('/api/health did not report database=connected');
+          if (healthData.database !== 'connected' || healthData.realtime !== 'connected') {
+            throw new Error('/api/health did not report database and realtime bus connected');
           }
 
           const response = await fetch(origin + '/api/public/landing', { signal: AbortSignal.timeout(20000) });
@@ -491,8 +546,18 @@ jobs:
           if (!landing.content || typeof landing.content !== 'object') {
             throw new Error('Public landing content is missing');
           }
-          console.log('PUBLIC_API_OK database=connected plots=283/267/16');
+          console.log('PUBLIC_API_OK database=connected realtime=connected plots=283/267/16');
           NODE
+
+          websocket_code="$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' --max-time 10 --http1.1 \
+            "$origin/api/realtime" \
+            -H "Origin: $origin" \
+            -H 'Upgrade: websocket' \
+            -H 'Connection: Upgrade' \
+            -H 'Sec-WebSocket-Version: 13' \
+            -H 'Sec-WebSocket-Key: MDEyMzQ1Njc4OWFiY2RlZg==')"
+          test "$websocket_code" = "401" || { echo "Public WebSocket edge expected anonymous HTTP 401, got $websocket_code"; exit 1; }
+          echo "WEBSOCKET_PUBLIC_EDGE_OK anonymous clients rejected by authenticated WebSocket endpoint"
 
           for path in \
             /images/logo-khoroshovo-1.png \
