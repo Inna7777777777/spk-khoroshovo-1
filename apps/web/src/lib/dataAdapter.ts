@@ -4,6 +4,7 @@
  * api: REST /api с HttpOnly JWT-cookie (credentials: include).
  */
 import { createCrossTabChange, isCrossTabChange, publishCrossTabChange, CROSS_TAB_CHANGE_KEY } from '../utils/crossTabSync';
+import { createLiveSyncHub } from '../utils/liveSync';
 import { createLocalRegistrationStore } from './registrationLocalStore';
 
 export type DataMode = 'static' | 'api';
@@ -89,10 +90,12 @@ const STATIC_FILES: Record<string, string> = {
   weatherFallback: 'weather-fallback.json',
 };
 let dbPromise: Promise<IDBDatabase | null> | undefined;
-const dataListeners = new Map<string, Set<() => void>>();
+const liveSync = createLiveSyncHub({
+  isActive: () => typeof document === 'undefined' || document.visibilityState === 'visible',
+});
 let dataChannel: BroadcastChannel | null = null;
 function notifyDataChanged(collection: string) {
-  dataListeners.get(collection)?.forEach(listener => listener());
+  liveSync.notify(collection);
   const payload = createCrossTabChange(collection);
   try { publishCrossTabChange(payload, dataChannel, typeof localStorage === 'undefined' ? null : localStorage); } catch { /* storage can be disabled */ }
 }
@@ -101,7 +104,10 @@ function ensureDataChannel() {
   try {
     dataChannel = new BroadcastChannel('spk-data-adapter');
     dataChannel.onmessage = event => {
-      for (const [collection, listeners] of dataListeners) if (isCrossTabChange(event.data, collection)) listeners.forEach(listener => listener());
+      if (event.data && typeof event.data === 'object' && 'collection' in event.data && typeof event.data.collection === 'string') {
+        const collection = event.data.collection;
+        if (isCrossTabChange(event.data, collection)) liveSync.notify(collection);
+      }
     };
   } catch { dataChannel = null; }
 }
@@ -295,22 +301,17 @@ export class DataAdapter {
 
   subscribe(collection: string, listener: () => void, pollMs = 60_000): () => void {
     ensureDataChannel();
-    let listeners = dataListeners.get(collection);
-    if (!listeners) { listeners = new Set(); dataListeners.set(collection, listeners); }
-    listeners.add(listener);
+    const unsubscribeLive = liveSync.subscribe(collection, listener, this.isStatic ? 0 : pollMs);
     const onStorage = (event: StorageEvent) => {
       if (event.key !== CROSS_TAB_CHANGE_KEY || !event.newValue) return;
-      try { if (isCrossTabChange(JSON.parse(event.newValue), collection)) listener(); } catch { /* ignore malformed event */ }
+      try {
+        if (isCrossTabChange(JSON.parse(event.newValue), collection)) liveSync.notify(collection);
+      } catch { /* ignore malformed event */ }
     };
     if (typeof window !== 'undefined') window.addEventListener('storage', onStorage);
-    let timer: ReturnType<typeof setInterval> | undefined;
-    const refresh = () => { if (!this.isStatic && typeof document !== 'undefined' && document.visibilityState === 'visible') listener(); };
-    if (!this.isStatic && pollMs > 0 && typeof window !== 'undefined') timer = window.setInterval(refresh, pollMs);
     return () => {
-      listeners?.delete(listener);
-      if (listeners?.size === 0) dataListeners.delete(collection);
+      unsubscribeLive();
       if (typeof window !== 'undefined') window.removeEventListener('storage', onStorage);
-      if (timer !== undefined) window.clearInterval(timer);
     };
   }
   async uploadAttachment(file: File, category = 'PROTOCOL', title = file.name): Promise<AttachmentMetadata> {
