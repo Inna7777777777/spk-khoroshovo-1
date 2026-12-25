@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { issueCallAccess, startCallRecording, stopCallRecording } from './calls.js';
+import { issueCallAccess, issueGuestCallAccess, startCallRecording, stopCallRecording } from './calls.js';
 
 const member = { userId: 'member-1', roles: ['GARDENER_MEMBER'] as const };
 const chairman = { userId: 'chairman-1', roles: ['CHAIRMAN'] as const };
@@ -10,6 +10,20 @@ describe('LiveKit call authorization and safety', () => {
     await assert.rejects(
       () => issueCallAccess({} as never, { userId: 'visitor', roles: [] }, { kind: 'CHAT' }),
       /FORBIDDEN:calls:join/,
+    );
+  });
+
+  it('does not allow a calls-enabled role without meeting visibility to join a closed meeting by guessing its id', async () => {
+    await assert.rejects(
+      () => issueCallAccess({} as never, { userId: 'non-member', roles: ['USER_NON_MEMBER'] }, { kind: 'MEETING', meetingId: 'known-meeting-id' }),
+      /FORBIDDEN:meetings:read/,
+    );
+  });
+
+  it('rejects malformed public room codes before accessing LiveKit configuration', async () => {
+    await assert.rejects(
+      () => issueGuestCallAccess({} as never, { roomCode: 'bad code/room' }),
+      /INVALID_PUBLIC_ROOM_CODE/,
     );
   });
 
