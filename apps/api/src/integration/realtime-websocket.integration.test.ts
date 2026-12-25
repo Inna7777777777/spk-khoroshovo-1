@@ -12,7 +12,7 @@ const { app, prisma } = await import('../index.js');
 let port = 0;
 let cookie = '';
 
-async function handshake(sessionCookie?: string) {
+async function handshake(sessionCookie?: string, origin = 'https://spk-ci.example.invalid') {
   const socket = connect({ host: '127.0.0.1', port });
   await new Promise<void>((resolve, reject) => {
     socket.once('connect', resolve);
@@ -26,7 +26,7 @@ async function handshake(sessionCookie?: string) {
     'Connection: Upgrade',
     `Sec-WebSocket-Key: ${key}`,
     'Sec-WebSocket-Version: 13',
-    'Origin: https://spk-ci.example.invalid',
+    `Origin: ${origin}`,
     ...(sessionCookie ? [`Cookie: ${sessionCookie}`] : []),
     '',
     '',
@@ -109,6 +109,9 @@ test('WebSocket rejects anonymous clients and accepts a valid HttpOnly cookie se
   const anonymous = await handshake();
   assert.match(anonymous.header, /^HTTP\/1\.1 401/);
   anonymous.socket.destroy();
+  const wrongOrigin = await handshake(cookie, 'https://attacker.example.invalid');
+  assert.match(wrongOrigin.header, /^HTTP\/1\.1 403/);
+  wrongOrigin.socket.destroy();
 
   const authenticated = await handshake(cookie);
   assert.match(authenticated.header, /^HTTP\/1\.1 101 Switching Protocols/);
@@ -129,4 +132,16 @@ test('successful forum mutations are pushed as invalidation events without priva
   assert.equal(response.statusCode, 200, response.body);
   await event;
   authenticated.socket.destroy();
+});
+
+test('logout immediately closes the authenticated WebSocket and revoked cookies cannot reconnect', async () => {
+  const authenticated = await handshake(cookie);
+  assert.match(authenticated.header, /^HTTP\/1\.1 101/);
+  const closed = new Promise<void>(resolve => authenticated.socket.once('close', () => resolve()));
+  const logout = await app.inject({ method: 'POST', url: '/api/auth/logout', headers: { cookie, 'x-forwarded-for': '198.51.100.79' } });
+  assert.equal(logout.statusCode, 200, logout.body);
+  await Promise.race([closed, new Promise((_, reject) => setTimeout(() => reject(new Error('WebSocket remained open after logout')), 3_000))]);
+  const revoked = await handshake(cookie);
+  assert.match(revoked.header, /^HTTP\/1\.1 401/);
+  revoked.socket.destroy();
 });
