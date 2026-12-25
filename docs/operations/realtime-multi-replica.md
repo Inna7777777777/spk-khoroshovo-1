@@ -8,6 +8,12 @@ Successful authenticated mutations publish a compact JSON invalidation through `
 
 Private conversation notifications carry only a collection key and a bounded list of participant user IDs. Every API replica filters its local WebSocket connections against that list. Session revocation uses a separate `close-user` event so logout closes sockets on every replica, not only the replica that handled the HTTP request.
 
+## Scaling API replicas
+
+The production Compose file supports `API_REPLICAS` (default `1`). Caddy discovers API containers through Docker's embedded DNS and refreshes its dynamic A-record upstream list every five seconds, balancing new HTTP and WebSocket connections across available replicas. The deployment acceptance probe checks every running API container, not just the first one.
+
+Increase `API_REPLICAS` only after reviewing CPU/RAM headroom and database connection capacity. The current small VPS remains at the safe default of one replica; the shared event bus and proxy configuration are ready for a later scale-out without changing application code or database schema.
+
 ## Failure and recovery
 
 - Listener connections reconnect with bounded exponential backoff.
