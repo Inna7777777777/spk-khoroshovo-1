@@ -50,7 +50,7 @@ const SPK_CONSENT_OPERATOR_DEFAULTS: ConsentOperatorProfileDefaults = {
   ogrn: '1167746829579',
   address: '115408, г. Москва, ул. Борисовские Пруды, д. 46, к. 2, кв. 295',
   contact: 'spk.horoshovo-1@yandex.ru',
-  responsible: 'Председатель правления Ляхова Анастасия Михайловна',
+  responsible: 'Ответственный за организацию обработки персональных данных не указан',
   responsibleBasis: 'Реквизиты документа о назначении ответственного требуют документального подтверждения оператором',
   policyVersion: '2026-12-v1',
   policyUrl: '/privacy',
