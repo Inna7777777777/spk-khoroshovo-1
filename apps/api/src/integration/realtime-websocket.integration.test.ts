@@ -137,10 +137,10 @@ test('successful forum mutations are pushed as invalidation events without priva
 test('logout immediately closes the authenticated WebSocket and revoked cookies cannot reconnect', async () => {
   const authenticated = await handshake(cookie);
   assert.match(authenticated.header, /^HTTP\/1\.1 101/);
-  const closed = new Promise<void>(resolve => authenticated.socket.once('close', () => resolve()));
+  const closed = new Promise<void>((resolve, reject) => {\n    const timeout = setTimeout(() => reject(new Error('WebSocket remained open after logout')), 3_000);\n    authenticated.socket.once('close', () => { clearTimeout(timeout); resolve(); });\n  });
   const logout = await app.inject({ method: 'POST', url: '/api/auth/logout', headers: { cookie, 'x-forwarded-for': '198.51.100.79' } });
   assert.equal(logout.statusCode, 200, logout.body);
-  await Promise.race([closed, new Promise((_, reject) => setTimeout(() => reject(new Error('WebSocket remained open after logout')), 3_000))]);
+  await closed;
   const revoked = await handshake(cookie);
   assert.match(revoked.header, /^HTTP\/1\.1 401/);
   revoked.socket.destroy();
