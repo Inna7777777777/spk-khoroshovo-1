@@ -24,8 +24,6 @@ const PUBLIC_ROUTE_METHODS: Readonly<Record<string, readonly string[]>> = Object
   '/api/integrations/max/webhook': ['POST'],
   '/api/webhooks/max': ['POST'],
   '/api/webhooks/whatsapp': ['GET', 'POST'],
-  '/api/payments/mock/checkout': ['GET'],
-  '/api/payments/mock/complete': ['GET'],
   '/api/payments/provider/webhook': ['GET', 'POST'],
 });
 
