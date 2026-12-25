@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { pdnConsentPurposes, pdnOperatorConfig, pdnOperatorConfigured } from './pdn-operator-config.js';
+import { pdnConsentPurposes, pdnOperatorConfig, pdnOperatorConfigured, pdnConsentOperatorProfileDefaults } from './pdn-operator-config.js';
 
 const completeEnv = {
   PDN_OPERATOR_NAME: 'Тестовый оператор СПК',
@@ -32,4 +32,24 @@ test('partial and malformed PDN environment remains blocked', () => {
 test('complete synthetic test configuration passes without embedding real operator data', () => {
   assert.equal(pdnOperatorConfigured(completeEnv), true);
   assert.deepEqual(pdnConsentPurposes(completeEnv), [{ code: 'test_staff_purpose', label: 'Тестовая цель, не для production' }]);
+});
+
+
+test('SPK operator profile has safe legal-entity defaults and allows environment overrides', () => {
+  const defaults = pdnConsentOperatorProfileDefaults({});
+  assert.equal(defaults.inn, '7720352009');
+  assert.equal(defaults.ogrn, '1167746829579');
+  assert.match(defaults.address, /^115408,/);
+  assert.equal(defaults.policyUrl, '/personal-data-policy.html');
+  assert.match(defaults.responsible, /не указан/i);
+  const configured = pdnConsentOperatorProfileDefaults({
+    PDN_OPERATOR_NAME: 'СПК «ХОРОШОВО-1»',
+    PDN_OPERATOR_ADDRESS: 'Адрес из подтверждённых документов',
+    PDN_RESPONSIBLE: 'Ответственный из переменных окружения',
+    PDN_RESPONSIBLE_BASIS: 'Протокол правления № 1',
+  });
+  assert.equal(configured.legalName, 'СПК «ХОРОШОВО-1»');
+  assert.equal(configured.address, 'Адрес из подтверждённых документов');
+  assert.equal(configured.responsible, 'Ответственный из переменных окружения');
+  assert.equal(configured.responsibleBasis, 'Протокол правления № 1');
 });

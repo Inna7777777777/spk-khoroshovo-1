@@ -1,5 +1,5 @@
 import Fastify, { type FastifyReply, type FastifyRequest } from 'fastify';
-import { pdnOperatorConfig, pdnConsentPurposes, pdnOperatorConfigured } from './services/pdn-operator-config.js';
+import { pdnOperatorConfig, pdnConsentPurposes, pdnOperatorConfigured, pdnConsentOperatorProfileDefaults } from './services/pdn-operator-config.js';
 import { createHash, createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
 import { buildDocumentStoragePath, createReadPresignedUrl, readStoredDocument, removeStoredDocument, storageDriver, writeStoredDocument } from './services/document-storage.js';
 import { createCaptcha, verifyCaptcha, getCaptchaPublicConfig } from './services/captcha.js';
@@ -2006,16 +2006,24 @@ app.put('/api/admin/privacy/consents/operator', async (request, reply) => {
   if (!requireAdminRole(request, reply)) return;
   const input = body<{ operatorKind?: string; legalName?: string; inn?: string; ogrn?: string; address?: string; contact?: string; responsible?: string; responsibleBasis?: string; policyVersion?: string; policyUrl?: string; activate?: boolean; legalReviewConfirmed?: boolean }>(request);
   if (!validConsentOperatorKind(input.operatorKind)) return reply.code(400).send({ error: 'INVALID_OPERATOR_KIND' });
+  const existing = await prisma.consentOperatorProfile.findUnique({ where: { operatorKind: input.operatorKind } });
+  const defaults = pdnConsentOperatorProfileDefaults({});
+  const configured = pdnConsentOperatorProfileDefaults(process.env);
   const data = {
-    legalName: consentText(input.legalName, 300), inn: consentText(input.inn, 12),
-    ogrn: consentText(input.ogrn, 15), address: consentText(input.address, 500),
-    contact: consentText(input.contact, 300), responsible: consentText(input.responsible, 300),
-    responsibleBasis: consentText(input.responsibleBasis, 500), policyVersion: consentText(input.policyVersion, 80), policyUrl: consentText(input.policyUrl, 500),
+    legalName: consentText(input.legalName, 300) || process.env.PDN_OPERATOR_NAME?.trim() || existing?.legalName || defaults.legalName,
+    inn: consentText(input.inn, 12) || process.env.PDN_OPERATOR_INN?.trim() || existing?.inn || defaults.inn,
+    ogrn: consentText(input.ogrn, 15) || process.env.PDN_OPERATOR_OGRN?.trim() || existing?.ogrn || defaults.ogrn,
+    address: consentText(input.address, 500) || process.env.PDN_OPERATOR_ADDRESS?.trim() || existing?.address || defaults.address,
+    contact: consentText(input.contact, 300) || process.env.PDN_OPERATOR_CONTACT?.trim() || existing?.contact || defaults.contact,
+    responsible: consentText(input.responsible, 300) || process.env.PDN_RESPONSIBLE?.trim() || existing?.responsible || configured.responsible,
+    responsibleBasis: consentText(input.responsibleBasis, 500) || process.env.PDN_RESPONSIBLE_BASIS?.trim() || existing?.responsibleBasis || configured.responsibleBasis,
+    policyVersion: consentText(input.policyVersion, 80) || process.env.PDN_OPERATOR_POLICY_VERSION?.trim() || existing?.policyVersion || defaults.policyVersion,
+    policyUrl: consentText(input.policyUrl, 500) || process.env.PDN_OPERATOR_POLICY_URL?.trim() || existing?.policyUrl || defaults.policyUrl,
   };
-  if (Object.values(data).some(value => !value)) return reply.code(422).send({ error: 'CONSENT_OPERATOR_FIELDS_REQUIRED' });
   if (!(data.policyUrl.startsWith('https://') || (data.policyUrl.startsWith('/') && !data.policyUrl.startsWith('//'))) || data.policyUrl.includes('..') || data.policyUrl.includes(' ')) return reply.code(422).send({ error: 'CONSENT_OPERATOR_POLICY_URL_INVALID' });
   if (!/^(?:\d{10}|\d{12})$/.test(data.inn) || !/^(?:\d{13}|\d{15})$/.test(data.ogrn)) return reply.code(422).send({ error: 'CONSENT_OPERATOR_REQUISITES_INVALID' });
   if (input.activate === true && input.legalReviewConfirmed !== true) return reply.code(422).send({ error: 'LEGAL_REVIEW_CONFIRMATION_REQUIRED' });
+  if (input.activate === true && (data.responsible === defaults.responsible || data.responsibleBasis === defaults.responsibleBasis)) return reply.code(409).send({ error: 'CONSENT_OPERATOR_REVIEW_REQUIRED', message: 'Для активации укажи фактического ответственного и документальное основание его назначения.' });
   if (input.activate === true && input.operatorKind === 'SPK' && /требует документального подтверждения|отдельный акт .*не предоставлен/i.test(data.responsibleBasis)) return reply.code(422).send({ error: 'RESPONSIBLE_APPOINTMENT_BASIS_REQUIRED' });
   const row = await prisma.consentOperatorProfile.upsert({
     where: { operatorKind: input.operatorKind },

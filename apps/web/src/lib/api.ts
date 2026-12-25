@@ -6,9 +6,16 @@ export class ApiError extends Error {
 
 export const MEMBER_ACCESS_MESSAGE = 'Доступ к чату участников и звонкам открывается после подтверждения вашего участка правлением СПК. Вы можете написать в открытый гостевой чат или отправить обращение';
 
+const API_ERROR_MESSAGES: Record<string, string> = {
+  ACCESS_DENIED: MEMBER_ACCESS_MESSAGE,
+  CONSENT_OPERATOR_FIELDS_REQUIRED: 'Реквизиты оператора частично заполнены автоматически. Проверь данные СПК и сохрани профиль повторно.',
+  CONSENT_OPERATOR_REVIEW_REQUIRED: 'Для активации профиля укажи фактического ответственного за обработку персональных данных и документ о его назначении.',
+  CONSENT_OPERATOR_REQUISITES_INVALID: 'Проверь ИНН и ОГРН оператора: указанные реквизиты не прошли проверку формата.',
+};
+
 export function getApiErrorMessage(error: unknown, fallback = 'Не удалось выполнить запрос'): string {
   const code = error instanceof Error ? error.message : '';
-  return code === 'ACCESS_DENIED' ? MEMBER_ACCESS_MESSAGE : code || fallback;
+  return (API_ERROR_MESSAGES[code] ?? code) || fallback;
 }
 
 const idempotentMutationPaths = [
@@ -56,6 +63,6 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   } catch (error) {
     const message = error instanceof Error ? error.message : 'API_ERROR';
     const status = message === 'SESSION_EXPIRED' ? 401 : message === 'ACCESS_DENIED' ? 403 : 0;
-    throw new ApiError(status, message);
+    throw new ApiError(status, API_ERROR_MESSAGES[message] ?? message);
   }
 }
