@@ -62,7 +62,7 @@ type LoadedPublicData = {
   updatedAt: string;
 };
 const DATA_SOURCE = import.meta.env.VITE_DATA_SOURCE === 'api' ? 'api' : 'static';
-const API_BASE_URL = (import.meta.env.VITE_API_URL ?? '').replace(/\/$/, '');
+const API_BASE_URL = (import.meta.env.VITE_API_URL || '/api').replace(/\/$/, '');
 const CACHE_KEY = `spk-public-data:v2:${DATA_SOURCE}:${API_BASE_URL}:${import.meta.env.BASE_URL}`;
 const CACHE_TTL_MS = 5 * 60 * 1000;
 const formatRub = (value: number | null) => value===null?'—':value.toLocaleString('ru-RU', { style: 'currency', currency: 'RUB', maximumFractionDigits: 2 });
@@ -127,6 +127,16 @@ async function fetchJson<T>(path: string, force: boolean, timeoutMs = 8000): Pro
     return await response.json() as T;
   } finally {
     window.clearTimeout(timeout);
+  }
+}
+
+async function fetchApiWeather(force: boolean): Promise<WeatherData | null> {
+  try {
+    const payload = await fetchJson<WeatherData | { data?: WeatherData }>(`${API_BASE_URL}/weather`, force);
+    const candidate = payload && typeof payload === 'object' && 'data' in payload ? payload.data : payload;
+    return mapWeatherPayload(candidate);
+  } catch {
+    return null;
   }
 }
 
@@ -256,7 +266,7 @@ async function fetchApiData(force: boolean): Promise<LoadedPublicData> {
         ...normaliseMeetings(Array.isArray(landing.meetings)?landing.meetings:[]),
         ...sectionItems('meetings',[]).map((m:any,i:number)=>({id:String(m.id??'import-'+i),title:String(m.title??'Собрание'),date:String(m.date??m.body??'Дата не указана')})),
       ],
-      weather:mapWeatherPayload(landing.weather),
+      weather:mapWeatherPayload(landing.weather) ?? await fetchApiWeather(force),
       weatherFallback:weatherFallbackData.message??'',
       updatedAt:new Date().toISOString(),
       plotStats:(landing as any).plotStats??null,
@@ -279,7 +289,7 @@ async function fetchApiData(force: boolean): Promise<LoadedPublicData> {
   ]);
   // Public meetings are included in GET /api/public/landing. Never call protected GET /api/meetings here.
   const meetings = Array.isArray(landing.meetings) ? landing.meetings : [];
-  const weather = mapWeatherPayload(landing.weather);
+  const weather = mapWeatherPayload(landing.weather) ?? await fetchApiWeather(force);
 
   if (!landing.landing || !Array.isArray(infrastructure) || !Array.isArray(budgetMembership) ||
       !Array.isArray(budgetTarget) || !Array.isArray(announcements) || !Array.isArray(meetings) ||
@@ -317,7 +327,12 @@ async function fetchApiData(force: boolean): Promise<LoadedPublicData> {
 export async function loadPublicData(force = false): Promise<LoadedPublicData> {
   if (!force) {
     const cached = readCachedData();
-    if (cached) { const merged = applyImportedSections(cached, readImportedSections()); saveCachedData(merged); return merged; }
+    // In API mode, a cached empty weather snapshot must not suppress a fresh live request.
+    if (cached && (DATA_SOURCE !== 'api' || cached.weather?.status === 'available')) {
+      const merged = applyImportedSections(cached, readImportedSections());
+      saveCachedData(merged);
+      return merged;
+    }
   }
 
   if (DATA_SOURCE === 'api') {
