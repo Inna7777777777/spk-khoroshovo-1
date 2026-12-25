@@ -11,7 +11,7 @@ export async function listChannelMessages(db: PrismaClient, actor: Authenticated
 }
 
 export async function createChannelMessage(db: PrismaClient, actor: AuthenticatedActor, input: { channelSlug?: string; body: string; replyToId?: string | null; forumCategory?: string }) {
-  requirePermission(actor, 'chat:use');
+  requirePermission(actor, 'chat:write');
   const body = input.body.trim();
   if (!body) throw new Error('MESSAGE_REQUIRED');
   if (body.length > 10000) throw new RangeError('MESSAGE_TOO_LONG');
