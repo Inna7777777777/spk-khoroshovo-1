@@ -81,7 +81,9 @@ export async function issueGuestCallAccess(db: PrismaClient, input: { roomCode?:
   if (suppliedCode && !/^[A-Z0-9_-]{4,32}$/.test(suppliedCode)) throw new Error('INVALID_PUBLIC_ROOM_CODE');
   const config = livekitConfig();
   const roomName = roomNameSafe(suppliedCode ? 'spk-public-' + suppliedCode.toLowerCase() : 'spk-public-consultation');
-  await ensureRoom(db, roomName, ip, undefined, 25);
+  // LiveKit creates a room automatically when the first participant joins.
+  // Guest access must not depend on the RoomService HTTP API being reachable;
+  // the three LiveKit credentials are sufficient to mint a short-lived join token.
   const token = new AccessToken(config.apiKey, config.apiSecret, { identity: 'guest-' + randomUUID(), ttl: '15m' });
   token.addGrant({ roomJoin: true, room: roomName, canPublish: true, canSubscribe: true, canPublishData: true });
   return { serverUrl: config.serverUrl, token: await token.toJwt(), roomName, kind: 'PUBLIC' as const, host: false, expiresInSeconds: 900 };
