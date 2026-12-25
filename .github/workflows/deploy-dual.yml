@@ -230,15 +230,36 @@ jobs:
           });
           ' 2>&1)"; then
               printf '%s\n' "$probe_output"
-              app_origin="$(docker exec spk-khoroshovo1-api-1 node -p 'process.env.APP_ORIGIN')"
-              ws_status="$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' --max-time 8 --http1.1 \
-                --resolve "${app_origin#https://}:443:127.0.0.1" \
-                "${app_origin}/api/realtime" \
-                -H "Origin: ${app_origin}" \
-                -H 'Upgrade: websocket' \
-                -H 'Connection: Upgrade' \
-                -H 'Sec-WebSocket-Version: 13' \
-                -H 'Sec-WebSocket-Key: MDEyMzQ1Njc4OWFiY2RlZg==')"
+              ws_status="$(docker exec spk-khoroshovo1-api-1 node -e '
+          const https = require("node:https");
+          const origin = new URL(process.env.APP_ORIGIN || "");
+          const request = https.request({
+            hostname: "caddy",
+            port: 443,
+            path: "/api/realtime",
+            method: "GET",
+            servername: origin.hostname,
+            rejectUnauthorized: false,
+            timeout: 8000,
+            headers: {
+              Host: origin.host,
+              Origin: origin.origin,
+              Upgrade: "websocket",
+              Connection: "Upgrade",
+              "Sec-WebSocket-Version": "13",
+              "Sec-WebSocket-Key": "MDEyMzQ1Njc4OWFiY2RlZg=="
+            }
+          }, response => {
+            response.resume();
+            response.on("end", () => {
+              console.log(response.statusCode);
+              process.exit(response.statusCode === 401 ? 0 : 1);
+            });
+          });
+          request.on("timeout", () => request.destroy(new Error("WebSocket edge probe timed out")));
+          request.on("error", error => { console.error(error.message); process.exit(1); });
+          request.end();
+          ' 2>&1)"
               test "$ws_status" = "401" || { echo "WebSocket edge handshake expected anonymous HTTP 401, got $ws_status"; exit 1; }
               echo "WEBSOCKET_EDGE_OK: Caddy route reaches authenticated API gateway (anonymous rejected)"
               echo "VPS_DEPLOY_OK"
