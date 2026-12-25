@@ -1112,7 +1112,7 @@ app.post('/api/auth/active-role', async (request, reply) => {
 
 app.get('/api/authorization/me', async (request) => {
   const current = actor(request);
-  return { userId: current.userId, assignedRoles: current.roles, activeRole: current.activeRole, permissions: ROLE_PERMISSIONS[current.activeRole] };
+  return { userId: current.userId, assignedRoles: current.roles, activeRole: current.activeRole, permissions: permissionsForRoles(current.roles) };
 });
 
 app.get('/api/billing/charges', async (request) => listCharges(prisma, actor(request)));
