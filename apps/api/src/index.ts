@@ -2137,9 +2137,9 @@ app.get('/api/portal/summary', async (request) => {
 });
 app.patch('/api/admin/landing/:section',async(request,reply)=>{const current=actor(request);const {section}=request.params as {section:string};
  if(!LANDING_SECTIONS.includes(section as (typeof LANDING_SECTIONS)[number]))return reply.code(404).send({error:'LANDING_SECTION_NOT_FOUND'});
- if(!canEditLandingSection(current.activeRole,section))return reply.code(403).send({error:'FORBIDDEN:landing_section'});
+ if(!canEditLandingSection(current.roles,section))return reply.code(403).send({error:'FORBIDDEN:landing_section'});
  const content=validateLandingSectionPayload(section,body<{content?:unknown}>(request).content);
- return savePublicLandingSection(prisma,{actorId:current.userId,role:current.activeRole,section,content,ip:request.ip});});
+ return savePublicLandingSection(prisma,{actorId:current.userId,role:current.activeRole,roles:current.roles,section,content,ip:request.ip});});
 registerWeatherRoutes(app);
 app.post('/api/calls/access', async (request) => {
   try {
