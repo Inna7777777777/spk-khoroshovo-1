@@ -3,7 +3,7 @@
 This checklist is intentionally read-only. It does not deploy, run migrations, create users,
 send messages, upload documents, or change production data.
 
-## 1. Current implementation audit (main at `cdc1a3e`)
+## 1. Current implementation audit (main at `09dd725`)
 
 - Guest access is controlled by `apps/api/src/middleware/public-routes.ts`, an exact
   path + method allowlist. The global `preHandler` authenticates every other request.
