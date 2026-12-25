@@ -192,12 +192,12 @@ jobs:
           test -d "$APP_DIR/.git"
           test -f "$ENV_FILE"
           test -f "$COMPOSE_FILE"
-          test -f "$APP_DIR/deploy/caddy/Caddyfile"
           test "$(git -C "$APP_DIR" branch --show-current)" = "main"
           test -z "$(git -C "$APP_DIR" status --porcelain)"
 
           # Update the checked-out main branch using fast-forward only.
           git -C "$APP_DIR" pull --ff-only origin main
+          test -f "$APP_DIR/deploy/caddy/Caddyfile"
 
           # Validate Compose configuration without printing .env values.
           docker compose -p spk-khoroshovo1 \
