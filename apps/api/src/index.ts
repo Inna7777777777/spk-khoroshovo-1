@@ -2208,7 +2208,7 @@ app.post('/api/public/calls/guest-access', async (request, reply) => {
   try { captchaOk = await verifyCaptcha(input.captcha ?? {}, request.ip); }
   catch { return reply.code(503).send({ error: 'CAPTCHA_CONFIGURATION_INVALID' }); }
   if (!captchaOk) return reply.code(400).send({ error: 'CAPTCHA_INVALID' });
-  try { return await issueGuestCallAccess(prisma, { roomCode: input.roomCode }, request.ip); }
+  try { return await issueGuestCallAccess({ roomCode: input.roomCode }); }
   catch (error) {
     const code = error instanceof Error ? error.message : 'GUEST_CALL_ACCESS_FAILED';
     if (code === 'LIVEKIT_CONFIGURATION_MISSING') return reply.code(503).send({ error: code, message: 'Медиасервер временно недоступен.' });
