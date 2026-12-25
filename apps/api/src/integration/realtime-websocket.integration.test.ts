@@ -73,6 +73,11 @@ before(async () => {
   const bcrypt = (await import('bcryptjs')).default;
   const password = 'CI-realtime-only-password-42!';
   const passwordHash = await bcrypt.hash(password, 4);
+  await prisma.chatChannel.upsert({
+    where: { slug: 'general' },
+    create: { slug: 'general', title: 'CI General', allowedRoles: ['GARDENER_MEMBER'] },
+    update: { allowedRoles: ['GARDENER_MEMBER'] },
+  });
   await prisma.user.create({
     data: {
       email: 'ci-realtime-member@integration.invalid',
