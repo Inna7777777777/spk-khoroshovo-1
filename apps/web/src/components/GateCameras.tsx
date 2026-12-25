@@ -2,51 +2,151 @@ import { useEffect, useRef, useState } from 'react';
 import Hls from 'hls.js';
 import { Alert, Button, Card, Col, Input, Row, Select, Space, Tag, Typography, message } from 'antd';
 import { dataAdapter } from '../lib/dataAdapter';
+
 const { Text } = Typography;
-type Camera={id:'central'|'fire';label:string;mode:'hls'|'webrtc'|'snapshot';url:string};
-const defaults:Camera[]=[{id:'central',label:'Центральные ворота',mode:'hls',url:''},{id:'fire',label:'Пожарные ворота',mode:'hls',url:''}];
-function safeHttps(value:string){try{const u=new URL(value);return u.protocol==='https:'&&!u.username&&!u.password;}catch{return false;}}
-export default function GateCameras({editable=false}:{editable?:boolean}){
- const [items,setItems]=useState<Camera[]>(defaults);const [draft,setDraft]=useState<Camera[]>(defaults);const [visible,setVisible]=useState<Record<string,boolean>>({});const [status,setStatus]=useState<Record<string,string>>({});const [tick,setTick]=useState(Date.now());const [attempt,setAttempt]=useState<Record<string,number>>({});const videoRefs=useRef<Record<string,HTMLVideoElement|null>>({});const hlsRefs=useRef<Record<string,Hls>>({});
- const [deviceStream,setDeviceStream]=useState<MediaStream|null>(null);const [facingMode,setFacingMode]=useState<'environment'|'user'>('environment');const [deviceError,setDeviceError]=useState('');const deviceVideoRef=useRef<HTMLVideoElement|null>(null);
- useEffect(()=>{let live=true;void(async()=>{try{let saved:Camera[]|undefined;if(dataAdapter.isStatic){const row=await dataAdapter.get<any>('gateCameraSettings','settings');saved=row?.items;}else{const result=await dataAdapter.request<any>('portal/gate-cameras');saved=result.items;}if(live&&Array.isArray(saved)){setItems(saved);setDraft(saved);}}catch{/* no configured streams */}})();return()=>{live=false;};},[]);
- useEffect(()=>{const video=deviceVideoRef.current;if(video&&deviceStream)video.srcObject=deviceStream;return()=>{if(video)video.srcObject=null;};},[deviceStream]);
- useEffect(()=>()=>{deviceStream?.getTracks().forEach(track=>track.stop());},[deviceStream]);
- async function startDeviceCamera(){setDeviceError('');if(!window.isSecureContext){setDeviceError('Камера доступна только на защищённой HTTPS-странице или localhost.');return;}if(!navigator.mediaDevices?.getUserMedia){setDeviceError('Браузер не поддерживает доступ к камере.');return;}try{const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:facingMode}},audio:false});setDeviceStream(stream);}catch(error){const name=error instanceof DOMException?error.name:'';setDeviceError(name==='NotAllowedError'||name==='SecurityError'?'Доступ к камере отклонён. Разреши доступ в настройках браузера.':name==='NotFoundError'||name==='DevicesNotFoundError'?'Камера на этом устройстве не найдена.':'Не удалось включить камеру. Проверь разрешения и подключение устройства.');}}
- function stopDeviceCamera(){deviceStream?.getTracks().forEach(track=>track.stop());setDeviceStream(null);}
- function captureDeviceSnapshot(){const video=deviceVideoRef.current;if(!video||!video.videoWidth||!video.videoHeight){setDeviceError('Камера ещё не передаёт изображение.');return;}const canvas=document.createElement('canvas');canvas.width=video.videoWidth;canvas.height=video.videoHeight;const context=canvas.getContext('2d');if(!context){setDeviceError('Не удалось подготовить снимок.');return;}context.drawImage(video,0,0,canvas.width,canvas.height);const link=document.createElement('a');link.href=canvas.toDataURL('image/png');link.download='spk-camera-snapshot.png';link.click();}
- useEffect(()=>{const nodes=document.querySelectorAll<HTMLElement>('[data-gate-camera]');if(!('IntersectionObserver'in window)){nodes.forEach(n=>setVisible(v=>({...v,[n.dataset.gateCamera??'']:true})));return;}const observer=new IntersectionObserver(entries=>entries.forEach(e=>{const id=(e.target as HTMLElement).dataset.gateCamera??'';setVisible(v=>({...v,[id]:e.isIntersecting}));}),{threshold:.15});nodes.forEach(n=>observer.observe(n));return()=>observer.disconnect();},[items]);
- useEffect(()=>{const timer=window.setInterval(()=>setTick(Date.now()),5000);const onVisibility=()=>{if(document.visibilityState==='visible')setAttempt(v=>({...v,central:(v.central??0)+1,fire:(v.fire??0)+1}));};document.addEventListener('visibilitychange',onVisibility);return()=>{window.clearInterval(timer);document.removeEventListener('visibilitychange',onVisibility);};},[]);
- useEffect(()=>{
-  items.forEach(item=>{
-   if(item.mode!=='hls')return;
-   const video=videoRefs.current[item.id];if(!video)return;
-   hlsRefs.current[item.id]?.destroy();delete hlsRefs.current[item.id];
-   if(!visible[item.id]||!item.url||!safeHttps(item.url)){video.pause();video.removeAttribute('src');video.load();return;}
-   const onReady=()=>{void video.play().then(()=>setStatus(v=>({...v,[item.id]:'Онлайн'}))).catch(()=>setStatus(v=>({...v,[item.id]:'Нажми «Воспроизвести»'})));};
-   if(video.canPlayType('application/vnd.apple.mpegurl')){video.src=item.url;video.addEventListener('loadedmetadata',onReady,{once:true});video.load();}
-   else if(Hls.isSupported()){
-    const hls=new Hls({enableWorker:true,lowLatencyMode:true});hlsRefs.current[item.id]=hls;
-    hls.loadSource(item.url);hls.attachMedia(video);
-    hls.on(Hls.Events.MANIFEST_PARSED,onReady);
-    hls.on(Hls.Events.ERROR,(_event,data)=>{if(data.fatal)fail(item.id);});
-   }else setStatus(v=>({...v,[item.id]:'HLS не поддерживается этим браузером'}));
-  });
-  return ()=>{Object.values(hlsRefs.current).forEach(instance=>instance.destroy());hlsRefs.current={};};
- },[visible,items,attempt]);
- function fail(id:string){const next=(attempt[id]??0)+1;setStatus(v=>({...v,[id]:'Переподключение…'}));window.setTimeout(()=>setAttempt(v=>({...v,[id]:next})),Math.min(30000,1000*Math.pow(2,Math.min(next,5))));}
- async function save(){try{for(const item of draft)if(item.url&&!safeHttps(item.url))throw new Error('Разрешены только HTTPS URL без логина и пароля.');if(dataAdapter.isStatic)await dataAdapter.save('gateCameraSettings',{id:'settings',items:draft});else await dataAdapter.request('admin/landing/gateCameras',{method:'PATCH',body:JSON.stringify({content:{items:draft}})});setItems(draft);message.success('Настройки камер сохранены');}catch(e){message.error(e instanceof Error?e.message:'Не удалось сохранить настройки камер');}}
- const publishedItems=items.filter(item=>Boolean(item.url)&&safeHttps(item.url));
- return <section className="gate-cameras">
-  <p className="gate-camera-intro">{publishedItems.length?'Видеопотоки ворот':'Видеопотоки пока не подключены'}</p>
-  <div className="public-section-heading"><div><Text className="public-eyebrow">ОНЛАЙН-ДОСТУП</Text><Typography.Title level={3}>Видеонаблюдение ворот</Typography.Title></div></div>
-  <Row gutter={[12,12]}>
-   {publishedItems.map(item=><Col xs={24} md={12} key={item.id}><div data-gate-camera={item.id}><Card className="public-info-card" title={item.label} extra={<Tag color={status[item.id]==='Онлайн'?'cyan':'gold'}>{status[item.id]??'Проверка потока'}</Tag>}>
-    {!visible[item.id]?<div className="gate-camera-placeholder">Плеер запустится при прокрутке к карточке.</div>:item.mode==='webrtc'?<iframe key={attempt[item.id]??0} title={item.label} src={item.url} allow="autoplay; fullscreen; picture-in-picture" referrerPolicy="no-referrer" onLoad={()=>setStatus(v=>({...v,[item.id]:'Онлайн'}))} onError={()=>fail(item.id)} style={{width:'100%',aspectRatio:'16/9',border:0}}/>:item.mode==='snapshot'?<img src={item.url+(item.url.includes('?')?'&':'?')+'_='+tick} alt={'Снимок: '+item.label} onError={()=>fail(item.id)} onLoad={()=>setStatus(v=>({...v,[item.id]:'Онлайн'}))} style={{width:'100%',aspectRatio:'16/9',objectFit:'cover'}}/>:<video ref={node=>{videoRefs.current[item.id]=node;}} autoPlay muted playsInline controls onError={()=>fail(item.id)} onPlaying={()=>setStatus(v=>({...v,[item.id]:'Онлайн'}))} style={{width:'100%',aspectRatio:'16/9',background:'#0A3D42'}}/>}
-   </Card></div></Col>)}
-   {publishedItems.length===0&&<Col xs={24}><Card className="public-info-card"><div className="gate-camera-empty"><span className="gate-camera-empty-mark">LIVE</span><strong>Видеопотоки пока не подключены</strong><Text>Здесь отображаются HTTPS-трансляции центральных и пожарных ворот в личном кабинете.</Text>{editable&&<Button type="primary" onClick={()=>document.getElementById('gate-camera-settings')?.scrollIntoView({behavior:'smooth',block:'center'})}>Настроить источники</Button>}</div></Card></Col>}
-  </Row>
-  {editable&&<Card className="public-info-card device-camera-card" title="Проверка камеры на этом устройстве"><video ref={deviceVideoRef} autoPlay muted playsInline style={{width:'100%',maxHeight:440,aspectRatio:'16/9',background:'#0A3D42',objectFit:'contain',borderRadius:12}} /> <Space wrap style={{marginTop:12}}><Select aria-label="Выбор объектива" value={facingMode} onChange={value=>{setFacingMode(value);if(deviceStream){stopDeviceCamera();setDeviceError('Нажми «Включить камеру браузера», чтобы применить выбранный объектив.');}}} options={[{value:'environment',label:'Основная камера'},{value:'user',label:'Фронтальная камера'}]} style={{minWidth:190}}/><Button type="primary" disabled={!!deviceStream} onClick={()=>void startDeviceCamera()}>Включить камеру браузера</Button><Button disabled={!deviceStream} onClick={stopDeviceCamera}>Остановить камеру</Button><Button disabled={!deviceStream} onClick={captureDeviceSnapshot}>Сделать снимок</Button></Space>{deviceError&&<Alert style={{marginTop:12}} type="warning" showIcon message={deviceError}/>}<Alert style={{marginTop:10}} type="info" showIcon message="Камера устройства работает локально в этом браузере."/></Card>}
-  {editable&&<Card id="gate-camera-settings" title="Настройки потоков (ADMIN)"><Text type="secondary">Подключение: RTSP-источник передаётся через MediaMTX или go2rtc, затем публикуется в браузер как HLS либо WebRTC. Секреты камер храни только на сервере; в клиентский URL их не добавляй.</Text>{draft.map((item,index)=><Card key={item.id} size="small" title={item.label} style={{marginTop:10}}><Select value={item.mode} onChange={mode=>setDraft(rows=>rows.map((row,i)=>i===index?{...row,mode}:row))} options={[{value:'hls',label:'HLS (.m3u8)'},{value:'webrtc',label:'WebRTC / iframe-плеер'},{value:'snapshot',label:'Автообновляемый снимок'}]} style={{width:'100%',marginBottom:8}}/><Input value={item.url} placeholder="HTTPS URL потока / iframe / снимка" onChange={e=>setDraft(rows=>rows.map((row,i)=>i===index?{...row,url:e.target.value}:row))}/></Card>)}<Button type="primary" onClick={()=>void save()} style={{marginTop:12}}>Сохранить настройки потоков</Button></Card>}
- </section>;
+type Camera = { id: 'central' | 'fire'; label: string; mode: 'hls' | 'webrtc' | 'snapshot'; url: string };
+const cameraIds = ['central', 'fire'] as const;
+function safeHttps(value: string) {
+  if (!value) return true;
+  try { const url = new URL(value); return url.protocol === 'https:' && !url.username && !url.password; }
+  catch { return false; }
+}
+export default function GateCameras({ editable = false }: { editable?: boolean }) {
+  const [items, setItems] = useState<Camera[]>([]);
+  const [draft, setDraft] = useState<Camera[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  const [status, setStatus] = useState<Record<string, string>>({});
+  const [visible, setVisible] = useState<Record<string, boolean>>({});
+  const [tick, setTick] = useState(Date.now());
+  const videoRefs = useRef<Record<string, HTMLVideoElement | null>>({});
+  const hlsRefs = useRef<Record<string, Hls>>({});
+  const refresh = async () => {
+    setError('');
+    try {
+      const response = await dataAdapter.getGateCameras();
+      const safeItems = response.items.filter(item => safeHttps(item.url));
+      setItems(safeItems);
+      setDraft(safeItems);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Не удалось получить защищённые адреса видеопотоков.');
+    } finally { setLoading(false); }
+  };
+  useEffect(() => {
+    void refresh();
+    const unsubscribe = dataAdapter.subscribe('gate-cameras', () => void refresh(), 30000);
+    return () => {
+      unsubscribe();
+      Object.values(hlsRefs.current).forEach(instance => instance.destroy());
+      hlsRefs.current = {};
+    };
+  }, []);
+  useEffect(() => {
+    const nodes = document.querySelectorAll<HTMLElement>('[data-gate-camera]');
+    if (!('IntersectionObserver' in window)) {
+      nodes.forEach(node => setVisible(value => ({ ...value, [node.dataset.gateCamera ?? '']: true })));
+      return;
+    }
+    const observer = new IntersectionObserver(entries => entries.forEach(entry => {
+      const id = (entry.target as HTMLElement).dataset.gateCamera ?? '';
+      setVisible(value => ({ ...value, [id]: entry.isIntersecting }));
+    }), { threshold: 0.15 });
+    nodes.forEach(node => observer.observe(node));
+    return () => observer.disconnect();
+  }, [items]);
+  useEffect(() => {
+    const timer = window.setInterval(() => setTick(Date.now()), 5000);
+    return () => window.clearInterval(timer);
+  }, []);
+  useEffect(() => {
+    items.forEach(item => {
+      if (item.mode !== 'hls') return;
+      const video = videoRefs.current[item.id];
+      if (!video) return;
+      hlsRefs.current[item.id]?.destroy();
+      delete hlsRefs.current[item.id];
+      if (!visible[item.id]) {
+        video.pause(); video.removeAttribute('src'); video.load(); return;
+      }
+      const onReady = () => {
+        void video.play().then(
+          () => setStatus(value => ({ ...value, [item.id]: 'Онлайн' })),
+          () => setStatus(value => ({ ...value, [item.id]: 'Нажми «Воспроизвести»' })),
+        );
+      };
+      if (video.canPlayType('application/vnd.apple.mpegurl')) {
+        video.src = item.url;
+        video.addEventListener('loadedmetadata', onReady, { once: true });
+        video.load();
+      } else if (Hls.isSupported()) {
+        const hls = new Hls({ enableWorker: true, lowLatencyMode: true });
+        hlsRefs.current[item.id] = hls;
+        hls.loadSource(item.url); hls.attachMedia(video);
+        hls.on(Hls.Events.MANIFEST_PARSED, onReady);
+        hls.on(Hls.Events.ERROR, (_event, data) => {
+          if (data.fatal) setStatus(value => ({ ...value, [item.id]: 'Поток недоступен' }));
+        });
+      } else setStatus(value => ({ ...value, [item.id]: 'HLS не поддерживается этим браузером' }));
+    });
+    return () => {
+      Object.values(hlsRefs.current).forEach(instance => instance.destroy());
+      hlsRefs.current = {};
+    };
+  }, [items, visible]);
+
+  const addMissingCameras = () => {
+    setDraft(current => cameraIds.reduce<Camera[]>((rows, id) => rows.some(item => item.id === id) ? rows : [
+      ...rows,
+      { id, label: id === 'central' ? 'Центральные ворота' : 'Пожарные ворота', mode: 'hls', url: '' },
+    ], current));
+  };
+  const saveSettings = async () => {
+    if (draft.length !== 2 || cameraIds.some(id => !draft.some(item => item.id === id))) {
+      message.error('Нужно настроить оба источника камер.');
+      return;
+    }
+    if (draft.some(item => !safeHttps(item.url))) {
+      message.error('Разрешены только HTTPS URL без логина и пароля.');
+      return;
+    }
+    setSaving(true);
+    try {
+      await dataAdapter.saveLandingSection('gateCameras', { items: draft });
+      await refresh();
+      message.success('Настройки потоков сохранены на сервере.');
+    } catch (cause) {
+      message.error(cause instanceof Error ? cause.message : 'Не удалось сохранить настройки камер.');
+    } finally { setSaving(false); }
+  };
+
+  return <section className="gate-cameras">
+    <div className="public-section-heading"><div><Text className="public-eyebrow">ЗАЩИЩЁННЫЙ ДОСТУП</Text><Typography.Title level={3}>Видеонаблюдение ворот</Typography.Title></div></div>
+    {error && <Alert type="error" showIcon message="Не удалось подключить видеонаблюдение" description={error} />}
+    {loading ? <Text type="secondary">Загружаем защищённые адреса потоков…</Text> : <Row gutter={[12, 12]}>
+      {items.map(item => <Col xs={24} md={12} key={item.id}>
+        <div data-gate-camera={item.id}>
+          <Card className="public-info-card" title={item.label} extra={<Tag color={status[item.id] === 'Онлайн' ? 'cyan' : 'gold'}>{status[item.id] ?? 'Ожидание потока'}</Tag>}>
+            {!visible[item.id] ? <div className="gate-camera-placeholder">Плеер запустится при прокрутке к карточке.</div>
+              : item.mode === 'webrtc'
+                ? <iframe title={item.label} src={item.url} allow="autoplay; fullscreen; picture-in-picture" referrerPolicy="no-referrer" onLoad={() => setStatus(value => ({ ...value, [item.id]: 'Онлайн' }))} onError={() => setStatus(value => ({ ...value, [item.id]: 'Поток недоступен' }))} style={{ width: '100%', aspectRatio: '16/9', border: 0 }} />
+                : item.mode === 'snapshot'
+                  ? <img src={item.url + (item.url.includes('?') ? '&' : '?') + '_=' + tick} alt={'Снимок: ' + item.label} onError={() => setStatus(value => ({ ...value, [item.id]: 'Поток недоступен' }))} onLoad={() => setStatus(value => ({ ...value, [item.id]: 'Онлайн' }))} style={{ width: '100%', aspectRatio: '16/9', objectFit: 'cover' }} />
+                  : <video ref={node => { videoRefs.current[item.id] = node; }} autoPlay muted playsInline controls onError={() => setStatus(value => ({ ...value, [item.id]: 'Поток недоступен' }))} onPlaying={() => setStatus(value => ({ ...value, [item.id]: 'Онлайн' }))} style={{ width: '100%', aspectRatio: '16/9', background: '#0A3D42' }} />}
+          </Card>
+        </div>
+      </Col>)}
+      {items.length === 0 && <Col xs={24}><Card className="public-info-card"><div className="gate-camera-empty"><span className="gate-camera-empty-mark">LIVE</span><strong>Видеопотоки пока не настроены</strong><Text>Сервер не выдал доступные потоки ворот и территории для этой сессии.</Text></div></Card></Col>}
+    </Row>}
+    {editable && <Card className="public-info-card" title="Настройки потоков MediaMTX" style={{ marginTop: 16 }}>
+      <Text type="secondary">Адреса сохраняются в PostgreSQL через защищённый API. Используй публичный HTTPS URL HLS, WebRTC или снимка; RTSP-адреса и пароли в браузер не вводятся.</Text>
+      {draft.map((item, index) => <Card key={item.id} size="small" title={item.label} style={{ marginTop: 10 }}>
+        <Input value={item.label} aria-label="Название камеры" onChange={event => setDraft(rows => rows.map((row, i) => i === index ? { ...row, label: event.target.value } : row))} placeholder="Название камеры"/>
+        <Select value={item.mode} onChange={mode => setDraft(rows => rows.map((row, i) => i === index ? { ...row, mode } : row))} options={[{ value: 'hls', label: 'HLS (.m3u8)' }, { value: 'webrtc', label: 'WebRTC / iframe' }, { value: 'snapshot', label: 'Снимок' }]} style={{ width: '100%', marginTop: 8 }}/>
+        <Input value={item.url} placeholder="HTTPS URL потока" onChange={event => setDraft(rows => rows.map((row, i) => i === index ? { ...row, url: event.target.value } : row))} style={{ marginTop: 8 }}/>
+      </Card>)}
+      {draft.length !== 2 && <Button onClick={addMissingCameras} style={{ marginTop: 12 }}>Добавить поля обеих камер</Button>}
+      <Space wrap style={{ marginTop: 12 }}><Button type="primary" loading={saving} disabled={draft.length !== 2} onClick={() => void saveSettings()}>Сохранить настройки</Button></Space>
+    </Card>}
+  </section>;
 }

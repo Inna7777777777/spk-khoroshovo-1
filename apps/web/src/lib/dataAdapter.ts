@@ -95,7 +95,7 @@ export async function initializeRuntimeConfig(): Promise<void> {
 }
 const STATIC_FILES: Record<string, string> = {
   landing: 'landing.json', infrastructure: 'infrastructure.json',
-  announcements: 'announcements.json', meetings: 'meetings.json',
+  meetings: 'meetings.json',
   accessPoints: 'access-points.json', messengers: 'messengers.json',
   weatherFallback: 'weather-fallback.json',
 };
@@ -204,7 +204,7 @@ export class DataAdapter {
   get isStatic() { return this.mode === 'static'; }
   async request<T>(path: string, init: RequestInit = {}): Promise<T> {
     const relative = path.startsWith('/api/') ? path.slice(5) : path.replace(/^\//, '');
-    const apiOnlyPath = relative.startsWith('auth/') || relative.startsWith('public/landing') || relative.startsWith('public/guest-chat/messages') || relative.startsWith('weather') || relative.startsWith('appeals') || relative.startsWith('chat/') || relative.startsWith('forum/topics') || relative === 'calls/access' || relative === 'meetings' || relative.startsWith('calendar/events') || relative.startsWith('documents') || /^meetings\/[^/]+\/agenda\/[^/]+\/ballots(?:\?|$)/.test(relative);
+    const apiOnlyPath = relative.startsWith('auth/') || relative.startsWith('public/landing') || relative.startsWith('public/guest-chat/messages') || relative.startsWith('weather') || relative.startsWith('appeals') || relative.startsWith('chat/') || relative.startsWith('forum/topics') || relative === 'calls/access' || relative === 'meetings' || relative.startsWith('calendar/events') || relative.startsWith('documents') || relative.startsWith('admin/landing/') || relative === 'portal/gate-cameras' || /^meetings\/[^/]+\/agenda\/[^/]+\/ballots(?:\?|$)/.test(relative);
     if (this.isStatic && !apiOnlyPath) throw new Error('API_OPERATION_UNAVAILABLE_IN_STATIC_MODE');
     const headers = new Headers(init.headers);
     if (init.body && !(init.body instanceof FormData) && !headers.has('Content-Type')) headers.set('Content-Type','application/json');
@@ -276,6 +276,12 @@ export class DataAdapter {
     return overlay ?? base;
   }
   async list<T = JsonRecord>(collection: string): Promise<T[]> {
+    if (['membershipBudget','targetBudget','announcements','contacts'].includes(collection)) {
+      const landing = await this.getPublicLanding();
+      const section = landing.content?.[collection] ?? {};
+      if (collection === 'announcements' || collection === 'contacts') return (Array.isArray(section.items) ? section.items : []) as T[];
+      return Object.values(section.periods ?? {}).flatMap((period: any) => Array.isArray(period?.lines) ? period.lines : []) as T[];
+    }
     if (!this.isStatic || collection === 'meetings') return this.request<T[]>(collection);
     const [base, overlay] = await Promise.all([fetchBase<T[]>(collection), readOverlay<T[]>(collection)]);
     return overlay ?? base;
@@ -285,6 +291,15 @@ export class DataAdapter {
     return rows.find(row => row.id === id);
   }
   async save<T extends {id: string}>(collection: string, value: T): Promise<T> {
+    if (collection === 'membershipBudget' || collection === 'targetBudget') throw new Error('BUDGET_WRITES_REQUIRE_SAVE_BUDGET_PERIOD');
+    if (collection === 'announcements' || collection === 'contacts') {
+      const landing = await this.getPublicLanding();
+      const previous = landing.content?.[collection] ?? {};
+      const rows = Array.isArray(previous.items) ? previous.items as T[] : [];
+      const next = [...rows.filter(row => row.id !== value.id), value];
+      await this.saveLandingSection(collection,{...previous,items:next});
+      return value;
+    }
     if (!this.isStatic) { const saved = await this.request<T>(collection, { method: 'POST', body: JSON.stringify(value) }); notifyDataChanged(collection); return saved; }
     const rows = await this.list<T>(collection);
     const next = [...rows.filter(row => row.id !== value.id), value];
@@ -293,12 +308,20 @@ export class DataAdapter {
     return value;
   }
   async remove(collection: string, id: string): Promise<void> {
+    if (collection === 'membershipBudget' || collection === 'targetBudget') throw new Error('BUDGET_WRITES_REQUIRE_SAVE_BUDGET_PERIOD');
+    if (collection === 'announcements' || collection === 'contacts') {
+      const landing = await this.getPublicLanding();
+      const previous = landing.content?.[collection] ?? {};
+      const rows = Array.isArray(previous.items) ? previous.items as Array<{id?:string}> : [];
+      await this.saveLandingSection(collection,{...previous,items:rows.filter(row => row.id !== id)});
+      return;
+    }
     if (!this.isStatic) { await this.request(`${collection}/${encodeURIComponent(id)}`, { method: 'DELETE' }); notifyDataChanged(collection); return; }
     const rows = await this.list<{id:string}>(collection);
     await writeOverlay(collection, rows.filter(row => row.id !== id));
     notifyDataChanged(collection);
   }
-  async saveSnapshot(key: string, value: unknown): Promise<void> { await writeOverlay(key, value); notifyDataChanged(key); }
+  async saveSnapshot(key: string, value: unknown): Promise<void> { if (['membershipBudget','targetBudget','announcements','contacts'].includes(key)) throw new Error('LANDING_DATA_REQUIRES_SERVER_API'); await writeOverlay(key, value); notifyDataChanged(key); }
   async clearLocalOverlay(key:string):Promise<void>{await deleteOverlay(key);notifyDataChanged(key);}
   async getMusicPlaylist(): Promise<string> {
     if (this.isStatic) return (await readOverlay<string>('musicPlaylistLink')) ?? '';
@@ -309,43 +332,28 @@ export class DataAdapter {
     if (this.isStatic) { await writeOverlay('musicPlaylistLink', playlistUrl); notifyDataChanged('musicPlaylistLink'); return; }
     await this.request('admin/landing/radioSettings', { method:'PATCH', body:JSON.stringify({content:{playlistUrl}}) });
   }
+  async getPublicLanding():Promise<{content:Record<string,any>;[key:string]:any}>{return this.request('public/landing');}
+  async saveLandingSection(section:string,content:Record<string,unknown>):Promise<{section:string;content:Record<string,unknown>;updatedAt:string}>{const result=await this.request<{section:string;content:Record<string,unknown>;updatedAt:string}>('admin/landing/'+encodeURIComponent(section),{method:'PATCH',body:JSON.stringify({content})});notifyDataChanged(section);notifyDataChanged('public-landing');return result;}
+  async getGateCameras():Promise<{items:Array<{id:'central'|'fire';label:string;mode:'hls'|'webrtc'|'snapshot';url:string}>}>{return this.request('portal/gate-cameras');}
   async getBudgetPeriod(section: 'membershipBudget' | 'targetBudget', periodId: BudgetPeriodId): Promise<BudgetPeriod> {
-    let periods: Record<string, any> = {};
-    if (this.isStatic) {
-      // Budget periods are browser-local in static mode. Missing or unavailable
-      // storage means an empty period, never a request for retired JSON files.
-      try {
-        periods = (await readOverlay<Record<string, any>>(section + ':periods')) ?? {};
-      } catch {
-        periods = {};
-      }
-    } else {
-      const response = await this.request<{content?: Record<string, any>}>('public/landing');
-      const stored = response.content?.[section] as Record<string, any> | undefined;
-      periods = stored?.periods ?? {};
-    }
-    const saved = periods[periodId] as Partial<BudgetPeriod> | undefined;
+    const response = await this.getPublicLanding();
+    const stored = response.content?.[section] as Record<string, any> | undefined;
+    const saved = (stored?.periods ?? {})[periodId] as Partial<BudgetPeriod> | undefined;
     const lines = Array.isArray(saved?.lines) ? saved.lines : [];
     return calculateBudgetPeriod(periodId, lines, Number(saved?.yearTotalRub ?? 0), Number(saved?.periodTotalRub ?? 0), Number(saved?.ownerPlots ?? BUDGET_PERIODS[periodId].ownerPlots), saved?.published);
   }
   async saveBudgetPeriod(section: 'membershipBudget' | 'targetBudget', period: BudgetPeriod): Promise<BudgetPeriod> {
     const normalized = calculateBudgetPeriod(period.periodId, period.lines, period.yearTotalRub, period.periodTotalRub, period.ownerPlots, period.published);
-    if (this.isStatic) {
-      const periods = (await readOverlay<Record<string, BudgetPeriod>>(section + ':periods')) ?? {};
-      await writeOverlay(section + ':periods', { ...periods, [period.periodId]: normalized });
-      return normalized;
-    }
-    const response = await this.request<{content?: Record<string, any>}>('public/landing');
+    const response = await this.getPublicLanding();
     const previous = (response.content?.[section] ?? {}) as Record<string, any>;
     const periods = { ...(previous.periods ?? {}), [period.periodId]: normalized };
-    const content = { ...previous, periods };
-    await this.request('admin/landing/' + section, { method: 'PATCH', body: JSON.stringify({ content }) });
+    await this.saveLandingSection(section,{...previous,periods});
     return normalized;
   }
 
   subscribe(collection: string, listener: () => void, pollMs = 60_000): () => void {
     ensureDataChannel();
-    const apiBackedCollection = collection === 'appeals' || collection === 'meetings' || collection === 'calendar-events' || collection === 'forum-topics' || collection === 'guest-chat' || collection.startsWith('chat:');
+    const apiBackedCollection = collection === 'appeals' || collection === 'meetings' || collection === 'calendar-events' || collection === 'forum-topics' || collection === 'guest-chat' || collection === 'announcements' || collection === 'membershipBudget' || collection === 'targetBudget' || collection === 'contacts' || collection === 'gate-cameras' || collection === 'public-landing' || collection.startsWith('chat:');
     const unsubscribeLive = liveSync.subscribe(collection, listener, this.isStatic && !apiBackedCollection ? 0 : pollMs);
     const onStorage = (event: StorageEvent) => {
       if (event.key !== CROSS_TAB_CHANGE_KEY || !event.newValue) return;
