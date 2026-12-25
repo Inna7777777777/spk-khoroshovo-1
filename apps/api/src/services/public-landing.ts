@@ -217,3 +217,16 @@ export async function savePublicLandingSection(
   return {section:saved.section,content:saved.content,updatedAt:saved.updatedAt};
  });
 }
+
+
+/** Return only safe camera stream settings to an authenticated portal session. */
+export function portalGateCameraSettings(value: unknown): { items: Array<{ id: 'central'|'fire'; label: string; mode: 'hls'|'webrtc'|'snapshot'; url: string }> } {
+ const source = obj(value) ? value : {};
+ const items = sectionItems(source).flatMap((item) => {
+  if ((item.id !== 'central' && item.id !== 'fire') || typeof item.label !== 'string' || !['hls','webrtc','snapshot'].includes(String(item.mode))) return [];
+  const url = safePublicUrl(item.url);
+  if (!url) return [];
+  return [{ id: item.id, label: sanitizePublicText(item.label), mode: item.mode as 'hls'|'webrtc'|'snapshot', url }];
+ });
+ return { items };
+}
