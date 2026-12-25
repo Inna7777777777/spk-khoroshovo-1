@@ -495,6 +495,14 @@ function ForumPage({session}:{session:Session}){
  const [topics,setTopics]=useState<ForumTopic[]>(()=>{try{return JSON.parse(localStorage.getItem(key)??'[]') as ForumTopic[]}catch{return []}});
  const [title,setTitle]=useState('');const [body,setBody]=useState('');const [replies,setReplies]=useState<Record<string,string>>({});const [error,setError]=useState('');const [editingId,setEditingId]=useState<string|null>(null);
  useEffect(()=>{if(!USE_API)try{localStorage.setItem(key,JSON.stringify(topics));}catch{}},[topics]);
+ useEffect(()=>{
+  if(!USE_API)return;
+  const tick=()=>{if(document.visibilityState==='visible')setReload(v=>v+1);};
+  const timer=window.setInterval(tick,20000);
+  window.addEventListener('focus',tick);
+  document.addEventListener('visibilitychange',tick);
+  return()=>{window.clearInterval(timer);window.removeEventListener('focus',tick);document.removeEventListener('visibilitychange',tick);};
+ },[]);
  const remoteTopics=useMemo<ForumTopic[]>(()=> (remote.data??[]).map(m=>({
   id:m.id,
   title:m.body.split('\n')[0]?.replace(/^\[TOPIC\]\s*/,'')??'Обсуждение',
