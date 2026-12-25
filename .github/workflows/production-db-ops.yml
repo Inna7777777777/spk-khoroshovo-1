@@ -117,7 +117,7 @@ jobs:
 
   scheduled-or-requested-backup:
     name: Encrypted production backup and isolated restore test
-    if: ${{ github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.operation == 'backup') }}
+    if: ${{ (github.event_name == 'schedule' && vars.ENABLE_AUTOMATIC_PRODUCTION_BACKUPS == 'true') || (github.event_name == 'workflow_dispatch' && inputs.operation == 'backup') }}
     runs-on: ubuntu-latest
     environment: vps
     timeout-minutes: 45
