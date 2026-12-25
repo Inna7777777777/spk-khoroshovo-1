@@ -35,7 +35,7 @@ function CaptchaField({value,onChange,onRefresh,loading}:{value:CaptchaState;onC
   <Button type="link" size="small" loading={loading} onClick={onRefresh}>Обновить задачу</Button>
  </Card>;
 }
-export default function RegistrationPanel({onLogin,onStaticContinue,onExit}:{onLogin:(s:Session)=>void;onStaticContinue:()=>void;onExit:()=>void}){
+export default function RegistrationPanel({onLogin,onExit}:{onLogin:(s:Session)=>void;onStaticContinue:()=>void;onExit:()=>void}){
  const {message}=AntApp.useApp();
  const [busy,setBusy]=useState(false);const [error,setError]=useState('');const [notice,setNotice]=useState('');const [mfaChallenge,setMfaChallenge]=useState('');
  const loginCaptcha=useCaptcha(),registerCaptcha=useCaptcha();
