@@ -173,7 +173,7 @@ jobs:
         run: |
           set -euo pipefail
           [[ "$API_REPLICAS" =~ ^[1-9][0-9]?$ ]] || { echo "API_REPLICAS must be a positive integer from 1 to 99"; exit 1; }
-          timeout --signal=TERM --kill-after=30s 17m ssh -o BatchMode=yes \
+          timeout --signal=TERM --kill-after=30s 18m ssh -o BatchMode=yes \
               -o ConnectTimeout=15 \
               -o ServerAliveInterval=20 \
               -o ServerAliveCountMax=3 \
