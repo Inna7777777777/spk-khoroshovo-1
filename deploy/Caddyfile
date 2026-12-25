@@ -18,12 +18,28 @@
 
   @health path /health /ready
   handle @health {
-    reverse_proxy api:4000
+    reverse_proxy {
+      dynamic a api 4000 {
+        refresh 5s
+        resolvers 127.0.0.11
+      }
+      lb_policy round_robin
+      fail_duration 30s
+      max_fails 2
+    }
   }
 
   @api path /api/*
   handle @api {
-    reverse_proxy api:4000
+    reverse_proxy {
+      dynamic a api 4000 {
+        refresh 5s
+        resolvers 127.0.0.11
+      }
+      lb_policy round_robin
+      fail_duration 30s
+      max_fails 2
+    }
   }
 
   handle_path /cameras/hls/* {
