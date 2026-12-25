@@ -1,5 +1,5 @@
 import type { FastifyInstance } from 'fastify';
-const CACHE_TTL_MS = 20 * 60 * 1000;
+const CACHE_TTL_MS = 15 * 60 * 1000;
 const REQUEST_TIMEOUT_MS = 8_000;
 type AvailableWeather = {
  status:'available'; location:{latitude:number;longitude:number}; fetchedAt:string;
