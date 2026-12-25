@@ -36,6 +36,8 @@ test('protected resources and unreviewed public-prefix routes remain protected',
     '/api/public/access-points',
     '/api/public/messengers',
     '/api/public/future-feature',
+    '/api/payments/mock/checkout',
+    '/api/payments/mock/complete',
   ]) {
     assert.equal(isPublicRoute('GET', path), false, path);
   }
