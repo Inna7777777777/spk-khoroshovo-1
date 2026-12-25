@@ -1,4 +1,4 @@
-import { detectPersonalData, parseBudgetRows, parseCsv } from './bulkImport';
+import { detectPersonalData, parseBudgetRows, parseCsv } from './bulkImport.ts';
 function assert(condition:boolean,message:string):void { if(!condition) throw new Error('bulkImport test failed: '+message); }
 export function runBulkImportUnitTests():void {
  const csv=parseCsv('Статья;План;Факт;Примечание\nДорога;1000;;Нет подтверждения\nКанава;500;250;Акт');
