@@ -7,7 +7,7 @@ const BUDGET_PERIOD_IDS=['2025-2026','2026-2027'] as const;
 const PERM:Record<LandingSection,string>={infrastructure:'landing:edit_infrastructure',accessPoints:'landing:edit_access_points',announcements:'landing:edit_announcements',messengerLinks:'landing:edit_messengers',membershipBudget:'landing:edit_projects',targetBudget:'landing:edit_projects',agendaProjects:'landing:edit_projects',budgetApproval:'landing:edit_budget',accountingSummary:'landing:edit_finance',financialNotes:'landing:edit_finance',revisionNotes:'landing:edit_revision',meetings:'meetings:manage',documents:'docs:write',contacts:'landing:edit_messengers',gateCameras:'landing:edit_messengers',radioSettings:'landing:edit_messengers'};
 export function canEditLandingSection(roles:RoleCode|readonly RoleCode[],section:string):boolean{
  if(!LANDING_SECTIONS.includes(section as LandingSection))return false;
- const assignedRoles=Array.isArray(roles)?roles:[roles];
+ const assignedRoles:readonly RoleCode[]=typeof roles==='string'?[roles]:roles;
  if((section==='membershipBudget'||section==='targetBudget')&&hasPermission(assignedRoles,'budget:write_actuals'))return true;
  return hasPermission(assignedRoles,PERM[section as LandingSection] as never);
 }
