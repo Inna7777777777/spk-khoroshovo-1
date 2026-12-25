@@ -76,7 +76,7 @@ export async function issueCallAccess(db: PrismaClient, actor: AuthenticatedActo
 }
 
 
-export async function issueGuestCallAccess(db: PrismaClient, input: { roomCode?: string }, ip?: string) {
+export async function issueGuestCallAccess(input: { roomCode?: string }) {
   const suppliedCode = (input.roomCode ?? '').trim().toUpperCase();
   if (suppliedCode && !/^[A-Z0-9_-]{4,32}$/.test(suppliedCode)) throw new Error('INVALID_PUBLIC_ROOM_CODE');
   const config = livekitConfig();
