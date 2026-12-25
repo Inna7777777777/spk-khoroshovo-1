@@ -229,10 +229,10 @@ jobs:
                   probe_ok=false
                   break
                 fi
-                printf '%s\\n' "$probe_output"
+                printf '%s\n' "$probe_output"
               done
               if [ "$probe_ok" = true ]; then
-                first_api_id="$(printf '%s\\n' "$api_ids" | head -n1)"
+                first_api_id="$(printf '%s\n' "$api_ids" | head -n1)"
                 ws_status="$(docker exec "$first_api_id" node -e '
           const https = require("node:https");
           const origin = new URL(process.env.APP_ORIGIN || "");
@@ -255,7 +255,7 @@ jobs:
                 echo "WEBSOCKET_EDGE_OK: Caddy load-balances API replicas and rejects anonymous upgrades"
                 echo "VPS_DEPLOY_OK"
                 echo "DEPLOYED_SHA=$(git -C "$APP_DIR" rev-parse HEAD)"
-                echo "API_REPLICA_COUNT=$(printf '%s\\n' "$api_ids" | wc -l)"
+                echo "API_REPLICA_COUNT=$(printf '%s\n' "$api_ids" | wc -l)"
                 exit 0
               fi
             fi
