@@ -67,6 +67,7 @@ export function createRealtimePushClient(options: RealtimePushClientOptions) {
   function onVisibilityChange() {
     if (document.visibilityState === 'visible') {
       clearRetry();
+      options.onEvent({ type: 'invalidate', collection: '*' });
       connect();
     } else {
       clearRetry();
