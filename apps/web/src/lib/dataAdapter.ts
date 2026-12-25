@@ -223,7 +223,7 @@ export class DataAdapter {
   }
   async submitRegistration(input:RegistrationInput):Promise<RegistrationResult>{ return this.request<RegistrationResult>('auth/register',{method:'POST',body:JSON.stringify(input)}); }
   async getMe():Promise<{userId:string;assignedRoles:string[];activeRole:string}>{ return this.request('auth/me'); }
-  async login(login:string,password:string,captcha?:CaptchaChallenge['token']|{token?:string;answer?:string;response?:string}){ return this.request('auth/login',{method:'POST',body:JSON.stringify({login,password,captcha})}); }
+  async login<T = {userId:string;assignedRoles:string[];activeRole:string}|{mfaRequired:true;challengeToken:string;expiresInSeconds:number}>(login:string,password:string,captcha?:{token?:string;answer?:string;response?:string}):Promise<T>{ return this.request<T>('auth/login',{method:'POST',body:JSON.stringify({login,password,captcha})}); }
   async logout():Promise<void>{ await this.request('auth/logout',{method:'POST',body:'{}'}); }
   async verifyRegistrationContact(requestId:string,channel:'phone'|'email',code:string):Promise<{verified:boolean;channel:string}>{ return this.request('auth/verify-contact',{method:'POST',body:JSON.stringify({requestId,channel,code})}); }
   async getEsiaStatus():Promise<{status:'configured'|'not_configured';esiaEnabled:boolean}>{ return this.request('auth/esia/status'); }
