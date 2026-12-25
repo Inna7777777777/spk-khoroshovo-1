@@ -142,6 +142,10 @@ export function createRealtimeWebSocketGateway(options: {
   const bus = new PostgresRealtimeBus({
     databaseUrl: options.databaseUrl,
     onEvent: receiveBusEvent,
+    onStateChange: connected => {
+      // Reconcile sockets after a listener reconnect; NOTIFY is intentionally not durable.
+      if (connected) deliverLocal('*');
+    },
     logger: options.app.log,
   });
   void bus.start();
