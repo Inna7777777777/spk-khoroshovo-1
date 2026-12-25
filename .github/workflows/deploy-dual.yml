@@ -209,62 +209,55 @@ jobs:
           # Probe both endpoints from inside the API container; no host curl/wget
           # and no dependency on APP_DOMAIN or the public reverse proxy.
           for attempt in $(seq 1 30); do
-            if probe_output="$(docker exec spk-khoroshovo1-api-1 node -e '
+            api_ids="$(docker compose -p spk-khoroshovo1 --env-file "$ENV_FILE" -f "$COMPOSE_FILE" ps -q api)"
+            if [ -n "$api_ids" ]; then
+              probe_ok=true
+              for api_id in $api_ids; do
+                if ! probe_output="$(docker exec "$api_id" node -e '
           (async () => {
             for (const path of ["/api/health", "/ready", "/api/ready"]) {
               const response = await fetch("http://127.0.0.1:4000" + path, {
                 signal: AbortSignal.timeout(8000)
               });
-              if (response.status !== 200) {
-                throw new Error(path + " returned HTTP " + response.status);
-              }
+              if (response.status !== 200) throw new Error(path + " returned HTTP " + response.status);
               const payload = await response.json();
-              if (payload.realtime !== "connected") {
-                throw new Error(path + " reports realtime bus " + payload.realtime);
-              }
-              console.log(path + ": HTTP 200; database and realtime bus connected");
+              if (payload.realtime !== "connected") throw new Error(path + " realtime bus " + payload.realtime);
             }
-          })().catch((error) => {
-            console.error(error.message);
-            process.exit(1);
-          });
+            console.log("API replica healthy; database and realtime bus connected");
+          })().catch(error => { console.error(error.message); process.exit(1); });
           ' 2>&1)"; then
-              printf '%s\n' "$probe_output"
-              ws_status="$(docker exec spk-khoroshovo1-api-1 node -e '
+                  probe_ok=false
+                  break
+                fi
+                printf '%s\\n' "$probe_output"
+              done
+              if [ "$probe_ok" = true ]; then
+                first_api_id="$(printf '%s\\n' "$api_ids" | head -n1)"
+                ws_status="$(docker exec "$first_api_id" node -e '
           const https = require("node:https");
           const origin = new URL(process.env.APP_ORIGIN || "");
           const request = https.request({
-            hostname: "caddy",
-            port: 443,
-            path: "/api/realtime",
-            method: "GET",
-            servername: origin.hostname,
-            rejectUnauthorized: false,
-            timeout: 8000,
+            hostname: "caddy", port: 443, path: "/api/realtime", method: "GET",
+            servername: origin.hostname, rejectUnauthorized: false, timeout: 8000,
             headers: {
-              Host: origin.host,
-              Origin: origin.origin,
-              Upgrade: "websocket",
-              Connection: "Upgrade",
-              "Sec-WebSocket-Version": "13",
-              "Sec-WebSocket-Key": "MDEyMzQ1Njc4OWFiY2RlZg=="
+              Host: origin.host, Origin: origin.origin, Upgrade: "websocket", Connection: "Upgrade",
+              "Sec-WebSocket-Version": "13", "Sec-WebSocket-Key": "MDEyMzQ1Njc4OWFiY2RlZg=="
             }
           }, response => {
             response.resume();
-            response.on("end", () => {
-              console.log(response.statusCode);
-              process.exit(response.statusCode === 401 ? 0 : 1);
-            });
+            response.on("end", () => { console.log(response.statusCode); process.exit(response.statusCode === 401 ? 0 : 1); });
           });
           request.on("timeout", () => request.destroy(new Error("WebSocket edge probe timed out")));
           request.on("error", error => { console.error(error.message); process.exit(1); });
           request.end();
           ' 2>&1)"
-              test "$ws_status" = "401" || { echo "WebSocket edge handshake expected anonymous HTTP 401, got $ws_status"; exit 1; }
-              echo "WEBSOCKET_EDGE_OK: Caddy route reaches authenticated API gateway (anonymous rejected)"
-              echo "VPS_DEPLOY_OK"
-              echo "DEPLOYED_SHA=$(git -C "$APP_DIR" rev-parse HEAD)"
-              exit 0
+                test "$ws_status" = "401" || { echo "WebSocket edge handshake expected anonymous HTTP 401, got $ws_status"; exit 1; }
+                echo "WEBSOCKET_EDGE_OK: Caddy load-balances API replicas and rejects anonymous upgrades"
+                echo "VPS_DEPLOY_OK"
+                echo "DEPLOYED_SHA=$(git -C "$APP_DIR" rev-parse HEAD)"
+                echo "API_REPLICA_COUNT=$(printf '%s\\n' "$api_ids" | wc -l)"
+                exit 0
+              fi
             fi
             sleep 10
           done
