@@ -9,9 +9,9 @@ test('private conversation events are scoped to the conversation id', () => {
 });
 
 test('portal mutation routes map to stable client collection keys', () => {
-  assert.equal(realtimeCollectionForMutation('POST', '/api/forum/topics'), 'forum');
-  assert.equal(realtimeCollectionForMutation('POST', '/api/chat/general/messages'), 'public-chat');
-  assert.equal(realtimeCollectionForMutation('PATCH', '/api/documents/123'), 'documents');
-  assert.equal(realtimeCollectionForMutation('POST', '/api/payments/receipts'), 'payments');
-  assert.equal(realtimeCollectionForMutation('PATCH', '/api/unknown'), 'portal');
+  assert.equal(realtimeCollectionForMutation('POST', '/api/forum/topics'), 'public-community-forum-v1');
+  assert.equal(realtimeCollectionForMutation('POST', '/api/chat/general/messages'), 'public-community-chat-v1');
+  assert.equal(realtimeCollectionForMutation('PATCH', '/api/documents/123'), 'attachments');
+  assert.equal(realtimeCollectionForMutation('POST', '/api/payments/receipts'), '*');
+  assert.equal(realtimeCollectionForMutation('PATCH', '/api/unknown'), '*');
 });
