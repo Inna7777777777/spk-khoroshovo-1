@@ -507,8 +507,8 @@ jobs:
           const origin = process.env.VPS_PUBLIC_ORIGIN.replace(/\/$/, '');
           const health = await fetch(origin + '/api/health', { signal: AbortSignal.timeout(15000) });
           const healthData = await health.json();
-          if (healthData.database !== 'connected') {
-            throw new Error('/api/health did not report database=connected');
+          if (healthData.database !== 'connected' || healthData.realtime !== 'connected') {
+            throw new Error('/api/health did not report database and realtime bus connected');
           }
 
           const response = await fetch(origin + '/api/public/landing', { signal: AbortSignal.timeout(20000) });
@@ -520,8 +520,18 @@ jobs:
           if (!landing.content || typeof landing.content !== 'object') {
             throw new Error('Public landing content is missing');
           }
-          console.log('PUBLIC_API_OK database=connected plots=283/267/16');
+          console.log('PUBLIC_API_OK database=connected realtime=connected plots=283/267/16');
           NODE
+
+          websocket_code="$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' --max-time 10 --http1.1 \
+            "$origin/api/realtime" \
+            -H "Origin: $origin" \
+            -H 'Upgrade: websocket' \
+            -H 'Connection: Upgrade' \
+            -H 'Sec-WebSocket-Version: 13' \
+            -H 'Sec-WebSocket-Key: MDEyMzQ1Njc4OWFiY2RlZg==')"
+          test "$websocket_code" = "401" || { echo "Public WebSocket edge expected anonymous HTTP 401, got $websocket_code"; exit 1; }
+          echo "WEBSOCKET_PUBLIC_EDGE_OK anonymous clients rejected by authenticated WebSocket endpoint"
 
           for path in \
             /images/logo-khoroshovo-1.png \
