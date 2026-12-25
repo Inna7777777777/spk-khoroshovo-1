@@ -18,6 +18,8 @@ services:
     networks: [internal]
 
   api:
+    deploy:
+      replicas: ${API_REPLICAS:-1}
     build:
       context: ..
       dockerfile: deploy/api.Dockerfile
