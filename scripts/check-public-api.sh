@@ -68,4 +68,6 @@ for path in \
   expect_protected "$path"
 done
 
+expect_protected_post /api/public/guest-chat/messages
+
 echo "PUBLIC_API_ACCEPTANCE_OK"
