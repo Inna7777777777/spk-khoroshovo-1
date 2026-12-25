@@ -4,6 +4,13 @@ export class ApiError extends Error {
   constructor(public readonly status: number, message: string) { super(message); }
 }
 
+export const MEMBER_ACCESS_MESSAGE = 'Доступ к чату участников и звонкам открывается после подтверждения вашего участка правлением СПК. Вы можете написать в открытый гостевой чат или отправить обращение';
+
+export function getApiErrorMessage(error: unknown, fallback = 'Не удалось выполнить запрос'): string {
+  const code = error instanceof Error ? error.message : '';
+  return code === 'ACCESS_DENIED' ? MEMBER_ACCESS_MESSAGE : code || fallback;
+}
+
 const idempotentMutationPaths = [
   /^role-appointments\/mine$/,
   /^admin\/role-appointments$/,
