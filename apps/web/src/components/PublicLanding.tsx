@@ -628,7 +628,8 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
             <div><strong>{item.title}</strong><p>{item.detail}</p></div>
             <span className="public-evidence-label">По опубликованным материалам: {item.stateLabel}</span>
           </div>)}
-          <p className="public-source-note">Статусы и пояснения приведены по имеющимся документам и обращениям. Это не онлайн-мониторинг оборудования.</p>\n          <p className="public-source-note">Онлайн-видео с ворот доступно авторизованным пользователям в личном кабинете.</p>
+          <p className="public-source-note">Статусы и пояснения приведены по имеющимся документам и обращениям. Это не онлайн-мониторинг оборудования.</p>
+          <p className="public-source-note">Онлайн-видео с ворот доступно авторизованным пользователям в личном кабинете.</p>
         </Card>
                   <Card className="public-info-card public-announcements-card" title={<><CalendarOutlined /> Объявления</>}>
             {announcements.length ? announcements.map((item, index) => item.kind === 'payment-details' ? <article className="public-announcement public-announcement-payment" key={item.id ?? index}>
