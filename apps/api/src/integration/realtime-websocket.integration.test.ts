@@ -11,6 +11,9 @@ process.env.STORAGE_DRIVER = 'db';
 const { app, prisma } = await import('../index.js');
 let port = 0;
 let cookie = '';
+let secondCookie = '';
+let outsiderCookie = '';
+let secondUserId = '';
 
 async function handshake(sessionCookie?: string, origin = 'https://spk-ci.example.invalid') {
   const socket = connect({ host: '127.0.0.1', port });
@@ -49,8 +52,25 @@ async function handshake(sessionCookie?: string, origin = 'https://spk-ci.exampl
   return { socket, ...response };
 }
 
+function assertNoEvent(socket: Socket, expected: string, waitMs = 400) {
+  return new Promise<boolean>(resolve => {
+    const onData = (chunk: Buffer) => {
+      if (chunk.toString('utf8').includes(expected)) {
+        clearTimeout(timeout);
+        socket.off('data', onData);
+        resolve(false);
+      }
+    };
+    const timeout = setTimeout(() => {
+      socket.off('data', onData);
+      resolve(true);
+    }, waitMs);
+    socket.on('data', onData);
+  });
+}
+
 function waitForEvent(socket: Socket, expected: string) {
-  return new Promise<void>((resolve, reject) => {
+  return new Promise<string>((resolve, reject) => {
     let received = Buffer.alloc(0);
     const timeout = setTimeout(() => {
       socket.off('data', onData);
@@ -61,7 +81,7 @@ function waitForEvent(socket: Socket, expected: string) {
       if (received.toString('utf8').includes(expected)) {
         clearTimeout(timeout);
         socket.off('data', onData);
-        resolve();
+        resolve(received.toString('utf8'));
       }
     };
     socket.on('data', onData);
@@ -78,12 +98,9 @@ before(async () => {
     create: { slug: 'general', title: 'CI General', allowedRoles: ['GARDENER_MEMBER'] },
     update: { allowedRoles: ['GARDENER_MEMBER'] },
   });
-  await prisma.user.create({
+  const createMember = (email: string, phone: string, fullName: string) => prisma.user.create({
     data: {
-      email: 'ci-realtime-member@integration.invalid',
-      phone: '+79990007771',
-      fullName: 'CI Realtime Member',
-      passwordHash,
+      email, phone, fullName, passwordHash,
       consentAcceptedAt: new Date(),
       consentPolicyVersion: 'ci-v1',
       consentSource: 'ci',
@@ -91,19 +108,28 @@ before(async () => {
       roles: { create: { role: 'GARDENER_MEMBER' } },
       memberships: { create: { status: 'ACTIVE', joinedAt: new Date(), entryObligationsCleared: true } },
     },
+    select: { id: true },
   });
+  await createMember('ci-realtime-member@integration.invalid', '+79990007771', 'CI Realtime Member');
+  const second = await createMember('ci-realtime-second@integration.invalid', '+79990007772', 'CI Realtime Second');
+  await createMember('ci-realtime-outsider@integration.invalid', '+79990007773', 'CI Realtime Outsider');
+  secondUserId = second.id;
   const address = await app.listen({ port: 0, host: '127.0.0.1' });
   port = Number(new URL(address).port);
-  const login = await app.inject({
-    method: 'POST',
-    url: '/api/auth/login',
-    headers: { 'x-forwarded-for': '198.51.100.77' },
-    payload: { login: 'ci-realtime-member@integration.invalid', password },
-  });
-  assert.equal(login.statusCode, 200, login.body);
-  const setCookie = login.headers['set-cookie'];
-  assert.ok(setCookie, 'login must issue the HttpOnly API session cookie');
-  cookie = String(setCookie).split(';', 1)[0]!;
+  const loginAs = async (email: string, ip: string) => {
+    const response = await app.inject({
+      method: 'POST', url: '/api/auth/login',
+      headers: { 'x-forwarded-for': ip },
+      payload: { login: email, password },
+    });
+    assert.equal(response.statusCode, 200, response.body);
+    const setCookie = response.headers['set-cookie'];
+    assert.ok(setCookie, 'login must issue the HttpOnly API session cookie');
+    return String(setCookie).split(';', 1)[0]!;
+  };
+  cookie = await loginAs('ci-realtime-member@integration.invalid', '198.51.100.77');
+  secondCookie = await loginAs('ci-realtime-second@integration.invalid', '198.51.100.80');
+  outsiderCookie = await loginAs('ci-realtime-outsider@integration.invalid', '198.51.100.81');
 });
 
 after(async () => {
@@ -137,6 +163,42 @@ test('successful forum mutations are pushed as invalidation events without priva
   assert.equal(response.statusCode, 200, response.body);
   await event;
   authenticated.socket.destroy();
+});
+
+test('private-chat invalidations reach participants only and never carry message text', async () => {
+  const created = await app.inject({
+    method: 'POST',
+    url: '/api/private-chats',
+    headers: { cookie, 'x-forwarded-for': '198.51.100.82' },
+    payload: { userIds: [secondUserId] },
+  });
+  assert.equal(created.statusCode, 200, created.body);
+  const conversationId = created.json().id as string;
+  const [owner, participant, outsider] = await Promise.all([
+    handshake(cookie), handshake(secondCookie), handshake(outsiderCookie),
+  ]);
+  assert.match(owner.header, /^HTTP\/1\.1 101/);
+  assert.match(participant.header, /^HTTP\/1\.1 101/);
+  assert.match(outsider.header, /^HTTP\/1\.1 101/);
+  const expected = `"collection":"private-chat:${conversationId}"`;
+  const ownerEvent = waitForEvent(owner.socket, expected);
+  const participantEvent = waitForEvent(participant.socket, expected);
+  const outsiderEvent = assertNoEvent(outsider.socket, expected);
+  const privateText = 'private realtime message body must stay on REST';
+  const sent = await app.inject({
+    method: 'POST',
+    url: `/api/private-chats/${conversationId}/messages`,
+    headers: { cookie, 'x-forwarded-for': '198.51.100.83' },
+    payload: { body: privateText },
+  });
+  assert.equal(sent.statusCode, 200, sent.body);
+  const [ownerFrame, participantFrame, outsiderReceived] = await Promise.all([ownerEvent, participantEvent, outsiderEvent]);
+  assert.equal(ownerFrame.includes(privateText), false);
+  assert.equal(participantFrame.includes(privateText), false);
+  assert.equal(outsiderReceived, true, 'non-participants must not receive private-chat invalidations');
+  owner.socket.destroy();
+  participant.socket.destroy();
+  outsider.socket.destroy();
 });
 
 test('logout immediately closes the authenticated WebSocket and revoked cookies cannot reconnect', async () => {
