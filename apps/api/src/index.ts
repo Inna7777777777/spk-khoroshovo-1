@@ -290,6 +290,7 @@ app.addHook('onResponse', async (request, reply) => {
       if (Array.isArray(userIds)) for (const userId of userIds) if (typeof userId === 'string') recipients.add(userId);
     }
     realtimeGateway.publish(collection, recipients);
+    if (collection.startsWith('private-chat:')) realtimeGateway.publish('private-chat-list', recipients);
     return;
   }
   realtimeGateway.publish(collection);
