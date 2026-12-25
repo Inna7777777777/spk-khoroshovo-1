@@ -4,7 +4,7 @@ import type { PrismaClient } from '@spk/db';
 import { authenticateSession } from '../middleware/session.js';
 
 type SocketLike = import('node:net').Socket;
-type Connection = { socket: SocketLike; userId: string; cookie: string; buffer: Buffer; closed: boolean };
+type Connection = { socket: SocketLike; userId: string; cookie: string; buffer: Buffer; closed: boolean; lastPongAt: number };
 const MAX_FRAME_BYTES = 8 * 1024;
 const SESSION_RECHECK_MS = 60_000;
 const HEARTBEAT_MS = 25_000;
@@ -77,7 +77,8 @@ function consumeFrames(connection: Connection, chunk: Buffer) {
     for (let i = 0; i < payload.length; i++) payload[i] = payload[i]! ^ mask[i % 4]!;
     if (opcode === 0x8) return closeConnection(connection);
     if (opcode === 0x9) writeFrame(connection.socket, 0xA, payload);
-    else if (opcode !== 0xA && opcode !== 0x1) return closeConnection(connection, 1003, 'unsupported frame');
+    else if (opcode === 0xA) connection.lastPongAt = Date.now();
+    else if (opcode !== 0x1) return closeConnection(connection, 1003, 'unsupported frame');
   }
 }
 
@@ -136,7 +137,7 @@ export function createRealtimeWebSocketGateway(options: {
         `Sec-WebSocket-Accept: ${accept}`,
         '\r\n',
       ].join('\r\n'));
-      const connection: Connection = { socket, userId: actor.userId, cookie, buffer: Buffer.alloc(0), closed: false };
+      const connection: Connection = { socket, userId: actor.userId, cookie, buffer: Buffer.alloc(0), closed: false, lastPongAt: Date.now() };
       connections.add(connection);
       socket.setNoDelay(true);
       socket.on('data', chunk => consumeFrames(connection, chunk));
@@ -146,6 +147,11 @@ export function createRealtimeWebSocketGateway(options: {
       let checkingSession = false;
       const heartbeat = setInterval(async () => {
         if (connection.closed || socket.destroyed) return cleanup(connection);
+        if (Date.now() - connection.lastPongAt > HEARTBEAT_MS * 2) {
+          closeConnection(connection, 1001, 'heartbeat timeout');
+          cleanup(connection);
+          return;
+        }
         writeFrame(socket, 0x9);
         if (checkingSession || Date.now() - lastSessionCheck < SESSION_RECHECK_MS) return;
         checkingSession = true;
