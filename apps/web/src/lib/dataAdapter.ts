@@ -34,6 +34,10 @@ export type PrivateChatContact = { id:string; fullName:string };
 export type PrivateChatMember = { id:string; fullName:string; role:string };
 export type PrivateChatConversation = { id:string; title:string|null; displayTitle:string; currentUserId:string; myRole:string; isGroup:boolean; updatedAt:string; members:PrivateChatMember[]; lastMessage:{id:string;body:string;createdAt:string;senderId:string;senderName:string}|null; unreadCount:number };
 export type PrivateChatMessage = { id:string; body:string; createdAt:string; editedAt:string|null; deleted:boolean; editable:boolean; mine:boolean; sender:{id:string;fullName:string}; replyTo:{id:string;body:string;senderName:string}|null; attachments:Array<{id:string;fileName:string;mimeType:string;sizeBytes:number;sha256:string;createdAt:string}>; reactions:Record<string,{count:number;mine:boolean}>; readByCount:number; recipientCount:number };
+export type GuestChatMessage = {id:string;body:string;createdAt:string};
+export type ChannelChatMessage = {id:string;body:string;createdAt:string;mine:boolean;author:{id:string;fullName:string};replyToId?:string|null};
+export type ForumTopicRecord = {id:string;body:string;category:ForumCategory;createdAt:string;canEdit:boolean;pinned:boolean;lastActivityAt:string;author:{displayName:string;role:string};repliesCount:number;replies:Array<{id:string;topicId:string;body:string;createdAt:string;author:{displayName:string;role:string}}>;likesCount:number;likedByMe:boolean};
+export type CallAccess = {serverUrl:string;token:string;roomName:string;kind:'CHAT'|'MEETING';host:boolean};
 
 function bytesToBase64(bytes:Uint8Array):string { let binary=''; for(let i=0;i<bytes.length;i+=0x8000) binary+=String.fromCharCode(...bytes.subarray(i,i+0x8000)); return btoa(binary); }
 function base64ToBlob(value:string,mimeType:string):Blob { const binary=atob(value);const bytes=new Uint8Array(binary.length);for(let i=0;i<binary.length;i++)bytes[i]=binary.charCodeAt(i);return new Blob([bytes],{type:mimeType}); }
@@ -200,7 +204,7 @@ export class DataAdapter {
   get isStatic() { return this.mode === 'static'; }
   async request<T>(path: string, init: RequestInit = {}): Promise<T> {
     const relative = path.startsWith('/api/') ? path.slice(5) : path.replace(/^\//, '');
-    const apiOnlyPath = relative.startsWith('auth/') || relative.startsWith('public/landing') || relative.startsWith('weather') || relative.startsWith('appeals') || relative === 'meetings' || relative.startsWith('calendar/events') || relative.startsWith('documents') || /^meetings\/[^/]+\/agenda\/[^/]+\/ballots(?:\?|$)/.test(relative);
+    const apiOnlyPath = relative.startsWith('auth/') || relative.startsWith('public/landing') || relative.startsWith('public/guest-chat/messages') || relative.startsWith('weather') || relative.startsWith('appeals') || relative.startsWith('chat/') || relative.startsWith('forum/topics') || relative === 'calls/access' || relative === 'meetings' || relative.startsWith('calendar/events') || relative.startsWith('documents') || /^meetings\/[^/]+\/agenda\/[^/]+\/ballots(?:\?|$)/.test(relative);
     if (this.isStatic && !apiOnlyPath) throw new Error('API_OPERATION_UNAVAILABLE_IN_STATIC_MODE');
     const headers = new Headers(init.headers);
     if (init.body && !(init.body instanceof FormData) && !headers.has('Content-Type')) headers.set('Content-Type','application/json');
@@ -341,7 +345,7 @@ export class DataAdapter {
 
   subscribe(collection: string, listener: () => void, pollMs = 60_000): () => void {
     ensureDataChannel();
-    const apiBackedCollection = collection === 'appeals' || collection === 'meetings' || collection === 'calendar-events';
+    const apiBackedCollection = collection === 'appeals' || collection === 'meetings' || collection === 'calendar-events' || collection === 'forum-topics' || collection === 'guest-chat' || collection.startsWith('chat:');
     const unsubscribeLive = liveSync.subscribe(collection, listener, this.isStatic && !apiBackedCollection ? 0 : pollMs);
     const onStorage = (event: StorageEvent) => {
       if (event.key !== CROSS_TAB_CHANGE_KEY || !event.newValue) return;
@@ -431,29 +435,16 @@ export class DataAdapter {
     if(this.isStatic) throw new Error('PRIVATE_CHAT_REQUIRES_API_MODE');
     return this.request('private-chats/'+encodeURIComponent(conversationId)+'/members/'+encodeURIComponent(userId),{method:'DELETE'});
   }
-  async listForumTopics<T>(): Promise<T[]> {
-    if (this.isStatic) return (await readOverlay<T[]>('public-community-forum-v1')) ?? [];
-    return this.request<T[]>('forum/topics?take=100');
-  }
-  async createForumReply(topicId: string, body: string): Promise<unknown> {
-    if (!this.isStatic) return this.request(`forum/topics/${encodeURIComponent(topicId)}/replies`, { method: 'POST', body: JSON.stringify({ body }) });
-    const key = 'public-community-forum-local-v1';
-    const state = (await readOverlay<LocalForumState>(key)) ?? { categories: {}, replies: [], helpful: {} };
-    const reply: LocalForumReply = { id: globalThis.crypto?.randomUUID?.() ?? `local-${Date.now()}`, topicId, body, createdAt: new Date().toISOString() };
-    await writeOverlay(key, { ...state, replies: [...state.replies, reply] });
-    notifyDataChanged(key);
-    return reply;
-  }
-  async toggleForumTopicLike(topicId: string): Promise<{ likesCount: number; likedByMe: boolean }> {
-    if (!this.isStatic) return this.request(`forum/topics/${encodeURIComponent(topicId)}/like`, { method: 'POST', body: '{}' });
-    const key = 'public-community-forum-local-v1';
-    const state = (await readOverlay<LocalForumState>(key)) ?? { categories: {}, replies: [], helpful: {} };
-    const wasLiked = !!state.helpful[topicId + ':local'];
-    const helpful = { ...state.helpful, [topicId + ':local']: !wasLiked };
-    await writeOverlay(key, { ...state, helpful });
-    notifyDataChanged(key);
-    return { likesCount: wasLiked ? 0 : 1, likedByMe: !wasLiked };
-  }
+  async listGuestChatMessages(take=40):Promise<GuestChatMessage[]>{return this.request(`public/guest-chat/messages?take=${Math.min(Math.max(Math.trunc(take),1),80)}`);}
+  async sendGuestChatMessage(body:string,captcha:{token?:string;answer?:string;response?:string}):Promise<{id:string;createdAt:string;status:'PENDING';message:string}>{const result=await this.request<{id:string;createdAt:string;status:'PENDING';message:string}>('public/guest-chat/messages',{method:'POST',body:JSON.stringify({body,captcha})});notifyDataChanged('guest-chat');return result;}
+  async listChannelMessages(channelSlug='general',take=50):Promise<ChannelChatMessage[]>{return this.request(`chat/${encodeURIComponent(channelSlug)}/messages?take=${Math.min(Math.max(Math.trunc(take),1),100)}`);}
+  async sendChannelMessage(channelSlug:string,body:string,replyToId?:string|null):Promise<ChannelChatMessage>{const result=await this.request<ChannelChatMessage>(`chat/${encodeURIComponent(channelSlug)}/messages`,{method:'POST',body:JSON.stringify({body,replyToId})});notifyDataChanged('chat:'+channelSlug);return result;}
+  async listForumTopics<T=ForumTopicRecord>():Promise<T[]>{return this.request<T[]>('forum/topics?take=100');}
+  async createForumTopic(body:string,category:ForumCategory):Promise<ForumTopicRecord>{const result=await this.request<ForumTopicRecord>('forum/topics',{method:'POST',body:JSON.stringify({body,category})});notifyDataChanged('forum-topics');return result;}
+  async updateForumTopic(topicId:string,body:string):Promise<unknown>{const result=await this.request(`forum/topics/${encodeURIComponent(topicId)}`,{method:'PATCH',body:JSON.stringify({body})});notifyDataChanged('forum-topics');return result;}
+  async createForumReply(topicId:string,body:string):Promise<unknown>{const result=await this.request(`forum/topics/${encodeURIComponent(topicId)}/replies`,{method:'POST',body:JSON.stringify({body})});notifyDataChanged('forum-topics');return result;}
+  async toggleForumTopicLike(topicId:string):Promise<{likesCount:number;likedByMe:boolean}>{const result=await this.request<{likesCount:number;likedByMe:boolean}>(`forum/topics/${encodeURIComponent(topicId)}/like`,{method:'POST',body:'{}'});notifyDataChanged('forum-topics');return result;}
+  async requestCallAccess(input:{kind:'CHAT'|'MEETING';channelSlug?:string;conversationId?:string;meetingId?:string}):Promise<CallAccess|{status:'not_configured';message:string}>{return this.request('calls/access',{method:'POST',body:JSON.stringify(input)});}
   async readSnapshot<T>(key: string): Promise<T | undefined> { return readOverlay<T>(key); }
   async exportLocal(): Promise<Blob> {
     const entries: Record<string, unknown> = {};
