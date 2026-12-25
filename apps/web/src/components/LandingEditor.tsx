@@ -47,9 +47,12 @@ const newId = (prefix: string) => `${prefix}-${globalThis.crypto?.randomUUID?.()
 type LandingResponse = { content: Record<string, unknown> };
 type SavedResponse = { section: string; content: unknown; updatedAt: string };
 
-export default function LandingEditor({ role }: { role: RoleCode }) {
-  const editable = useMemo(() => role === 'ADMIN' ? Object.keys(labels) : Object.keys(labels).filter((key) => hasPermission([role], perms[key] as never)), [role]);
-  const canEditActuals = role === 'ADMIN' || role === 'ACCOUNTANT';
+export default function LandingEditor({ roles }: { roles: RoleCode[] }) {
+  const editable = useMemo(() => Object.keys(labels).filter((key) =>
+    hasPermission(roles, perms[key] as never) ||
+    ((key === 'membershipBudget' || key === 'targetBudget') && hasPermission(roles, 'budget:write_actuals'))
+  ), [roles]);
+  const canEditActuals = hasPermission(roles, 'budget:write_actuals');
   const [form] = Form.useForm<Record<string, any>>();
   const [content, setContent] = useState<Record<string, unknown>>({});
   const [section, setSection] = useState('');
@@ -141,7 +144,7 @@ export default function LandingEditor({ role }: { role: RoleCode }) {
   }
 
   if (loading) return <Spin size="large" />;
-  if (!editable.length) return <Alert type="info" showIcon message="У активной роли нет прав редактировать публичную главную." />;
+  if (!editable.length) return <Alert type="info" showIcon message="У назначенных ролей нет прав редактировать публичную главную." />;
 
   const itemList = (fields: Array<{ name: number; key: number }>, add: (defaultValue?: Record<string, unknown>) => void, remove: (index: number) => void, kind: 'infrastructure' | 'accessPoints' | 'announcements' | 'messengerLinks' | 'agendaProjects' | 'revisionNotes' | 'contacts') => {
     const fixed = kind === 'accessPoints';
@@ -193,8 +196,8 @@ export default function LandingEditor({ role }: { role: RoleCode }) {
   return <Space direction="vertical" size="large" style={{ width: '100%' }}>
     <div>
       <Title level={2}>Публичная главная СПК</Title>
-      <Text type="secondary">Редактируйте доступные активной роли разделы. Каждое сохранение фиксируется в неизменяемом журнале аудита.</Text>
-      <div style={{ marginTop: 8 }}><Tag color="cyan">{role}</Tag><Tag>{editable.length} доступных разделов</Tag></div>
+      <Text type="secondary">Редактируйте разделы, доступные по назначенным ролям. Каждое сохранение фиксируется в неизменяемом журнале аудита.</Text>
+      <div style={{ marginTop: 8 }}><Tag color="cyan">{roles.join(' · ')}</Tag><Tag>{editable.length} доступных разделов</Tag></div>
     </div>
     {error && <Alert type="error" showIcon message="Не удалось сохранить раздел" description={error} />}
     <Card title="Редактирование раздела">
