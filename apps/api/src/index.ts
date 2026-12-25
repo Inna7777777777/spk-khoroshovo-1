@@ -11,6 +11,7 @@ import { ROLE_CODES, hasPermission, type RoleCode } from '@spk/permissions';
 import type { ChargeCategoryContract } from '@spk/contracts';
 import { authenticateSession, clearSessionCookie, issueSessionToken, refreshSessionCookie, revokeCurrentSession, setSessionCookie, tryAuthenticateSession, validateLoginPassword } from './middleware/session.js';
 import { isExpectedSessionRejection } from './middleware/session-errors.js';
+import { isPublicRoute } from './middleware/public-routes.js';
 import { BoundedRateLimiter } from './middleware/request-rate-limit.js';
 import { canReadAllPlots, isPlatformAdmin, permissionsForRoles, requirePermission } from './services/authorization.js';
 import { generatePeriodCharges, accrueVerifiedElectricity, accrueChargePenalty, listCharges } from './services/billing.js';
@@ -236,10 +237,9 @@ app.addHook('onRequest', async (request, reply) => {
   }
 });
 
-const publicPaths = new Set(['/api/public/landing','/api/weather','/api/forum/topics','/api/public/guest-chat/messages','/api/health','/api/ready','/health', '/ready', '/api/auth/login', '/api/auth/mfa/verify', '/api/auth/register', '/api/auth/verify-contact', '/api/auth/captcha', '/api/auth/logout', '/api/auth/esia/status', '/api/auth/esia/start', '/api/auth/esia/callback', '/api/integrations/max/webhook', '/api/webhooks/max', '/api/webhooks/whatsapp', '/api/payments/mock/checkout', '/api/payments/mock/complete', '/api/payments/provider/webhook']);
 app.addHook('preHandler', async (request, reply) => {
   const requestPath = request.url.split('?')[0] ?? '';
-  if (publicPaths.has(requestPath) && !(requestPath === '/api/forum/topics' && request.method !== 'GET')) return;
+  if (isPublicRoute(request.method, requestPath)) return;
   try {
     const authenticatedActor = await authenticateSession(prisma, request);
     request.actor = authenticatedActor;
