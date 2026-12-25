@@ -7,12 +7,12 @@ import { createRegistration, verifyRegistrationContact, listRegistrationRequests
 import { transferUnassignedPlot } from './services/plot-allocation.js';
 import { appendAuditLog } from '@spk/audit';
 import { PrismaClient, type Prisma } from '@spk/db';
-import { ROLE_CODES, ROLE_PERMISSIONS, hasPermission, type RoleCode } from '@spk/permissions';
+import { ROLE_CODES, hasPermission, type RoleCode } from '@spk/permissions';
 import type { ChargeCategoryContract } from '@spk/contracts';
 import { authenticateSession, clearSessionCookie, issueSessionToken, refreshSessionCookie, revokeCurrentSession, setSessionCookie, tryAuthenticateSession, validateLoginPassword } from './middleware/session.js';
 import { isExpectedSessionRejection } from './middleware/session-errors.js';
 import { BoundedRateLimiter } from './middleware/request-rate-limit.js';
-import { canReadAllPlots, isPlatformAdmin, requirePermission } from './services/authorization.js';
+import { canReadAllPlots, isPlatformAdmin, permissionsForRoles, requirePermission } from './services/authorization.js';
 import { generatePeriodCharges, accrueVerifiedElectricity, accrueChargePenalty, listCharges } from './services/billing.js';
 import { listCalendarEvents, createCalendarEvent } from './services/calendar.js';
 import { listChannelMessages, createChannelMessage, moderateChannelMessage } from './services/chat.js';
@@ -1095,7 +1095,7 @@ app.get('/api/auth/session', async (request) => {
 // It remains protected by the global session preHandler (not listed in publicPaths).
 app.get('/api/auth/me', async (request) => {
   const current = actor(request);
-  return { userId: current.userId, assignedRoles: current.roles, activeRole: current.activeRole, permissions: ROLE_PERMISSIONS[current.activeRole] };
+  return { userId: current.userId, assignedRoles: current.roles, activeRole: current.activeRole, permissions: permissionsForRoles(current.roles) };
 });
 
 app.post('/api/auth/active-role', async (request, reply) => {
