@@ -2429,5 +2429,5 @@ if (process.env.API_DISABLE_LISTEN !== 'true') {
     if (!realtimeReady) throw new Error('PostgreSQL realtime LISTEN/NOTIFY channel did not become ready');
     await app.listen({ port, host });
   }
-  catch (error) { app.log.error(error); await prisma.$disconnect(); process.exitCode = 1; }
+  catch (error) { app.log.error(error); await realtimeGateway.closeAll(); await prisma.$disconnect(); process.exitCode = 1; }
 }
