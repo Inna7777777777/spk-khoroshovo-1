@@ -6270,3 +6270,11 @@ html,body,#root { background:var(--spk-bg)!important; color:var(--spk-ink); }
   #root .public-topbar .public-brand strong,
   #root .public-hero-title { animation:none!important; }
 }
+
+html[data-contrast="high"] #root .public-topbar .public-brand strong,
+html[data-contrast="high"] #root .public-hero-title {
+  color:var(--spk-ink)!important;
+  background:none!important;
+  -webkit-text-fill-color:var(--spk-ink)!important;
+  animation:none!important;
+}
