@@ -194,9 +194,11 @@ app.addContentTypeParser('application/x-www-form-urlencoded', { parseAs: 'string
 app.get('/api/health', async (_request, reply) => {
   try {
     await prisma.$queryRaw`SELECT 1`;
+    const realtime = realtimeGateway.isBusConnected();
+    if (!realtime) return reply.code(503).send({ status: 'not_ready', api: 'ready', database: 'connected', realtime: 'disconnected' });
     return { status: 'ok', api: 'ready', database: 'connected', realtime: 'connected' };
   } catch {
-    return reply.code(503).send({ status: 'not_ready', api: 'ready', database: 'unavailable', realtime: 'unknown' });
+    return reply.code(503).send({ status: 'not_ready', api: 'ready', database: 'unavailable', realtime: realtimeGateway.isBusConnected() ? 'connected' : 'disconnected' });
   }
 });
 app.get('/health', async () => ({ status: 'ok' }));
