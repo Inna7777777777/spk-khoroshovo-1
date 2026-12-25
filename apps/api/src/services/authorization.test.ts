@@ -4,6 +4,12 @@ import { hasPermission } from '@spk/permissions';
 import { canReadAllPlots, isPlatformAdmin, permissionsForRoles } from './authorization.js';
 
 describe('cooperative role permission boundaries', () => {
+  it('allows the requested cooperative roles to write in the general chat', () => {
+    for (const role of ['ADMIN', 'CHAIRMAN', 'BOARD', 'ACCOUNTANT', 'AUDITOR', 'GARDENER_MEMBER'] as const) {
+      assert.equal(hasPermission([role], 'chat:write'), true, role);
+    }
+    assert.equal(hasPermission(['USER_NON_MEMBER'], 'chat:write'), false);
+  });
   it('keeps ADMIN technical: all-cabinet read and platform controls without legal or financial execution', () => {
     for (const permission of ['cabinet:admin', 'cabinet:chairman', 'cabinet:board', 'cabinet:accountant', 'cabinet:auditor',
       'users:manage', 'roles:assign', 'integrations:manage', 'audit:read', 'plots:read_all', 'membership:read_all',

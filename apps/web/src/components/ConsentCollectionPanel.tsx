@@ -11,11 +11,11 @@ type Overview = { operatorKind:OperatorKind; configured:boolean; operator:Profil
 type AdminOverview = { profiles:Profile[]; purposes:Purpose[] };
 const operatorName='СПК «Хорошово-1»';
 const emptyProfile=():Partial<Profile>=>({
- legalName:'САДОВОДЧЕСКИЙ ПОТРЕБИТЕЛЬСКИЙ КООПЕРАТИВ «ХОРОШОВО-1»',
- inn:'7720352009',ogrn:'1167746829579',address:'115408, г. Москва, м.о. Братеево, ул. Борисовские Пруды, д. 46, к. 2, кв. 295',
- contact:'spk.horoshovo-1@yandex.ru',responsible:'',
- responsibleBasis:'',
- policyVersion:'2026-12-v1',policyUrl:'/personal-data-policy.html'
+ legalName:'Садоводческий потребительский кооператив «Хорошово-1»',
+ inn:'7720352009',ogrn:'1167746829579',address:'115408, г. Москва, ул. Борисовские Пруды, д. 46, к. 2, кв. 295',
+ contact:'spk.horoshovo-1@yandex.ru',responsible:'Председатель правления Ляхова Анастасия Михайловна',
+ responsibleBasis:'Реквизиты документа о назначении ответственного необходимо подтвердить и внести перед активацией профиля',
+ policyVersion:'2026-12-v1',policyUrl:'/privacy'
 });
 const comma=(value:string)=>value.split(/[;,\\n]/).map(x=>x.trim()).filter(Boolean);
 export default function ConsentCollectionPanel({isAdmin}:{isAdmin:boolean}){

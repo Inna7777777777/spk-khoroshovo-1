@@ -56,6 +56,7 @@ export const PERMISSIONS = [
   'calendar:read',
   'calendar:write',
   'chat:use',
+  'chat:write',
   'chat:moderate',
   'calls:join',
   'calls:host',
@@ -96,6 +97,7 @@ export const ROLE_PERMISSIONS: Record<RoleCode, readonly Permission[]> = {
     'landing:edit_infrastructure',
     'landing:edit_access_points',
     'landing:edit_messengers',
+    'chat:write',
   ],
   // The chair manages current operations but does not inherit technical administration,
   // bookkeeping, fiscalization, integrations, or the cooperative's control function.
@@ -125,6 +127,7 @@ export const ROLE_PERMISSIONS: Record<RoleCode, readonly Permission[]> = {
     'landing:edit_messengers',
     'landing:edit_projects',
     'landing:edit_budget',
+    'chat:write',
   ],
   BOARD: [
     'cabinet:board',
@@ -153,6 +156,7 @@ export const ROLE_PERMISSIONS: Record<RoleCode, readonly Permission[]> = {
     'tickets:manage',
     'news:write',
     'landing:edit_budget',
+    'chat:write',
   ],
   ACCOUNTANT: [
     'cabinet:accountant',
@@ -174,6 +178,7 @@ export const ROLE_PERMISSIONS: Record<RoleCode, readonly Permission[]> = {
     'calls:join',
     'budget:write_actuals',
     'landing:edit_finance',
+    'chat:write',
   ],
   AUDITOR: [
     'cabinet:auditor',
@@ -190,6 +195,7 @@ export const ROLE_PERMISSIONS: Record<RoleCode, readonly Permission[]> = {
     'calendar:read',
     'chat:use',
     'calls:join', 'landing:edit_revision',
+    'chat:write',
   ],
   GARDENER_MEMBER: [
     'cabinet:member',
@@ -205,6 +211,7 @@ export const ROLE_PERMISSIONS: Record<RoleCode, readonly Permission[]> = {
     'chat:use',
     'calls:join',
     'tickets:create_own',
+    'chat:write',
   ],
   USER_NON_MEMBER: [
     'cabinet:non_member',

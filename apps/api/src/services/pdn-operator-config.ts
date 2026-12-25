@@ -45,15 +45,15 @@ export type ConsentOperatorProfileDefaults = {
 };
 
 const SPK_CONSENT_OPERATOR_DEFAULTS: ConsentOperatorProfileDefaults = {
-  legalName: 'САДОВОДЧЕСКИЙ ПОТРЕБИТЕЛЬСКИЙ КООПЕРАТИВ «ХОРОШОВО-1»',
+  legalName: 'Садоводческий потребительский кооператив «Хорошово-1»',
   inn: '7720352009',
   ogrn: '1167746829579',
-  address: '115408, г. Москва, м.о. Братеево, ул. Борисовские Пруды, д. 46, к. 2, кв. 295',
+  address: '115408, г. Москва, ул. Борисовские Пруды, д. 46, к. 2, кв. 295',
   contact: 'spk.horoshovo-1@yandex.ru',
-  responsible: 'Ответственный за организацию обработки персональных данных не указан; требуется назначение оператором',
-  responsibleBasis: 'Документ о назначении ответственного требует подтверждения оператором',
+  responsible: 'Председатель правления Ляхова Анастасия Михайловна',
+  responsibleBasis: 'Реквизиты документа о назначении ответственного требуют документального подтверждения оператором',
   policyVersion: '2026-12-v1',
-  policyUrl: '/personal-data-policy.html',
+  policyUrl: '/privacy',
 };
 
 /** Public registry details have safe fallbacks; personal appointments remain explicit. */

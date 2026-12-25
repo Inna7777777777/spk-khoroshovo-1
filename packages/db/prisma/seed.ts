@@ -75,6 +75,28 @@ async function seedChatChannels(): Promise<void> {
   }
 }
 
+async function seedConsentOperatorProfile(): Promise<void> {
+  // КПП is not yet represented in ConsentOperatorProfile; adding it requires a reviewed DB migration.
+  await prisma.consentOperatorProfile.upsert({
+    where: { operatorKind: 'SPK' },
+    create: {
+      operatorKind: 'SPK',
+      legalName: 'Садоводческий потребительский кооператив «Хорошово-1»',
+      inn: '7720352009',
+      ogrn: '1167746829579',
+      address: '115408, г. Москва, ул. Борисовские Пруды, д. 46, к. 2, кв. 295',
+      contact: 'spk.horoshovo-1@yandex.ru',
+      responsible: 'Председатель правления Ляхова Анастасия Михайловна',
+      responsibleBasis: 'Реквизиты документа о назначении ответственного требуют документального подтверждения оператором',
+      policyVersion: '2026-12-v1',
+      policyUrl: '/privacy',
+      status: 'DRAFT',
+    },
+    // Preserve an already configured production profile; seeding must never overwrite operator edits.
+    update: {},
+  });
+}
+
 async function seedFirstAdmin(): Promise<void> {
   const phone = process.env.SEED_ADMIN_PHONE?.trim();
   const password = process.env.SEED_ADMIN_PASSWORD;
@@ -151,6 +173,7 @@ async function main(): Promise<void> {
   await seedTariffs();
   await seedPlots();
   await seedChatChannels();
+  await seedConsentOperatorProfile();
   await seedPublicLanding();
   await seedFirstAdmin();
   console.info('SPK initial database seed completed.');
