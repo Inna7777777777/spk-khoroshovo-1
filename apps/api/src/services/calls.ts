@@ -34,6 +34,7 @@ async function ensureRoom(db: PrismaClient, roomName: string, ip?: string, actor
 }
 export async function issueCallAccess(db: PrismaClient, actor: AuthenticatedActor, input: CallRequest, ip?: string): Promise<CallAccess> {
   requirePermission(actor, 'calls:join');
+  if (input.kind === 'MEETING') requirePermission(actor, 'meetings:read');
   const config = livekitConfig();
   let roomName: string;
   let host = false;
@@ -55,7 +56,6 @@ export async function issueCallAccess(db: PrismaClient, actor: AuthenticatedActo
       roomName = roomNameSafe('spk-chat-' + channel.slug);
     }
   } else if (input.kind === 'MEETING') {
-    requirePermission(actor, 'meetings:read');
     if (!input.meetingId) throw new Error('MEETING_ID_REQUIRED');
     const meeting = await db.meeting.findUnique({ where: { id: input.meetingId }, select: { id: true, livekitRoom: true } });
     if (!meeting) throw new Error('MEETING_NOT_FOUND');
