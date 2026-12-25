@@ -222,7 +222,8 @@ export class DataAdapter {
     return {...response,provider:response.captchaProvider??response.provider??'hmac',siteKey:response.siteKey};
   }
   async submitRegistration(input:RegistrationInput):Promise<RegistrationResult>{ return this.request<RegistrationResult>('auth/register',{method:'POST',body:JSON.stringify(input)}); }
-  async getMe():Promise<{userId:string;assignedRoles:string[];activeRole:string}>{ return this.request('auth/me'); }
+  async getMe():Promise<{userId:string;assignedRoles:string[];activeRole:string;permissions:string[]}>{ return this.request('auth/me'); }
+  async setActiveRole(activeRole:string):Promise<void>{ await this.request('auth/active-role',{method:'POST',body:JSON.stringify({activeRole})}); }
   async login<T = {userId:string;assignedRoles:string[];activeRole:string}|{mfaRequired:true;challengeToken:string;expiresInSeconds:number}>(login:string,password:string,captcha?:{token?:string;answer?:string;response?:string}):Promise<T>{ return this.request<T>('auth/login',{method:'POST',body:JSON.stringify({login,password,captcha})}); }
   async logout():Promise<void>{ await this.request('auth/logout',{method:'POST',body:'{}'}); }
   async verifyRegistrationContact(requestId:string,channel:'phone'|'email',code:string):Promise<{verified:boolean;channel:string}>{ return this.request('auth/verify-contact',{method:'POST',body:JSON.stringify({requestId,channel,code})}); }
