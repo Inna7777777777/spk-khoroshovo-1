@@ -47,7 +47,7 @@ export default function RegistrationPanel({onLogin,onExit}:{onLogin:(s:Session)=
   setBusy(true);setError('');try{
    const cap=loginCaptcha.captcha;const captcha=cap.challenge?.provider==='hmac'?{token:cap.challenge.token,answer:cap.answer}:{response:cap.response};
    if(!cap.challenge||((cap.challenge.provider==='hmac')?!cap.answer.trim():!cap.response.trim()))throw new Error('CAPTCHA_REQUIRED');
-   const result=await api<Session|{mfaRequired:true;challengeToken:string;expiresInSeconds:number}>('auth/login',{method:'POST',body:JSON.stringify({login:v.phone,password:v.password,captcha})});
+   const result=await dataAdapter.login<Session|{mfaRequired:true;challengeToken:string;expiresInSeconds:number}>(v.phone,v.password,captcha);
    if('mfaRequired' in result&&result.mfaRequired){setMfaChallenge(result.challengeToken);loginForm.resetFields(['password']);setNotice('Введи код из приложения-аутентификатора или одноразовый резервный код.');return;}
    onLogin(result as Session);
   }catch(e){const code=e instanceof Error?e.message:'';setError(code==='INVALID_CREDENTIALS'?'Неверный телефон или пароль.':code==='CAPTCHA_INVALID'?'Проверка капчи не пройдена.':code==='CAPTCHA_REQUIRED'?'Реши капчу перед отправкой.':code==='NETWORK_UNAVAILABLE'?'Сервер временно недоступен.':code||'Не удалось войти.');await loginCaptcha.refresh();}finally{setBusy(false);}
