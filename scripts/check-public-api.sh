@@ -36,6 +36,20 @@ expect_protected() {
   echo "PASS protected GET $path -> $status"
 }
 
+expect_protected_post() {
+  local path="$1" status
+  status="$(curl --silent --show-error --connect-timeout 8 --max-time 25 \
+    --output "$TMP_BODY" --write-out '%{http_code}' \
+    --request POST --header 'Content-Type: application/json' --data '{}' \
+    "$BASE_URL$path")"
+  if [[ "$status" != "401" && "$status" != "403" ]]; then
+    echo "FAIL protected POST $path expected=401-or-403 actual=$status" >&2
+    sed -n '1,8p' "$TMP_BODY" >&2
+    return 1
+  fi
+  echo "PASS protected POST $path -> $status"
+}
+
 echo "Checking public guest GET routes at $BASE_URL"
 for path in \
   /api/public/landing \
