@@ -45,6 +45,7 @@ import { accountantDocumentAccessWhere, auditorDocumentUploadError, boardDocumen
 import { answerAssistant, assistantProviderStatus } from './services/assistant.js';
 import { canReadPaymentStatus } from './services/payment-access.js';
 import { recognizeDocumentOcr, MAX_OCR_BYTES } from './services/ocr.js';
+import { createRealtimeWebSocketGateway, realtimeCollectionForMutation } from './services/realtime-websocket.js';
 
 async function bcryptHash(value: string, rounds = 12): Promise<string> {
   const mod = await import('bcryptjs');
@@ -260,6 +261,36 @@ app.addHook('preHandler', async (request, reply) => {
     const isInitialSessionProbeWithoutCookie = requestPath === '/api/auth/me' && !hasSessionCookie;
     return reply.code(401).send({ error: isInitialSessionProbeWithoutCookie ? 'UNAUTHENTICATED' : 'SESSION_EXPIRED' });
   }
+});
+
+
+const realtimeGateway = createRealtimeWebSocketGateway({ app, prisma, allowedOrigin: configuredAppOrigin });
+app.addHook('onResponse', async (request, reply) => {
+  const actor = request.actor;
+  if (!actor || !['POST', 'PUT', 'PATCH', 'DELETE'].includes(request.method) || reply.statusCode < 200 || reply.statusCode >= 400) return;
+  const pathname = request.url.split('?')[0] ?? '';
+  if (pathname === '/api/auth/logout') {
+    realtimeGateway.closeUser(actor.userId);
+    return;
+  }
+  const collection = realtimeCollectionForMutation(request.method, pathname);
+  if (collection.startsWith('private-chat:') || collection === 'private-chat-list') {
+    const recipients = new Set<string>([actor.userId]);
+    const conversationId = collection.startsWith('private-chat:') ? collection.slice('private-chat:'.length) : '';
+    if (conversationId) {
+      const members = await prisma.privateConversationMember.findMany({
+        where: { conversationId },
+        select: { userId: true },
+      }).catch(() => []);
+      for (const member of members) recipients.add(member.userId);
+    } else if (pathname === '/api/private-chats' && request.body && typeof request.body === 'object') {
+      const userIds = (request.body as { userIds?: unknown }).userIds;
+      if (Array.isArray(userIds)) for (const userId of userIds) if (typeof userId === 'string') recipients.add(userId);
+    }
+    realtimeGateway.publish(collection, recipients);
+    return;
+  }
+  realtimeGateway.publish(collection);
 });
 
 const IDEMPOTENT_MUTATION_PATHS = [
@@ -2378,7 +2409,7 @@ app.setErrorHandler((error, request, reply) => {
   return reply.code(500).send({ error: 'INTERNAL_ERROR' });
 });
 
-app.addHook('onClose', async () => { await prisma.$disconnect(); });
+app.addHook('onClose', async () => { realtimeGateway.closeAll(); await prisma.$disconnect(); });
 const port = Number(process.env.PORT ?? process.env.API_PORT ?? 4000);
 const host = process.env.HOST ?? process.env.API_HOST ?? '0.0.0.0';
 if (process.env.API_DISABLE_LISTEN !== 'true') {
