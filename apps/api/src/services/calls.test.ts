@@ -22,7 +22,7 @@ describe('LiveKit call authorization and safety', () => {
 
   it('rejects malformed public room codes before accessing LiveKit configuration', async () => {
     await assert.rejects(
-      () => issueGuestCallAccess({} as never, { roomCode: 'bad code/room' }),
+      () => issueGuestCallAccess({ roomCode: 'bad code/room' }),
       /INVALID_PUBLIC_ROOM_CODE/,
     );
   });
@@ -34,7 +34,7 @@ describe('LiveKit call authorization and safety', () => {
     process.env.LIVEKIT_API_SECRET = '01234567890123456789012345678901';
     process.env.LIVEKIT_URL = 'wss://livekit.example.test/livekit';
     try {
-      const access = await issueGuestCallAccess({} as never, {});
+      const access = await issueGuestCallAccess({});
       assert.equal(access.serverUrl, 'wss://livekit.example.test/livekit');
       assert.equal(access.roomName, 'spk-public-consultation');
       assert.equal(access.kind, 'PUBLIC');
