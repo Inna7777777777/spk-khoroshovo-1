@@ -28,9 +28,10 @@ jobs:
       - name: Validate production operations shell script syntax
         run: |
           set -Eeuo pipefail
-          for script in deploy/scripts/production-db-ops.sh deploy/scripts/verify-postgres-restore.sh deploy/scripts/test-postgres-backup-restore.sh deploy/scripts/test-role-appointment-concurrency.sh deploy/scripts/run-production-db-ops.sh scripts/check-public-api.sh; do
+          for script in deploy/scripts/production-db-ops.sh deploy/scripts/verify-postgres-restore.sh deploy/scripts/test-postgres-backup-restore.sh deploy/scripts/test-role-appointment-concurrency.sh deploy/scripts/run-production-db-ops.sh deploy/scripts/upload-encrypted-backup-to-drives.sh deploy/scripts/test-google-drive-backup.sh scripts/check-public-api.sh; do
             bash -n "$script"
           done
+          bash deploy/scripts/test-google-drive-backup.sh
 
       - name: Validate production Docker Compose configuration
         env:
