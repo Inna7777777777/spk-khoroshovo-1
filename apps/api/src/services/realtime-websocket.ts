@@ -74,7 +74,7 @@ function consumeFrames(connection: Connection, chunk: Buffer) {
     const mask = connection.buffer.subarray(offset, offset + 4);
     const payload = Buffer.from(connection.buffer.subarray(offset + 4, offset + 4 + length));
     connection.buffer = connection.buffer.subarray(offset + 4 + length);
-    for (let i = 0; i < payload.length; i++) payload[i] ^= mask[i % 4]!;
+    for (let i = 0; i < payload.length; i++) payload[i] = payload[i]! ^ mask[i % 4]!;
     if (opcode === 0x8) return closeConnection(connection);
     if (opcode === 0x9) writeFrame(connection.socket, 0xA, payload);
     else if (opcode !== 0xA && opcode !== 0x1) return closeConnection(connection, 1003, 'unsupported frame');
