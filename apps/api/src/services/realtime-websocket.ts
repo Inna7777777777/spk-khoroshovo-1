@@ -87,15 +87,16 @@ export function realtimeCollectionForMutation(method: string, pathname: string):
     return conversationId && conversationId !== 'contacts' ? `private-chat:${conversationId}` : 'private-chat-list';
   }
   if (pathname === '/api/private-chats') return 'private-chat-list';
-  if (pathname.startsWith('/api/forum')) return 'forum';
-  if (pathname.startsWith('/api/chat')) return 'public-chat';
+  if (pathname.startsWith('/api/forum')) return 'public-community-forum-v1';
+  if (pathname.startsWith('/api/chat/messages/')) return 'public-community-forum-v1';
+  if (pathname.startsWith('/api/chat')) return 'public-community-chat-v1';
   if (pathname.startsWith('/api/calendar')) return 'calendar';
-  if (pathname.startsWith('/api/documents')) return 'documents';
+  if (pathname.startsWith('/api/documents')) return 'attachments';
   if (pathname.startsWith('/api/appeals')) return 'appeals';
   if (pathname.startsWith('/api/meetings')) return 'meetings';
-  if (pathname.startsWith('/api/claims')) return 'claims';
-  if (pathname.startsWith('/api/payments') || pathname.startsWith('/api/receipts')) return 'payments';
-  return 'portal';
+  if (pathname.startsWith('/api/claims')) return '*';
+  if (pathname.startsWith('/api/payments') || pathname.startsWith('/api/receipts')) return '*';
+  return '*';
 }
 
 export function createRealtimeWebSocketGateway(options: {
