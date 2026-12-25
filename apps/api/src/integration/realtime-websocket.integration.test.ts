@@ -119,7 +119,7 @@ test('WebSocket rejects anonymous clients and accepts a valid HttpOnly cookie se
 test('successful forum mutations are pushed as invalidation events without private payloads', async () => {
   const authenticated = await handshake(cookie);
   assert.match(authenticated.header, /^HTTP\/1\.1 101/);
-  const event = waitForEvent(authenticated.socket, '"collection":"forum"');
+  const event = waitForEvent(authenticated.socket, '"collection":"public-community-forum-v1"');
   const response = await app.inject({
     method: 'POST',
     url: '/api/forum/topics',
