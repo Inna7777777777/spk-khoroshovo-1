@@ -171,7 +171,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          timeout --signal=TERM --kill-after=30s 12m ssh -o BatchMode=yes \
+          timeout --signal=TERM --kill-after=30s 17m ssh -o BatchMode=yes \
               -o ConnectTimeout=15 \
               -o ServerAliveInterval=20 \
               -o ServerAliveCountMax=3 \
@@ -218,14 +218,29 @@ jobs:
               if (response.status !== 200) {
                 throw new Error(path + " returned HTTP " + response.status);
               }
-              console.log(path + ": HTTP 200");
+              const payload = await response.json();
+              if (payload.realtime !== "connected") {
+                throw new Error(path + " reports realtime bus " + payload.realtime);
+              }
+              console.log(path + ": HTTP 200; database and realtime bus connected");
             }
           })().catch((error) => {
             console.error(error.message);
             process.exit(1);
           });
           ' 2>&1)"; then
-              printf '%s\n' "$probe_output"
+              printf '%s\\n' "$probe_output"
+              app_origin="$(docker exec spk-khoroshovo1-api-1 node -p 'process.env.APP_ORIGIN')"
+              ws_status="$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' --max-time 8 --http1.1 \\
+                --resolve "${app_origin#https://}:443:127.0.0.1" \\
+                "${app_origin}/api/realtime" \\
+                -H "Origin: ${app_origin}" \\
+                -H 'Upgrade: websocket' \\
+                -H 'Connection: Upgrade' \\
+                -H 'Sec-WebSocket-Version: 13' \\
+                -H 'Sec-WebSocket-Key: MDEyMzQ1Njc4OWFiY2RlZg==')"
+              test "$ws_status" = "401" || { echo "WebSocket edge handshake expected anonymous HTTP 401, got $ws_status"; exit 1; }
+              echo "WEBSOCKET_EDGE_OK: Caddy route reaches authenticated API gateway (anonymous rejected)"
               echo "VPS_DEPLOY_OK"
               echo "DEPLOYED_SHA=$(git -C "$APP_DIR" rev-parse HEAD)"
               exit 0
