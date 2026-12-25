@@ -193,7 +193,9 @@ jobs:
           test -f "$ENV_FILE"
           test -f "$COMPOSE_FILE"
           test "$(git -C "$APP_DIR" branch --show-current)" = "main"
-          test -z "$(git -C "$APP_DIR" status --porcelain)"
+          # Check tracked files only. Root-owned ignored/runtime monitoring files may
+          # be unreadable to the deploy user and must not block a code-only release.
+          test -z "$(git -C "$APP_DIR" status --porcelain --untracked-files=no)"
 
           # Update the checked-out main branch using fast-forward only.
           git -C "$APP_DIR" pull --ff-only origin main
@@ -204,9 +206,15 @@ jobs:
             --env-file "$ENV_FILE" \
             -f "$COMPOSE_FILE" config -q
 
-          # Do not reconcile, restart or reload Caddy during an API/web-only release.
+          # Rebuild and recreate ONLY api and web. --no-deps is essential:
+          # PostgreSQL, Caddy, LiveKit and MediaMTX remain untouched.
+          docker compose -p spk-khoroshovo1 \
+            --env-file "$ENV_FILE" \
+            -f "$COMPOSE_FILE" \
+            up -d --build --no-deps --force-recreate \
+            --scale "api=$API_REPLICAS" api web
 
-          # Probe both endpoints from inside the API container; no host curl/wget
+          # Probe both endpoints from inside the newly started API container; no host curl/wget
           # and no dependency on APP_DOMAIN or the public reverse proxy.
           for attempt in $(seq 1 30); do
             api_ids="$(docker compose -p spk-khoroshovo1 --env-file "$ENV_FILE" -f "$COMPOSE_FILE" ps -q api)"
