@@ -62,7 +62,6 @@ type LoadedPublicData = {
 };
 const API_BASE_URL = (import.meta.env.VITE_API_URL || '/api').replace(/\/$/, '');
 const formatRub = (value: number | null) => value===null?'—':value.toLocaleString('ru-RU', { style: 'currency', currency: 'RUB', maximumFractionDigits: 2 });
-const isSafeExternalUrl = (value: string | null | undefined): value is string => { if (!value) return false; try { const url = new URL(value); return url.protocol === 'https:' && !url.username && !url.password; } catch { return false; } };
 
 const publicAssetUrl = (path: string) => /^https?:\/\//i.test(path) ? path : `${import.meta.env.BASE_URL}${path.startsWith('/') ? path.slice(1) : path}`;
 const handlePictureImageError = (event: { currentTarget: HTMLImageElement }) => {
@@ -144,6 +143,7 @@ type LandingApiPayload = {
   weather?: WeatherData | null;
   weatherFallback?: string;
   data?: LandingApiPayload;
+  plotStats?: { total: number; withRights: number; withoutRights: number } | null;
 };
 
 async function fetchApiData(force: boolean): Promise<LoadedPublicData> {
