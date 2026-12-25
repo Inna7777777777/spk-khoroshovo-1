@@ -27,6 +27,28 @@ describe('LiveKit call authorization and safety', () => {
     );
   });
 
+  it('issues a public guest token by default when the three LiveKit environment variables are present', async () => {
+    const keys = ['LIVEKIT_API_KEY', 'LIVEKIT_API_SECRET', 'LIVEKIT_URL'] as const;
+    const previous = new Map(keys.map(key => [key, process.env[key]]));
+    process.env.LIVEKIT_API_KEY = 'devkey';
+    process.env.LIVEKIT_API_SECRET = '01234567890123456789012345678901';
+    process.env.LIVEKIT_URL = 'wss://livekit.example.test/livekit';
+    try {
+      const access = await issueGuestCallAccess({} as never, {});
+      assert.equal(access.serverUrl, 'wss://livekit.example.test/livekit');
+      assert.equal(access.roomName, 'spk-public-consultation');
+      assert.equal(access.kind, 'PUBLIC');
+      assert.equal(access.expiresInSeconds, 900);
+      assert.ok(access.token.length > 0);
+    } finally {
+      for (const key of keys) {
+        const value = previous.get(key);
+        if (value === undefined) delete process.env[key];
+        else process.env[key] = value;
+      }
+    }
+  });
+
   it('does not grant recording capability to an ordinary member', async () => {
     await assert.rejects(
       () => startCallRecording({} as never, member, { meetingId: 'meeting-1', recordingConsent: true }),
