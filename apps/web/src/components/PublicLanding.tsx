@@ -6,6 +6,7 @@ import PublicCalendarRadio from './PublicCalendarRadio';
 import SiteContacts from './SiteContacts';
 import MoscowClock from './MoscowClock';
 import PublicCommunity from './PublicCommunity';
+import LiveKitCallPanel from './LiveKitCallPanel';
 import {
   ArrowRightOutlined, CalendarOutlined, EnvironmentOutlined,
   EyeOutlined, FileSearchOutlined, SafetyCertificateOutlined, ThunderboltOutlined, WifiOutlined,
@@ -81,7 +82,7 @@ const handlePictureImageError = (event: { currentTarget: HTMLImageElement }) => 
 const formatUpdatedTime = (value: string) => new Intl.DateTimeFormat('ru-RU', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Moscow' }).format(new Date(value));
 const navItems = [
   ['#open-info', 'Новости'], ['#weather', 'Погода'], ['#budget', 'Сметы'], ['#meetings', 'Собрания'], ['#charter', 'Устав'],
-  ['#territory', 'Территория'], ['#community', 'Чат и форум'], ['#help', 'Помощь'], ['#contacts', 'Контакты'],
+  ['#territory', 'Территория'], ['#community', 'Чат и форум'], ['#help', 'Помощь'], ['#calls', 'Звонки'], ['#contacts', 'Контакты'],
 ] as const;
 
 
@@ -382,7 +383,7 @@ export default function PublicLanding({ onLogin, apiEnabled = true }: { onLogin:
       <Space wrap>
         <Button icon={<EyeOutlined />} aria-pressed={contrast || largeText} onClick={() => { setContrast(value => !value); setLargeText(value => !value); }}>{contrast ? 'Обычный вид' : 'Крупно и контрастно'}</Button>
         <MoscowClock href="#meetings"/><Button onClick={() => void refreshData(true)} loading={loading}>Обновить данные</Button>
-        <Button onClick={()=>onLogin("calls")}>Звонки <ArrowRightOutlined /></Button><Button type="primary" onClick={()=>onLogin()}>Личный кабинет <ArrowRightOutlined /></Button>
+        <Button href="#calls">Звонки <ArrowRightOutlined /></Button><Button type="primary" onClick={()=>onLogin()}>Личный кабинет <ArrowRightOutlined /></Button>
       </Space>
     </header>
     {loadError && <div className="public-refresh-error" role="status"><Alert type="warning" showIcon message="Не удалось обновить данные. Показана последняя загруженная версия." description={loadError} /></div>}
@@ -580,9 +581,18 @@ export default function PublicLanding({ onLogin, apiEnabled = true }: { onLogin:
       </div>
     </section>
 
+    <section className="public-section public-reveal" id="calls">
+      <div className="public-section-heading">
+        <div><Text className="public-eyebrow">ОТКРЫТАЯ МЕДИАСВЯЗЬ</Text><Title level={2}>Звонки и консультации</Title></div>
+        <Tag color="cyan">Бесплатно · без входа</Tag>
+      </div>
+      <Paragraph>Подключись к открытой комнате для консультации или введи код комнаты, полученный от организатора. Для защиты от автоматических подключений потребуется CAPTCHA.</Paragraph>
+      {apiEnabled ? <LiveKitCallPanel mode="public" /> : <Alert type="info" showIcon message="Публичные звонки доступны на основном портале с подключённым API." />}
+    </section>
+
     <nav className="public-mobile-nav" aria-label="Быстрая навигация">
       <a href="#top"><span>⌂</span>Главная</a><a href="#open-info"><span>◈</span>Новости</a><a href="#budget"><span>₽</span>Сметы</a>
-      <a href="#meetings"><span>▦</span>Собрания</a><a href="#territory"><span>⌖</span>План</a><a href="#contacts"><span>☎</span>Контакты</a>
+      <a href="#meetings"><span>▦</span>Собрания</a><a href="#calls"><span>◉</span>Звонки</a><a href="#territory"><span>⌖</span>План</a><a href="#contacts"><span>☎</span>Контакты</a>
     </nav>
     <section className="public-section public-reveal" id="contacts">
       <div className="public-section-heading"><div><Text className="public-eyebrow">ОФИЦИАЛЬНЫЕ КАНАЛЫ</Text><Title level={2}>Контакты СПК «ХОРОШОВО-1»</Title></div></div>
