@@ -173,7 +173,7 @@ test('private-chat invalidations reach participants only and never carry message
     payload: { userIds: [secondUserId] },
   });
   assert.equal(created.statusCode, 200, created.body);
-  const conversationId = created.json().id as string;
+  const conversationId = (created.json() as { id: string }).id;
   const [owner, participant, outsider] = await Promise.all([
     handshake(cookie), handshake(secondCookie), handshake(outsiderCookie),
   ]);
