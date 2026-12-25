@@ -226,7 +226,8 @@ export function portalGateCameraSettings(value: unknown): { items: Array<{ id: '
   if ((item.id !== 'central' && item.id !== 'fire') || typeof item.label !== 'string' || !['hls','webrtc','snapshot'].includes(String(item.mode))) return [];
   const url = safePublicUrl(item.url);
   if (!url) return [];
-  return [{ id: item.id, label: sanitizePublicText(item.label), mode: item.mode as 'hls'|'webrtc'|'snapshot', url }];
+  const id = item.id as 'central' | 'fire';
+  return [{ id, label: sanitizePublicText(item.label), mode: item.mode as 'hls'|'webrtc'|'snapshot', url }];
  });
  return { items };
 }
