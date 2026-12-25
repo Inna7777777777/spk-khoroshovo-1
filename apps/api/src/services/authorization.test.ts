@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { hasPermission } from '@spk/permissions';
-import { isPlatformAdmin } from './authorization.js';
+import { canReadAllPlots, isPlatformAdmin } from './authorization.js';
 
 describe('cooperative role permission boundaries', () => {
   it('keeps ADMIN technical: all-cabinet read and platform controls without legal or financial execution', () => {
