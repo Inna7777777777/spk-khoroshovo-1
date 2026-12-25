@@ -205,6 +205,9 @@ jobs:
             --env-file "$ENV_FILE" \
             -f "$COMPOSE_FILE" \
             up -d --build --no-deps api web
+          # Caddyfile is bind-mounted from the updated checkout; reload config in-place, do not restart Caddy.
+          docker compose -p spk-khoroshovo1 --env-file "$ENV_FILE" -f "$COMPOSE_FILE" exec -T caddy caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile
+          echo "CADDY_CONFIG_RELOADED without restarting proxy container"
 
           # Probe both endpoints from inside the API container; no host curl/wget
           # and no dependency on APP_DOMAIN or the public reverse proxy.
