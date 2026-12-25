@@ -76,7 +76,7 @@ for path in \
   /api/documents \
   /api/portal/gate-cameras \
   /api/admin/users \
-  /api/private-chat/conversations \
+  /api/private-chats \
   /api/meetings \
   /api/messengers/whatsapp/link-status; do
   expect_protected "$path"
