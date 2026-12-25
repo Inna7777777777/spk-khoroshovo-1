@@ -168,9 +168,11 @@ jobs:
           VPS_HOST: ${{ secrets.VPS_HOST }}
           VPS_USER: ${{ secrets.VPS_USER }}
           VPS_PORT: ${{ vars.VPS_PORT }}
+          API_REPLICAS: ${{ vars.API_REPLICAS || '1' }}
         shell: bash
         run: |
           set -euo pipefail
+          [[ "$API_REPLICAS" =~ ^[1-9][0-9]?$ ]] || { echo "API_REPLICAS must be a positive integer from 1 to 99"; exit 1; }
           timeout --signal=TERM --kill-after=30s 17m ssh -o BatchMode=yes \
               -o ConnectTimeout=15 \
               -o ServerAliveInterval=20 \
@@ -178,10 +180,12 @@ jobs:
               -o StrictHostKeyChecking=yes \
               -o UserKnownHostsFile="$HOME/.ssh/known_hosts" \
               -p "${VPS_PORT:-22}" \
-              "$VPS_USER@$VPS_HOST" 'bash -s' <<'REMOTE'
+              "$VPS_USER@$VPS_HOST" "API_REPLICAS='$API_REPLICAS' bash -s" <<'REMOTE'
           set -euo pipefail
 
           APP_DIR=/opt/spk-khoroshovo-1
+          export API_REPLICAS
+          echo "API_REPLICA_TARGET=$API_REPLICAS"
           ENV_FILE="$APP_DIR/.env"
           COMPOSE_FILE="$APP_DIR/deploy/docker-compose.prod.yml"
 
