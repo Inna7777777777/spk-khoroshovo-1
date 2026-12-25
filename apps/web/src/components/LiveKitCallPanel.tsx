@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { Room, RoomEvent, createLocalTracks } from 'livekit-client';
+import { Room, RoomEvent, Track, createLocalTracks } from 'livekit-client';
 import { Alert, Button, Card, Input, Space, Tag, Typography } from 'antd';
 import { dataAdapter, type CaptchaChallenge } from '../lib/dataAdapter';
 
@@ -183,7 +183,7 @@ export default function LiveKitCallPanel({ mode, kind = 'CHAT', meetingId, enabl
       await roomRef.current.localParticipant.setCameraEnabled(next);
       setCameraOn(next);
       if (next) {
-        const track = roomRef.current.localParticipant.getTrackPublication('camera')?.track;
+        const track = roomRef.current.localParticipant.getTrackPublication(Track.Source.Camera)?.track;
         if (track) attachTrack(track);
       }
     } catch (cause) { setError(mediaError(cause)); }
