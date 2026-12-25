@@ -79,7 +79,7 @@ export function validateLandingSectionPayload(section:string,payload:unknown):Re
 }
 
 export function assertLandingRoleConstraints(roles:RoleCode|readonly RoleCode[],section:string,next:Record<string,unknown>,previous:unknown):void{
- const assignedRoles=Array.isArray(roles)?roles:[roles];
+ const assignedRoles:readonly RoleCode[]=typeof roles==='string'?[roles]:roles;
  if(hasPermission(assignedRoles,'budget:write_actuals')||(section!=='membershipBudget'&&section!=='targetBudget')||!assignedRoles.some(role=>role==='CHAIRMAN'||role==='BOARD'))return;
  const beforeSection=obj(previous)?previous:{};
  const afterSection=next;
