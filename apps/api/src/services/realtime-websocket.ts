@@ -8,6 +8,8 @@ type Connection = { socket: SocketLike; userId: string; cookie: string; buffer: 
 const MAX_FRAME_BYTES = 8 * 1024;
 const SESSION_RECHECK_MS = 60_000;
 const HEARTBEAT_MS = 25_000;
+const MAX_CONNECTIONS = 1_200;
+const MAX_CONNECTIONS_PER_USER = 8;
 
 function writeFrame(socket: SocketLike, opcode: number, payload = Buffer.alloc(0)) {
   if (socket.destroyed) return;
@@ -121,6 +123,9 @@ export function createRealtimeWebSocketGateway(options: {
     try {
       const fakeRequest = { headers: request.headers, log: options.app.log } as unknown as FastifyRequest;
       const actor = await authenticateSession(options.prisma, fakeRequest);
+      if (connections.size >= MAX_CONNECTIONS || [...connections].filter(item => item.userId === actor.userId).length >= MAX_CONNECTIONS_PER_USER) {
+        return rejectUpgrade(socket, 503, 'Realtime connection limit reached');
+      }
       const accept = createHash('sha1').update(key + '258EAFA5-E914-47DA-95CA-C5AB0DC85B11').digest('base64');
       socket.write([
         'HTTP/1.1 101 Switching Protocols',
@@ -135,16 +140,27 @@ export function createRealtimeWebSocketGateway(options: {
       socket.on('data', chunk => consumeFrames(connection, chunk));
       socket.on('error', () => cleanup(connection));
       socket.on('close', () => cleanup(connection));
+      let lastSessionCheck = Date.now();
+      let checkingSession = false;
       const heartbeat = setInterval(async () => {
         if (connection.closed || socket.destroyed) return cleanup(connection);
+        writeFrame(socket, 0x9);
+        if (checkingSession || Date.now() - lastSessionCheck < SESSION_RECHECK_MS) return;
+        checkingSession = true;
         try {
           const current = { headers: { cookie: connection.cookie }, log: options.app.log } as unknown as FastifyRequest;
           const refreshed = await authenticateSession(options.prisma, current);
-          if (refreshed.userId !== connection.userId) return closeConnection(connection, 1008, 'session changed');
-          writeFrame(socket, 0x9);
+          if (refreshed.userId !== connection.userId) {
+            closeConnection(connection, 1008, 'session changed');
+            cleanup(connection);
+          } else {
+            lastSessionCheck = Date.now();
+          }
         } catch {
           closeConnection(connection, 1008, 'session expired');
           cleanup(connection);
+        } finally {
+          checkingSession = false;
         }
       }, HEARTBEAT_MS);
       timers.set(connection, heartbeat);
