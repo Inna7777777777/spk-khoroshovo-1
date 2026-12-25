@@ -879,7 +879,7 @@ a:hover,.ant-typography a:hover { color:var(--spk-ochre-700); }
  --spk-editorial-gradient:linear-gradient(120deg,#0B5D63 0%,#12828A 50%,#C68B3E 100%);
  --spk-paper-gradient:linear-gradient(135deg,#F6F4EE 0%,#EEF6F5 48%,#F7EFE1 100%);
  --spk-font-body:'Manrope','Inter',system-ui,sans-serif;
- --spk-font-display:'Iowan Old Style','Baskerville','Palatino Linotype','Book Antiqua',Georgia,serif;
+ --spk-font-display:'Playfair Display','Iowan Old Style','Baskerville','Palatino Linotype','Book Antiqua',Georgia,serif;
 }
 html,body,#root{min-height:100%;color:var(--spk-ink);background:var(--spk-paper-gradient);font-family:var(--spk-font-body)}
 body{overflow-x:hidden;background:radial-gradient(ellipse at 8% 4%,rgba(15,122,130,.09),transparent 34rem),radial-gradient(ellipse at 94% 12%,rgba(212,155,75,.11),transparent 32rem),radial-gradient(ellipse at 55% 100%,rgba(212,175,55,.055),transparent 40rem),var(--spk-paper-gradient);color:var(--spk-ink)}
