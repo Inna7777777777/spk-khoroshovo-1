@@ -1,0 +1,51 @@
+name: External API availability
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "17,47 * * * *"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: spk-external-api-availability
+  cancel-in-progress: true
+
+jobs:
+  probe:
+    # Scheduled checks are opt-in to avoid unexpected Actions usage.
+    if: ${{ github.event_name == 'workflow_dispatch' || vars.ENABLE_EXTERNAL_API_MONITOR == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Check public API health and database connectivity
+        env:
+          BASE_URL: ${{ vars.PRODUCTION_BASE_URL }}
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          test -n "$BASE_URL" || { echo "Set repository variable PRODUCTION_BASE_URL"; exit 1; }
+          base="${BASE_URL%/}"
+          health="$(mktemp)"
+          trap 'rm -f "$health"' EXIT
+          code="$(curl --silent --show-error --max-time 20 -o "$health" -w '%{http_code}' "$base/api/health")"
+          test "$code" = "200" || { echo "Health endpoint returned HTTP $code"; cat "$health"; exit 1; }
+          python3 - "$health" <<'PY'
+          import json, sys
+          with open(sys.argv[1], encoding="utf-8") as f:
+              data = json.load(f)
+          if data.get("database") != "connected":
+              raise SystemExit("API health response does not report database: connected")
+          print("API health and database connectivity: OK")
+          PY
+
+      - name: Check public landing endpoint without authentication
+        env:
+          BASE_URL: ${{ vars.PRODUCTION_BASE_URL }}
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          code="$(curl --silent --show-error --max-time 20 -o /dev/null -w '%{http_code}' "${BASE_URL%/}/api/public/landing")"
+          test "$code" = "200" || { echo "Public landing endpoint returned HTTP $code"; exit 1; }
+          echo "Public landing endpoint: OK"
