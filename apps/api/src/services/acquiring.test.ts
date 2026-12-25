@@ -1,7 +1,7 @@
 import { createHash, createHmac } from 'node:crypto';
 import { strict as assert } from 'node:assert';
 import { afterEach, test } from 'node:test';
-import { createAcquiringProvider, isMockAcquiringEnabled } from './acquiring/index.js';
+import { createAcquiringProvider } from './acquiring/index.js';
 import { applyAcquiringWebhook, importRshb1CClientBankExchange } from './receipts.js';
 
 const keys = [
@@ -39,36 +39,19 @@ test('returns null when provider is not selected or credentials are incomplete',
  cleanEnv(); set({ACQUIRING_PROVIDER:'mock'}); assert.equal(createAcquiringProvider(),null);
 });
 
-test('selects each of the five configured providers',()=>{
+test('selects each of the four real configured providers',()=>{
  const configs=[
-  ['mock',{ACQUIRING_MOCK_WEBHOOK_SECRET:'mock-secret'}],
   ['yookassa',{YOOKASSA_SHOP_ID:'shop',YOOKASSA_SECRET_KEY:'secret',YOOKASSA_RETURN_URL:'https://example.test/return'}],
   ['tkassa',{TKASSA_TERMINAL_KEY:'terminal',TKASSA_PASSWORD:'password',TKASSA_SUCCESS_URL:'https://example.test/ok',TKASSA_FAIL_URL:'https://example.test/fail'}],
   ['cloudpayments',{CLOUDPAYMENTS_PUBLIC_ID:'public',CLOUDPAYMENTS_API_SECRET:'secret'}],
   ['rshb',{RSHB_ACQUIRING_BASE_URL:'https://rshb.rbsgate.com/payment/rest',RSHB_ACQUIRING_USERNAME:'user',RSHB_ACQUIRING_PASSWORD:'pass',RSHB_ACQUIRING_RETURN_URL:'https://example.test/return',RSHB_ACQUIRING_WEBHOOK_SECRET:'secret'}],
  ] as const;
- for(const [name,values] of configs){cleanEnv();if(name==='mock')process.env.NODE_ENV='test';set({...values,ACQUIRING_PROVIDER:name});assert.ok(createAcquiringProvider(),name);}
+ for(const [name,values] of configs){cleanEnv();set({...values,ACQUIRING_PROVIDER:name});assert.ok(createAcquiringProvider(),name);}
 });
 
-test('mock provider is unavailable in production even with credentials',()=>{
- cleanEnv();set({NODE_ENV:'production',ACQUIRING_PROVIDER:'mock',ACQUIRING_MOCK_WEBHOOK_SECRET:'mock-secret'});
- assert.equal(createAcquiringProvider(),null);assert.equal(isMockAcquiringEnabled(),false);
-});
-
-test('mock provider remains available for isolated non-production tests',()=>{
- cleanEnv();set({NODE_ENV:'test',ACQUIRING_PROVIDER:'mock',ACQUIRING_MOCK_WEBHOOK_SECRET:'mock-secret'});
- assert.ok(createAcquiringProvider());assert.equal(isMockAcquiringEnabled(),true);
-});
-
-test('mock: verifies signed callback, rejects invalid signature, and repeats deterministically',async()=>{
- cleanEnv();const secret='mock-secret';set({NODE_ENV:'test',ACQUIRING_PROVIDER:'mock',ACQUIRING_MOCK_WEBHOOK_SECRET:secret});
- const provider=createAcquiringProvider()!;const raw=JSON.stringify({id:'mock-1',status:'SUCCEEDED',amountRub:'125.00',currency:'RUB',plotNumber:'17',eventId:'mock-event-1'});
- const headers={'x-mock-signature':hmac(secret,raw)};
- const first=await provider.verifyWebhook(headers,raw),second=await provider.verifyWebhook(headers,raw);
- assert.deepEqual(second,first);assert.equal(first.amountRub,'125.00');assert.equal(first.plotNumber,'17');
- await assert.rejects(()=>provider.verifyWebhook({'x-mock-signature':'00'},raw),/WEBHOOK_SIGNATURE_INVALID/);
- const mismatch=JSON.parse(raw);mismatch.amountRub='124.00';const changed=JSON.stringify(mismatch);
- await assert.rejects(()=>provider.verifyWebhook(headers,changed),/WEBHOOK_SIGNATURE_INVALID/);
+test('rejects legacy mock provider configuration in every environment',()=>{
+ cleanEnv();set({NODE_ENV:'test',ACQUIRING_PROVIDER:'mock',ACQUIRING_MOCK_WEBHOOK_SECRET:'legacy-secret'});
+ assert.equal(createAcquiringProvider(),null);
 });
 
 test('YooKassa: confirms callback by authenticated GET, repeat, and amount mismatch',async()=>{

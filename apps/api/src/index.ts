@@ -26,7 +26,7 @@ import { previewClaimDocument, sendClaimDocument, listClaimHistory } from './ser
 import { beginEsiaLogin, completeEsiaLogin, esiaStatus, recordEsiaAttempt } from './services/esia.js';
 import { createAppeal, listMyAppeals, listAppealsInbox, getAppeal, replyToAppeal, setAppealStatus } from './services/appeals.js';
 import { createPaymentReceipt, confirmManualPayment, applyAcquiringWebhook, importRshb1CClientBankExchange, configureAcquiringProvider } from './services/receipts.js';
-import { createAcquiringProvider, isMockAcquiringEnabled } from './services/acquiring/index.js';
+import { createAcquiringProvider } from './services/acquiring/index.js';
 import { createVotingReceipt } from './services/voting-receipts.js';
 import { mfaStatus, beginMfaSetup, confirmMfaSetup, disableMfa, createMfaLoginChallenge, verifyMfaLoginChallenge } from './services/mfa.js';
 import { queueMeetingAgendaNotice, generateMeetingProtocolDraft, deliverAgendaNotice, type AgendaNoticeQueue } from './services/meeting-docs.js';
@@ -2237,27 +2237,6 @@ app.post('/api/payments/bank-statement/rshb/import', async (request) => {
   const input = body<{ fileText: string }>(request);
   if (typeof input.fileText !== 'string' || !input.fileText.trim()) throw new Error('BANK_STATEMENT_REQUIRED');
   return importRshb1CClientBankExchange(prisma, actor(request), input.fileText, request.ip);
-});
-app.get('/api/payments/mock/checkout', async (request, reply) => {
-  if (!isMockAcquiringEnabled()) return reply.code(404).send({ error: 'NOT_FOUND' });
-  const q = request.query as { id?: string; sig?: string; amount?: string; method?: string; plotNumber?: string };
-  const escape = (v: unknown) => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]!));
-  const common = new URLSearchParams({ id: q.id ?? '', sig: q.sig ?? '', amount: q.amount ?? '', plotNumber: q.plotNumber ?? '' });
-  const ok = new URLSearchParams(common); ok.set('status', 'SUCCEEDED');
-  const fail = new URLSearchParams(common); fail.set('status', 'FAILED');
-  return reply.type('text/html; charset=utf-8').send(`<!doctype html><html lang="ru"><meta charset="utf-8"><title>Тестовая оплата</title><body style="font:16px sans-serif;max-width:560px;margin:4rem auto;padding:1rem"><h1>Тестовая оплата</h1><p>Участок №${escape(q.plotNumber)} · ${escape(q.amount)} ₽</p><p>Метод: ${escape(q.method)}</p><p><a href="/api/payments/mock/complete?${ok}">Имитировать успешную оплату</a></p><p><a href="/api/payments/mock/complete?${fail}">Имитировать отказ</a></p></body></html>`);
-});
-app.get('/api/payments/mock/complete', async (request, reply) => {
-  if (!isMockAcquiringEnabled()) return reply.code(404).send({ error: 'NOT_FOUND' });
-  const q = request.query as { id?: string; sig?: string; amount?: string; plotNumber?: string; status?: string };
-  const expected = createHmac('sha256', process.env.ACQUIRING_MOCK_WEBHOOK_SECRET ?? '').update(String(q.id ?? '')).digest('hex');
-  const supplied = Buffer.from(String(q.sig ?? ''), 'hex'), expectedBytes = Buffer.from(expected, 'hex');
-  if (!q.id || supplied.length !== expectedBytes.length || !timingSafeEqual(supplied, expectedBytes) || !['SUCCEEDED','FAILED'].includes(String(q.status))) return reply.code(400).send({ error: 'MOCK_SIGNATURE_INVALID' });
-  const rawBody = JSON.stringify({ id: q.id, status: q.status, amountRub: q.amount, currency: 'RUB', plotNumber: q.plotNumber, eventId: q.id + ':' + q.status, fiscalReceiptId: 'MOCK-' + q.id, fiscalUrl: 'https://example.invalid/mock-receipt/' + encodeURIComponent(q.id) });
-  const signature = createHmac('sha256', process.env.ACQUIRING_MOCK_WEBHOOK_SECRET ?? '').update(rawBody).digest('hex');
-  try { await applyAcquiringWebhook(prisma, null, { 'x-mock-signature': signature }, rawBody, request.ip); }
-  catch (error) { return reply.code(400).send({ error: error instanceof Error ? error.message : 'MOCK_PAYMENT_FAILED' }); }
-  return reply.type('text/html; charset=utf-8').send('<!doctype html><html lang="ru"><meta charset="utf-8"><title>Результат оплаты</title><body><h1>Событие оплаты обработано</h1><p>Вернитесь в личный кабинет для проверки статуса.</p></body></html>');
 });
 app.get('/api/payments/provider/webhook', async (request, reply) => {
   const rawBody = new URLSearchParams(request.query as Record<string, string>).toString();

@@ -22,8 +22,7 @@ type WeatherData = {
   flags?: { frost?: boolean; strongWind?: boolean; snowOrRain?: boolean; snowfall?: boolean; rain?: boolean };
 };
 type Announcement = { id?: string; title: string; body: string; publishedAt?: string; pinned?: boolean; kind?: 'payment-details'; intro?: string; paymentDetails?: Array<{label:string;value:string}>; paymentNote?: string; paymentPurposes?: string[]; paymentFooter?: string };
-const PAYMENT_ANNOUNCEMENT: Announcement = {"id":"payment-details","pinned":true,"kind":"payment-details","title":"Напоминание: реквизиты для оплаты взносов и электричества","intro":"Оплачивать взносы по членским и целевым взносам необходимо по следующим реквизитам:","body":"Оплачивать взносы по членским и целевым взносам необходимо по следующим реквизитам:","paymentDetails":[{"label":"ИНН","value":"7720352009"},{"label":"КПП","value":"772401001"},{"label":"ОГРН","value":"1167746829579"},{"label":"Р/с","value":"40703810663070000020"},{"label":"Банк","value":"Московский РФ АО «Россельхозбанк» г. Москва"},{"label":"К/с","value":"30101810045250000430"},{"label":"БИК","value":"044525430"}],"paymentNote":"Не забывайте указывать номер участка и назначение платежа. Назначение платежа может быть:","paymentPurposes":["Членские взносы","Целевой взнос","Электричество"],"paymentFooter":"Электричество оплачивается тоже на этот р/с, но только теми, кто не подписывал прямые договоры с Мосэнерго."};
-const withPaymentAnnouncement = (items: Announcement[] | null | undefined): Announcement[] => [PAYMENT_ANNOUNCEMENT, ...(items ?? []).filter(item => item.id !== PAYMENT_ANNOUNCEMENT.id)];
+const withPaymentAnnouncement = (items: Announcement[] | null | undefined): Announcement[] => items ?? [];
 type PublicMeeting = { id: string; title: string; date: string; detail?: string; startsAt?: string };
 type MeetingData = { id: string; title: string; date?: string; quorum?: string; points?: string[]; startsAt?: string; form?: string; documents?: PublicDocument[] };
 type BudgetLine = { id: string; label: string; planRub: number | null; spentRub: number | null; note?: string; documents?: PublicDocument[] };
@@ -61,12 +60,8 @@ type LoadedPublicData = {
   weatherFallback: string;
   updatedAt: string;
 };
-const DATA_SOURCE = import.meta.env.VITE_DATA_SOURCE === 'api' ? 'api' : 'static';
 const API_BASE_URL = (import.meta.env.VITE_API_URL || '/api').replace(/\/$/, '');
-const CACHE_KEY = `spk-public-data:v2:${DATA_SOURCE}:${API_BASE_URL}:${import.meta.env.BASE_URL}`;
-const CACHE_TTL_MS = 5 * 60 * 1000;
 const formatRub = (value: number | null) => value===null?'—':value.toLocaleString('ru-RU', { style: 'currency', currency: 'RUB', maximumFractionDigits: 2 });
-const isSafeExternalUrl = (value: string | null | undefined): value is string => { if (!value) return false; try { const url = new URL(value); return url.protocol === 'https:' && !url.username && !url.password; } catch { return false; } };
 
 const publicAssetUrl = (path: string) => /^https?:\/\//i.test(path) ? path : `${import.meta.env.BASE_URL}${path.startsWith('/') ? path.slice(1) : path}`;
 const handlePictureImageError = (event: { currentTarget: HTMLImageElement }) => {
@@ -90,54 +85,11 @@ const navItems = [
 ] as const;
 
 
-function readCachedData(): LoadedPublicData | null {
-  try {
-    const raw = sessionStorage.getItem(CACHE_KEY);
-    if (!raw) return null;
-    const cached = JSON.parse(raw) as { savedAt: number; data: LoadedPublicData };
-    if (!cached.data?.content || !cached.savedAt || Date.now() - cached.savedAt > CACHE_TTL_MS) return null;
-    return cached.data;
-  } catch {
-    return null;
-  }
-}
-
-function saveCachedData(data: LoadedPublicData): void {
-  try {
-    sessionStorage.setItem(CACHE_KEY, JSON.stringify({ savedAt: Date.now(), data }));
-  } catch {
-    // Private browsing or a full storage quota must not break the public page.
-  }
-}
-
 async function fetchJson<T>(path: string, force: boolean, timeoutMs = 8000): Promise<T> {
-  if (dataAdapter.isStatic && path.includes('/data/')) {
-    const fileName = path.split('?')[0]!.split('/').pop()!;
-    return dataAdapter.loadFile<T>(fileName);
-  }
-  const controller = new AbortController();
-  const timeout = window.setTimeout(() => controller.abort(), timeoutMs);
-  try {
-    const response = await fetch(path, {
-      headers: { Accept: 'application/json' },
-      cache: force ? 'no-store' : 'default',
-      signal: controller.signal,
-    });
-    if (!response.ok) throw new Error(`HTTP ${response.status}: ${path}`);
-    return await response.json() as T;
-  } finally {
-    window.clearTimeout(timeout);
-  }
-}
-
-async function fetchApiWeather(force: boolean): Promise<WeatherData | null> {
-  try {
-    const payload = await fetchJson<WeatherData | { data?: WeatherData }>(`${API_BASE_URL}/weather`, force);
-    const candidate = payload && typeof payload === 'object' && 'data' in payload ? payload.data : payload;
-    return mapWeatherPayload(candidate);
-  } catch {
-    return null;
-  }
+ const controller = new AbortController(); const timeout = window.setTimeout(() => controller.abort(), timeoutMs);
+ try { const response = await fetch(path, { headers: { Accept: 'application/json' }, credentials: 'include', cache: force ? 'no-store' : 'no-cache', signal: controller.signal });
+ if (!response.ok) { const payload = await response.json().catch(() => null) as { error?: string; message?: string } | null; throw new Error(payload?.message ?? payload?.error ?? `HTTP ${response.status}: ${path}`); }
+ return await response.json() as T; } catch (error) { if (error instanceof Error && error.name === 'AbortError') throw new Error('Превышено время ожидания ответа сервера.'); throw error; } finally { window.clearTimeout(timeout); }
 }
 
 function mapWeatherPayload(value: unknown): WeatherData | null {
@@ -178,32 +130,6 @@ function normaliseMeetings(items: MeetingData[]): PublicMeeting[] {
   });
 }
 
-const IMPORT_STORAGE_KEY = 'spk-imported-public-data-v1';
-function applyImportedSections(data: LoadedPublicData, imported: Record<string, unknown>): LoadedPublicData {
-  const content = { ...data.content };
-  const announcements = withPaymentAnnouncement(data.announcements);
-  const meetings = [...data.meetings];
-  const items = (key:string): any[] => {
-    const section = imported[key] as { items?: any[] } | undefined;
-    return Array.isArray(section?.items) ? section!.items! : [];
-  };
-  if (imported.infrastructure) content.infrastructure = items('infrastructure') as InfrastructureItem[];
-  if (imported.accessPoints) content.accessPoints = items('accessPoints') as AccessPoint[];
-  if (imported.membershipBudget) content.budget = ((imported.membershipBudget as {lines?:BudgetLine[]}).lines ?? []) as BudgetLine[];
-  if (imported.targetBudget) content.targetBudget = ((imported.targetBudget as {lines?:BudgetLine[]}).lines ?? []) as BudgetLine[];
-  if (imported.documents) {
-    const isCanonicalCharter = (item: any) => !(typeof item.title === 'string' && /устав/i.test(item.title)) ||
-      (item.fileName === 'ustav-spk-khoroshovo-1.pdf' && typeof item.path === 'string' && !!item.path.trim());
-    const publishedDocuments = items('documents').filter(isCanonicalCharter);
-    content.documents = [...(content.documents ?? []).filter(doc => isCanonicalCharter(doc) && !publishedDocuments.some(item => item.id === doc.id)), ...publishedDocuments] as PublicDocument[];
-  }
-  if (imported.announcements) announcements.splice(0,announcements.length,...withPaymentAnnouncement(items('announcements') as Announcement[]));
-  if (imported.meetings) meetings.splice(0,meetings.length,...items('meetings').map((v:any,i)=>({id:String(v.id??'import-'+i),title:String(v.title??'Собрание'),date:String(v.date??v.body??'Дата не указана')})));
-  return { ...data, content, announcements, meetings };
-}
-function readImportedSections(): Record<string, unknown> {
-  try { return JSON.parse(localStorage.getItem(IMPORT_STORAGE_KEY) ?? '{}') as Record<string, unknown>; } catch { return {}; }
-}
 type LandingApiPayload = {
   landing: Omit<PublicContent, 'infrastructure' | 'budget' | 'targetBudget' | 'accessPoints' | 'messengerLinks'>;
   content?: Record<string, any>;
@@ -217,191 +143,64 @@ type LandingApiPayload = {
   weather?: WeatherData | null;
   weatherFallback?: string;
   data?: LandingApiPayload;
+  plotStats?: { total: number; withRights: number; withoutRights: number } | null;
 };
 
 async function fetchApiData(force: boolean): Promise<LoadedPublicData> {
-  if (!API_BASE_URL) throw new Error('VITE_API_URL не задана');
-  const base = `${API_BASE_URL}/public`;
-  const request = <T,>(path: string) => fetchJson<T>(`${base}${path}`, force);
-  const landingResponse = await request<LandingApiPayload>('/landing');
-  const landing = landingResponse.data ?? landingResponse;
-  const serverBotConfig = { bots: Array.isArray((landing as any).messengerBots) ? (landing as any).messengerBots as Array<{id:string;url:string|null;status:string}> : [] };
-  const mergeServerBotUrls = (links:MessengerLink[]) => links.flatMap(link => {
-    if (link.id === 'max' || link.id === 'whatsapp') {
-      const configured = serverBotConfig.bots.find(bot => bot.id === link.id && bot.status === 'configured' && isSafeExternalUrl(bot.url));
-      return configured ? [{...link,url:configured.url,note:link.note || 'Адрес получен из серверной конфигурации.'}] : [];
-    }
-    return [link];
-  });
-  if (!landing.landing && landing.content && typeof landing.content === 'object') {
-    const sections = landing.content as Record<string, any>;
-    const dataBase = `${import.meta.env.BASE_URL}data/`;
-    const [base, infrastructureFallback, announcementsFallback, accessFallback, messengersFallback, weatherFallbackData] = await Promise.all([
-      fetchJson<Omit<PublicContent,'infrastructure'|'budget'|'targetBudget'|'accessPoints'|'messengerLinks'>>(`${dataBase}landing.json`,force),
-      fetchJson<InfrastructureItem[]>(`${dataBase}infrastructure.json`,force),
-      fetchJson<Announcement[]>(`${dataBase}announcements.json`,force),
-      fetchJson<AccessPoint[]>(`${dataBase}access-points.json`,force),
-      fetchJson<MessengerLink[]>(`${dataBase}messengers.json`,force),
-      fetchJson<{message?:string}>(`${dataBase}weather-fallback.json`,force),
-    ]);
-    const sectionItems=(key:string,fallback:unknown[])=>Array.isArray(sections[key]?.items)?sections[key].items:fallback;
-    const approvedBudgetPeriodIds=(Object.keys(BUDGET_PERIODS) as BudgetPeriodId[]).filter(periodId=>sections.membershipBudget?.periods?.[periodId]?.published===true||sections.targetBudget?.periods?.[periodId]?.published===true);
-    const budgetPeriods = Object.fromEntries(approvedBudgetPeriodIds.map(periodId => { const membershipSaved=sections.membershipBudget?.periods?.[periodId]; const targetSaved=sections.targetBudget?.periods?.[periodId]; const membershipLines=Array.isArray(membershipSaved?.lines)?membershipSaved.lines:[]; const targetLines=Array.isArray(targetSaved?.lines)?targetSaved.lines:[]; return [periodId,{membership:membershipSaved??calculateBudgetPeriod(periodId,membershipLines),target:targetSaved??calculateBudgetPeriod(periodId,targetLines)}]; })) as PublicContent['budgetPeriods'];
-    const result:LoadedPublicData={
-      content:{
-        ...base,
-        accountingSummaryGirBo:Array.isArray(sections.accountingSummaryGirBo)?sections.accountingSummaryGirBo:base.accountingSummaryGirBo,
-        accountingNote:typeof sections.accountingNote==='string'?sections.accountingNote:base.accountingNote,
-        infrastructure:sectionItems('infrastructure',infrastructureFallback) as InfrastructureItem[],
-        budget:[],
-        targetBudget:[],
-        budgetPeriods,
-        accessPoints:sectionItems('accessPoints',accessFallback) as AccessPoint[],
-        messengerLinks:mergeServerBotUrls(sectionItems('messengerLinks',messengersFallback) as MessengerLink[]),
-        documents:sectionItems('documents',base.documents??[]) as PublicDocument[],
-        localHelpers:sectionItems('localHelpers',base.localHelpers??[]) as LocalHelper[],
-      },
-      announcements:withPaymentAnnouncement(sectionItems('announcements',announcementsFallback) as Announcement[]),
-      meetings:[
-        ...normaliseMeetings(Array.isArray(landing.meetings)?landing.meetings:[]),
-        ...sectionItems('meetings',[]).map((m:any,i:number)=>({id:String(m.id??'import-'+i),title:String(m.title??'Собрание'),date:String(m.date??m.body??'Дата не указана')})),
-      ],
-      weather:mapWeatherPayload(landing.weather) ?? await fetchApiWeather(force),
-      weatherFallback:weatherFallbackData.message??'',
-      updatedAt:new Date().toISOString(),
-      plotStats:(landing as any).plotStats??null,
-    };
-    const merged=applyImportedSections(result,readImportedSections());
-    saveCachedData(merged);
-    return merged;
-  }
-
-  const optional = async <T,>(path: string, fallback: T): Promise<T> => {
-    try { return await request<T>(path); } catch { return fallback; }
-  };
-  const [infrastructure, budgetMembership, budgetTarget, announcements, messengers, accessPoints] = await Promise.all([
-    optional('/infrastructure', landing.infrastructure ?? []),
-    optional('/budget-membership', landing.budgetMembership ?? []),
-    optional('/budget-target', landing.budgetTarget ?? []),
-    optional('/announcements', landing.announcements ?? []),
-    optional('/messengers', landing.messengers ?? []),
-    optional('/access-points', landing.accessPoints ?? []),
-  ]);
-  // Public meetings are included in GET /api/public/landing. Never call protected GET /api/meetings here.
-  const meetings = Array.isArray(landing.meetings) ? landing.meetings : [];
-  const weather = mapWeatherPayload(landing.weather) ?? await fetchApiWeather(force);
-
-  if (!landing.landing || !Array.isArray(infrastructure) || !Array.isArray(budgetMembership) ||
-      !Array.isArray(budgetTarget) || !Array.isArray(announcements) || !Array.isArray(meetings) ||
-      !Array.isArray(messengers) || !Array.isArray(accessPoints)) {
-    throw new Error('Ответ API не соответствует контракту публичных данных');
-  }
-  const budgetPeriods = Object.fromEntries((Object.keys(BUDGET_PERIODS) as BudgetPeriodId[]).map(periodId => [periodId,{membership:calculateBudgetPeriod(periodId,[]),target:calculateBudgetPeriod(periodId,[])}])) as PublicContent['budgetPeriods'];
-  const result: LoadedPublicData = {
-    content: {
-      ...landing.landing,
-      infrastructure,
-      budget: budgetMembership,
-      targetBudget: budgetTarget,
-      budgetPeriods,
-      accessPoints,
-      messengerLinks: mergeServerBotUrls(messengers),
-    },
-    announcements:withPaymentAnnouncement(announcements),
-    meetings: normaliseMeetings(meetings),
-    weather,
-    weatherFallback: landing.weatherFallback ?? (await fetchJson<{ message?: string }>(`${import.meta.env.BASE_URL}data/weather-fallback.json`, force)).message ?? '',
-    updatedAt: new Date().toISOString(),
-  };
-  const imported = typeof window !== 'undefined' ? readImportedSections() : {};
-  const merged = applyImportedSections(result, imported);
-  saveCachedData(merged);
-  return merged;
+ const [landingResponse, weatherResponse] = await Promise.all([
+  fetchJson<LandingApiPayload>(`${API_BASE_URL}/public/landing`, force),
+  fetchJson<WeatherData | { data?: WeatherData }>(`${API_BASE_URL}/weather`, force),
+ ]);
+ const landing = landingResponse.data ?? landingResponse;
+ const raw = (landing.content ?? (landing as any).landing ?? {}) as Record<string, any>;
+ const items = (key: string): any[] => Array.isArray(raw[key]?.items) ? raw[key].items : Array.isArray(raw[key]) ? raw[key] : [];
+ const budgetPeriodsRaw = { membership: raw.membershipBudget?.periods ?? {}, target: raw.targetBudget?.periods ?? {} };
+ const budgetPeriods = Object.fromEntries((Object.keys(BUDGET_PERIODS) as BudgetPeriodId[]).map(periodId => {
+  const m = budgetPeriodsRaw.membership[periodId], t = budgetPeriodsRaw.target[periodId];
+  return [periodId, { membership: calculateBudgetPeriod(periodId, Array.isArray(m?.lines) ? m.lines : [], 0, 0, BUDGET_PERIODS[periodId].ownerPlots, m?.published === true), target: calculateBudgetPeriod(periodId, Array.isArray(t?.lines) ? t.lines : [], 0, 0, BUDGET_PERIODS[periodId].ownerPlots, t?.published === true) }];
+ })) as PublicContent['budgetPeriods'];
+ const weatherCandidate = weatherResponse && typeof weatherResponse === 'object' && 'data' in weatherResponse ? weatherResponse.data : weatherResponse;
+ const content: PublicContent = {
+  organization: typeof raw.organization === 'string' ? raw.organization : 'СПК «ХОРОШОВО-1»',
+  legal: raw.legal && typeof raw.legal === 'object' ? raw.legal : { fullName: '' },
+  location: typeof raw.location === 'string' ? raw.location : '',
+  territoryStats: raw.territoryStats && typeof raw.territoryStats === 'object' ? raw.territoryStats : { arrayAreaHa: 0, siteAreaHa: 0, commonLandSqm: 0, individualLandSqm: 0, plotAreaSqm: '', plannedPlots: 0, ownedPlots: 0, unownedPlots: 0 },
+  accountingSummaryGirBo: Array.isArray(raw.accountingSummaryGirBo) ? raw.accountingSummaryGirBo : [],
+  accountingNote: typeof raw.accountingNote === 'string' ? raw.accountingNote : '',
+  localHelpers: items('localHelpers') as LocalHelper[], infrastructure: items('infrastructure') as InfrastructureItem[],
+  budget: Array.isArray(landing.budgetMembership) ? landing.budgetMembership : items('membershipBudget'),
+  targetBudget: Array.isArray(landing.budgetTarget) ? landing.budgetTarget : items('targetBudget'), budgetPeriods,
+  accessPoints: items('accessPoints') as AccessPoint[], messengerLinks: items('messengerLinks') as MessengerLink[], documents: items('documents') as PublicDocument[],
+ };
+ return { content, announcements: Array.isArray(landing.announcements) ? landing.announcements : items('announcements'),
+  meetings: normaliseMeetings(Array.isArray(landing.meetings) ? landing.meetings : items('meetings')),
+  weather: mapWeatherPayload(weatherCandidate), weatherFallback: '', updatedAt: new Date().toISOString(), plotStats: landing.plotStats ?? null };
 }
 
-/**
- * Единая точка загрузки публичных данных.
- * VITE_DATA_SOURCE=api: API-first, затем fallback на public/data/*.json.
- * VITE_DATA_SOURCE=static: только локальные JSON-файлы.
- */
-export async function loadPublicData(force = false): Promise<LoadedPublicData> {
-  if (!force) {
-    const cached = readCachedData();
-    // In API mode, a cached empty weather snapshot must not suppress a fresh live request.
-    if (cached && (DATA_SOURCE !== 'api' || cached.weather?.status === 'available')) {
-      const merged = applyImportedSections(cached, readImportedSections());
-      saveCachedData(merged);
-      return merged;
-    }
-  }
+async function loadPublicData(force = true): Promise<LoadedPublicData> { return fetchApiData(force); }
 
-  if (DATA_SOURCE === 'api') {
-    try {
-      const apiData = await fetchApiData(force);
-      return apiData;
-    } catch (error) {
-      console.warn('Public API unavailable; falling back to static JSON.', error);
-    }
-  }
-
-  const dataBase = `${import.meta.env.BASE_URL}data/`;
-  const [landing, infrastructure, budget, targetBudget, announcements, meetings, messengers, accessPoints, weatherFallbackData] = await Promise.all([
-    fetchJson<Omit<PublicContent, 'infrastructure' | 'budget' | 'targetBudget' | 'accessPoints' | 'messengerLinks'>>(`${dataBase}landing.json`, force),
-    fetchJson<InfrastructureItem[]>(`${dataBase}infrastructure.json`, force),
-    Promise.resolve([] as BudgetLine[]),
-    Promise.resolve([] as BudgetLine[]),
-    fetchJson<Announcement[]>(`${dataBase}announcements.json`, force),
-    fetchJson<MeetingData[]>(`${dataBase}meetings.json`, force),
-    fetchJson<MessengerLink[]>(`${dataBase}messengers.json`, force),
-    fetchJson<AccessPoint[]>(`${dataBase}access-points.json`, force),
-    fetchJson<{ message?: string }>(`${dataBase}weather-fallback.json`, force),
-  ]);
-
-  const periodPairs = await Promise.all((Object.keys(BUDGET_PERIODS) as BudgetPeriodId[]).map(async periodId => [periodId,{membership:await dataAdapter.getBudgetPeriod('membershipBudget',periodId),target:await dataAdapter.getBudgetPeriod('targetBudget',periodId)}] as const));
-  const budgetPeriods = Object.fromEntries(periodPairs) as PublicContent['budgetPeriods'];
-  const result: LoadedPublicData = {
-    content: { ...landing, infrastructure, budget, targetBudget, budgetPeriods, accessPoints, messengerLinks: messengers.filter(link => link.id !== 'max' && link.id !== 'whatsapp') },
-    announcements:withPaymentAnnouncement(announcements),
-    meetings: normaliseMeetings(meetings),
-    weather: null,
-    weatherFallback: weatherFallbackData.message ?? '',
-    updatedAt: new Date().toISOString(),
-  };
-  const merged = applyImportedSections(result, typeof window !== 'undefined' ? readImportedSections() : {});
-  saveCachedData(merged);
-  return merged;
-}
-
-function getPrerenderedData(): LoadedPublicData | undefined {
-  if (typeof window === 'undefined') return undefined;
-  return (window as Window & { __SPK_PUBLIC_INITIAL_DATA__?: LoadedPublicData }).__SPK_PUBLIC_INITIAL_DATA__;
-}
-
-export default function PublicLanding({ onLogin, apiEnabled = true, initialData = getPrerenderedData() }: { onLogin: (target?: 'chat'|'forum'|'calls'|'calendar'|'meetings'|'billing'|'contacts') => void; apiEnabled?: boolean; initialData?: LoadedPublicData }) {
+export default function PublicLanding({ onLogin, apiEnabled = true }: { onLogin: (target?: 'chat'|'forum'|'calls'|'calendar'|'meetings'|'billing'|'contacts') => void; apiEnabled?: boolean; initialData?: LoadedPublicData }) {
   const [contrast, setContrast] = useState(false);
   const [isScrolled, setIsScrolled] = useState(false);
   const [largeText, setLargeText] = useState(false);
-  const [content, setContent] = useState<PublicContent | null>(initialData?.content ?? null);
-  const [loading, setLoading] = useState(!initialData);
+  const [content, setContent] = useState<PublicContent | null>(null);
+  const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [lastUpdated, setLastUpdated] = useState<string | null>(initialData?.updatedAt ?? null);
-  const [announcements, setAnnouncements] = useState<Announcement[]>(withPaymentAnnouncement(initialData?.announcements));
-  const [weather, setWeather] = useState<WeatherData | null>(initialData?.weather ?? null);
-  const [weatherFallbackText, setWeatherFallbackText] = useState(initialData?.weatherFallback ?? '');
-  const [meetings, setMeetings] = useState<PublicMeeting[]>(initialData?.meetings ?? []);
-  const [plotStats, setPlotStats] = useState<LoadedPublicData['plotStats']>(initialData?.plotStats ?? null);
+  const [lastUpdated, setLastUpdated] = useState<string | null>(null);
+  const [announcements, setAnnouncements] = useState<Announcement[]>([]);
+  const [weather, setWeather] = useState<WeatherData | null>(null);
+  const [weatherFallbackText, setWeatherFallbackText] = useState('');
+  const [meetings, setMeetings] = useState<PublicMeeting[]>([]);
+  const [plotStats, setPlotStats] = useState<LoadedPublicData['plotStats']>(null);
   const [budgetMode, setBudgetMode] = useState<'membership' | 'target'>('membership');
   const [budgetPeriodId, setBudgetPeriodId] = useState<BudgetPeriodId>('2026-2027');
   const [budgetQuery, setBudgetQuery] = useState('');
   const [budgetSort, setBudgetSort] = useState<'label' | 'plan'>('label');
   const [selectedPoint, setSelectedPoint] = useState(-1);
   const copyPaymentDetails = async () => {
-    const notice = announcements.find(item => item.kind === 'payment-details') ?? PAYMENT_ANNOUNCEMENT;
-    const lines = [notice.title,
-      ...(notice.paymentDetails ?? PAYMENT_ANNOUNCEMENT.paymentDetails!).map(row => `${row.label}: ${row.value}`),
-      notice.paymentNote ?? PAYMENT_ANNOUNCEMENT.paymentNote!,
-      ...(notice.paymentPurposes ?? PAYMENT_ANNOUNCEMENT.paymentPurposes!).map((purpose,index) => `${index+1}. ${purpose}`),
-      notice.paymentFooter ?? PAYMENT_ANNOUNCEMENT.paymentFooter!];
+    const notice = announcements.find(item => item.kind === 'payment-details');
+    if (!notice?.paymentDetails?.length) { message.info('Платёжные реквизиты пока не опубликованы правлением.'); return; }
+    const lines = [notice.title, ...notice.paymentDetails.map(row => `${row.label}: ${row.value}`), notice.paymentNote ?? '', ...(notice.paymentPurposes ?? []).map((purpose,index) => `${index+1}. ${purpose}`), notice.paymentFooter ?? ''];
     const value = lines.join('\n');
     try {
       if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(value);
@@ -478,8 +277,7 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
     setAnnouncements(withPaymentAnnouncement(data.announcements));
     setMeetings(data.meetings);
     setPlotStats(data.plotStats ?? null);
-    // A failed refresh must not erase the last valid live forecast. Static mode may reset it.
-    if (data.weather?.status === 'available' || DATA_SOURCE !== 'api') setWeather(data.weather);
+    setWeather(data.weather);
     setWeatherFallbackText(data.weatherFallback);
     setLastUpdated(data.updatedAt);
   }, []);
@@ -491,15 +289,15 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
       const data = await loadPublicData(force);
       applyLoadedData(data);
     } catch (error) {
-      setLoadError(error instanceof Error ? error.message : 'Не удалось загрузить публичные данные.');
+      setLoadError(error instanceof Error ? error.message : 'Нет связи с сервером. Проверь подключение и попробуй ещё раз.');
     } finally {
       setLoading(false);
     }
   }, [applyLoadedData]);
 
   useEffect(() => {
-    void refreshData(false);
-  }, [refreshData, initialData]);
+    void refreshData(true);
+  }, [refreshData]);
 
   useEffect(() => {
     const refreshBudget = () => { void refreshData(true); };
@@ -508,8 +306,8 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
   }, [refreshData]);
   useEffect(() => {
     const refresh = () => { if (document.visibilityState === 'visible') void refreshData(true); };
-    const offCalendar = dataAdapter.subscribe('calendar/events', refresh, DATA_SOURCE === 'api' ? 60_000 : 0);
-    const offMeetings = dataAdapter.subscribe('meetings', refresh, DATA_SOURCE === 'api' ? 60_000 : 0);
+    const offCalendar = dataAdapter.subscribe('calendar/events', refresh, 60_000);
+    const offMeetings = dataAdapter.subscribe('meetings', refresh, 60_000);
     window.addEventListener('focus', refresh);
     document.addEventListener('visibilitychange', refresh);
     return () => {
@@ -519,18 +317,7 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
     };
   }, [refreshData]);
 
-  useEffect(() => {
-    const sync = (event?: Event) => {
-      const detail = (event as CustomEvent<Record<string, unknown>> | undefined)?.detail;
-      const imported = detail ?? readImportedSections();
-      setContent(current => current ? applyImportedSections({content:current,announcements,meetings,weather,weatherFallback:weatherFallbackText,updatedAt:lastUpdated??new Date().toISOString()}, imported).content : current);
-      if (imported.announcements) setAnnouncements(withPaymentAnnouncement((imported.announcements as {items?:Announcement[]}).items ?? []));
-      if (imported.meetings) setMeetings(((imported.meetings as {items?:MeetingData[]}).items ?? []).map((m:any,i)=>({id:String(m.id??i),title:String(m.title??'Собрание'),date:String(m.date??m.body??'Дата не указана')})));
-    };
-    window.addEventListener('spk-imported-data-changed', sync);
-    window.addEventListener('storage', sync);
-    return () => { window.removeEventListener('spk-imported-data-changed', sync); window.removeEventListener('storage', sync); };
-  }, [announcements, meetings, weather, weatherFallbackText, lastUpdated]);
+
 
   const publicDocuments = (content?.documents ?? []).filter(doc => doc.isPublic !== false);
   const visibleDocuments = documentCategory === 'all' ? publicDocuments : publicDocuments.filter(doc => (doc.category ?? 'other') === documentCategory);
@@ -652,12 +439,12 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
               <strong className="public-payment-title">{item.title}</strong><p>{item.intro ?? item.body}</p>
               <div className="public-payment-table-wrap" role="region" aria-label="Банковские реквизиты" tabIndex={0}>
                 <table className="public-payment-table"><thead><tr><th scope="col">Реквизит</th><th scope="col">Значение</th></tr></thead>
-                  <tbody>{(item.paymentDetails ?? PAYMENT_ANNOUNCEMENT.paymentDetails ?? []).map(row => <tr key={row.label}><th scope="row">{row.label}</th><td>{row.value}</td></tr>)}</tbody>
+                  <tbody>{(item.paymentDetails ?? []).map(row => <tr key={row.label}><th scope="row">{row.label}</th><td>{row.value}</td></tr>)}</tbody>
                 </table>
               </div>
-              <p>{item.paymentNote ?? PAYMENT_ANNOUNCEMENT.paymentNote}</p>
-              <ol>{(item.paymentPurposes ?? PAYMENT_ANNOUNCEMENT.paymentPurposes ?? []).map(purpose => <li key={purpose}>{purpose}</li>)}</ol>
-              <p>{item.paymentFooter ?? PAYMENT_ANNOUNCEMENT.paymentFooter}</p>
+              <p>{item.paymentNote ?? ''}</p>
+              <ol>{(item.paymentPurposes ?? []).map(purpose => <li key={purpose}>{purpose}</li>)}</ol>
+              <p>{item.paymentFooter ?? ''}</p>
               <Button type="primary" onClick={() => void copyPaymentDetails()}>Скопировать реквизиты</Button>
             </article> : <article className="public-announcement" key={item.id ?? index}><strong>{item.title}</strong><p>{item.body}</p>{item.publishedAt && <small>{item.publishedAt}</small>}</article>) : <p className="public-empty-state">Здесь будут появляться объявления правления и важные новости кооператива.</p>}
           </Card>

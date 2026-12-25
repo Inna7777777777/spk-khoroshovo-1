@@ -35,22 +35,19 @@ function CaptchaField({value,onChange,onRefresh,loading}:{value:CaptchaState;onC
   <Button type="link" size="small" loading={loading} onClick={onRefresh}>Обновить задачу</Button>
  </Card>;
 }
-export default function RegistrationPanel({onLogin,onStaticContinue,onExit}:{onLogin:(s:Session)=>void;onStaticContinue:()=>void;onExit:()=>void}){
+export default function RegistrationPanel({onLogin,onExit}:{onLogin:(s:Session)=>void;onStaticContinue:()=>void;onExit:()=>void}){
  const {message}=AntApp.useApp();
  const [busy,setBusy]=useState(false);const [error,setError]=useState('');const [notice,setNotice]=useState('');const [mfaChallenge,setMfaChallenge]=useState('');
  const loginCaptcha=useCaptcha(),registerCaptcha=useCaptcha();
  const [requestId,setRequestId]=useState('');const [delivery,setDelivery]=useState<{email:string;phone:string}|null>(null);
  const [esiaStatus,setEsiaStatus]=useState<'configured'|'not_configured'|'unknown'>('unknown');
- const [localDemo,setLocalDemo]=useState<{phone:string;email:string}|null>(null);
  const [loginForm]=Form.useForm();const [mfaForm]=Form.useForm();const [registerForm]=Form.useForm();
- const isStatic=dataAdapter.isStatic;
- useEffect(()=>{let live=true;if(!isStatic)dataAdapter.getEsiaStatus().then(v=>{if(live)setEsiaStatus(v.status);}).catch(()=>{if(live)setEsiaStatus('unknown');});else {setEsiaStatus('not_configured');dataAdapter.listRegistrationRequests().then(rows=>{if(!live)return;const pending=rows.find(item=>item.localOnly&&item.approvalStatus==='pending_approval');if(pending){setRequestId(pending.id);if(pending.phoneCode&&pending.emailCode)setLocalDemo({phone:pending.phoneCode,email:pending.emailCode});setDelivery({phone:'local_demo',email:'local_demo'});setNotice('Найдена сохранённая автономная заявка. SMS и письма не отправлялись; коды ниже — только демо.');}}).catch(()=>{});}return()=>{live=false;};},[isStatic]);
+ useEffect(()=>{let live=true;dataAdapter.getEsiaStatus().then(v=>{if(live)setEsiaStatus(v.status);}).catch(()=>{if(live)setEsiaStatus('unknown');});return()=>{live=false;};},[]);
  async function submitLogin(v:{phone:string;password:string}){
   setBusy(true);setError('');try{
    const cap=loginCaptcha.captcha;const captcha=cap.challenge?.provider==='hmac'?{token:cap.challenge.token,answer:cap.answer}:{response:cap.response};
    if(!cap.challenge||((cap.challenge.provider==='hmac')?!cap.answer.trim():!cap.response.trim()))throw new Error('CAPTCHA_REQUIRED');
-   if(isStatic){if(cap.challenge.provider==='hmac'&&cap.answer.trim()!==cap.challenge.localAnswer)throw new Error('CAPTCHA_INVALID');setNotice('В автономном режиме серверная авторизация недоступна. Можно продолжить в локальном демо-кабинете.');return;}
-   const result=await api<Session|{mfaRequired:true;challengeToken:string;expiresInSeconds:number}>('auth/login',{method:'POST',body:JSON.stringify({login:v.phone,password:v.password,captcha})});
+   const result=await dataAdapter.login<Session|{mfaRequired:true;challengeToken:string;expiresInSeconds:number}>(v.phone,v.password,captcha);
    if('mfaRequired' in result&&result.mfaRequired){setMfaChallenge(result.challengeToken);loginForm.resetFields(['password']);setNotice('Введи код из приложения-аутентификатора или одноразовый резервный код.');return;}
    onLogin(result as Session);
   }catch(e){const code=e instanceof Error?e.message:'';setError(code==='INVALID_CREDENTIALS'?'Неверный телефон или пароль.':code==='CAPTCHA_INVALID'?'Проверка капчи не пройдена.':code==='CAPTCHA_REQUIRED'?'Реши капчу перед отправкой.':code==='NETWORK_UNAVAILABLE'?'Сервер временно недоступен.':code||'Не удалось войти.');await loginCaptcha.refresh();}finally{setBusy(false);}
@@ -63,28 +60,22 @@ export default function RegistrationPanel({onLogin,onStaticContinue,onExit}:{onL
   finally{setBusy(false);}
  }
  async function submitRegistration(v:RegistrationInput){
-  setBusy(true);setError('');setNotice('');setLocalDemo(null);
+  setBusy(true);setError('');setNotice('');
   try{
    const cap=registerCaptcha.captcha; if(!cap.challenge||((cap.challenge.provider==='hmac')?!cap.answer.trim():!cap.response.trim()))throw new Error('CAPTCHA_REQUIRED');
    const payload={...v,phone:v.phone.replace(/[\s()-]/g,''),email:v.email.trim().toLowerCase(),captcha:cap.challenge.provider==='hmac'?{token:cap.challenge.token,answer:cap.answer}:{response:cap.response}};
-   if(isStatic){
-    if(cap.challenge.provider==='hmac'&&cap.answer.trim()!==cap.challenge.localAnswer)throw new Error('CAPTCHA_INVALID');
-    const local=await dataAdapter.saveLocalRegistration(payload);
-    setRequestId(local.requestId);setLocalDemo({phone:local.phoneCode,email:local.emailCode});setDelivery({email:'local_demo',phone:'local_demo'});
-    setNotice('Автономная заявка сохранена только в этом браузере. SMS и письма не отправляются; демо-коды ниже предназначены только для проверки интерфейса.');
-   }else{
-    const result=await dataAdapter.submitRegistration(payload);setRequestId(result.requestId);setDelivery(result.delivery);setNotice('Заявка отправлена. Подтверди телефон и e-mail кодами, которые поступят по настроенным каналам связи.'); 
-   }
+   const result=await dataAdapter.submitRegistration(payload);
+   setRequestId(result.requestId);setDelivery(result.delivery);
+   setNotice(result.approvalStatus==='pending_approval'?'Заявка принята сервером. Подтверди телефон и e-mail кодами, которые поступят по настроенным каналам связи.':'Заявка зарегистрирована сервером. Проверь статус и подтверждение контактов.');
    registerForm.resetFields(['phoneCode','emailCode']);
   }catch(e){const code=e instanceof Error?e.message:'';setError(code==='PDN_CONSENT_REQUIRED'?'Для отправки заявки отметь согласие на обработку персональных данных.':code==='REGISTRATION_PLOT_NOT_FOUND'?'Участок не найден в реестре СПК. Проверь номер.':code==='REGISTRATION_INPUT_INVALID'?'Проверь телефон, e-mail и пароль (не менее 12 символов).':code==='REGISTRATION_ALREADY_EXISTS'?'Заявка или учётная запись с такими контактами уже существует.':code==='CAPTCHA_INVALID'?'Проверка капчи не пройдена.':code==='CAPTCHA_REQUIRED'?'Реши капчу перед отправкой.':code||'Не удалось отправить заявку.');}finally{setBusy(false);await registerCaptcha.refresh();}
  }
  async function verify(channel:'phone'|'email',code:string){
   if(!requestId||!/^\d{6}$/.test(code))return message.warning('Введи шестизначный код.');
-  try{if(isStatic){const ok=await dataAdapter.verifyLocalRegistration(requestId,channel,code);if(!ok)throw new Error('VERIFICATION_CODE_INVALID');}else await dataAdapter.verifyRegistrationContact(requestId,channel,code);message.success(channel==='phone'?'Телефон подтверждён':'E-mail подтверждён');}
+  try{const result=await dataAdapter.verifyRegistrationContact(requestId,channel,code);message.success(result.verified?(channel==='phone'?'Телефон подтверждён':'E-mail подтверждён'):'Код принят сервером, но контакт пока не подтверждён');}
   catch(e){message.error(e instanceof Error?e.message:'Не удалось подтвердить контакт');}
  }
  async function startEsia(){
-  if(isStatic){setNotice('В автономном режиме Госуслуги не подключаются. Обычная локальная заявка доступна без ЕСИА.');return;}
   try{const status=await dataAdapter.getEsiaStatus();if(status.status!=='configured'){setEsiaStatus('not_configured');setNotice('Обычная регистрация работает без Госуслуг. Подтверждение через ЕСИА необязательно.');return;}window.location.assign('/api/auth/esia/start');}
   catch{setNotice('Не удалось проверить доступность ЕСИА. Можно продолжить обычную регистрацию без Госуслуг.');}
  }
@@ -93,7 +84,7 @@ export default function RegistrationPanel({onLogin,onStaticContinue,onExit}:{onL
   <Space direction="vertical" size={4} style={{width:'100%',marginBottom:18}}><Title level={3} style={{margin:'8px 0 0'}}>СПК «ХОРОШОВО-1»</Title><Text type="secondary">Официальный портал кооператива</Text></Space>
   {error&&<Alert type="error" showIcon message={error} style={{marginBottom:12}}/>}{notice&&<Alert type="info" showIcon message={notice} style={{marginBottom:12}}/>}
   <Tabs items={[
-   {key:'login',label:'Вход',children:mfaChallenge?<Form form={mfaForm} layout="vertical" onFinish={submitMfa}><Alert type="info" showIcon message="Дополнительная проверка входа" description="Введи шестизначный код из приложения-аутентификатора или резервный код. Резервный код можно использовать только один раз."/><Form.Item name="code" label="Код подтверждения" rules={[{required:true,message:'Введи код'},{max:32}]}><Input autoComplete="one-time-code" maxLength={32}/></Form.Item><Button type="primary" htmlType="submit" block loading={busy}>Подтвердить и войти</Button><Button block style={{marginTop:8}} onClick={()=>{setMfaChallenge('');mfaForm.resetFields();setError('');setNotice('');}}>Вернуться ко входу</Button></Form>:<Form form={loginForm} layout="vertical" onFinish={submitLogin}><Form.Item name="phone" label="Телефон или e-mail" rules={[{required:true,message:'Укажи телефон или e-mail'}]}><Input autoComplete="username"/></Form.Item><Form.Item name="password" label="Пароль" rules={[{required:true,message:'Укажи пароль'}]}><Input.Password autoComplete="current-password"/></Form.Item><CaptchaField value={loginCaptcha.captcha} onChange={loginCaptcha.setCaptcha} onRefresh={()=>void loginCaptcha.refresh()} loading={loginCaptcha.loading}/><Button type="primary" htmlType="submit" block loading={busy}>Войти</Button>{isEsiaOptional()&&<Button block style={{marginTop:8}} onClick={()=>void startEsia()}>Войти через Госуслуги</Button>}{isStatic&&<Button block style={{marginTop:8}} onClick={onStaticContinue}>Продолжить в локальный демо-кабинет</Button>}</Form>},
+   {key:'login',label:'Вход',children:mfaChallenge?<Form form={mfaForm} layout="vertical" onFinish={submitMfa}><Alert type="info" showIcon message="Дополнительная проверка входа" description="Введи шестизначный код из приложения-аутентификатора или резервный код. Резервный код можно использовать только один раз."/><Form.Item name="code" label="Код подтверждения" rules={[{required:true,message:'Введи код'},{max:32}]}><Input autoComplete="one-time-code" maxLength={32}/></Form.Item><Button type="primary" htmlType="submit" block loading={busy}>Подтвердить и войти</Button><Button block style={{marginTop:8}} onClick={()=>{setMfaChallenge('');mfaForm.resetFields();setError('');setNotice('');}}>Вернуться ко входу</Button></Form>:<Form form={loginForm} layout="vertical" onFinish={submitLogin}><Form.Item name="phone" label="Телефон или e-mail" rules={[{required:true,message:'Укажи телефон или e-mail'}]}><Input autoComplete="username"/></Form.Item><Form.Item name="password" label="Пароль" rules={[{required:true,message:'Укажи пароль'}]}><Input.Password autoComplete="current-password"/></Form.Item><CaptchaField value={loginCaptcha.captcha} onChange={loginCaptcha.setCaptcha} onRefresh={()=>void loginCaptcha.refresh()} loading={loginCaptcha.loading}/><Button type="primary" htmlType="submit" block loading={busy}>Войти</Button>{isEsiaOptional()&&<Button block style={{marginTop:8}} onClick={()=>void startEsia()}>Войти через Госуслуги</Button>}</Form>},
    {key:'register',label:'Регистрация',children:<Form form={registerForm} layout="vertical" onFinish={submitRegistration}>
     <Form.Item name="fullName" label="Фамилия, имя, отчество" rules={[{required:true,min:5,max:160,message:'Укажи ФИО полностью'}]}><Input autoComplete="name" maxLength={160}/></Form.Item>
     <Form.Item name="plotNumber" label="Номер участка" rules={[{required:true,max:32,message:'Укажи номер участка'}]}><Input placeholder="Например, 120"/></Form.Item>
@@ -110,8 +101,7 @@ export default function RegistrationPanel({onLogin,onStaticContinue,onExit}:{onL
     {isEsiaOptional()&&<><Button block style={{marginTop:8}} onClick={()=>void startEsia()}>Подтвердить через Госуслуги (по желанию)</Button><Text type="secondary" style={{display:'block',fontSize:12,marginTop:6}}>{esiaHint}</Text></>}
     {requestId&&<Card size="small" title="Подтверждение контактов" style={{marginTop:14}}>
       <Text type="secondary">Заявка: {requestId}. Статус: ожидает подтверждения и решения администратора.</Text>
-      {localDemo&&<Alert type="warning" showIcon message={`Демо-коды только для этого браузера: телефон ${localDemo.phone}, e-mail ${localDemo.email}. Это не реальные SMS или письма.`} style={{marginTop:8}}/>}
-      {(['phone','email'] as const).map(channel=><Form.Item key={channel} label={channel==='phone'?'Код из SMS':'Код из письма'}><Space.Compact style={{width:'100%'}}><Input maxLength={6} inputMode="numeric" id={channel+'-verification-code'}/><Button onClick={()=>{const value=(document.getElementById(channel+'-verification-code') as HTMLInputElement|null)?.value??'';void verify(channel,value);}}>Подтвердить</Button></Space.Compact><Text type="secondary">{delivery?.[channel]==='not_configured'?'Канал отправки не настроен на сервере.':delivery?.[channel]==='local_demo'?'Автономный демо-режим.':''}</Text></Form.Item>)}
+      {(['phone','email'] as const).map(channel=><Form.Item key={channel} label={channel==='phone'?'Код из SMS':'Код из письма'}><Space.Compact style={{width:'100%'}}><Input maxLength={6} inputMode="numeric" id={channel+'-verification-code'}/><Button onClick={()=>{const value=(document.getElementById(channel+'-verification-code') as HTMLInputElement|null)?.value??'';void verify(channel,value);}}>Подтвердить</Button></Space.Compact><Text type="secondary">{delivery?.[channel]==='not_configured'?'Канал отправки не настроен на сервере.':delivery?.[channel]==='sent'?'Код отправлен.':'Статус доставки предоставлен сервером.'}</Text></Form.Item>)}
     </Card>}
    </Form>}
   ]}/>
