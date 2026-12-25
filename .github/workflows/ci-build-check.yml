@@ -59,7 +59,7 @@ jobs:
           APP_DOMAIN: spk-ci.example.invalid
           ACME_EMAIL: ci@example.invalid
         run: |
-          docker run --rm -e APP_DOMAIN -e ACME_EMAIL -v "$PWD/deploy/Caddyfile:/etc/caddy/Caddyfile:ro" caddy:2 caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
+          docker run --rm -e APP_DOMAIN -e ACME_EMAIL -v "$PWD/deploy/caddy/Caddyfile:/etc/caddy/Caddyfile:ro" caddy:2 caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
 
       - name: Build production API image and verify OCR system dependencies
         run: docker build --file deploy/api.Dockerfile --tag spk-api-ocr-ci .
