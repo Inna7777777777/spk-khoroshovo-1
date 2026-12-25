@@ -98,6 +98,8 @@ export const ROLE_PERMISSIONS: Record<RoleCode, readonly Permission[]> = {
     'landing:edit_access_points',
     'landing:edit_messengers',
     'chat:write',
+    'calls:join',
+    'calls:host',
   ],
   // The chair manages current operations but does not inherit technical administration,
   // bookkeeping, fiscalization, integrations, or the cooperative's control function.

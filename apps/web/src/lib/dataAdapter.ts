@@ -37,7 +37,7 @@ export type PrivateChatMessage = { id:string; body:string; createdAt:string; edi
 export type GuestChatMessage = {id:string;body:string;createdAt:string};
 export type ChannelChatMessage = {id:string;body:string;createdAt:string;mine:boolean;author:{id:string;fullName:string};replyToId?:string|null};
 export type ForumTopicRecord = {id:string;body:string;category:ForumCategory;createdAt:string;canEdit:boolean;pinned:boolean;lastActivityAt:string;author:{displayName:string;role:string};repliesCount:number;replies:Array<{id:string;topicId:string;body:string;createdAt:string;author:{displayName:string;role:string}}>;likesCount:number;likedByMe:boolean};
-export type CallAccess = {serverUrl:string;token:string;roomName:string;kind:'CHAT'|'MEETING';host:boolean};
+export type CallAccess = {serverUrl:string;token:string;roomName:string;kind:'CHAT'|'MEETING'|'PUBLIC';host:boolean};
 
 function bytesToBase64(bytes:Uint8Array):string { let binary=''; for(let i=0;i<bytes.length;i+=0x8000) binary+=String.fromCharCode(...bytes.subarray(i,i+0x8000)); return btoa(binary); }
 function base64ToBlob(value:string,mimeType:string):Blob { const binary=atob(value);const bytes=new Uint8Array(binary.length);for(let i=0;i<binary.length;i++)bytes[i]=binary.charCodeAt(i);return new Blob([bytes],{type:mimeType}); }
@@ -453,6 +453,7 @@ export class DataAdapter {
   async createForumReply(topicId:string,body:string):Promise<unknown>{const result=await this.request(`forum/topics/${encodeURIComponent(topicId)}/replies`,{method:'POST',body:JSON.stringify({body})});notifyDataChanged('forum-topics');return result;}
   async toggleForumTopicLike(topicId:string):Promise<{likesCount:number;likedByMe:boolean}>{const result=await this.request<{likesCount:number;likedByMe:boolean}>(`forum/topics/${encodeURIComponent(topicId)}/like`,{method:'POST',body:'{}'});notifyDataChanged('forum-topics');return result;}
   async requestCallAccess(input:{kind:'CHAT'|'MEETING';channelSlug?:string;conversationId?:string;meetingId?:string}):Promise<CallAccess|{status:'not_configured';message:string}>{return this.request('calls/access',{method:'POST',body:JSON.stringify(input)});}
+  async requestPublicGuestCallAccess(input:{roomCode?:string;captcha:{token?:string;answer?:string;response?:string}}):Promise<CallAccess>{return this.request('public/calls/guest-access',{method:'POST',body:JSON.stringify(input)});}
   async readSnapshot<T>(key: string): Promise<T | undefined> { return readOverlay<T>(key); }
   async exportLocal(): Promise<Blob> {
     const entries: Record<string, unknown> = {};

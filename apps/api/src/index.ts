@@ -21,7 +21,7 @@ import { searchPrivateChatContacts, listPrivateConversations, createPrivateConve
 import { listForumTopics, createForumReply, toggleForumTopicLike, normalizeForumCategory } from './services/forum.js';
 import { getMemberCabinet, getNonMemberCabinet, getManagementCabinet } from './services/cabinets.js';
 import { registerWeatherRoutes, getSpkWeatherSafe } from './services/weather.js';
-import { issueCallAccess, startCallRecording, stopCallRecording } from './services/calls.js';
+import { issueCallAccess, issueGuestCallAccess, startCallRecording, stopCallRecording } from './services/calls.js';
 import { previewClaimDocument, sendClaimDocument, listClaimHistory } from './services/claims.js';
 import { beginEsiaLogin, completeEsiaLogin, esiaStatus, recordEsiaAttempt } from './services/esia.js';
 import { createAppeal, listMyAppeals, listAppealsInbox, getAppeal, replyToAppeal, setAppealStatus } from './services/appeals.js';
@@ -139,6 +139,7 @@ export const app = Fastify({
 // In-memory per-client throttling. This remains process-local, but its storage is
 // strictly bounded so high-cardinality traffic cannot grow the API heap indefinitely.
 const requestRateLimiter = new BoundedRateLimiter(10_000);
+const publicGuestCallRateLimiter = new BoundedRateLimiter(5_000);
 const RATE_WINDOWS = {
   auth: { limit: 8, windowMs: 15 * 60 * 1000 },
   authIp: { limit: 40, windowMs: 15 * 60 * 1000 },
@@ -2196,6 +2197,26 @@ app.patch('/api/admin/landing/:section',async(request,reply)=>{const current=act
  const content=validateLandingSectionPayload(section,body<{content?:unknown}>(request).content);
  return savePublicLandingSection(prisma,{actorId:current.userId,role:current.activeRole,roles:current.roles,section,content,ip:request.ip});});
 registerWeatherRoutes(app);
+app.post('/api/public/calls/guest-access', async (request, reply) => {
+  const retryAfter = publicGuestCallRateLimiter.consume('guest-call:' + request.ip, { limit: 5, windowMs: 10 * 60 * 1000 });
+  if (retryAfter !== null) {
+    reply.header('Retry-After', String(retryAfter));
+    return reply.code(429).send({ error: 'GUEST_CALL_RATE_LIMIT', retryAfterSeconds: retryAfter });
+  }
+  const input = body<{ roomCode?: string; captcha?: { token?: string; answer?: string; response?: string } }>(request);
+  let captchaOk = false;
+  try { captchaOk = await verifyCaptcha(input.captcha ?? {}, request.ip); }
+  catch { return reply.code(503).send({ error: 'CAPTCHA_CONFIGURATION_INVALID' }); }
+  if (!captchaOk) return reply.code(400).send({ error: 'CAPTCHA_INVALID' });
+  try { return await issueGuestCallAccess(prisma, { roomCode: input.roomCode }, request.ip); }
+  catch (error) {
+    const code = error instanceof Error ? error.message : 'GUEST_CALL_ACCESS_FAILED';
+    if (code === 'LIVEKIT_CONFIGURATION_MISSING') return reply.code(503).send({ error: code, message: 'Медиасервер временно недоступен.' });
+    if (code === 'INVALID_PUBLIC_ROOM_CODE') return reply.code(400).send({ error: code });
+    request.log.error({ err: error, requestId: request.id }, 'Public guest call token issuance failed');
+    return reply.code(503).send({ error: 'GUEST_CALL_ACCESS_UNAVAILABLE' });
+  }
+});
 app.post('/api/calls/access', async (request) => {
   try {
     return await issueCallAccess(prisma, actor(request), body<{ kind: 'CHAT' | 'MEETING'; channelSlug?: string; conversationId?: string; meetingId?: string }>(request), request.ip);

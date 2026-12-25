@@ -105,6 +105,7 @@ function CallsPanel({canJoin=true}:{canJoin?:boolean}){
  const [busy,setBusy]=useState(false);
  const [error,setError]=useState('');
  const [room,setRoom]=useState<Room|null>(null);
+ const [roomAdmin,setRoomAdmin]=useState(false);
  const mediaRef=useRef<HTMLDivElement>(null);
  const localPreviewRef=useRef<HTMLMediaElement|null>(null);
  async function connect(){
@@ -112,12 +113,12 @@ function CallsPanel({canJoin=true}:{canJoin?:boolean}){
   setBusy(true);setError('');
   let next:Room|null=null;
   try{
-   const access=await api<{status?:string;message?:string;serverUrl?:string;token?:string}>('calls/access',{method:'POST',body:JSON.stringify({kind,channelSlug:'general',...(kind==='MEETING'?{meetingId:meetingId.trim()}:{})})});
+   const access=await api<{status?:string;message?:string;serverUrl?:string;token?:string;host?:boolean}>('calls/access',{method:'POST',body:JSON.stringify({kind,channelSlug:'general',...(kind==='MEETING'?{meetingId:meetingId.trim()}:{})})});
    if(access.status==='not_configured'||!access.serverUrl||!access.token)throw new Error(access.message??'LiveKit не настроен на сервере.');
-   next=new Room();
+   next=new Room({adaptiveStream:true,dynacast:true});
    next.on(RoomEvent.TrackSubscribed,(track)=>{mediaRef.current?.appendChild(track.attach());});
    next.on(RoomEvent.TrackUnsubscribed,(track)=>track.detach().forEach(element=>element.remove()));
-   next.on(RoomEvent.Disconnected,()=>{setConnected(false);setRoom(null);if(mediaRef.current)mediaRef.current.replaceChildren();localPreviewRef.current=null;});
+   next.on(RoomEvent.Disconnected,()=>{setConnected(false);setRoom(null);setRoomAdmin(false);if(mediaRef.current)mediaRef.current.replaceChildren();localPreviewRef.current=null;});
    await next.connect(access.serverUrl,access.token);
    await next.localParticipant.setMicrophoneEnabled(true);
    if(callMode==='video'){
@@ -125,31 +126,44 @@ function CallsPanel({canJoin=true}:{canJoin?:boolean}){
     const localTrack=next.localParticipant.getTrackPublication(Track.Source.Camera)?.track;
     if(localTrack){const element=localTrack.attach();element.classList.add('call-local-preview');mediaRef.current?.appendChild(element);localPreviewRef.current=element;}
    }
-   setMicOn(true);setCameraOn(callMode==='video');setRoom(next);setConnected(true);
-  }catch(e){next?.disconnect();setError(getApiErrorMessage(e,'Не удалось подключиться'));}
-  finally{setBusy(false);}
+   setMicOn(true);setCameraOn(callMode==='video');setRoom(next);setRoomAdmin(access.host===true);setConnected(true);
+  }catch(e){
+   await next?.disconnect().catch(()=>undefined);
+   const media=e as {name?:string;message?:string};
+   const detail=media?.name==='NotAllowedError'||media?.name==='PermissionDeniedError'
+    ? 'Браузер запретил доступ к микрофону или камере. Разреши доступ для этого сайта в настройках браузера.'
+    : media?.name==='NotFoundError'||media?.name==='DevicesNotFoundError'
+     ? 'Не найден микрофон или камера. Проверь подключённые устройства.'
+     : media?.name==='NotReadableError'||media?.name==='TrackStartError'
+      ? 'Микрофон или камера заняты другим приложением. Закрой его и повтори попытку.'
+      : /ice|webrtc|websocket|network|connection|timeout/i.test(media?.message??'')
+       ? 'Не удалось установить WebRTC-соединение с LiveKit. Проверь интернет-соединение и сетевые ограничения.'
+       : getApiErrorMessage(e,'Не удалось подключиться к медиасерверу LiveKit.');
+   setError(detail);
+  }finally{setBusy(false);}
  }
- function disconnect(){room?.disconnect();setRoom(null);setConnected(false);setMicOn(true);setCameraOn(false);localPreviewRef.current?.remove();localPreviewRef.current=null;if(mediaRef.current)mediaRef.current.replaceChildren();}
- async function toggleMic(){if(!room)return;try{const next=!micOn;await room.localParticipant.setMicrophoneEnabled(next);setMicOn(next);}catch(e){setError(e instanceof Error?e.message:'Не удалось переключить микрофон');}}
- async function toggleCamera(){if(!room)return;try{const next=!cameraOn;await room.localParticipant.setCameraEnabled(next);setCameraOn(next);if(next){const track=room.localParticipant.getTrackPublication(Track.Source.Camera)?.track;if(track){const element=track.attach();element.classList.add('call-local-preview');mediaRef.current?.appendChild(element);localPreviewRef.current=element;}}else{localPreviewRef.current?.remove();localPreviewRef.current=null;}}catch(e){setError(e instanceof Error?e.message:'Не удалось переключить камеру');}}
+ function disconnect(){room?.disconnect();setRoom(null);setRoomAdmin(false);setConnected(false);setMicOn(true);setCameraOn(false);localPreviewRef.current?.remove();localPreviewRef.current=null;if(mediaRef.current)mediaRef.current.replaceChildren();}
+ async function toggleMic(){if(!room)return;try{const next=!micOn;await room.localParticipant.setMicrophoneEnabled(next);setMicOn(next);}catch(e){setError(getApiErrorMessage(e,'Не удалось переключить микрофон'));}}
+ async function toggleCamera(){if(!room)return;try{const next=!cameraOn;await room.localParticipant.setCameraEnabled(next);setCameraOn(next);if(next){const track=room.localParticipant.getTrackPublication(Track.Source.Camera)?.track;if(track){const element=track.attach();element.classList.add('call-local-preview');mediaRef.current?.appendChild(element);localPreviewRef.current=element;}}else{localPreviewRef.current?.remove();localPreviewRef.current=null;}}catch(e){const media=e as {name?:string};setError(media?.name==='NotAllowedError'?'Браузер запретил доступ к камере. Разреши доступ в настройках сайта.':getApiErrorMessage(e,'Не удалось переключить камеру'));}}
  useEffect(()=>()=>{room?.disconnect();},[room]);
  return <Card title="Аудио- и видеозвонки" size="small"><Space direction="vertical" style={{width:'100%'}}>
   <Space wrap><Button size="small" type={kind==='CHAT'?'primary':'default'} onClick={()=>setKind('CHAT')} disabled={connected}>Общение</Button><Button size="small" type={kind==='MEETING'?'primary':'default'} onClick={()=>setKind('MEETING')} disabled={connected}>Собрание</Button></Space>
   {kind==='MEETING'&&<Select showSearch value={meetingId||undefined} onChange={setMeetingId} placeholder="Выбери запланированное собрание" style={{minWidth:280}} options={(scheduled.data??[]).map(m=>({value:m.id,label:m.title+' · '+new Date(m.startsAt).toLocaleString('ru-RU')}))}/>}
   {kind==='MEETING'&&scheduled.error&&<Text type="secondary">Расписание собраний временно недоступно.</Text>}
   {canJoin?<Space wrap>
-   <Button size="small" type={callMode==='audio'?'primary':'default'} disabled={connected} onClick={()=>setCallMode('audio')}>Аудио</Button>
-   <Button size="small" type={callMode==='video'?'primary':'default'} disabled={connected} onClick={()=>setCallMode('video')}>Видео</Button>
+   <Button size="small" type={callMode==='audio'?'primary':'default'} disabled={connected||busy} onClick={()=>setCallMode('audio')}>Аудио</Button>
+   <Button size="small" type={callMode==='video'?'primary':'default'} disabled={connected||busy} onClick={()=>setCallMode('video')}>Видео</Button>
    <Button type="primary" loading={busy} disabled={connected||(kind==='MEETING'&&!meetingId.trim())} onClick={()=>void connect()}>Подключиться</Button>
    <Button disabled={!connected} onClick={()=>void toggleMic()}>{micOn?'Выключить микрофон':'Включить микрофон'}</Button>
    <Button disabled={!connected} onClick={()=>void toggleCamera()}>{cameraOn?'Выключить камеру':'Включить камеру'}</Button>
    <Button danger disabled={!connected} onClick={disconnect}>Завершить</Button>
-   <Tag color={connected?'cyan':'default'}>{connected?'На связи':'Не подключено'}</Tag>
+   <Tag color={connected?'success':busy?'processing':'default'}>{connected?'В эфире':busy?'Подключение к медиасерверу...':'Не подключено'}</Tag>
+   {connected&&roomAdmin&&<Tag color="gold">Модератор комнаты</Tag>}
   </Space>:<Alert type="info" showIcon message={MEMBER_ACCESS_MESSAGE}/>}
   <div ref={mediaRef} className="call-media"/>
-  {error&&<Alert type="error" showIcon message={error}/>}
+  {error&&<Alert type="error" showIcon message="Диагностика медиасвязи" description={error}/>}
   <Space wrap><Button onClick={()=>{const url=new URL(import.meta.env.BASE_URL,window.location.origin);url.searchParams.set('section','calls');setInviteUrl(url.toString());void navigator.clipboard?.writeText(url.toString());}}>Скопировать ссылку-приглашение</Button>{inviteUrl&&<Text type="secondary">{inviteUrl}</Text>}</Space>
-  <Text type="secondary">Аудио работает без включения камеры; видеорежим запрашивает доступ к камере. Для входа в комнату требуется авторизация и право calls:join. Ссылка-приглашение ведёт на защищённый экран звонка.</Text>
+  <Text type="secondary">Аудио работает без включения камеры; видеорежим запрашивает доступ к камере. Закрытые комнаты доступны только после входа в кабинет и проверки права calls:join. Председатель, правление и администратор подключаются с правами модерации.</Text>
  </Space></Card>;
 }
 
