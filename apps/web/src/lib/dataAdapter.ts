@@ -6,7 +6,6 @@
 import { createCrossTabChange, isCrossTabChange, publishCrossTabChange, CROSS_TAB_CHANGE_KEY } from '../utils/crossTabSync';
 import { createLiveSyncHub } from '../utils/liveSync';
 import { createRealtimePushClient } from '../utils/realtimePush';
-import { createLocalRegistrationStore } from './registrationLocalStore';
 
 export type DataMode = 'static' | 'api';
 type JsonRecord = Record<string, unknown>;
@@ -173,7 +172,6 @@ async function writeOverlay(key: string, value: unknown): Promise<void> {
     };
   });
 }
-const localRegistrationStore = createLocalRegistrationStore({ read: readOverlay, write: writeOverlay, notify: notifyDataChanged });
 async function deleteOverlays(): Promise<void> {
   try { for (let i=localStorage.length-1;i>=0;i--) { const key=localStorage.key(i); if (key?.startsWith(LS_PREFIX)) localStorage.removeItem(key); } } catch { /* ignore */ }
   const db = await openDb();
