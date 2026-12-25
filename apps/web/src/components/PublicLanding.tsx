@@ -177,9 +177,9 @@ async function fetchApiData(force: boolean): Promise<LoadedPublicData> {
   weather: mapWeatherPayload(weatherCandidate), weatherFallback: '', updatedAt: new Date().toISOString(), plotStats: landing.plotStats ?? null };
 }
 
-function getPrerenderedData(): LoadedPublicData | undefined { return undefined; }
+async function loadPublicData(force = true): Promise<LoadedPublicData> { return fetchApiData(force); }
 
-export default function PublicLanding({ onLogin, apiEnabled = true, initialData = getPrerenderedData() }: { onLogin: (target?: 'chat'|'forum'|'calls'|'calendar'|'meetings'|'billing'|'contacts') => void; apiEnabled?: boolean; initialData?: LoadedPublicData }) {
+export default function PublicLanding({ onLogin, apiEnabled = true }: { onLogin: (target?: 'chat'|'forum'|'calls'|'calendar'|'meetings'|'billing'|'contacts') => void; apiEnabled?: boolean; initialData?: LoadedPublicData }) {
   const [contrast, setContrast] = useState(false);
   const [isScrolled, setIsScrolled] = useState(false);
   const [largeText, setLargeText] = useState(false);
@@ -439,12 +439,12 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
               <strong className="public-payment-title">{item.title}</strong><p>{item.intro ?? item.body}</p>
               <div className="public-payment-table-wrap" role="region" aria-label="Банковские реквизиты" tabIndex={0}>
                 <table className="public-payment-table"><thead><tr><th scope="col">Реквизит</th><th scope="col">Значение</th></tr></thead>
-                  <tbody>{(item.paymentDetails ?? PAYMENT_ANNOUNCEMENT.paymentDetails ?? []).map(row => <tr key={row.label}><th scope="row">{row.label}</th><td>{row.value}</td></tr>)}</tbody>
+                  <tbody>{(item.paymentDetails ?? []).map(row => <tr key={row.label}><th scope="row">{row.label}</th><td>{row.value}</td></tr>)}</tbody>
                 </table>
               </div>
-              <p>{item.paymentNote ?? PAYMENT_ANNOUNCEMENT.paymentNote}</p>
-              <ol>{(item.paymentPurposes ?? PAYMENT_ANNOUNCEMENT.paymentPurposes ?? []).map(purpose => <li key={purpose}>{purpose}</li>)}</ol>
-              <p>{item.paymentFooter ?? PAYMENT_ANNOUNCEMENT.paymentFooter}</p>
+              <p>{item.paymentNote ?? ''}</p>
+              <ol>{(item.paymentPurposes ?? []).map(purpose => <li key={purpose}>{purpose}</li>)}</ol>
+              <p>{item.paymentFooter ?? ''}</p>
               <Button type="primary" onClick={() => void copyPaymentDetails()}>Скопировать реквизиты</Button>
             </article> : <article className="public-announcement" key={item.id ?? index}><strong>{item.title}</strong><p>{item.body}</p>{item.publishedAt && <small>{item.publishedAt}</small>}</article>) : <p className="public-empty-state">Здесь будут появляться объявления правления и важные новости кооператива.</p>}
           </Card>
