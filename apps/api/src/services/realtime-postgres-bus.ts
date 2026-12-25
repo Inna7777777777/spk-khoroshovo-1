@@ -79,6 +79,7 @@ export class PostgresRealtimeBus {
     if (this.stopped) return false;
     if (this.connected) return true;
     if (this.connecting) return this.connecting;
+    if (this.reconnectTimer) return false;
     this.connecting = this.connectOnce();
     try { return await this.connecting; }
     finally { this.connecting = null; }
@@ -99,7 +100,9 @@ export class PostgresRealtimeBus {
     client.on('notification', message => {
       if (message.channel !== REALTIME_NOTIFY_CHANNEL) return;
       const event = parseEvent(message.payload);
-      if (event) this.options.onEvent(event);
+      if (!event) return;
+      try { this.options.onEvent(event); }
+      catch (error) { this.warn('PostgreSQL realtime event handler failed', error); }
     });
     client.on('error', error => fail(error));
     client.on('end', () => fail(new Error('listener connection ended')));
