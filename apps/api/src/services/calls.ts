@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { AccessToken, EncodedFileOutput, EgressClient, RoomServiceClient } from 'livekit-server-sdk';
 import type { PrismaClient } from '@spk/db';
 import { appendAuditLog } from '@spk/audit';
@@ -23,12 +24,12 @@ function roomNameSafe(value: string) {
   return value;
 }
 
-async function ensureRoom(db: PrismaClient, roomName: string, ip?: string, actorId?: string) {
+async function ensureRoom(db: PrismaClient, roomName: string, ip?: string, actorId?: string, maxParticipants = 100) {
   const config = livekitConfig();
   const rooms = new RoomServiceClient(config.httpUrl, config.apiKey, config.apiSecret);
   const existing = await rooms.listRooms([roomName]);
   if (existing.length) return;
-  await rooms.createRoom({ name: roomName, emptyTimeout: 300, maxParticipants: 100 });
+  await rooms.createRoom({ name: roomName, emptyTimeout: 300, maxParticipants });
   await appendAuditLog(db, { actorId, action: 'CALL_ROOM_CREATED', entity: 'LiveKitRoom', entityId: roomName, meta: { roomName }, ip });
 }
 export async function issueCallAccess(db: PrismaClient, actor: AuthenticatedActor, input: CallRequest, ip?: string): Promise<CallAccess> {
@@ -71,6 +72,18 @@ export async function issueCallAccess(db: PrismaClient, actor: AuthenticatedActo
     await appendAuditLog(db, { actorId: actor.userId, action: 'CALL_MEETING_HOST_JOINED', entity: 'Meeting', entityId: input.meetingId!, meta: { roomName }, ip });
   }
   return { serverUrl: config.serverUrl, token: await token.toJwt(), roomName, kind: input.kind, host };
+}
+
+
+export async function issueGuestCallAccess(db: PrismaClient, input: { roomCode?: string }, ip?: string) {
+  const suppliedCode = (input.roomCode ?? '').trim().toUpperCase();
+  if (suppliedCode && !/^[A-Z0-9_-]{4,32}$/.test(suppliedCode)) throw new Error('INVALID_PUBLIC_ROOM_CODE');
+  const config = livekitConfig();
+  const roomName = roomNameSafe(suppliedCode ? 'spk-public-' + suppliedCode.toLowerCase() : 'spk-public-consultation');
+  await ensureRoom(db, roomName, ip, undefined, 25);
+  const token = new AccessToken(config.apiKey, config.apiSecret, { identity: 'guest-' + randomUUID(), ttl: '15m' });
+  token.addGrant({ roomJoin: true, room: roomName, canPublish: true, canSubscribe: true, canPublishData: true });
+  return { serverUrl: config.serverUrl, token: await token.toJwt(), roomName, kind: 'PUBLIC' as const, host: false, expiresInSeconds: 900 };
 }
 
 export async function startCallRecording(db: PrismaClient, actor: AuthenticatedActor, input: { meetingId: string; recordingConsent?: boolean }, ip?: string): Promise<RecordingResult> {
