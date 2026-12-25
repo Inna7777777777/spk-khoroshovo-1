@@ -23,6 +23,12 @@ export const ATTACHMENT_MIME_BY_EXTENSION: Record<string,string> = {
  gif:'image/gif',bmp:'image/bmp',tif:'image/tiff',tiff:'image/tiff'
 };
 export type AttachmentMetadata = { id:string; fileName:string; mimeType:string; sizeBytes:number; sha256:string; createdAt:string; category?:string };
+export type AppealRecipient = 'CHAIRMAN'|'BOARD';
+export type AppealStatus = 'OPEN'|'IN_PROGRESS'|'ANSWERED'|'CLOSED';
+export type AppealEntry = {id:string;authorId:string;body:string;createdAt:string};
+export type AppealRecord = {id:string;subject:string;recipient:AppealRecipient;status:AppealStatus;entries:AppealEntry[];createdAt:string};
+export type MeetingRecord = {id:string;title:string;startsAt:string;endsAt:string;form:'IN_PERSON'|'HYBRID'|'ABSENTEE';eligibleVoters:number;agendaItems:Array<{id:string;orderNo:number;question:string;counts:{FOR:number;AGAINST:number;ABSTAIN:number};total:number;hasVoted:boolean;quorumReached:boolean}>};
+export type CalendarEventRecord = {id:string;title:string;kind:string;startsAt:string;endsAt:string;description:string|null};
 export type PrivateChatContact = { id:string; fullName:string };
 export type PrivateChatMember = { id:string; fullName:string; role:string };
 export type PrivateChatConversation = { id:string; title:string|null; displayTitle:string; currentUserId:string; myRole:string; isGroup:boolean; updatedAt:string; members:PrivateChatMember[]; lastMessage:{id:string;body:string;createdAt:string;senderId:string;senderName:string}|null; unreadCount:number };
@@ -172,6 +178,11 @@ async function writeOverlay(key: string, value: unknown): Promise<void> {
     };
   });
 }
+async function deleteOverlay(key:string):Promise<void>{
+  try{localStorage.removeItem(LS_PREFIX+key);}catch{/* ignore */}
+  const db=await openDb();
+  if(db)await new Promise<void>(resolve=>{const tx=db.transaction(STORE,'readwrite');tx.objectStore(STORE).delete(key);tx.oncomplete=tx.onerror=tx.onabort=()=>resolve();});
+}
 async function deleteOverlays(): Promise<void> {
   try { for (let i=localStorage.length-1;i>=0;i--) { const key=localStorage.key(i); if (key?.startsWith(LS_PREFIX)) localStorage.removeItem(key); } } catch { /* ignore */ }
   const db = await openDb();
@@ -189,7 +200,7 @@ export class DataAdapter {
   get isStatic() { return this.mode === 'static'; }
   async request<T>(path: string, init: RequestInit = {}): Promise<T> {
     const relative = path.startsWith('/api/') ? path.slice(5) : path.replace(/^\//, '');
-    const apiOnlyPath = relative.startsWith('auth/') || relative.startsWith('public/landing') || relative.startsWith('weather');
+    const apiOnlyPath = relative.startsWith('auth/') || relative.startsWith('public/landing') || relative.startsWith('weather') || relative.startsWith('appeals') || relative === 'meetings' || relative.startsWith('calendar/events');
     if (this.isStatic && !apiOnlyPath) throw new Error('API_OPERATION_UNAVAILABLE_IN_STATIC_MODE');
     const headers = new Headers(init.headers);
     if (init.body && !(init.body instanceof FormData) && !headers.has('Content-Type')) headers.set('Content-Type','application/json');
@@ -224,6 +235,15 @@ export class DataAdapter {
   async submitRegistration(input:RegistrationInput):Promise<RegistrationResult>{ return this.request<RegistrationResult>('auth/register',{method:'POST',body:JSON.stringify(input)}); }
   async getMe():Promise<{userId:string;assignedRoles:string[];activeRole:string;permissions:string[]}>{ return this.request('auth/me'); }
   async setActiveRole(activeRole:string):Promise<void>{ await this.request('auth/active-role',{method:'POST',body:JSON.stringify({activeRole})}); }
+  async listMyAppeals():Promise<AppealRecord[]>{ return this.request('appeals/mine'); }
+  async listAppealsInbox():Promise<AppealRecord[]>{ return this.request('appeals/inbox'); }
+  async createAppeal(input:{recipient:AppealRecipient;subject:string;body:string;consentAccepted:true}):Promise<Pick<AppealRecord,'id'|'subject'|'recipient'|'status'|'entries'>>{ const result=await this.request<Pick<AppealRecord,'id'|'subject'|'recipient'|'status'|'entries'>>('appeals',{method:'POST',body:JSON.stringify(input)});notifyDataChanged('appeals');return result; }
+  async replyToAppeal(ticketId:string,body:string):Promise<{id:string;status:AppealStatus;entries:AppealEntry[]}>{ const result=await this.request<{id:string;status:AppealStatus;entries:AppealEntry[]}>(`appeals/${encodeURIComponent(ticketId)}/replies`,{method:'POST',body:JSON.stringify({body})});notifyDataChanged('appeals');return result; }
+  async setAppealStatus(ticketId:string,status:AppealStatus):Promise<{id:string;status:AppealStatus}>{ const result=await this.request<{id:string;status:AppealStatus}>(`appeals/${encodeURIComponent(ticketId)}/status`,{method:'PATCH',body:JSON.stringify({status})});notifyDataChanged('appeals');return result; }
+  async listMeetings():Promise<MeetingRecord[]>{ return this.request('meetings'); }
+  async createMeeting(input:{title:string;form:'IN_PERSON'|'HYBRID'|'ABSENTEE';startsAt:string;endsAt:string;agendaQuestions:string[]}):Promise<{id:string;title:string;startsAt:string;endsAt:string;form:'IN_PERSON'|'HYBRID'|'ABSENTEE';agendaItems:Array<{id:string;orderNo:number;question:string}>}>{ const result=await this.request<{id:string;title:string;startsAt:string;endsAt:string;form:'IN_PERSON'|'HYBRID'|'ABSENTEE';agendaItems:Array<{id:string;orderNo:number;question:string}>}>('meetings',{method:'POST',body:JSON.stringify(input)});notifyDataChanged('meetings');return result; }
+  async listCalendarEvents(range?:{from?:string;to?:string}):Promise<CalendarEventRecord[]>{ const query=new URLSearchParams();if(range?.from)query.set('from',range.from);if(range?.to)query.set('to',range.to);const suffix=query.toString();return this.request(`calendar/events${suffix?'?'+suffix:''}`); }
+  async createCalendarEvent(input:{title:string;kind:string;startsAt:string;endsAt:string;description?:string|null}):Promise<CalendarEventRecord>{ const result=await this.request<CalendarEventRecord>('calendar/events',{method:'POST',body:JSON.stringify(input)});notifyDataChanged('calendar-events');return result; }
   async login<T = {userId:string;assignedRoles:string[];activeRole:string}|{mfaRequired:true;challengeToken:string;expiresInSeconds:number}>(login:string,password:string,captcha?:{token?:string;answer?:string;response?:string}):Promise<T>{ return this.request<T>('auth/login',{method:'POST',body:JSON.stringify({login,password,captcha})}); }
   async logout():Promise<void>{ await this.request('auth/logout',{method:'POST',body:'{}'}); }
   async verifyRegistrationContact(requestId:string,channel:'phone'|'email',code:string):Promise<{verified:boolean;channel:string}>{ return this.request('auth/verify-contact',{method:'POST',body:JSON.stringify({requestId,channel,code})}); }
@@ -251,7 +271,7 @@ export class DataAdapter {
     return overlay ?? base;
   }
   async list<T = JsonRecord>(collection: string): Promise<T[]> {
-    if (!this.isStatic) return this.request<T[]>(collection);
+    if (!this.isStatic || collection === 'meetings') return this.request<T[]>(collection);
     const [base, overlay] = await Promise.all([fetchBase<T[]>(collection), readOverlay<T[]>(collection)]);
     return overlay ?? base;
   }
@@ -274,6 +294,7 @@ export class DataAdapter {
     notifyDataChanged(collection);
   }
   async saveSnapshot(key: string, value: unknown): Promise<void> { await writeOverlay(key, value); notifyDataChanged(key); }
+  async clearLocalOverlay(key:string):Promise<void>{await deleteOverlay(key);notifyDataChanged(key);}
   async getMusicPlaylist(): Promise<string> {
     if (this.isStatic) return (await readOverlay<string>('musicPlaylistLink')) ?? '';
     const response = await this.request<{content?:{radioSettings?:{playlistUrl?:string}}}>('public/landing');
@@ -319,7 +340,8 @@ export class DataAdapter {
 
   subscribe(collection: string, listener: () => void, pollMs = 60_000): () => void {
     ensureDataChannel();
-    const unsubscribeLive = liveSync.subscribe(collection, listener, this.isStatic ? 0 : pollMs);
+    const apiBackedCollection = collection === 'appeals' || collection === 'meetings' || collection === 'calendar-events';
+    const unsubscribeLive = liveSync.subscribe(collection, listener, this.isStatic && !apiBackedCollection ? 0 : pollMs);
     const onStorage = (event: StorageEvent) => {
       if (event.key !== CROSS_TAB_CHANGE_KEY || !event.newValue) return;
       try {
