@@ -29,12 +29,12 @@ export type AppealEntry = {id:string;authorId:string;body:string;createdAt:strin
 export type AppealRecord = {id:string;subject:string;recipient:AppealRecipient;status:AppealStatus;entries:AppealEntry[];createdAt:string};
 export type MeetingRecord = {id:string;title:string;startsAt:string;endsAt:string;form:'IN_PERSON'|'HYBRID'|'ABSENTEE';eligibleVoters:number;agendaItems:Array<{id:string;orderNo:number;question:string;counts:{FOR:number;AGAINST:number;ABSTAIN:number};total:number;hasVoted:boolean;quorumReached:boolean}>};
 export type CalendarEventRecord = {id:string;title:string;kind:string;startsAt:string;endsAt:string;description:string|null};
+export type DocumentRecord = {id:string;title:string;category:string;workflowStatus:string;documentYear:number|null;plotNumber:string|null;ownerUserId:string|null;deletedAt:string|null;versions:Array<{id:string;versionNo?:number;fileName:string|null;mimeType:string|null;sizeBytes:number|null;sha256:string|null;createdAt:string}>};
 export type PrivateChatContact = { id:string; fullName:string };
 export type PrivateChatMember = { id:string; fullName:string; role:string };
 export type PrivateChatConversation = { id:string; title:string|null; displayTitle:string; currentUserId:string; myRole:string; isGroup:boolean; updatedAt:string; members:PrivateChatMember[]; lastMessage:{id:string;body:string;createdAt:string;senderId:string;senderName:string}|null; unreadCount:number };
 export type PrivateChatMessage = { id:string; body:string; createdAt:string; editedAt:string|null; deleted:boolean; editable:boolean; mine:boolean; sender:{id:string;fullName:string}; replyTo:{id:string;body:string;senderName:string}|null; attachments:Array<{id:string;fileName:string;mimeType:string;sizeBytes:number;sha256:string;createdAt:string}>; reactions:Record<string,{count:number;mine:boolean}>; readByCount:number; recipientCount:number };
 
-type StoredAttachment = AttachmentMetadata & { blob?:Blob; contentBase64?:string };
 function bytesToBase64(bytes:Uint8Array):string { let binary=''; for(let i=0;i<bytes.length;i+=0x8000) binary+=String.fromCharCode(...bytes.subarray(i,i+0x8000)); return btoa(binary); }
 function base64ToBlob(value:string,mimeType:string):Blob { const binary=atob(value);const bytes=new Uint8Array(binary.length);for(let i=0;i<binary.length;i++)bytes[i]=binary.charCodeAt(i);return new Blob([bytes],{type:mimeType}); }
 
@@ -200,7 +200,7 @@ export class DataAdapter {
   get isStatic() { return this.mode === 'static'; }
   async request<T>(path: string, init: RequestInit = {}): Promise<T> {
     const relative = path.startsWith('/api/') ? path.slice(5) : path.replace(/^\//, '');
-    const apiOnlyPath = relative.startsWith('auth/') || relative.startsWith('public/landing') || relative.startsWith('weather') || relative.startsWith('appeals') || relative === 'meetings' || relative.startsWith('calendar/events');
+    const apiOnlyPath = relative.startsWith('auth/') || relative.startsWith('public/landing') || relative.startsWith('weather') || relative.startsWith('appeals') || relative === 'meetings' || relative.startsWith('calendar/events') || relative.startsWith('documents') || /^meetings\/[^/]+\/agenda\/[^/]+\/ballots(?:\?|$)/.test(relative);
     if (this.isStatic && !apiOnlyPath) throw new Error('API_OPERATION_UNAVAILABLE_IN_STATIC_MODE');
     const headers = new Headers(init.headers);
     if (init.body && !(init.body instanceof FormData) && !headers.has('Content-Type')) headers.set('Content-Type','application/json');
@@ -241,6 +241,7 @@ export class DataAdapter {
   async replyToAppeal(ticketId:string,body:string):Promise<{id:string;status:AppealStatus;entries:AppealEntry[]}>{ const result=await this.request<{id:string;status:AppealStatus;entries:AppealEntry[]}>(`appeals/${encodeURIComponent(ticketId)}/replies`,{method:'POST',body:JSON.stringify({body})});notifyDataChanged('appeals');return result; }
   async setAppealStatus(ticketId:string,status:AppealStatus):Promise<{id:string;status:AppealStatus}>{ const result=await this.request<{id:string;status:AppealStatus}>(`appeals/${encodeURIComponent(ticketId)}/status`,{method:'PATCH',body:JSON.stringify({status})});notifyDataChanged('appeals');return result; }
   async listMeetings():Promise<MeetingRecord[]>{ return this.request('meetings'); }
+  async castMeetingBallot(meetingId:string,agendaItemId:string,choice:'FOR'|'AGAINST'|'ABSTAIN'):Promise<{ballot:{id:string;choice:string};receipt:unknown}>{const result=await this.request<{ballot:{id:string;choice:string};receipt:unknown}>(`meetings/${encodeURIComponent(meetingId)}/agenda/${encodeURIComponent(agendaItemId)}/ballots`,{method:'POST',body:JSON.stringify({choice})});notifyDataChanged('meetings');return result;}
   async createMeeting(input:{title:string;form:'IN_PERSON'|'HYBRID'|'ABSENTEE';startsAt:string;endsAt:string;agendaQuestions:string[]}):Promise<{id:string;title:string;startsAt:string;endsAt:string;form:'IN_PERSON'|'HYBRID'|'ABSENTEE';agendaItems:Array<{id:string;orderNo:number;question:string}>}>{ const result=await this.request<{id:string;title:string;startsAt:string;endsAt:string;form:'IN_PERSON'|'HYBRID'|'ABSENTEE';agendaItems:Array<{id:string;orderNo:number;question:string}>}>('meetings',{method:'POST',body:JSON.stringify(input)});notifyDataChanged('meetings');return result; }
   async listCalendarEvents(range?:{from?:string;to?:string}):Promise<CalendarEventRecord[]>{ const query=new URLSearchParams();if(range?.from)query.set('from',range.from);if(range?.to)query.set('to',range.to);const suffix=query.toString();return this.request(`calendar/events${suffix?'?'+suffix:''}`); }
   async createCalendarEvent(input:{title:string;kind:string;startsAt:string;endsAt:string;description?:string|null}):Promise<CalendarEventRecord>{ const result=await this.request<CalendarEventRecord>('calendar/events',{method:'POST',body:JSON.stringify(input)});notifyDataChanged('calendar-events');return result; }
@@ -354,53 +355,23 @@ export class DataAdapter {
       if (typeof window !== 'undefined') window.removeEventListener('storage', onStorage);
     };
   }
-  async uploadAttachment(file: File, category = 'PROTOCOL', title = file.name): Promise<AttachmentMetadata> {
-    const extension = file.name.split('.').pop()?.toLowerCase() ?? '';
-    const mimeType = ATTACHMENT_MIME_BY_EXTENSION[extension];
-    if (!mimeType) throw new Error('ATTACHMENT_EXTENSION_NOT_ALLOWED');
-    if (file.type && file.type !== mimeType) throw new Error('ATTACHMENT_MIME_MISMATCH');
-    if (file.size <= 0 || file.size > 15 * 1024 * 1024) throw new Error('ATTACHMENT_SIZE_INVALID');
-    const buffer = await file.arrayBuffer();
-    const digest = await crypto.subtle.digest('SHA-256', buffer);
-    const sha256 = Array.from(new Uint8Array(digest)).map(value => value.toString(16).padStart(2,'0')).join('');
-    const bytes = new Uint8Array(buffer);
-    const actualMime = file.type || mimeType;
-    if (!this.isStatic) {
-      const contentBase64 = bytesToBase64(bytes);
-      const response = await this.request<{documentId:string;version:{id:string;fileName:string;mimeType:string;sizeBytes:number;sha256:string;createdAt:string}}>('documents/upload', {
-        method:'POST', body:JSON.stringify({title:title.trim()||file.name,category,fileName:file.name,mimeType:actualMime,contentBase64}),
-      });
-      return {id:response.documentId,fileName:file.name,mimeType:actualMime,sizeBytes:file.size,sha256,createdAt:response.version.createdAt,category};
-    }
-    const id = globalThis.crypto?.randomUUID?.() ?? `attachment-${Date.now()}-${Math.random().toString(36).slice(2)}`;
-    const createdAt = new Date().toISOString();
-    const metadata:AttachmentMetadata = {id,fileName:file.name,mimeType:actualMime,sizeBytes:file.size,sha256,createdAt,category};
-    const db = await openDb();
-    if (db) {
-      await new Promise<void>((resolve,reject)=>{const tx=db.transaction(STORE,'readwrite');tx.objectStore(STORE).put({...metadata,blob:new Blob([buffer],{type:actualMime})} satisfies StoredAttachment,'attachment:'+id);tx.oncomplete=()=>resolve();tx.onerror=tx.onabort=()=>reject(tx.error??new Error('BROWSER_STORAGE_QUOTA_EXCEEDED'));});
-    } else {
-      if (!writeLs('attachment:'+id,{...metadata,contentBase64:bytesToBase64(bytes)} satisfies StoredAttachment)) throw new Error('BROWSER_STORAGE_QUOTA_EXCEEDED');
-    }
-    const index=(await readOverlay<AttachmentMetadata[]>('attachment-index'))??[];
-    await writeOverlay('attachment-index',[metadata,...index]);
-    notifyDataChanged('attachments');
-    return metadata;
+  async listDocuments():Promise<DocumentRecord[]>{return this.request<DocumentRecord[]>('documents');}
+  async uploadDocument(file:File,category='PROTOCOL',title=file.name):Promise<AttachmentMetadata>{
+    const extension=file.name.split('.').pop()?.toLowerCase()??'';
+    const mimeByExtension:Record<string,string>={pdf:'application/pdf',doc:'application/msword',docx:'application/vnd.openxmlformats-officedocument.wordprocessingml.document',xls:'application/vnd.ms-excel',xlsx:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'};
+    const mimeType=mimeByExtension[extension];
+    if(!mimeType)throw new Error('DOCUMENT_EXTENSION_NOT_ALLOWED');
+    if(file.type&&file.type!==mimeType)throw new Error('DOCUMENT_MIME_MISMATCH');
+    if(file.size<=0||file.size>15*1024*1024)throw new Error('DOCUMENT_SIZE_INVALID');
+    const buffer=await file.arrayBuffer();
+    const response=await this.request<{documentId:string;version:{createdAt:string;fileName:string;mimeType:string;sizeBytes:number;sha256:string}}>('documents/upload',{method:'POST',body:JSON.stringify({title:title.trim()||file.name,category,fileName:file.name,mimeType,contentBase64:bytesToBase64(new Uint8Array(buffer))})});
+    notifyDataChanged('documents');
+    return {id:response.documentId,fileName:response.version.fileName,mimeType:response.version.mimeType,sizeBytes:response.version.sizeBytes,sha256:response.version.sha256,createdAt:response.version.createdAt,category};
   }
-  async listAttachments(): Promise<AttachmentMetadata[]> {
-    if (!this.isStatic) return this.request<AttachmentMetadata[]>('documents');
-    return (await readOverlay<AttachmentMetadata[]>('attachment-index'))??[];
-  }
-  async getAttachment(id:string): Promise<{fileName:string;mimeType:string;blob:Blob}> {
-    if (!this.isStatic) {
-      const item=await this.request<{fileName:string;mimeType:string;contentBase64:string}>(`documents/${encodeURIComponent(id)}/download`);
-      return {fileName:item.fileName,mimeType:item.mimeType,blob:base64ToBlob(item.contentBase64,item.mimeType)};
-    }
-    const stored=await readOverlay<StoredAttachment>('attachment:'+id);
-    if(!stored) throw new Error('ATTACHMENT_NOT_FOUND');
-    const blob=stored.blob??(stored.contentBase64?base64ToBlob(stored.contentBase64,stored.mimeType):null);
-    if(!blob) throw new Error('ATTACHMENT_CONTENT_UNAVAILABLE');
-    return {fileName:stored.fileName,mimeType:stored.mimeType,blob};
-  }
+  async uploadAttachment(file:File,category='PROTOCOL',title=file.name):Promise<AttachmentMetadata>{return this.uploadDocument(file,category,title);}
+  async listAttachments():Promise<AttachmentMetadata[]>{const documents=await this.listDocuments();return documents.flatMap(document=>{const version=document.versions[0];return version?[{id:document.id,fileName:version.fileName??document.title,mimeType:version.mimeType??'application/octet-stream',sizeBytes:version.sizeBytes??0,sha256:version.sha256??'',createdAt:version.createdAt,category:document.category}]:[];});}
+  async downloadDocument(id:string):Promise<{fileName:string;mimeType:string;blob:Blob}>{const item=await this.request<{fileName:string;mimeType:string;contentBase64:string}>(`documents/${encodeURIComponent(id)}/download`);return {fileName:item.fileName,mimeType:item.mimeType,blob:base64ToBlob(item.contentBase64,item.mimeType)};}
+  async getAttachment(id:string):Promise<{fileName:string;mimeType:string;blob:Blob}>{return this.downloadDocument(id);}
   async searchPrivateChatContacts(query:string):Promise<PrivateChatContact[]> {
     if(this.isStatic) throw new Error('PRIVATE_CHAT_REQUIRES_API_MODE');
     return this.request<PrivateChatContact[]>('private-chats/contacts?q='+encodeURIComponent(query));
