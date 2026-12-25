@@ -153,7 +153,11 @@ export default function LiveKitCallPanel({ mode, kind = 'CHAT', meetingId, enabl
           ? 'Проверка CAPTCHA не пройдена. Получи новое задание и повтори попытку.'
           : code === 'RATE_LIMITED' || code === 'GUEST_CALL_RATE_LIMIT'
             ? 'Слишком много попыток подключения. Подожди немного и попробуй снова.'
-            : mediaError(cause));
+            : code === 'GUEST_CALL_ACCESS_UNAVAILABLE'
+              ? 'Не удалось подготовить публичный звонок. Медиасервер временно недоступен. Попробуй подключиться немного позже.'
+              : code === 'LIVEKIT_CONFIGURATION_MISSING'
+                ? 'Публичные звонки временно не настроены на сервере. Сообщи администратору СПК.'
+                : mediaError(cause));
       if (mode === 'public' && /CAPTCHA/.test(code)) await refreshCaptcha();
     }
   }
