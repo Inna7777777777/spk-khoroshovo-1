@@ -21,6 +21,7 @@ test('public endpoints do not make unlisted methods public', () => {
   assert.equal(isPublicRoute('POST', '/api/public/landing'), false);
   assert.equal(isPublicRoute('DELETE', '/api/forum/topics'), false);
   assert.equal(isPublicRoute('PATCH', '/api/public/guest-chat/messages'), false);
+  assert.equal(isPublicRoute('POST', '/api/public/guest-chat/messages'), false);
 });
 
 test('protected resources and unreviewed public-prefix routes remain protected', () => {
@@ -43,8 +44,7 @@ test('protected resources and unreviewed public-prefix routes remain protected',
   }
 });
 
-test('guest chat submission and verified webhook methods are explicitly allowed', () => {
-  assert.equal(isPublicRoute('POST', '/api/public/guest-chat/messages'), true);
+test('guest chat is read-only for guests; verified webhook methods are explicitly allowed', () => {
   assert.equal(isPublicRoute('POST', '/api/webhooks/max'), true);
   assert.equal(isPublicRoute('GET', '/api/webhooks/whatsapp'), true);
   assert.equal(isPublicRoute('POST', '/api/payments/provider/webhook'), true);
