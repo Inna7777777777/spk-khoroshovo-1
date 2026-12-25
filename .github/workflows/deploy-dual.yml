@@ -192,6 +192,7 @@ jobs:
           test -d "$APP_DIR/.git"
           test -f "$ENV_FILE"
           test -f "$COMPOSE_FILE"
+          test -f "$APP_DIR/deploy/caddy/Caddyfile"
           test "$(git -C "$APP_DIR" branch --show-current)" = "main"
           test -z "$(git -C "$APP_DIR" status --porcelain)"
 
