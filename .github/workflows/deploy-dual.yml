@@ -128,7 +128,7 @@ jobs:
     # Repository/org vars are evaluated at job level; environment-level vars are not available here.
     if: ${{ always() && github.ref == 'refs/heads/main' && ((github.event_name == 'workflow_dispatch' && inputs.confirm_production_deploy == true) || (github.event_name == 'push' && contains(github.event.head_commit.message, '[production-deploy]'))) && vars.DEPLOY_VPS != 'false' && needs.ci-build.result == 'success' && needs.ci-db.result == 'success' && (needs.migrate.result == 'success' || needs.migrate.result == 'skipped') }}
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 45
     environment: vps
     steps:
       - name: Check VPS SSH configuration
@@ -173,7 +173,7 @@ jobs:
         run: |
           set -euo pipefail
           [[ "$API_REPLICAS" =~ ^[1-9][0-9]?$ ]] || { echo "API_REPLICAS must be a positive integer from 1 to 99"; exit 1; }
-          timeout --signal=TERM --kill-after=30s 18m ssh -o BatchMode=yes \
+          timeout --signal=TERM --kill-after=30s 40m ssh -o BatchMode=yes \
               -o ConnectTimeout=15 \
               -o ServerAliveInterval=20 \
               -o ServerAliveCountMax=3 \
@@ -204,33 +204,7 @@ jobs:
             --env-file "$ENV_FILE" \
             -f "$COMPOSE_FILE" config -q
 
-          # Reconcile only Caddy first. The one-time mount migration recreates its
-          # container; subsequent deployments keep it running and reload config in-place.
-          docker compose -p spk-khoroshovo1 \
-            --env-file "$ENV_FILE" \
-            -f "$COMPOSE_FILE" \
-            up -d --no-deps caddy
-          caddy_id="$(docker compose -p spk-khoroshovo1 --env-file "$ENV_FILE" -f "$COMPOSE_FILE" ps -q caddy | head -n1)"
-          caddy_mount_type="$(docker inspect "$caddy_id" --format '{{range .Mounts}}{{if eq .Destination "/etc/caddy"}}{{.Type}}{{end}}{{end}}')"
-          test "$caddy_mount_type" = "bind" || { echo "Caddy directory bind mount was not applied"; exit 1; }
-          echo "CADDY_DIRECTORY_MOUNT_OK"
-
-          # Rebuild/recreate only API and web; PostgreSQL, LiveKit and MediaMTX are untouched.
-          docker compose -p spk-khoroshovo1 \
-            --env-file "$ENV_FILE" \
-            -f "$COMPOSE_FILE" \
-            up -d --build --no-deps api web
-          # Caddyfile is bind-mounted from the updated checkout; reload config in-place, do not restart Caddy.
-          caddy_reload_ok=false
-          for attempt in $(seq 1 10); do
-            if docker compose -p spk-khoroshovo1 --env-file "$ENV_FILE" -f "$COMPOSE_FILE" exec -T caddy caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile; then
-              caddy_reload_ok=true
-              break
-            fi
-            sleep 2
-          done
-          test "$caddy_reload_ok" = true || { echo "Caddy configuration reload failed"; exit 1; }
-          echo "CADDY_CONFIG_RELOADED"
+          # Do not reconcile, restart or reload Caddy during an API/web-only release.
 
           # Probe both endpoints from inside the API container; no host curl/wget
           # and no dependency on APP_DOMAIN or the public reverse proxy.
