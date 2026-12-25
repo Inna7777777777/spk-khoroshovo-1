@@ -1,7 +1,7 @@
 import { createHmac, createHash, timingSafeEqual } from 'node:crypto';
 import type { AcquiringProvider } from '../receipts.js';
 
-type ProviderName = 'mock' | 'yookassa' | 'tkassa' | 'cloudpayments' | 'rshb';
+type ProviderName = 'yookassa' | 'tkassa' | 'cloudpayments' | 'rshb';
 type PaymentMethod = 'CARD' | 'SBP' | 'SBER_PAY' | 'T_PAY' | 'MIR_PAY';
 type IntentInput = Parameters<AcquiringProvider['createIntent']>[0] & { plotNumber?: string };
 type Event = Awaited<ReturnType<AcquiringProvider['verifyWebhook']>>;
@@ -45,7 +45,6 @@ async function request(url: string, init?: RequestInit) {
 }
 function validateCredentials(provider: ProviderName): boolean {
   switch (provider) {
-    case 'mock': return Boolean(env('ACQUIRING_MOCK_WEBHOOK_SECRET'));
     case 'yookassa': return required('YOOKASSA_SHOP_ID', 'YOOKASSA_SECRET_KEY', 'YOOKASSA_RETURN_URL');
     case 'tkassa': return required('TKASSA_TERMINAL_KEY', 'TKASSA_PASSWORD', 'TKASSA_SUCCESS_URL', 'TKASSA_FAIL_URL');
     case 'cloudpayments': return required('CLOUDPAYMENTS_PUBLIC_ID', 'CLOUDPAYMENTS_API_SECRET');
@@ -54,26 +53,6 @@ function validateCredentials(provider: ProviderName): boolean {
 }
 function authHeader(user: string, pass: string) { return 'Basic ' + Buffer.from(`${user}:${pass}`).toString('base64'); }
 
-function createMock(): AcquiringProvider {
-  const secret = env('ACQUIRING_MOCK_WEBHOOK_SECRET');
-  return {
-    async createIntent(input: IntentInput) {
-      const id = input.idempotencyKey;
-      const token = hmac(secret, id);
-      const base = env('APP_ORIGIN') || 'http://localhost:4000';
-      const url = new URL('/api/payments/mock/checkout', base);
-      url.searchParams.set('id', id); url.searchParams.set('sig', token);
-      url.searchParams.set('amount', input.amount); url.searchParams.set('method', input.method); url.searchParams.set('plotNumber', input.plotNumber ?? '');
-      return { providerPaymentId: id, redirectUrl: url.toString() };
-    },
-    async verifyWebhook(headers, rawBody) {
-      const supplied = String(headers['x-mock-signature'] ?? headers['X-Mock-Signature'] ?? '');
-      if (!equalHex(supplied, hmac(secret, rawBody))) throw new Error('WEBHOOK_SIGNATURE_INVALID');
-      const data = json(rawBody);
-      return resultEvent(String(data.id), String(data.status), data, String(data.eventId ?? data.id));
-    },
-  };
-}
 function createYooKassa(): AcquiringProvider {
   const shop = env('YOOKASSA_SHOP_ID'), key = env('YOOKASSA_SECRET_KEY');
   return {
@@ -226,16 +205,10 @@ function createRshb(): AcquiringProvider {
     },
   };
 }
-export function isMockAcquiringEnabled(): boolean {
-  return process.env.NODE_ENV !== 'production' && env('ACQUIRING_PROVIDER').toLowerCase() === 'mock' && validateCredentials('mock');
-}
-
 export function createAcquiringProvider(provider: string | undefined = env('ACQUIRING_PROVIDER')): AcquiringProvider | null {
   const name = provider?.toLowerCase() as ProviderName | undefined;
-  if (!name || !['mock', 'yookassa', 'tkassa', 'cloudpayments', 'rshb'].includes(name) || !validateCredentials(name)) return null;
-  if (name === 'mock' && process.env.NODE_ENV === 'production') return null;
+  if (!name || !['yookassa', 'tkassa', 'cloudpayments', 'rshb'].includes(name) || !validateCredentials(name)) return null;
   switch (name) {
-    case 'mock': return createMock();
     case 'yookassa': return createYooKassa();
     case 'tkassa': return createTkassa();
     case 'cloudpayments': return createCloudPayments();
