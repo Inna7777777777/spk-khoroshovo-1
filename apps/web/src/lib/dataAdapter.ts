@@ -201,8 +201,8 @@ export class DataAdapter {
       const payload = await response.json().catch(() => null) as { error?: string; message?: string } | null;
       if (response.status === 401) {
         if (relative === 'auth/login' || relative === 'auth/mfa/verify') throw new Error(payload?.error ?? payload?.message ?? 'INVALID_CREDENTIALS');
-        if (payload?.error === 'UNAUTHENTICATED') throw new Error('UNAUTHENTICATED');
         stopRealtimePush();
+        if (payload?.error === 'UNAUTHENTICATED') throw new Error('UNAUTHENTICATED');
         if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('spk:session-expired'));
         throw new Error('SESSION_EXPIRED');
       }
