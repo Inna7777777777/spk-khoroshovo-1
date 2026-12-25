@@ -53,3 +53,26 @@ test('pauses polling callbacks while the document is inactive', () => {
   assert.equal(calls, 1);
   stop();
 });
+
+test('push connection pauses polling and disconnect reconciles subscribers before fallback polling', () => {
+  const timers = new Map();
+  let nextId = 0;
+  const hub = createLiveSyncHub({
+    setIntervalFn: (callback, delay) => { const id = ++nextId; timers.set(id, { callback, delay }); return id; },
+    clearIntervalFn: id => timers.delete(id),
+  });
+  let forum = 0;
+  let chat = 0;
+  hub.subscribe('forum', () => forum++, 5_000);
+  hub.subscribe('chat', () => chat++, 5_000);
+  hub.setPushConnected(true);
+  for (const timer of timers.values()) timer.callback();
+  assert.equal(forum, 0);
+  assert.equal(chat, 0);
+  hub.setPushConnected(false);
+  assert.equal(forum, 1);
+  assert.equal(chat, 1);
+  for (const timer of timers.values()) timer.callback();
+  assert.equal(forum, 2);
+  assert.equal(chat, 2);
+});
