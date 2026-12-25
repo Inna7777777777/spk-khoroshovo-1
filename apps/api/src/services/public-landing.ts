@@ -5,10 +5,11 @@ export const LANDING_SECTIONS=['infrastructure','accessPoints','announcements','
 export type LandingSection=(typeof LANDING_SECTIONS)[number];
 const BUDGET_PERIOD_IDS=['2025-2026','2026-2027'] as const;
 const PERM:Record<LandingSection,string>={infrastructure:'landing:edit_infrastructure',accessPoints:'landing:edit_access_points',announcements:'landing:edit_announcements',messengerLinks:'landing:edit_messengers',membershipBudget:'landing:edit_projects',targetBudget:'landing:edit_projects',agendaProjects:'landing:edit_projects',budgetApproval:'landing:edit_budget',accountingSummary:'landing:edit_finance',financialNotes:'landing:edit_finance',revisionNotes:'landing:edit_revision',meetings:'meetings:manage',documents:'docs:write',contacts:'landing:edit_messengers',gateCameras:'landing:edit_messengers',radioSettings:'landing:edit_messengers'};
-export function canEditLandingSection(role:RoleCode,section:string):boolean{
+export function canEditLandingSection(roles:RoleCode|readonly RoleCode[],section:string):boolean{
  if(!LANDING_SECTIONS.includes(section as LandingSection))return false;
- if((section==='membershipBudget'||section==='targetBudget')&&role==='ACCOUNTANT')return hasPermission([role],'budget:write_actuals');
- return hasPermission([role],PERM[section as LandingSection] as never);
+ const assignedRoles=Array.isArray(roles)?roles:[roles];
+ if((section==='membershipBudget'||section==='targetBudget')&&hasPermission(assignedRoles,'budget:write_actuals'))return true;
+ return hasPermission(assignedRoles,PERM[section as LandingSection] as never);
 }
 const obj=(v:unknown):v is Record<string,unknown>=>!!v&&typeof v==='object'&&!Array.isArray(v);
 function sanitizeLandingValue(value: unknown): unknown {
@@ -77,8 +78,9 @@ export function validateLandingSectionPayload(section:string,payload:unknown):Re
  else if(section==='financialNotes'){if(typeof normalized.note!=='string'||normalized.note.length>10000)throw Error('INVALID_FINANCIAL_NOTE');}return normalized;
 }
 
-export function assertLandingRoleConstraints(role:RoleCode,section:string,next:Record<string,unknown>,previous:unknown):void{
- if(role==='ADMIN'||(section!=='membershipBudget'&&section!=='targetBudget')||(role!=='CHAIRMAN'&&role!=='BOARD'))return;
+export function assertLandingRoleConstraints(roles:RoleCode|readonly RoleCode[],section:string,next:Record<string,unknown>,previous:unknown):void{
+ const assignedRoles=Array.isArray(roles)?roles:[roles];
+ if(hasPermission(assignedRoles,'budget:write_actuals')||(section!=='membershipBudget'&&section!=='targetBudget')||!assignedRoles.some(role=>role==='CHAIRMAN'||role==='BOARD'))return;
  const beforeSection=obj(previous)?previous:{};
  const afterSection=next;
  const beforePeriods=obj(beforeSection.periods)?beforeSection.periods:{};
@@ -201,11 +203,11 @@ export function sanitizePublicLandingContent(content:Record<string,unknown>){
 
 export async function savePublicLandingSection(
  prisma: PrismaClient,
- input: { actorId: string; role: RoleCode; section: string; content: Record<string, unknown>; ip?: string },
+ input: { actorId: string; role: RoleCode; roles?: readonly RoleCode[]; section: string; content: Record<string, unknown>; ip?: string },
 ){
  return prisma.$transaction(async tx=>{
   const previous=await tx.publicLandingSection.findUnique({where:{section:input.section},select:{content:true}});
-  assertLandingRoleConstraints(input.role,input.section,input.content,previous?.content??null);
+  assertLandingRoleConstraints(input.roles??input.role,input.section,input.content,previous?.content??null);
   const saved=await tx.publicLandingSection.upsert({
    where:{section:input.section},
    create:{section:input.section,content:input.content as never,updatedById:input.actorId},
