@@ -1,4 +1,4 @@
-import { hasPermission, type Permission, type RoleCode } from '@spk/permissions';
+import { PERMISSIONS, hasPermission, type Permission, type RoleCode } from '@spk/permissions';
 
 export interface AuthenticatedActor {
   userId: string;
@@ -30,4 +30,9 @@ export function isPlatformAdmin(roles: readonly RoleCode[]): boolean {
 /** Full plot registry visibility follows all assigned roles, not the selected UI role. */
 export function canReadAllPlots(roles: readonly RoleCode[]): boolean {
   return hasPermission(roles, 'plots:read_all');
+}
+
+/** Permissions exposed to clients reflect every assigned role, not only the selected cabinet. */
+export function permissionsForRoles(roles: readonly RoleCode[]): Permission[] {
+  return PERMISSIONS.filter((permission) => hasPermission(roles, permission));
 }

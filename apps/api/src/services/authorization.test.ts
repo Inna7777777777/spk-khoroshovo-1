@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { hasPermission } from '@spk/permissions';
-import { canReadAllPlots, isPlatformAdmin } from './authorization.js';
+import { canReadAllPlots, isPlatformAdmin, permissionsForRoles } from './authorization.js';
 
 describe('cooperative role permission boundaries', () => {
   it('keeps ADMIN technical: all-cabinet read and platform controls without legal or financial execution', () => {
@@ -95,5 +95,25 @@ describe('assigned-role plot registry access', () => {
   it('does not expose the full registry to members without plots:read_all', () => {
     assert.equal(canReadAllPlots(['GARDENER_MEMBER']), false);
     assert.equal(canReadAllPlots(['USER_NON_MEMBER']), false);
+  });
+});
+
+
+describe('client permission projection', () => {
+  it('returns the union of permissions from every assigned role', () => {
+    const permissions = permissionsForRoles(['GARDENER_MEMBER', 'BOARD']);
+    assert.equal(permissions.includes('cabinet:member'), true);
+    assert.equal(permissions.includes('cabinet:board'), true);
+    assert.equal(permissions.includes('plots:read_all'), true);
+    assert.equal(permissions.includes('meetings:vote'), true);
+    assert.equal(permissions.includes('billing:write'), false);
+    assert.equal(permissions.includes('budget:write_actuals'), false);
+  });
+
+  it('does not expose unassigned permissions when a role is selected', () => {
+    const permissions = permissionsForRoles(['USER_NON_MEMBER']);
+    assert.equal(permissions.includes('cabinet:non_member'), true);
+    assert.equal(permissions.includes('cabinet:board'), false);
+    assert.equal(permissions.includes('users:manage'), false);
   });
 });
