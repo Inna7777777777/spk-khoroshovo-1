@@ -122,6 +122,16 @@ before(async () => {
   secondUserId = second.id;
   const address = await app.listen({ port: 0, host: '127.0.0.1' });
   port = Number(new URL(address).port);
+  let realtimeReady = false;
+  for (let attempt = 0; attempt < 100; attempt++) {
+    const ready = await app.inject({ method: 'GET', url: '/api/ready' });
+    if (ready.statusCode === 200) {
+      realtimeReady = true;
+      break;
+    }
+    await new Promise(resolve => setTimeout(resolve, 100));
+  }
+  assert.equal(realtimeReady, true, 'API readiness must include a connected PostgreSQL LISTEN/NOTIFY listener');
   const loginAs = async (email: string, ip: string) => {
     const response = await app.inject({
       method: 'POST', url: '/api/auth/login',
