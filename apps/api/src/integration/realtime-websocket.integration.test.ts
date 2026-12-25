@@ -1,6 +1,8 @@
 import test, { after, before } from 'node:test';
 import assert from 'node:assert/strict';
-import { connect, type Socket } from 'node:net';
+import { EventEmitter } from 'node:events';
+import type { Socket } from 'node:net';
+import type { IncomingMessage } from 'node:http';
 
 process.env.API_DISABLE_LISTEN = 'true';
 process.env.JWT_SECRET ??= 'ci-only-integration-secret-with-at-least-32-bytes';
@@ -9,62 +11,69 @@ process.env.NODE_ENV = 'test';
 process.env.STORAGE_DRIVER = 'db';
 
 const { app, prisma } = await import('../index.js');
-let port = 0;
 let cookie = '';
 
-async function handshake(sessionCookie?: string, origin = 'https://spk-ci.example.invalid') {
-  const socket = connect({ host: '127.0.0.1', port });
-  await new Promise<void>((resolve, reject) => {
-    socket.once('connect', resolve);
-    socket.once('error', reject);
-  });
-  const key = Buffer.from('0123456789abcdef').toString('base64');
-  const headers = [
-    'GET /api/realtime HTTP/1.1',
-    'Host: 127.0.0.1',
-    'Upgrade: websocket',
-    'Connection: Upgrade',
-    `Sec-WebSocket-Key: ${key}`,
-    'Sec-WebSocket-Version: 13',
-    `Origin: ${origin}`,
-    ...(sessionCookie ? [`Cookie: ${sessionCookie}`] : []),
-    '',
-    '',
-  ].join('\r\n');
-  socket.write(headers);
-  const response = await new Promise<{ header: string; rest: Buffer }>((resolve, reject) => {
-    let received = Buffer.alloc(0);
-    const timeout = setTimeout(() => reject(new Error('WebSocket handshake timed out')), 5_000);
-    const onData = (chunk: Buffer) => {
-      received = Buffer.concat([received, chunk]);
-      const end = received.indexOf('\r\n\r\n');
-      if (end < 0) return;
-      clearTimeout(timeout);
-      socket.off('data', onData);
-      resolve({ header: received.subarray(0, end).toString('utf8'), rest: received.subarray(end + 4) });
-    };
-    socket.on('data', onData);
-    socket.once('error', error => { clearTimeout(timeout); reject(error); });
-  });
-  return { socket, ...response };
+class FakeUpgradeSocket extends EventEmitter {
+  destroyed = false;
+  writableLength = 0;
+  readonly writes: Buffer[] = [];
+  write(value: string | Buffer) {
+    const chunk = Buffer.isBuffer(value) ? Buffer.from(value) : Buffer.from(value);
+    this.writes.push(chunk);
+    this.emit('write', chunk);
+    return true;
+  }
+  end(value?: string | Buffer) {
+    if (value !== undefined) this.write(value);
+    if (!this.destroyed) {
+      this.destroyed = true;
+      this.emit('close');
+    }
+  }
+  destroy() {
+    if (!this.destroyed) {
+      this.destroyed = true;
+      this.emit('close');
+    }
+    return this;
+  }
+  setNoDelay() { return this; }
 }
 
-function waitForEvent(socket: Socket, expected: string) {
+async function handshake(sessionCookie?: string, origin = 'https://spk-ci.example.invalid') {
+  const socket = new FakeUpgradeSocket();
+  const request = {
+    url: '/api/realtime',
+    headers: {
+      host: 'spk-ci.example.invalid',
+      origin,
+      upgrade: 'websocket',
+      connection: 'Upgrade',
+      'sec-websocket-key': Buffer.from('0123456789abcdef').toString('base64'),
+      'sec-websocket-version': '13',
+      ...(sessionCookie ? { cookie: sessionCookie } : {}),
+    },
+  } as unknown as IncomingMessage;
+  const response = new Promise<Buffer>(resolve => socket.once('write', resolve));
+  app.server.emit('upgrade', request, socket as unknown as Socket, Buffer.alloc(0));
+  const first = await response;
+  return { socket, header: first.toString('utf8') };
+}
+
+function waitForEvent(socket: FakeUpgradeSocket, expected: string) {
   return new Promise<void>((resolve, reject) => {
-    let received = Buffer.alloc(0);
     const timeout = setTimeout(() => {
-      socket.off('data', onData);
+      socket.off('write', onWrite);
       reject(new Error('Timed out waiting for realtime event: ' + expected));
     }, 5_000);
-    const onData = (chunk: Buffer) => {
-      received = Buffer.concat([received, chunk]);
-      if (received.toString('utf8').includes(expected)) {
+    const onWrite = (chunk: Buffer) => {
+      if (chunk.toString('utf8').includes(expected)) {
         clearTimeout(timeout);
-        socket.off('data', onData);
+        socket.off('write', onWrite);
         resolve();
       }
     };
-    socket.on('data', onData);
+    socket.on('write', onWrite);
   });
 }
 
@@ -92,8 +101,6 @@ before(async () => {
       memberships: { create: { status: 'ACTIVE', joinedAt: new Date(), entryObligationsCleared: true } },
     },
   });
-  const address = await app.listen({ port: 0, host: '127.0.0.1' });
-  port = Number(new URL(address).port);
   const login = await app.inject({
     method: 'POST',
     url: '/api/auth/login',
@@ -110,10 +117,11 @@ after(async () => {
   await app.close();
 });
 
-test('WebSocket rejects anonymous clients and accepts a valid HttpOnly cookie session', async () => {
+test('WebSocket rejects anonymous and foreign-origin clients, then accepts a valid cookie session', async () => {
   const anonymous = await handshake();
   assert.match(anonymous.header, /^HTTP\/1\.1 401/);
   anonymous.socket.destroy();
+
   const wrongOrigin = await handshake(cookie, 'https://attacker.example.invalid');
   assert.match(wrongOrigin.header, /^HTTP\/1\.1 403/);
   wrongOrigin.socket.destroy();
@@ -124,7 +132,7 @@ test('WebSocket rejects anonymous clients and accepts a valid HttpOnly cookie se
   authenticated.socket.destroy();
 });
 
-test('successful forum mutations are pushed as invalidation events without private payloads', async () => {
+test('successful forum mutations push invalidation events without private payloads', async () => {
   const authenticated = await handshake(cookie);
   assert.match(authenticated.header, /^HTTP\/1\.1 101/);
   const event = waitForEvent(authenticated.socket, '"collection":"public-community-forum-v1"');
