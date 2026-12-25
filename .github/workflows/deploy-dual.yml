@@ -199,8 +199,14 @@ jobs:
             --env-file "$ENV_FILE" \
             -f "$COMPOSE_FILE" config -q
 
-          # Rebuild/recreate only these two services. No dependencies are started,
-          # stopped, or recreated; Caddy is reloaded in-place below, not restarted.
+          # Reconcile only Caddy first. The one-time mount migration recreates its
+          # container; subsequent deployments keep it running and reload config in-place.
+          docker compose -p spk-khoroshovo1 \
+            --env-file "$ENV_FILE" \
+            -f "$COMPOSE_FILE" \
+            up -d --no-deps caddy
+
+          # Rebuild/recreate only API and web; PostgreSQL, LiveKit and MediaMTX are untouched.
           docker compose -p spk-khoroshovo1 \
             --env-file "$ENV_FILE" \
             -f "$COMPOSE_FILE" \
