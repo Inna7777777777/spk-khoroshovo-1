@@ -282,9 +282,17 @@ function CalendarPage(){
  </Modal></>;
 }
 function ChatPage(){
- const [body,setBody]=useState('');const [refresh,setRefresh]=useState(0);const r=useResource<MessageItem[]>('chat/general/messages?refresh='+refresh);
- async function send(){const message=body.trim();if(!message)return;try{await api('chat/general/messages',{method:'POST',body:JSON.stringify({body:message})});setBody('');setRefresh(v=>v+1);}catch{/* Resource error remains visible; server owns authorization. */}}
- return <><Title level={2}>Чат кооператива</Title><Card><List dataSource={r.data??[]} loading={r.loading} locale={{emptyText:'Сообщений пока нет'}} renderItem={m=><List.Item><List.Item.Meta title={m.author?.fullName??'Участник'} description={m.body}/><Text type="secondary">{new Date(m.createdAt).toLocaleString('ru-RU')}</Text></List.Item>}/><Space.Compact style={{width:'100%',marginTop:16}}><Input value={body} onChange={e=>setBody(e.target.value)} onPressEnter={send} placeholder="Написать сообщение"/><Button type="primary" onClick={send} disabled={!body.trim()}>Отправить</Button></Space.Compact>{r.error&&<Alert type="info" message={r.error} style={{marginTop:12}}/>}</Card></>;
+ const [body,setBody]=useState('');const [refresh,setRefresh]=useState(0);const [sending,setSending]=useState(false);const [sendError,setSendError]=useState('');
+ const r=useResource<MessageItem[]>('chat/general/messages?refresh='+refresh);
+ useEffect(()=>{
+  const tick=()=>{if(document.visibilityState==='visible')setRefresh(v=>v+1);};
+  const timer=window.setInterval(tick,12000);
+  window.addEventListener('focus',tick);
+  document.addEventListener('visibilitychange',tick);
+  return()=>{window.clearInterval(timer);window.removeEventListener('focus',tick);document.removeEventListener('visibilitychange',tick);};
+ },[]);
+ async function send(){const message=body.trim();if(!message||sending)return;setSending(true);setSendError('');try{await api('chat/general/messages',{method:'POST',body:JSON.stringify({body:message})});setBody('');setRefresh(v=>v+1);}catch(e){setSendError(e instanceof Error?e.message:'Не удалось отправить сообщение');}finally{setSending(false);}}
+ return <><Space align="center" wrap style={{width:'100%',justifyContent:'space-between'}}><Title level={2}>Чат кооператива</Title><Button onClick={()=>setRefresh(v=>v+1)} loading={r.loading}>Обновить</Button></Space><Card><List dataSource={r.data??[]} loading={r.loading} locale={{emptyText:'Сообщений пока нет'}} renderItem={m=><List.Item><List.Item.Meta title={m.author?.fullName??'Участник'} description={m.body}/><Text type="secondary">{new Date(m.createdAt).toLocaleString('ru-RU')}</Text></List.Item>}/><Space.Compact style={{width:'100%',marginTop:16}}><Input value={body} onChange={e=>setBody(e.target.value)} onPressEnter={()=>void send()} placeholder="Написать сообщение" maxLength={10000}/><Button type="primary" loading={sending} onClick={()=>void send()} disabled={!body.trim()||sending}>Отправить</Button></Space.Compact>{r.error&&<Alert type="warning" message="Не удалось обновить чат" description={r.error} style={{marginTop:12}}/>}{sendError&&<Alert type="error" message="Сообщение не отправлено" description={sendError} style={{marginTop:12}}/>}<Text type="secondary">Новые сообщения проверяются автоматически, пока вкладка открыта.</Text></Card></>;
 }
 type MeetingAgendaView = {id:string;orderNo:number;question:string;counts:{FOR:number;AGAINST:number;ABSTAIN:number};total:number;hasVoted:boolean;quorumReached:boolean};
 type MeetingView = {id:string;title:string;startsAt:string;endsAt:string;form:string;eligibleVoters:number;agendaItems:MeetingAgendaView[]};
