@@ -39,7 +39,7 @@ test('returns null when provider is not selected or credentials are incomplete',
  cleanEnv(); set({ACQUIRING_PROVIDER:'mock'}); assert.equal(createAcquiringProvider(),null);
 });
 
-test('selects each of the five configured providers',()=>{
+test('selects each of the four real configured providers',()=>{
  const configs=[
   ['yookassa',{YOOKASSA_SHOP_ID:'shop',YOOKASSA_SECRET_KEY:'secret',YOOKASSA_RETURN_URL:'https://example.test/return'}],
   ['tkassa',{TKASSA_TERMINAL_KEY:'terminal',TKASSA_PASSWORD:'password',TKASSA_SUCCESS_URL:'https://example.test/ok',TKASSA_FAIL_URL:'https://example.test/fail'}],
