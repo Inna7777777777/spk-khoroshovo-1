@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { hasPermission } from '@spk/permissions';
-import { isPlatformAdmin } from './authorization.js';
+import { canReadAllPlots, isPlatformAdmin } from './authorization.js';
 
 describe('cooperative role permission boundaries', () => {
   it('keeps ADMIN technical: all-cabinet read and platform controls without legal or financial execution', () => {
@@ -82,5 +82,18 @@ describe('platform administrator authorization', () => {
     for (const roles of [['CHAIRMAN'], ['BOARD'], ['ACCOUNTANT'], ['AUDITOR'], ['GARDENER_MEMBER'], ['USER_NON_MEMBER']] as const) {
       assert.equal(isPlatformAdmin(roles), false);
     }
+  });
+});
+
+
+describe('assigned-role plot registry access', () => {
+  it('allows any assigned role with plots:read_all even when another role is selected', () => {
+    assert.equal(canReadAllPlots(['GARDENER_MEMBER', 'BOARD']), true);
+    assert.equal(canReadAllPlots(['USER_NON_MEMBER', 'AUDITOR']), true);
+  });
+
+  it('does not expose the full registry to members without plots:read_all', () => {
+    assert.equal(canReadAllPlots(['GARDENER_MEMBER']), false);
+    assert.equal(canReadAllPlots(['USER_NON_MEMBER']), false);
   });
 });

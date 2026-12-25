@@ -26,3 +26,8 @@ export function hasAnyPermission(actor: AuthenticatedActor, permissions: readonl
 export function isPlatformAdmin(roles: readonly RoleCode[]): boolean {
   return hasPermission(roles, 'users:manage');
 }
+
+/** Full plot registry visibility follows all assigned roles, not the selected UI role. */
+export function canReadAllPlots(roles: readonly RoleCode[]): boolean {
+  return hasPermission(roles, 'plots:read_all');
+}
