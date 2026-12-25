@@ -11,6 +11,8 @@ fail() { echo "GOOGLE_DRIVE_BACKUP_FAILED reason=$1" >&2; exit 1; }
 BACKUP_FILE="$1"
 [[ -f "$BACKUP_FILE" && -r "$BACKUP_FILE" && -s "$BACKUP_FILE" ]] || fail "backup-file-missing-or-empty"
 [[ "$BACKUP_FILE" == *.age ]] || fail "backup-file-must-have-age-extension"
+IFS= read -r age_header < "$BACKUP_FILE"
+[[ "$age_header" == "age-encryption.org/v1" ]] || fail "backup-file-is-not-age-encrypted"
 command -v rclone >/dev/null 2>&1 || fail "rclone-not-installed"
 command -v sha256sum >/dev/null 2>&1 || fail "sha256sum-not-installed"
 
