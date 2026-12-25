@@ -1,4 +1,4 @@
-import { detectPersonalData, parseBudgetRows, parseCsv } from './bulkImport';
+import { detectPersonalData, parseBudgetRows, parseCsv } from './bulkImport.ts';
 function assert(condition:boolean,message:string):void { if(!condition) throw new Error('bulkImport test failed: '+message); }
 export function runBulkImportUnitTests():void {
  const csv=parseCsv('Статья;План;Факт;Примечание\nДорога;1000;;Нет подтверждения\nКанава;500;250;Акт');
@@ -15,3 +15,5 @@ export function runBulkImportUnitTests():void {
  assert(warnings.some(w=>w.code==='EMAIL'),'email detected');
  assert(warnings.some(w=>w.code==='PASSPORT'),'passport-like sequence detected');
 }
+runBulkImportUnitTests();
+console.log('WEB_UNIT_TEST_OK bulk import parsing, permissions and personal-data checks');
