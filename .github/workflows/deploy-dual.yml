@@ -205,6 +205,10 @@ jobs:
             --env-file "$ENV_FILE" \
             -f "$COMPOSE_FILE" \
             up -d --no-deps caddy
+          caddy_id="$(docker compose -p spk-khoroshovo1 --env-file "$ENV_FILE" -f "$COMPOSE_FILE" ps -q caddy | head -n1)"
+          caddy_mount_type="$(docker inspect "$caddy_id" --format '{{range .Mounts}}{{if eq .Destination "/etc/caddy"}}{{.Type}}{{end}}{{end}}')"
+          test "$caddy_mount_type" = "bind" || { echo "Caddy directory bind mount was not applied"; exit 1; }
+          echo "CADDY_DIRECTORY_MOUNT_OK"
 
           # Rebuild/recreate only API and web; PostgreSQL, LiveKit and MediaMTX are untouched.
           docker compose -p spk-khoroshovo1 \
