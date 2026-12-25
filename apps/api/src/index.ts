@@ -240,7 +240,10 @@ app.addHook('onRequest', async (request, reply) => {
 
 app.addHook('preHandler', async (request, reply) => {
   const requestPath = request.url.split('?')[0] ?? '';
-  if (isPublicRoute(request.method, requestPath)) return;
+  if (isPublicRoute(request.method, requestPath)) {
+    if (request.method === 'POST' && requestPath === '/api/auth/logout') request.actor = await tryAuthenticateSession(prisma, request);
+    return;
+  }
   try {
     const authenticatedActor = await authenticateSession(prisma, request);
     request.actor = authenticatedActor;
