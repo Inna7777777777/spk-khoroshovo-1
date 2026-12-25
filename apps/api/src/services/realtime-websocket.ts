@@ -8,8 +8,8 @@ type Connection = { socket: SocketLike; userId: string; cookie: string; buffer: 
 const MAX_FRAME_BYTES = 8 * 1024;
 const SESSION_RECHECK_MS = 60_000;
 const HEARTBEAT_MS = 25_000;
-const MAX_CONNECTIONS = 1_200;
-const MAX_CONNECTIONS_PER_USER = 8;
+const MAX_CONNECTIONS = 500;
+const MAX_CONNECTIONS_PER_USER = 4;
 
 function writeFrame(socket: SocketLike, opcode: number, payload = Buffer.alloc(0)) {
   if (socket.destroyed) return;
@@ -116,6 +116,7 @@ export function createRealtimeWebSocketGateway(options: {
     if (!options.allowedOrigin || origin !== options.allowedOrigin) return rejectUpgrade(socket, 403, 'Origin is not allowed');
     const key = request.headers['sec-websocket-key'];
     if (request.headers.upgrade?.toLowerCase() !== 'websocket' ||
+        !String(request.headers.connection ?? '').toLowerCase().split(',').map(value => value.trim()).includes('upgrade') ||
         request.headers['sec-websocket-version'] !== '13' ||
         typeof key !== 'string' || !/^[A-Za-z0-9+/]{22}==$/.test(key)) {
       return rejectUpgrade(socket, 400, 'Invalid WebSocket handshake');
