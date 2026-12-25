@@ -809,3 +809,58 @@ a:hover,.ant-typography a:hover { color:var(--spk-ochre-700); }
   outline:3px solid var(--spk-ochre-400)!important;
   outline-offset:3px!important;
 }
+
+
+/* Final acceptance corrections: links stay teal; ochre is reserved for deliberate accents. */
+.public-desktop-nav a:hover,
+.public-landing a:hover,
+.public-landing .ant-typography a:hover,
+.portal-shell a:hover,
+.portal-shell .ant-typography a:hover,
+.portal-shell .ant-tabs-tab:hover .ant-tabs-tab-btn {
+  color: var(--spk-teal-800) !important;
+}
+.public-hero h1.ant-typography,
+.public-hero .public-hero-title {
+  display: inline-block;
+  max-width: none;
+  width: auto;
+  font-size: clamp(1.35rem, 5.8vw, 4.75rem) !important;
+  line-height: 1.12;
+  white-space: nowrap;
+  overflow-wrap: normal;
+  word-break: keep-all;
+  color: transparent !important;
+  background: linear-gradient(105deg, #167985 0%, #68ADB0 30%, #B38332 52%, #68ADB0 72%, #167985 100%);
+  background-size: 220% 100%;
+  background-clip: text;
+  -webkit-background-clip: text;
+  animation: spk-starlight 8s ease-in-out infinite;
+}
+#root .portal-shell .ant-btn-primary,
+#root .portal-shell .ant-btn-primary:hover,
+#root .portal-shell .ant-btn-primary:focus,
+.ant-modal-root .ant-btn-primary,
+.ant-drawer .ant-btn-primary {
+  color: #fff !important;
+  background: linear-gradient(135deg, #167985, #0F6872) !important;
+  border-color: #167985 !important;
+}
+#root .portal-shell .ant-btn-primary:hover,
+#root .portal-shell .ant-btn-primary:focus,
+.ant-modal-root .ant-btn-primary:hover,
+.ant-drawer .ant-btn-primary:hover {
+  background: linear-gradient(135deg, #218F99, #167985) !important;
+  border-color: #218F99 !important;
+}
+@media (max-width: 430px) {
+  .public-hero h1.ant-typography,
+  .public-hero .public-hero-title {
+    font-size: clamp(1.25rem, 5.8vw, 1.55rem) !important;
+    letter-spacing: -.035em;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .public-hero h1.ant-typography,
+  .public-hero .public-hero-title { animation: none; }
+}
