@@ -63,6 +63,27 @@ test('private-chat fanout preserves participant allow-list and never publishes m
   assert.equal('message' in event, false);
 });
 
+test('large participant lists are split into PostgreSQL NOTIFY payloads and reassembled by replicas', async () => {
+  const recipients = Array.from({ length: 95 }, (_, index) => `member-${index}-${'x'.repeat(96)}`);
+  const startIndex = replicaBEvents.length;
+  assert.equal(await replicaA.publishInvalidation('private-chat:ci-large-group', recipients), true);
+
+  const deadline = Date.now() + 5_000;
+  let received: RealtimeBusEvent[] = [];
+  while (Date.now() < deadline) {
+    received = replicaBEvents.slice(startIndex).filter(event =>
+      event.type === 'invalidate' && event.collection === 'private-chat:ci-large-group',
+    );
+    if (received.length === 3) break;
+    await new Promise(resolve => setTimeout(resolve, 10));
+  }
+
+  assert.equal(received.length, 3, '95 participants should be published in three bounded notifications');
+  assert.ok(received.every(event => event.type === 'invalidate' && (event.recipients?.length ?? 0) <= 40));
+  const deliveredIds = received.flatMap(event => event.type === 'invalidate' ? event.recipients ?? [] : []);
+  assert.deepEqual(deliveredIds, recipients);
+});
+
 test('session revocation events are fanned out to every API replica', async () => {
   const received = waitForEvent(replicaBEvents, event => event.type === 'close-user' && event.userId === 'ci-user-revoked');
   assert.equal(await replicaA.closeUser('ci-user-revoked'), true);
