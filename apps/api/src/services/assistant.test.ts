@@ -5,7 +5,7 @@ import { answerAssistant, assistantProviderStatus } from './assistant.js';
 const envKeys = [
   'AI_PRIMARY_PROVIDER', 'YANDEX_API_KEY', 'YANDEX_AI_API_KEY', 'YANDEX_FOLDER_ID',
   'YANDEX_MODEL_URI', 'YANDEX_AI_MODEL', 'DEEPSEEK_API_KEY', 'AI_API_KEY',
-  'DEEPSEEK_MODEL', 'AI_MODEL', 'AI_PROVIDER_TIMEOUT_MS', 'OLLAMA_ENABLED',
+  'DEEPSEEK_MODEL', 'DEEPSEEK_BASE_URL', 'AI_MODEL', 'AI_PROVIDER_TIMEOUT_MS', 'OLLAMA_ENABLED',
   'GIGACHAT_AUTH_KEY', 'GIGACHAT_SCOPE',
 ] as const;
 const savedEnv = Object.fromEntries(envKeys.map((key) => [key, process.env[key]]));
@@ -143,6 +143,60 @@ describe('SPK multi-provider assistant', () => {
     assert.equal(result.answer, 'Ответ Yandex после fallback');
     assert.equal(calls[0], 'https://api.deepseek.com/chat/completions');
     assert.equal(calls[1], 'https://ai.api.cloud.yandex.net/v1/chat/completions');
+  });
+
+  it('auto-detects Groq from a gsk_ key and uses its default model', async () => {
+    process.env.DEEPSEEK_API_KEY = 'gsk_test-groq-key';
+    let url = ''; let payload: any;
+    globalThis.fetch = (async (input: Parameters<typeof fetch>[0], init?: RequestInit) => {
+      url = String(input); payload = JSON.parse(String(init?.body));
+      return new Response(JSON.stringify({ choices: [{ message: { content: 'Ответ Groq' } }] }), { status: 200 });
+    }) as typeof fetch;
+    const result = await answerAssistant({ provider: 'deepseek', message: 'Проверка Groq' });
+    assert.equal(result.provider, 'groq');
+    assert.equal(url, 'https://api.groq.com/openai/v1/chat/completions');
+    assert.equal(payload.model, 'llama-3.3-70b-versatile');
+  });
+
+  it('auto-detects Mistral from DEEPSEEK_BASE_URL and uses its default model', async () => {
+    process.env.DEEPSEEK_API_KEY = 'test-mistral-key';
+    process.env.DEEPSEEK_BASE_URL = 'https://mistral.ai';
+    let url = ''; let payload: any;
+    globalThis.fetch = (async (input: Parameters<typeof fetch>[0], init?: RequestInit) => {
+      url = String(input); payload = JSON.parse(String(init?.body));
+      return new Response(JSON.stringify({ choices: [{ message: { content: 'Ответ Mistral' } }] }), { status: 200 });
+    }) as typeof fetch;
+    const result = await answerAssistant({ provider: 'deepseek', message: 'Проверка Mistral' });
+    assert.equal(result.provider, 'mistral');
+    assert.equal(url, 'https://api.mistral.ai/v1/chat/completions');
+    assert.equal(payload.model, 'mistral-small-latest');
+  });
+
+  it('auto-detects Ollama and works without an API key', async () => {
+    process.env.DEEPSEEK_BASE_URL = 'http://localhost:11434/v1';
+    let url = ''; let auth = ''; let payload: any;
+    globalThis.fetch = (async (input: Parameters<typeof fetch>[0], init?: RequestInit) => {
+      url = String(input); auth = new Headers(init?.headers).get('authorization') || ''; payload = JSON.parse(String(init?.body));
+      return new Response(JSON.stringify({ choices: [{ message: { content: 'Ответ Ollama' } }] }), { status: 200 });
+    }) as typeof fetch;
+    const result = await answerAssistant({ provider: 'deepseek', message: 'Проверка Ollama' });
+    assert.equal(result.provider, 'ollama');
+    assert.equal(url, 'http://localhost:11434/v1/chat/completions');
+    assert.equal(auth, 'Bearer ollama');
+    assert.equal(payload.model, 'qwen2.5:7b');
+  });
+
+  it('uses the default DeepSeek endpoint and model for an sk-style key', async () => {
+    process.env.DEEPSEEK_API_KEY = 'sk-test-deepseek-key';
+    let url = ''; let payload: any;
+    globalThis.fetch = (async (input: Parameters<typeof fetch>[0], init?: RequestInit) => {
+      url = String(input); payload = JSON.parse(String(init?.body));
+      return new Response(JSON.stringify({ choices: [{ message: { content: 'Ответ DeepSeek' } }] }), { status: 200 });
+    }) as typeof fetch;
+    const result = await answerAssistant({ provider: 'deepseek', message: 'Проверка DeepSeek' });
+    assert.equal(result.provider, 'deepseek');
+    assert.equal(url, 'https://api.deepseek.com/chat/completions');
+    assert.equal(payload.model, 'deepseek-chat');
   });
 
   it('reports only non-secret provider configuration status', () => {

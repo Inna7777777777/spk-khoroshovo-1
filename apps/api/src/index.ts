@@ -2577,7 +2577,7 @@ app.post('/api/meetings/:meetingId/agenda/:agendaItemId/ballots', async (request
 
 app.get('/api/assistant/status', async () => { const providers = assistantProviderStatus(); return { enabled: providers.enabled, providers, privacyMode: 'best-effort-pii-filter', fallback: 'automatic' }; });
 app.post('/api/assistant/chat', async (request, reply) => {
-  const input = body<{ provider?: 'auto' | 'yandex' | 'deepseek' | 'alice' | 'gigachat' | 'ollama'; message?: string; history?: Array<{role:'user'|'assistant';content:string}> }>(request);
+  const input = body<{ provider?: 'auto' | 'yandex' | 'deepseek' | 'mistral' | 'groq' | 'alice' | 'gigachat' | 'ollama'; message?: string; history?: Array<{role:'user'|'assistant';content:string}> }>(request);
   try { return await answerAssistant(input); }
   catch (error) {
     const code = error instanceof Error ? error.message : 'ASSISTANT_ERROR';

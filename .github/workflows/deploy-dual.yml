@@ -162,6 +162,43 @@ jobs:
           printf '%s\n' "$VPS_KNOWN_HOSTS" > "$HOME/.ssh/known_hosts"
           chmod 600 "$HOME/.ssh/known_hosts"
 
+      - name: Transfer AI and MCP runtime configuration to VPS
+        if: steps.check.outputs.ready == 'true'
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+          VPS_PORT: ${{ vars.VPS_PORT }}
+          AI_PRIMARY_PROVIDER: ${{ secrets.AI_PRIMARY_PROVIDER }}
+          YANDEX_API_KEY: ${{ secrets.YANDEX_API_KEY }}
+          YANDEX_FOLDER_ID: ${{ secrets.YANDEX_FOLDER_ID }}
+          YANDEX_MODEL_URI: ${{ secrets.YANDEX_MODEL_URI }}
+          DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
+          DEEPSEEK_BASE_URL: ${{ secrets.DEEPSEEK_BASE_URL }}
+          DEEPSEEK_MODEL: ${{ secrets.DEEPSEEK_MODEL }}
+          MCP_AUTH_TOKEN: ${{ secrets.MCP_AUTH_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -n "${MCP_AUTH_TOKEN:-}" && ! "${MCP_AUTH_TOKEN}" =~ ^[a-fA-F0-9]{64}$ ]]; then
+            echo "MCP_AUTH_TOKEN must be 64 hexadecimal characters"
+            exit 1
+          fi
+          if [[ -n "${AI_PRIMARY_PROVIDER:-}" && ! "${AI_PRIMARY_PROVIDER}" =~ ^(yandex|deepseek)$ ]]; then
+            echo "AI_PRIMARY_PROVIDER must be yandex or deepseek"
+            exit 1
+          fi
+          payload="$RUNNER_TEMP/spk-ai-secrets.json"
+          python3 - "$payload" <<'PY'
+          import json, os, sys
+          keys = ("AI_PRIMARY_PROVIDER", "YANDEX_API_KEY", "YANDEX_FOLDER_ID", "YANDEX_MODEL_URI", "DEEPSEEK_API_KEY", "DEEPSEEK_BASE_URL", "DEEPSEEK_MODEL", "MCP_AUTH_TOKEN")
+          with open(sys.argv[1], "w", encoding="utf-8") as f:
+              json.dump({k: os.environ.get(k, "") for k in keys}, f)
+          os.chmod(sys.argv[1], 0o600)
+          PY
+          scp -q -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$HOME/.ssh/known_hosts" \
+            -P "${VPS_PORT:-22}" "$payload" "$VPS_USER@$VPS_HOST:/tmp/spk-ai-secrets-$GITHUB_RUN_ID.json"
+          rm -f "$payload"
+
       - name: Fast-forward main and update only api + web
         if: steps.check.outputs.ready == 'true'
         env:
@@ -180,12 +217,15 @@ jobs:
               -o StrictHostKeyChecking=yes \
               -o UserKnownHostsFile="$HOME/.ssh/known_hosts" \
               -p "${VPS_PORT:-22}" \
-              "$VPS_USER@$VPS_HOST" "API_REPLICAS='$API_REPLICAS' bash -s" <<'REMOTE'
+              "$VPS_USER@$VPS_HOST" "API_REPLICAS='$API_REPLICAS' AI_SECRET_FILE='/tmp/spk-ai-secrets-$GITHUB_RUN_ID.json' bash -s" <<'REMOTE'
           set -euo pipefail
 
           APP_DIR=/opt/spk-khoroshovo-1
           export API_REPLICAS
           echo "API_REPLICA_TARGET=$API_REPLICAS"
+          AI_SECRET_FILE="${AI_SECRET_FILE:?AI secret transfer file is required}"
+          chmod 600 "$AI_SECRET_FILE"
+          trap 'rm -f "$AI_SECRET_FILE"' EXIT
           ENV_FILE="$APP_DIR/.env"
           COMPOSE_FILE="$APP_DIR/deploy/docker-compose.prod.yml"
 
@@ -199,6 +239,46 @@ jobs:
 
           # Update the checked-out main branch using fast-forward only.
           git -C "$APP_DIR" pull --ff-only origin main
+          # Atomically merge only non-empty GitHub values; never erase configured VPS secrets.
+          python3 - "$ENV_FILE" "$AI_SECRET_FILE" <<'PY'
+          import json, os, sys, tempfile
+          env_path, secret_path = sys.argv[1:3]
+          with open(secret_path, encoding="utf-8") as f:
+              incoming = json.load(f)
+          updates = {k: str(v) for k, v in incoming.items() if isinstance(v, str) and v.strip()}
+          with open(env_path, encoding="utf-8") as f:
+              lines = f.readlines()
+          if not updates.get("AI_PRIMARY_PROVIDER"):
+              current = ""
+              for line in lines:
+                  stripped = line.strip()
+                  if stripped.startswith("AI_PRIMARY_PROVIDER="):
+                      current = stripped.split("=", 1)[1].strip().strip('"').strip("'")
+                      break
+              if not current:
+                  updates["AI_PRIMARY_PROVIDER"] = "yandex"
+          seen, output = set(), []
+          for line in lines:
+              stripped = line.strip()
+              key = stripped.split("=", 1)[0].strip() if "=" in stripped and not stripped.startswith("#") else ""
+              if key in updates:
+                  output.append(f"{key}={json.dumps(updates[key], ensure_ascii=False)}\n")
+                  seen.add(key)
+              else:
+                  output.append(line)
+          for key, value in updates.items():
+              if key not in seen:
+                  output.append(f"{key}={json.dumps(value, ensure_ascii=False)}\n")
+          fd, temp_path = tempfile.mkstemp(prefix=".env.ai.", dir=os.path.dirname(env_path))
+          try:
+              with os.fdopen(fd, "w", encoding="utf-8") as f:
+                  f.writelines(output)
+              os.chmod(temp_path, 0o600)
+              os.replace(temp_path, env_path)
+          finally:
+              if os.path.exists(temp_path):
+                  os.unlink(temp_path)
+          PY
           test -f "$APP_DIR/deploy/caddy/Caddyfile"
 
           # Validate Compose configuration without printing .env values.
@@ -492,11 +572,13 @@ jobs:
   verify-vps-public:
     name: Verify deployed VPS public site and data
     needs: [deploy-vps]
+    environment: vps
     if: ${{ needs.deploy-vps.result == 'success' && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') }}
     runs-on: ubuntu-latest
     timeout-minutes: 8
     env:
       VPS_PUBLIC_ORIGIN: ${{ vars.VPS_PUBLIC_ORIGIN || 'https://153-51-190-90.sslip.io' }}
+      MCP_AUTH_TOKEN: ${{ secrets.MCP_AUTH_TOKEN }}
     steps:
       - name: Check public HTTPS routes, landing data and existing images
         shell: bash
@@ -529,7 +611,37 @@ jobs:
             throw new Error('Public landing content is missing');
           }
           console.log('PUBLIC_API_OK database=connected realtime=connected plots=283/267/16');
+          const chat = await fetch(origin + '/api/assistant/chat', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ provider: 'auto', message: 'Ответь одним коротким словом: готово.' }),
+            signal: AbortSignal.timeout(45000)
+          });
+          if (!chat.ok) throw new Error('AI chat returned HTTP ' + chat.status);
+          const chatData = await chat.json();
+          if (!chatData.answer || !chatData.provider || chatData.provider === 'unavailable') {
+            throw new Error('AI chat did not return a live provider answer');
+          }
+          console.log('AI_CHAT_OK provider=' + chatData.provider);
           NODE
+
+          # MCP must reject anonymous calls; when its token is configured, verify a real initialize handshake.
+          if [ -n "${MCP_AUTH_TOKEN:-}" ]; then
+            [[ "$MCP_AUTH_TOKEN" =~ ^[a-fA-F0-9]{64}$ ]] || { echo "MCP_AUTH_TOKEN must be 64 hexadecimal characters"; exit 1; }
+            mcp_code="$(curl --silent --show-error --output "$RUNNER_TEMP/mcp-response.json" --write-out '%{http_code}' \
+              --max-time 20 "$origin/api/mcp" -X POST \
+              -H "Authorization: Bearer $MCP_AUTH_TOKEN" \
+              -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' \
+              --data '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"spk-deploy-smoke","version":"1.0.0"}}}')"
+            test "$mcp_code" = "200" || { echo "Authenticated /api/mcp initialize returned HTTP $mcp_code"; exit 1; }
+            grep -q '"protocolVersion"' "$RUNNER_TEMP/mcp-response.json" || { echo "MCP initialize response is missing protocolVersion"; exit 1; }
+            echo "MCP_INITIALIZE_OK HTTP 200"
+            rm -f "$RUNNER_TEMP/mcp-response.json"
+          else
+            mcp_code="$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' --max-time 15 "$origin/api/mcp" -X POST -H 'Content-Type: application/json' --data '{}')"
+            test "$mcp_code" = "401" || { echo "Unauthenticated /api/mcp expected HTTP 401, got $mcp_code"; exit 1; }
+            echo "MCP_AUTH_GUARD_OK HTTP 401 (no MCP_AUTH_TOKEN configured in GitHub Secrets)"
+          fi
 
           websocket_code="$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' --max-time 10 --http1.1 \
             "$origin/api/realtime" \

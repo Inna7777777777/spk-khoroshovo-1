@@ -116,7 +116,7 @@ function createMcpServer(prisma: PrismaClient) {
     'ask_deepseek_expert',
     {
       title: 'Экспертный анализ публичных документов',
-      description: 'Анализирует только опубликованные публичные документы и сметы СПК с помощью DeepSeek. Не передавайте персональные данные; закрытые документы и данные личных кабинетов недоступны.',
+      description: 'Анализирует только опубликованные публичные документы и сметы СПК с помощью настроенного резервного ИИ-провайдера. Не передавайте персональные данные; закрытые документы и данные личных кабинетов недоступны.',
     },
     async () => {
       const info = await publicInfo(prisma);
@@ -134,7 +134,7 @@ function createMcpServer(prisma: PrismaClient) {
         });
         return { content: [{ type: 'text' as const, text: JSON.stringify({ provider: result.provider, analysis: result.answer }) }] };
       } catch {
-        return { content: [{ type: 'text' as const, text: 'DeepSeek сейчас недоступен или не настроен. Проверь серверную конфигурацию провайдера.' }] };
+        return { content: [{ type: 'text' as const, text: 'Резервный ИИ-провайдер сейчас недоступен или не настроен. Проверь серверную конфигурацию.' }] };
       }
     },
   );
