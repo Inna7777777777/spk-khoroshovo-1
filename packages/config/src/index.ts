@@ -18,3 +18,14 @@ export const PLOT_LEGAL_STATUSES = [
 ] as const;
 
 export type PlotLegalStatus = (typeof PLOT_LEGAL_STATUSES)[number];
+
+// Server-side OpenAI-compatible secondary AI provider defaults.
+export const SECONDARY_AI_PROVIDER_DEFAULTS = {
+  DEEPSEEK_BASE_URL: 'https://deepseek.com',
+  DEEPSEEK_MODEL: 'deepseek-chat',
+  GROQ_BASE_URL: 'https://groq.com',
+  GROQ_MODEL: 'llama-3.3-70b-versatile',
+  MISTRAL_BASE_URL: 'https://mistral.ai',
+  MISTRAL_MODEL: 'mistral-small-latest',
+  OLLAMA_MODEL: 'qwen2.5:7b',
+} as const;
