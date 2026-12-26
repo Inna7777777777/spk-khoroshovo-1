@@ -188,7 +188,7 @@ jobs:
           INSERT INTO "ConsentOperatorProfile"
             ("id", "operatorKind", "legalName", "inn", "ogrn", "address", "contact", "responsible", "responsibleBasis", "policyVersion", "policyUrl", "updatedAt")
           VALUES
-            ('ci-consent-operator', 'SPK', 'CI SPK', '7720352009', '1167746829579', 'CI address', 'ci@example.invalid', 'CI responsible', 'CI test basis', 'ci-v1', '/ci-policy.html', CURRENT_TIMESTAMP);
+            ('ci-consent-operator', 'SPK', 'CI SPK', '1234567890', '1234567890123', 'CI address', 'ci@example.invalid', 'CI responsible', 'CI test basis', 'ci-v1', '/ci-policy.html', CURRENT_TIMESTAMP);
           INSERT INTO "ConsentPurpose"
             ("id", "operatorKind", "code", "version", "title", "purpose", "dataCategories", "operations", "processingMethods", "legalBasis", "recipients", "retention", "consentTerm", "withdrawalMethod", "consentText", "updatedAt")
           VALUES
