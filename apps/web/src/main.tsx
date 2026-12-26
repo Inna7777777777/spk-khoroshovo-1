@@ -21,7 +21,7 @@ const application = (
     <ConfigProvider locale={ruRU} theme={{
       token: {
         colorPrimary: '#3DB8C0', colorPrimaryHover: '#2A9AA3', colorPrimaryActive: '#1A7A82', colorInfo: '#3DB8C0', colorSuccess: '#1A7A82',
-        colorWarning: '#C98A12', colorError: '#C23B3B',
+        colorWarning: '#D4A03C', colorError: '#C23B3B',
         colorText: '#0A3D42', colorTextSecondary: '#3D5C62', colorTextTertiary: '#3D5C62',
         colorBgBase: '#FFFFFF', colorBgLayout: '#F3FBFC', colorBgContainer: '#FFFFFF', colorTextLightSolid: '#0A3D42',
         colorFill: '#E6F7F8', colorFillSecondary: '#D5F0F2', colorTextDisabled: '#3D5C62',
