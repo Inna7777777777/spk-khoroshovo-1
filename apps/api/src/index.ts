@@ -278,7 +278,9 @@ app.get('/sitemap.xml', async (request, reply) => {
     const candidate = typeof document.url === 'string' ? document.url : typeof document.path === 'string' ? document.path : '';
     try {
       const url = new URL(candidate, origin);
-      if (url.protocol !== 'https:' || url.username || url.password || url.pathname.startsWith('/api/')) continue;
+      if (url.protocol !== 'https:' || url.origin !== new URL(origin).origin ||
+        url.username || url.password ||
+        /^\/(api|cabinet|admin|login|register|chat|private|profile|auth)(\/|$)/i.test(url.pathname)) continue;
       const lastmod = typeof document.updatedAt === 'string' || typeof document.updatedAt === 'number'
         ? new Date(document.updatedAt) : documentSection?.updatedAt;
       entries.push({ loc: url.toString(), ...(lastmod && !Number.isNaN(lastmod.getTime()) ? { lastmod } : {}) });
