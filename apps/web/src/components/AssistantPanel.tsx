@@ -3,8 +3,8 @@ import {Alert,Button,Card,Input,Select,Space,Tag,Typography,List,Tooltip} from '
 import {AudioOutlined,ClearOutlined,SoundOutlined,StopOutlined} from '@ant-design/icons';
 import {api} from '../lib/api';
 const {Paragraph,Text}=Typography;
-type P='auto'|'gigachat'|'deepseek'|'alice'|'ollama';
-type S={providers:{ollama:boolean;gigachat:boolean;deepseek:boolean;alice:boolean}};
+type P='auto'|'yandex'|'deepseek'|'gigachat'|'alice'|'ollama';
+type S={providers:{ollama:boolean;gigachat:boolean;deepseek:boolean;yandex:boolean;alice?:boolean};primaryProvider?:'yandex'|'deepseek'};
 type Turn={role:'user'|'assistant';content:string};
 const HISTORY_KEY='spk-assistant-history-v1';
 export default function AssistantPanel(){
@@ -23,8 +23,8 @@ export default function AssistantPanel(){
   {s&&!configured&&<Alert type="info" showIcon message="Ассистент не настроен" description="На сервере не подключён ни один AI-провайдер. Остальные разделы сайта и личного кабинета работают независимо." style={{marginBottom:12}}/>}
   {!s&&<Alert type="info" showIcon message="Не удалось проверить настройки ассистента" description="Попробуй обновить раздел позже. Это не влияет на работу остальных разделов." style={{marginBottom:12}}/>}
   <Space wrap style={{marginBottom:12}}>
-   <Select value={p} onChange={setP} disabled={!configured} style={{width:210}} options={[{value:'auto',label:'Автовыбор модели'},{value:'ollama',label:'Локальная Ollama (бесплатно)'},{value:'alice',label:'Алиса / Yandex AI Studio'},{value:'gigachat',label:'GigaChat'},{value:'deepseek',label:'DeepSeek'}]}/>
-   <Text type="secondary">Ollama: {s?.providers.ollama?'включена':'не включена'} · Алиса: {s?.providers.alice?'готова':'не настроена'} · GigaChat: {s?.providers.gigachat?'готов':'не настроен'} · DeepSeek: {s?.providers.deepseek?'готов':'не настроен'}</Text>
+   <Select value={p} onChange={setP} disabled={!configured} style={{width:210}} options={[{value:'auto',label:'Автовыбор модели'},{value:'ollama',label:'Локальная Ollama (бесплатно)'},{value:'yandex',label:'Yandex AI Studio'},{value:'gigachat',label:'GigaChat'},{value:'deepseek',label:'DeepSeek'}]}/>
+   <Text type="secondary">Ollama: {s?.providers.ollama?'включена':'не включена'} · Yandex: {s?.providers.yandex?'готов':'не настроен'} · GigaChat: {s?.providers.gigachat?'готов':'не настроен'} · DeepSeek: {s?.providers.deepseek?'готов':'не настроен'}</Text>
   </Space>
   <List dataSource={turns} locale={{emptyText:'Начни диалог с вопроса'}} renderItem={(t,i)=><List.Item key={i}><div style={{width:'100%'}}><Text strong>{t.role==='user'?'Ты':'СПК-Ассистент'}</Text><Paragraph style={{whiteSpace:'pre-wrap',marginBottom:4}}>{t.content}</Paragraph>{t.role==='assistant'&&<Button size="small" icon={<SoundOutlined/>} onClick={()=>speak(t.content)}>Озвучить</Button>}</div></List.Item>}/>
   <Input.TextArea value={q} disabled={!configured} onChange={e=>setQ(e.target.value)} rows={3} maxLength={4000} placeholder="Задай вопрос..." onPressEnter={e=>{if(!e.shiftKey){e.preventDefault();void ask();}}}/>
