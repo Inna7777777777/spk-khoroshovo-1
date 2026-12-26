@@ -138,6 +138,7 @@ describe('SPK assistant local provider', () => {
   it('shows an explicit not-configured state when every provider is absent', async () => {
     process.env.OLLAMA_ENABLED = 'false';
     delete process.env.DEEPSEEK_API_KEY;
+    delete process.env.AI_API_KEY;
     delete process.env.GIGACHAT_AUTH_KEY;
     delete process.env.YANDEX_AI_API_KEY;
     delete process.env.YANDEX_FOLDER_ID;
@@ -163,6 +164,7 @@ describe('SPK assistant local provider', () => {
     process.env.OLLAMA_ENABLED = 'true';
     process.env.OLLAMA_BASE_URL = 'http://ollama.internal:11434';
     delete process.env.DEEPSEEK_API_KEY;
+    delete process.env.AI_API_KEY;
     delete process.env.GIGACHAT_AUTH_KEY;
     delete process.env.YANDEX_AI_API_KEY;
     delete process.env.YANDEX_FOLDER_ID;
