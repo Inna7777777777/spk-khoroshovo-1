@@ -1,4 +1,5 @@
 import { timingSafeEqual } from 'node:crypto';
+import { Readable } from 'node:stream';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { PrismaClient } from '@spk/db';
 import { createMcpHandler, McpServer } from '@modelcontextprotocol/server';
@@ -185,8 +186,8 @@ export function registerMcpRoute(app: FastifyInstance, dependencies: McpDependen
         reply.code(response.status);
         response.headers.forEach((value, name) => reply.header(name, value));
         reply.header('Cache-Control', 'no-store');
-        const responseBody = await response.text();
-        return reply.send(responseBody);
+        if (!response.body) return reply.send();
+        return reply.send(Readable.fromWeb(response.body as import('node:stream/web').ReadableStream));
       } catch (error) {
         request.log.error({ err: error, requestId: request.id }, 'MCP request failed');
         if (reply.sent) return;
