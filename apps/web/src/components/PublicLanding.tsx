@@ -429,10 +429,10 @@ export default function PublicLanding({ onLogin, apiEnabled = true }: { onLogin:
       <div className="public-section-heading"><div><Text className="public-eyebrow">ЖИЗНЬ КООПЕРАТИВА</Text><Title level={2}>Что происходит</Title></div><Text type="secondary">Публичные сведения и полезные обновления</Text></div>
       <div className="public-open-info-stack">
         <Card className="public-info-card public-legal-details" title={<><SafetyCertificateOutlined /> Сведения о кооперативе · ЕГРЮЛ</>}>
-          <div className="public-status-row"><div><strong>САДОВОДЧЕСКИЙ ПОТРЕБИТЕЛЬСКИЙ КООПЕРАТИВ «ХОРОШОВО-1»</strong><p>Полное наименование юридического лица</p></div></div>
-          <div className="public-status-row"><div><strong>ИНН 7720352009</strong><p>КПП 772401001 · ОГРН 1167746829579</p></div></div>
+          <div className="public-status-row"><div><strong>{content.legal.fullName || content.organization}</strong><p>Полное наименование юридического лица</p></div></div>
+          {content.legal.inn && <div className="public-status-row"><div><strong>ИНН {content.legal.inn}</strong><p>{content.legal.kpp ? 'КПП ' + content.legal.kpp + ' · ' : ''}{content.legal.ogrn ? 'ОГРН ' + content.legal.ogrn : ''}</p></div></div>}
           <p className="public-source-note">Для проверки актуального статуса и получения электронной выписки используй официальный сервис ФНС России.</p>
-          <a href="https://egrul.nalog.ru/index.html?inn=7720352009" target="_blank" rel="noreferrer">Проверить сведения и получить выписку из ЕГРЮЛ на сайте ФНС</a>
+          <a href={content.legal.inn ? 'https://egrul.nalog.ru/index.html?inn=' + encodeURIComponent(content.legal.inn) : 'https://egrul.nalog.ru/index.html'} target="_blank" rel="noreferrer">Проверить сведения и получить выписку из ЕГРЮЛ на сайте ФНС</a>
         </Card>        <Card className="public-info-card public-infrastructure-card" title={<><ThunderboltOutlined /> Инфраструктура</>}>
           {content.infrastructure.map(item => <div className="public-status-row" key={item.id}>
             <div><strong>{item.title}</strong><p>{item.detail}</p></div>
