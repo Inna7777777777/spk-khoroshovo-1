@@ -4,6 +4,14 @@ import Fastify from 'fastify';
 import type { PrismaClient } from '@spk/db';
 import { registerMcpRoute } from './mcp.js';
 
+async function readMcpJson(response: { text(): Promise<string> }) {
+  const text = await response.text();
+  if (text.trimStart().startsWith('{')) return JSON.parse(text);
+  const data = text.split(/\r?\n/).find((line) => line.startsWith('data:'));
+  if (!data) throw new Error('MCP response did not contain a JSON data frame: ' + text);
+  return JSON.parse(data.slice(5).trim());
+}
+
 describe('MCP Streamable HTTP endpoint', () => {
   const previousToken = process.env.MCP_AUTH_TOKEN;
   after(() => {
@@ -28,7 +36,7 @@ describe('MCP Streamable HTTP endpoint', () => {
       payload: { jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name: 'mcp-smoke-test', version: '1.0.0' } } },
     });
     assert.equal(initialized.statusCode, 200);
-    const payload = initialized.json();
+    const payload = await readMcpJson(initialized);
     assert.equal(payload.jsonrpc, '2.0');
     assert.equal(payload.id, 1);
     assert.equal(payload.result.protocolVersion, '2025-11-25');
@@ -39,7 +47,8 @@ describe('MCP Streamable HTTP endpoint', () => {
       payload: { jsonrpc: '2.0', id: 2, method: 'tools/list' },
     });
     assert.equal(listed.statusCode, 200);
-    assert.deepEqual(listed.json().result.tools.map((tool: { name: string }) => tool.name), [
+    const listedPayload = await readMcpJson(listed);
+    assert.deepEqual(listedPayload.result.tools.map((tool: { name: string }) => tool.name), [
       'get_public_info', 'get_meetings_status', 'get_weather', 'ask_deepseek_expert',
     ]);
 
