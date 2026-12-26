@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Room, RoomEvent, Track } from 'livekit-client';
 import { Button, Card, Checkbox, Empty, Input, Select, Space, Tabs, Tag, Typography, message } from 'antd';
-import { api } from '../lib/api';\nimport PublicAssistantWidget from './PublicAssistantWidget';
+import { api } from '../lib/api';
+import PublicAssistantWidget from './PublicAssistantWidget';
 import { dataAdapter, FORUM_CATEGORIES, type ForumCategory, type LocalForumReply, type LocalForumState, type PrivateChatConversation, type PrivateChatContact, type PrivateChatMessage } from '../lib/dataAdapter';
 
 type ForumReplyView = { id:string; topicId?:string; body:string; createdAt:string; author?:{displayName?:string;role?:string} };
