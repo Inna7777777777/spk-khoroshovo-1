@@ -16,20 +16,19 @@ const completeEnv = {
   PDN_CONSENT_PURPOSES_JSON: JSON.stringify([{ code: 'test_staff_purpose', label: 'Тестовая цель, не для production' }]),
 };
 
-test('SPK PDN consent configuration is ready without manual environment variables', () => {
-  assert.equal(pdnOperatorConfigured({}), true);
+test('operator identifiers are not embedded in source defaults', () => {
+  assert.equal(pdnOperatorConfigured({}), false);
   const config = pdnOperatorConfig({});
-  assert.equal(config.name, 'Садоводческий потребительский кооператив «Хорошово-1»');
-  assert.equal(config.inn, '7720352009');
-  assert.equal(config.ogrn, '1167746829579');
-  assert.match(config.address, /^115408,/);
-  assert.equal(config.contact, '+7 (915) 414-61-61');
-  assert.match(config.responsible, /не указан/i);
-  assert.match(config.retention, /5 лет/);
-  assert.match(config.processors, /Яндекс\.Облако/);
-  assert.equal(pdnConsentPurposes({}).length, 3);
+  assert.equal(config.name, '');
+  assert.equal(config.inn, '');
+  assert.equal(config.ogrn, '');
+  assert.equal(config.address, '');
+  assert.equal(config.contact, '');
+  assert.equal(config.responsible, '');
+  assert.equal(config.retention, '');
+  assert.equal(config.processors, '');
+  assert.equal(pdnConsentPurposes({}).length, 0);
 });
-
 test('explicit PDN environment values override defaults', () => {
   assert.equal(pdnOperatorConfigured(completeEnv), true);
   assert.deepEqual(pdnConsentPurposes(completeEnv), [{ code: 'test_staff_purpose', label: 'Тестовая цель, не для production' }]);
@@ -42,14 +41,16 @@ test('malformed PDN overrides do not silently accept malformed purposes', () => 
   assert.deepEqual(pdnConsentPurposes({ PDN_CONSENT_PURPOSES_JSON: JSON.stringify([{ code: 'duplicate', label: 'Первая цель' }, { code: 'duplicate', label: 'Вторая цель' }]) }), []);
 });
 
-test('SPK ConsentOperatorProfile defaults preserve the established responsible value and allow overrides', () => {
+test('SPK ConsentOperatorProfile defaults contain no operator identifiers and allow secure overrides', () => {
   const defaults = pdnConsentOperatorProfileDefaults({});
-  assert.equal(defaults.inn, '7720352009');
-  assert.equal(defaults.ogrn, '1167746829579');
-  assert.match(defaults.address, /^115408,/);
-  assert.equal(defaults.contact, '+7 (915) 414-61-61');
+  assert.equal(defaults.legalName, '');
+  assert.equal(defaults.inn, '');
+  assert.equal(defaults.ogrn, '');
+  assert.equal(defaults.address, '');
+  assert.equal(defaults.contact, '');
   assert.equal(defaults.policyUrl, '/privacy');
-  assert.match(defaults.responsible, /не указан/i);
+  assert.equal(defaults.responsible, '');
+  assert.equal(defaults.responsibleBasis, '');
   const configured = pdnConsentOperatorProfileDefaults({
     PDN_OPERATOR_NAME: 'СПК «ХОРОШОВО-1»',
     PDN_OPERATOR_ADDRESS: 'Адрес из подтверждённых документов',
