@@ -86,7 +86,7 @@ async function yandex(messages: ChatMessage[]) {
 async function deepseek(messages: ChatMessage[]) {
   const key = (process.env.DEEPSEEK_API_KEY || process.env.AI_API_KEY || '').trim();
   if (!key) throw new Error('DEEPSEEK_NOT_CONFIGURED');
-  const model = (process.env.DEEPSEEK_MODEL || process.env.AI_MODEL || 'deepseek-flash').trim();
+  const model = (process.env.DEEPSEEK_MODEL || process.env.AI_MODEL || 'deepseek-chat').trim();
   return requestChat('https://api.deepseek.com/chat/completions', key, model, messages);
 }
 
