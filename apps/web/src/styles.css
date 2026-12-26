@@ -22,22 +22,22 @@
 * { box-sizing: border-box; }
 body { margin: 0; min-width: 320px; background: #F7F4EF; }
 .portal-shell { min-height: 100vh; background: #F7F4EF; }
-.portal-shell .ant-layout-sider { background: #0B3B45; }
-.portal-shell .ant-menu-dark, .portal-shell .ant-menu-dark>.ant-menu { background: #0B3B45; }
-.portal-shell .ant-menu-dark .ant-menu-item-selected { background: #9A6B1F; }
-.portal-brand { display: flex; align-items: center; gap: 12px; padding: 22px 18px; color: #fff; }
-.portal-mark { display: grid; width: 42px; height: 42px; place-items: center; border: 1px solid #D4A03C; border-radius: 13px; color: #D4A03C; font-weight: 800; letter-spacing: -1px; }
-.portal-brand-title { color: #fff; font-weight: 800; line-height: 1.2; }
-.portal-brand-subtitle { color: #D5E8E6; font-size: 11px; margin-top: 4px; }
-.portal-header { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 0 26px; background: #fffaf0; border-bottom: 1px solid #e5dac6; }
-.portal-content { padding: 26px; background: #F7F4EF; min-height: calc(100vh - 64px); }
-.portal-page-title { margin: 0 0 4px !important; color: #0B3B45 !important; }
+.portal-shell .ant-layout-sider { background: #E6F7F8; }
+.portal-shell .ant-menu-dark, .portal-shell .ant-menu-dark>.ant-menu { background: transparent; }
+.portal-shell .ant-menu-dark .ant-menu-item-selected { background: #FFFFFF; color: #0A3D42; box-shadow: inset 4px 0 #D4A03C; }
+.portal-brand { display: flex; align-items: center; gap: 12px; padding: 22px 18px; color: #0A3D42; }
+.portal-mark { display: grid; width: 42px; height: 42px; place-items: center; border: 1px solid #3DB8C0; border-radius: 13px; color: #1A7A82; font-weight: 800; letter-spacing: -1px; }
+.portal-brand-title { color: #0A3D42; font-weight: 800; line-height: 1.2; }
+.portal-brand-subtitle { color: #3D5C62; font-size: 11px; margin-top: 4px; }
+.portal-header { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 0 26px; background: rgba(255,255,255,.92); border-bottom: 1px solid #C5E4E7; }
+.portal-content { padding: 26px; background: #F3FBFC; min-height: calc(100vh - 64px); }
+.portal-page-title { margin: 0 0 4px !important; color: #0A3D42 !important; }
 .portal-muted { color: #756e5e; }
 .portal-stat-card { height: 100%; border-top: 3px solid #D4A03C; }
 .portal-login-wrap { display: grid; min-height: 100vh; place-items: center; padding: 20px; background: radial-gradient(circle at top left, #FBF3E4, transparent 55%), #F7F4EF; }
 .portal-login-card { width: min(100%, 420px); border-top: 4px solid #D4A03C; }
-.ant-btn-primary { background: #0B3B45; }
-.ant-btn-primary:hover { background: #9A6B1F !important; }
+.ant-btn-primary { background: linear-gradient(180deg,#E0B85C 0%,#D4A03C 55%,#B8832A 100%); color:#0A3D42; }
+.ant-btn-primary:hover { background: #B8832A !important; }
 @media (max-width: 768px) { .portal-content { padding: 14px; } .portal-header { padding: 0 14px; } }
 
 .call-media { display:flex; flex-wrap:wrap; gap:8px; min-height:0; }
@@ -6514,14 +6514,3 @@ html:not([data-contrast="high"]) #root .public-back-to-top {
   html:not([data-contrast="high"]) #root .public-topbar { flex-wrap:wrap; }
   html:not([data-contrast="high"]) #root .public-coop-status { justify-content:flex-start; font-size:12px; }
 }
-
-
-/* Map access points: restore the marker layer above the plan image and keep every pin clickable. */
-.public-landing .territory-plan-image-button { position:relative; isolation:isolate; }
-.public-landing .territory-plan-markers { position:absolute!important; inset:0!important; z-index:4!important; pointer-events:none!important; }
-.public-landing .territory-plan-markers .territory-plan-marker { position:absolute!important; z-index:5!important; display:grid!important; place-items:center!important; width:34px!important; height:34px!important; min-width:34px!important; min-height:34px!important; opacity:1!important; visibility:visible!important; pointer-events:auto!important; cursor:pointer!important; background:linear-gradient(145deg,#3DB8C0 0%,#1A7A82 100%)!important; color:#FFFFFF!important; border:2px solid #FFFFFF!important; border-radius:50%!important; box-shadow:0 2px 10px rgba(10,61,66,.42),0 0 0 2px rgba(212,160,60,.75)!important; font-size:14px!important; font-weight:900!important; line-height:1!important; transform:translate(-50%,-50%)!important; }
-.public-landing .territory-plan-markers .territory-plan-marker.is-active { z-index:8!important; width:40px!important; height:40px!important; background:linear-gradient(145deg,#E0B85C 0%,#D4A03C 100%)!important; color:#0A3D42!important; outline:3px solid #FFFFFF!important; outline-offset:2px!important; }
-.public-landing .territory-map-details button[aria-pressed="true"] { border-color:#D4A03C!important; background:#F7F0E0!important; color:#0A3D42!important; }
-.public-landing .territory-map-location-pill { background:#FFFFFF!important; color:#0A3D42!important; border-color:#C5E4E7!important; }
-.public-landing .territory-map-location-pill strong { color:#B8832A!important; }
-.public-landing .territory-map-location-pill span,.public-landing .territory-map-location-pill small { color:#0A3D42!important; }
