@@ -87,11 +87,8 @@ jobs:
       - name: Build API
         run: pnpm --filter @spk/api build
 
-      - name: Run API unit tests
-        run: cd apps/api && node --import tsx --test $(find src/services -maxdepth 1 -name '*.test.ts' ! -name 'document-storage.minio.test.ts' -print) $(find src/middleware -maxdepth 1 -name '*.test.ts' -print)
-
-      - name: Run web unit tests
-        run: pnpm --filter @spk/web test:unit
+      - name: Run all API and web unit tests
+        run: pnpm test
 
       - name: Install WebP encoder and generate optimized public variants
         run: |

@@ -7,6 +7,7 @@ import SiteContacts from './SiteContacts';
 import MoscowClock from './MoscowClock';
 import PublicCommunity from './PublicCommunity';
 import LiveKitCallPanel from './LiveKitCallPanel';
+import PublicAssistantWidget from './PublicAssistantWidget';
 import {
   ArrowRightOutlined, CalendarOutlined, EnvironmentOutlined,
   EyeOutlined, FileSearchOutlined, SafetyCertificateOutlined, ThunderboltOutlined, WifiOutlined,
@@ -406,6 +407,11 @@ export default function PublicLanding({ onLogin, apiEnabled = true }: { onLogin:
       </div>
     </section>
 
+    <section className="public-section public-reveal" id="ai-assistant">
+      <div className="public-section-heading"><div><Text className="public-eyebrow">СПРАВОЧНЫЙ ПОМОЩНИК</Text><Title level={2}>ИИ-помощник СПК</Title></div><Text type="secondary">Публичные сведения, объявления и собрания</Text></div>
+      <PublicAssistantWidget />
+    </section>
+
     <section className="public-facts public-reveal" aria-label="О кооперативе в цифрах">
       <div><strong>{content.territoryStats.arrayAreaHa.toLocaleString('ru-RU')} га</strong><span>территория массива</span></div>
       <div><strong>{content.territoryStats.commonLandSqm.toLocaleString('ru-RU')} м²</strong><span>земли общего пользования</span></div>
@@ -529,7 +535,9 @@ export default function PublicLanding({ onLogin, apiEnabled = true }: { onLogin:
     <section className="public-section public-reveal public-documents-section" id="public-documents">
       <div className="public-section-heading"><div><Text className="public-eyebrow">ОТКРЫТЫЕ МАТЕРИАЛЫ</Text><Title level={2}>Публичные документы</Title></div></div>
       <Card className="public-info-card"><Space wrap style={{marginBottom:16}}><Button type={documentCategory==='all'?'primary':'default'} onClick={()=>setDocumentCategory('all')}>Все</Button>{[...new Set(publicDocuments.map(doc=>doc.category??'other'))].map(category=><Button key={category} type={documentCategory===category?'primary':'default'} onClick={()=>setDocumentCategory(category)}>{documentCategoryLabels[category]??category}</Button>)}</Space>{visibleDocuments.length ? visibleDocuments.map(doc => <div className="public-document-row" key={doc.id}><div><strong>{doc.path?<a href={publicAssetUrl(doc.path)} target="_blank" rel="noopener noreferrer">{doc.title}</a>:doc.title}</strong><small>{doc.fileName}{doc.sizeLabel ? ` · ${doc.sizeLabel}` : ''}{doc.uploadedAt ? ` · Загружен ${new Intl.DateTimeFormat('ru-RU',{dateStyle:'short',timeStyle:'short',timeZone:'Europe/Moscow'}).format(new Date(doc.uploadedAt))}` : ''}</small>{doc.showTextPreview && doc.extractedText && <details style={{marginTop:8}}><summary>Читать текст документа</summary><div style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere',padding:12}}>{doc.extractedText}</div></details>}</div>{doc.path && <a href={publicAssetUrl(doc.path)} target="_blank" rel="noopener noreferrer">Открыть / скачать <ArrowRightOutlined /></a>}</div>) : <p className="public-empty-state">Публичные документы пока не опубликованы.</p>}</Card>
-    </section>\n\n    <section className="public-section public-reveal" id="territory">
+    </section>
+
+    <section className="public-section public-reveal" id="territory">
       <div className="public-section-heading"><div><Text className="public-eyebrow">НАША ТЕРРИТОРИЯ</Text><Title level={2}>Ключевые точки</Title></div><Text type="secondary">План территории и точки доступа</Text></div>
       <Card className="territory-map-card">
         <div className="territory-plan-preview">

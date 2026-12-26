@@ -9,6 +9,7 @@ const PUBLIC_ROUTE_METHODS: Readonly<Record<string, readonly string[]>> = Object
   '/api/forum/topics': ['GET'],
   '/api/public/guest-chat/messages': ['GET'],
   '/api/public/calls/guest-access': ['POST'],
+  '/api/public/ai/assistant': ['POST'],
   '/api/health': ['GET'],
   '/api/ready': ['GET'],
   '/health': ['GET'],

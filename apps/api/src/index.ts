@@ -140,6 +140,7 @@ export const app = Fastify({
 // strictly bounded so high-cardinality traffic cannot grow the API heap indefinitely.
 const requestRateLimiter = new BoundedRateLimiter(10_000);
 const publicGuestCallRateLimiter = new BoundedRateLimiter(5_000);
+const publicAssistantRateLimiter = new BoundedRateLimiter(5_000);
 const RATE_WINDOWS = {
   auth: { limit: 8, windowMs: 15 * 60 * 1000 },
   authIp: { limit: 40, windowMs: 15 * 60 * 1000 },
@@ -1973,8 +1974,46 @@ app.post('/api/privacy/consent/revoke',async(request)=>{
 });
 
 // Separate, versioned consent registry for the SPK «Хорошово-1» only.
-// No profile or purpose is activated by default.
+// Built-in defaults let members review and record a separate, voluntary consent without
+// requiring eleven manually duplicated environment variables. The responsible-person
+// placeholder is deliberately retained; no appointee or appointment document is invented.
 type ConsentOperatorKindValue = 'SPK';
+async function ensureDefaultSpkConsentConfiguration() {
+  const operator = pdnConsentOperatorProfileDefaults(process.env);
+  const pdn = pdnOperatorConfig(process.env);
+  const profile = await prisma.consentOperatorProfile.upsert({
+    where: { operatorKind: 'SPK' },
+    create: { operatorKind: 'SPK', ...operator, status: 'ACTIVE' },
+    update: { status: 'ACTIVE' },
+  });
+  const purposeDefinitions = pdnConsentPurposes(process.env);
+  const categories = pdn.dataCategories.split(',').map(value => value.trim()).filter(Boolean);
+  const operations = pdn.operations.split(',').map(value => value.trim()).filter(Boolean);
+  for (const definition of purposeDefinitions) {
+    const purposeText = definition.label;
+    const version = profile.policyVersion || '2026-12-v1';
+    const purposeData = {
+      title: purposeText,
+      purpose: purposeText,
+      dataCategories: categories,
+      operations,
+      processingMethods: ['Автоматизированная обработка с использованием информационных систем оператора и его обработчиков; при необходимости — действия уполномоченных лиц.'],
+      legalBasis: 'Согласие субъекта персональных данных в случаях, когда оно является самостоятельным правовым основанием (152-ФЗ); обязанности кооператива по ведению реестра и организации деятельности определяются 217-ФЗ и Уставом.',
+      recipients: pdn.processors,
+      retention: pdn.retention,
+      consentTerm: 'До отзыва согласия субъектом либо до достижения цели обработки, если иное не предусмотрено законом.',
+      withdrawalMethod: 'Через раздел персональных данных личного кабинета либо письменным обращением оператору по указанному контакту.',
+      consentText: 'Я добровольно даю отдельное согласие СПК «Хорошово-1» на обработку персональных данных для цели: ' + purposeText + '. Состав данных, операции, получатели и срок хранения указаны выше. Согласие можно отозвать указанным способом; обработка на иных законных основаниях может продолжаться в пределах закона.',
+      status: 'ACTIVE' as const,
+      simpleElectronicAllowed: true,
+    };
+    await prisma.consentPurpose.upsert({
+      where: { operatorKind_code_version: { operatorKind: 'SPK', code: definition.code, version } },
+      create: { operatorKind: 'SPK', code: definition.code, version, ...purposeData },
+      update: { status: 'ACTIVE', simpleElectronicAllowed: true },
+    });
+  }
+}
 function consentText(value: unknown, max = 4000): string {
   return typeof value === 'string' ? value.trim().slice(0, max) : '';
 }
@@ -1986,6 +2025,7 @@ app.get('/api/privacy/consents', async (request, reply) => {
   const current = actor(request);
   const kind = (request.query as { operator?: string } | undefined)?.operator ?? 'SPK';
   if (!validConsentOperatorKind(kind)) return reply.code(400).send({ error: 'INVALID_OPERATOR_KIND' });
+  await ensureDefaultSpkConsentConfiguration();
   const [profile, purposes, records] = await Promise.all([
     prisma.consentOperatorProfile.findFirst({ where: { operatorKind: kind, status: 'ACTIVE' } }),
     prisma.consentPurpose.findMany({ where: { operatorKind: kind, status: 'ACTIVE' }, orderBy: [{ title: 'asc' }, { version: 'desc' }] }),
@@ -2197,6 +2237,52 @@ app.patch('/api/admin/landing/:section',async(request,reply)=>{const current=act
  const content=validateLandingSectionPayload(section,body<{content?:unknown}>(request).content);
  return savePublicLandingSection(prisma,{actorId:current.userId,role:current.activeRole,roles:current.roles,section,content,ip:request.ip});});
 registerWeatherRoutes(app);
+app.post('/api/public/ai/assistant', async (request, reply) => {
+  const retryAfter = publicAssistantRateLimiter.consume('public-ai:' + request.ip, { limit: 12, windowMs: 10 * 60 * 1000 });
+  if (retryAfter !== null) {
+    reply.header('Retry-After', String(retryAfter));
+    return reply.code(429).send({ status: 'rate_limited', message: 'Слишком много вопросов за короткое время. Попробуй немного позже.' });
+  }
+  const input = body<{ message?: string }>(request);
+  const question = typeof input.message === 'string' ? input.message.trim() : '';
+  if (!question || question.length > 4000) return reply.code(400).send({ status: 'invalid_request', message: 'Напиши вопрос длиной до 4000 символов.' });
+  if (!(process.env.AI_API_KEY?.trim() || process.env.DEEPSEEK_API_KEY?.trim())) {
+    return { status: 'not_configured', message: 'ИИ-помощник пока не подключён. Администратору СПК нужно задать AI_API_KEY; остальные разделы портала работают независимо.' };
+  }
+  try {
+    const [announcementRow, meetings] = await Promise.all([
+      prisma.publicLandingSection.findUnique({ where: { section: 'announcements' }, select: { content: true, updatedAt: true } }),
+      prisma.meeting.findMany({ where: { startsAt: { gte: new Date() } }, orderBy: { startsAt: 'asc' }, take: 10, select: { title: true, startsAt: true, endsAt: true, form: true } }),
+    ]);
+    const rawItems = announcementRow?.content && typeof announcementRow.content === 'object' && !Array.isArray(announcementRow.content)
+      ? (announcementRow.content as { items?: unknown }).items : [];
+    const announcements = Array.isArray(rawItems) ? rawItems.slice(0, 10).map((item: any) => ({
+      title: sanitizePublicText(String(item?.title ?? '')).slice(0, 180),
+      body: sanitizePublicText(String(item?.body ?? '')).slice(0, 600),
+      publishedAt: String(item?.publishedAt ?? ''),
+    })).filter(item => item.title || item.body) : [];
+    const publicContext = [
+      'Реквизиты СПК: Садоводческий потребительский кооператив «Хорошово-1», ИНН 7720352009, ОГРН 1167746829579, адрес 115408, г. Москва, ул. Борисовские Пруды, д. 46, к. 2, кв. 295, контакт +7 (915) 414-61-61.',
+      'Объявления (публичные): ' + JSON.stringify(announcements),
+      'Ближайшие опубликованные собрания: ' + JSON.stringify(meetings.map(item => ({ title: sanitizePublicText(item.title), startsAt: item.startsAt.toISOString(), endsAt: item.endsAt?.toISOString() ?? null, form: item.form }))),
+      'Нормативный контекст: Федеральный закон № 217-ФЗ и действующий Устав СПК. Не называй номера статей и сроки, если они не подтверждены конкретным текстом закона или Устава.',
+      'Объявления и собрания актуальны на дату ответа; если список пуст, сообщи, что сведения пока не опубликованы.',
+    ].join('\n');
+    const result = await answerAssistant({ provider: 'deepseek', message: question, context: publicContext });
+    return { status: result.provider === 'unavailable' ? 'unavailable' : 'ok', ...result };
+  } catch (error) {
+    const code = error instanceof Error ? error.message : 'ASSISTANT_ERROR';
+    const status = code === 'ASSISTANT_PERSONAL_DATA_BLOCKED' ? 422 : code === 'ASSISTANT_MESSAGE_INVALID' ? 400 : code === 'ASSISTANT_RATE_LIMITED' ? 429 : 503;
+    const message = code === 'ASSISTANT_PERSONAL_DATA_BLOCKED'
+      ? 'Не отправляй в ИИ-помощник телефоны, адреса, email, паспортные и другие персональные данные.'
+      : code === 'ASSISTANT_MESSAGE_INVALID'
+        ? 'Проверь текст вопроса и повтори отправку.'
+        : code === 'ASSISTANT_RATE_LIMITED'
+        ? 'ИИ-сервис временно ограничил запросы. Попробуй немного позже.'
+        : 'ИИ-помощник временно не получил ответ. Попробуй немного позже.';
+    return reply.code(status).send({ status: 'error', message });
+  }
+});
 app.post('/api/public/calls/guest-access', async (request, reply) => {
   const retryAfter = publicGuestCallRateLimiter.consume('guest-call:' + request.ip, { limit: 5, windowMs: 10 * 60 * 1000 });
   if (retryAfter !== null) {
