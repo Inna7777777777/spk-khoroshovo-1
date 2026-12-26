@@ -7,7 +7,10 @@ const saved = {
   ollamaUrl: process.env.OLLAMA_BASE_URL,
   ollamaModel: process.env.OLLAMA_MODEL,
   gigachatKey: process.env.GIGACHAT_AUTH_KEY,
-  deepseekKey: process.env.DEEPSEEK_API_KEY,\n  aiKey: process.env.AI_API_KEY,\n  aiBase: process.env.AI_API_BASE_URL,\n  aiModel: process.env.AI_MODEL,
+  deepseekKey: process.env.DEEPSEEK_API_KEY,
+  aiKey: process.env.AI_API_KEY,
+  aiBase: process.env.AI_API_BASE_URL,
+  aiModel: process.env.AI_MODEL,
   yandexKey: process.env.YANDEX_AI_API_KEY,
   yandexFolder: process.env.YANDEX_FOLDER_ID,
   defaultProvider: process.env.ASSISTANT_DEFAULT_PROVIDER,
@@ -18,7 +21,10 @@ afterEach(() => {
   if (saved.ollamaUrl === undefined) delete process.env.OLLAMA_BASE_URL; else process.env.OLLAMA_BASE_URL = saved.ollamaUrl;
   if (saved.ollamaModel === undefined) delete process.env.OLLAMA_MODEL; else process.env.OLLAMA_MODEL = saved.ollamaModel;
   if (saved.gigachatKey === undefined) delete process.env.GIGACHAT_AUTH_KEY; else process.env.GIGACHAT_AUTH_KEY = saved.gigachatKey;
-  if (saved.deepseekKey === undefined) delete process.env.DEEPSEEK_API_KEY; else process.env.DEEPSEEK_API_KEY = saved.deepseekKey;\n  if (saved.aiKey === undefined) delete process.env.AI_API_KEY; else process.env.AI_API_KEY = saved.aiKey;\n  if (saved.aiBase === undefined) delete process.env.AI_API_BASE_URL; else process.env.AI_API_BASE_URL = saved.aiBase;\n  if (saved.aiModel === undefined) delete process.env.AI_MODEL; else process.env.AI_MODEL = saved.aiModel;
+  if (saved.deepseekKey === undefined) delete process.env.DEEPSEEK_API_KEY; else process.env.DEEPSEEK_API_KEY = saved.deepseekKey;
+  if (saved.aiKey === undefined) delete process.env.AI_API_KEY; else process.env.AI_API_KEY = saved.aiKey;
+  if (saved.aiBase === undefined) delete process.env.AI_API_BASE_URL; else process.env.AI_API_BASE_URL = saved.aiBase;
+  if (saved.aiModel === undefined) delete process.env.AI_MODEL; else process.env.AI_MODEL = saved.aiModel;
   if (saved.yandexKey === undefined) delete process.env.YANDEX_AI_API_KEY; else process.env.YANDEX_AI_API_KEY = saved.yandexKey;
   if (saved.yandexFolder === undefined) delete process.env.YANDEX_FOLDER_ID; else process.env.YANDEX_FOLDER_ID = saved.yandexFolder;
   if (saved.defaultProvider === undefined) delete process.env.ASSISTANT_DEFAULT_PROVIDER; else process.env.ASSISTANT_DEFAULT_PROVIDER = saved.defaultProvider;
