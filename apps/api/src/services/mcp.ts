@@ -1,52 +1,21 @@
 import { timingSafeEqual } from 'node:crypto';
-import type { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
+import { Readable } from 'node:stream';
+import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { PrismaClient } from '@spk/db';
+import { McpServer, WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/server';
 import { getSpkWeatherSafe } from './weather.js';
 import { sanitizePublicLandingContent, sanitizePublicText } from './public-landing.js';
 
-type JsonRpcId = string | number | null;
-type JsonRpcRequest = { jsonrpc?: string; id?: JsonRpcId; method?: string; params?: Record<string, unknown> };
 type McpDependencies = { prisma: PrismaClient };
-
-const PROTOCOL_VERSION = '2025-11-25';
-const TOOL_LIST = [
-  {
-    name: 'get_public_info',
-    description: 'Возвращает только опубликованные публичные сведения СПК: объявления, инфраструктуру, официальные контакты и документы. Не содержит закрытых кабинетов, реестра жителей или персональных данных.',
-    inputSchema: { type: 'object', properties: {}, additionalProperties: false },
-  },
-  {
-    name: 'get_meetings_status',
-    description: 'Показывает ближайшие собрания, опубликованную повестку, число поданных голосов и расчётный статус кворума. Не раскрывает личности голосовавших.',
-    inputSchema: { type: 'object', properties: {}, additionalProperties: false },
-  },
-  {
-    name: 'get_weather',
-    description: 'Возвращает текущую погоду и доступный прогноз по координатам СПК.',
-    inputSchema: { type: 'object', properties: {}, additionalProperties: false },
-  },
-] as const;
 
 function bearerAuthorized(request: FastifyRequest) {
   const configured = process.env.MCP_AUTH_TOKEN?.trim() ?? '';
   const header = request.headers.authorization;
   const supplied = typeof header === 'string' && header.startsWith('Bearer ') ? header.slice(7).trim() : '';
-  if (!configured || !supplied) return false;
+  if (!/^[a-f0-9]{64}$/i.test(configured) || !supplied) return false;
   const expectedBytes = Buffer.from(configured, 'utf8');
   const suppliedBytes = Buffer.from(supplied, 'utf8');
   return expectedBytes.length === suppliedBytes.length && timingSafeEqual(expectedBytes, suppliedBytes);
-}
-
-function sendJsonRpc(reply: FastifyReply, id: JsonRpcId, result: unknown) {
-  return reply
-    .header('Content-Type', 'application/json')
-    .header('Cache-Control', 'no-store')
-    .code(200)
-    .send({ jsonrpc: '2.0', id, result });
-}
-
-function toolText(value: unknown) {
-  return { content: [{ type: 'text', text: JSON.stringify(value) }] };
 }
 
 async function publicInfo(prisma: PrismaClient) {
@@ -55,7 +24,13 @@ async function publicInfo(prisma: PrismaClient) {
     select: { section: true, content: true, updatedAt: true },
   });
   const raw = Object.fromEntries(sections.map((row) => [row.section, row.content])) as Record<string, unknown>;
-  const safe = sanitizePublicLandingContent(raw).content as Record<string, unknown>;
+  const safe = sanitizePublicLandingContent(raw).content as Record<string, any>;
+  if (safe.documents?.items) {
+    safe.documents.items = safe.documents.items.map((item: Record<string, unknown>) => ({
+      ...item,
+      extractedText: typeof item.extractedText === 'string' ? item.extractedText.slice(0, 12000) : '',
+    }));
+  }
   return {
     organization: 'СПК «ХОРОШОВО-1»',
     publishedSections: safe,
@@ -96,80 +71,118 @@ async function meetingsStatus(prisma: PrismaClient) {
   }));
 }
 
-async function callTool(name: string, prisma: PrismaClient) {
-  if (name === 'get_public_info') return toolText(await publicInfo(prisma));
-  if (name === 'get_meetings_status') return toolText(await meetingsStatus(prisma));
-  if (name === 'get_weather') return toolText(await getSpkWeatherSafe());
-  throw new Error('MCP_TOOL_NOT_FOUND');
+function createMcpServer(prisma: PrismaClient) {
+  const server = new McpServer(
+    { name: 'spk-khoroshovo-1-mcp', version: '1.0.0' },
+    { maxToolInputElements: 32 },
+  );
+
+  server.registerTool(
+    'get_public_info',
+    {
+      title: 'Публичная информация СПК',
+      description: 'Возвращает только опубликованные публичные сведения СПК: объявления, инфраструктуру, официальные контакты и документы. Не содержит закрытых кабинетов, реестра жителей или персональных данных.',
+      inputSchema: {},
+    },
+    async () => ({
+      content: [{ type: 'text', text: JSON.stringify(await publicInfo(prisma)) }],
+    }),
+  );
+
+  server.registerTool(
+    'get_meetings_status',
+    {
+      title: 'Статус собраний',
+      description: 'Показывает ближайшие собрания, опубликованную повестку, число поданных голосов и расчётный статус кворума. Не раскрывает личности голосовавших.',
+      inputSchema: {},
+    },
+    async () => ({
+      content: [{ type: 'text', text: JSON.stringify(await meetingsStatus(prisma)) }],
+    }),
+  );
+
+  server.registerTool(
+    'get_weather',
+    {
+      title: 'Погода в СПК',
+      description: 'Возвращает текущую погоду и доступный прогноз по координатам СПК.',
+      inputSchema: {},
+    },
+    async () => ({
+      content: [{ type: 'text', text: JSON.stringify(await getSpkWeatherSafe()) }],
+    }),
+  );
+
+  return server;
 }
 
 /**
- * Stateless MCP Streamable HTTP endpoint. JSON-RPC requests are handled through
- * Fastify's bounded JSON parser; no session state or private user context is exposed.
+ * Official MCP SDK Streamable HTTP endpoint, stateless and isolated per request.
+ * Bearer authentication is checked before creating an MCP server or touching data.
  */
 export function registerMcpRoute(app: FastifyInstance, dependencies: McpDependencies) {
   app.route({
     method: ['GET', 'POST', 'DELETE'],
     url: '/api/mcp',
-    config: { rawBody: false },
     handler: async (request, reply) => {
-      if (!bearerAuthorized(request)) return reply.code(401).header('WWW-Authenticate', 'Bearer').send({ error: 'UNAUTHORIZED' });
+      if (!bearerAuthorized(request)) {
+        return reply.code(401).header('WWW-Authenticate', 'Bearer').send({ error: 'UNAUTHORIZED' });
+      }
 
       const origin = request.headers.origin;
       if (origin && process.env.APP_ORIGIN && origin !== process.env.APP_ORIGIN) {
         return reply.code(403).send({ error: 'ORIGIN_NOT_ALLOWED' });
       }
 
-      if (request.method === 'GET') {
-        // This stateless server does not open server-initiated SSE streams.
-        return reply.code(405).header('Allow', 'POST').send({ error: 'METHOD_NOT_ALLOWED' });
+      const headers = new Headers();
+      for (const [name, value] of Object.entries(request.headers)) {
+        if (typeof value === 'string' && !['host', 'content-length', 'connection'].includes(name.toLowerCase())) {
+          headers.set(name, value);
+        }
       }
-      if (request.method === 'DELETE') return reply.code(405).header('Allow', 'POST').send({ error: 'METHOD_NOT_ALLOWED' });
+      const host = typeof request.headers.host === 'string' ? request.headers.host : 'localhost';
+      const url = new URL(request.url, `http://${host}`);
+      const rawBody = (request as FastifyRequest & { rawBody?: string }).rawBody;
+      const body = ['GET', 'HEAD'].includes(request.method) ? undefined : rawBody ?? JSON.stringify(request.body ?? {});
+      const webRequest = new Request(url, {
+        method: request.method,
+        headers,
+        ...(body === undefined ? {} : { body }),
+      });
 
-      const accept = request.headers.accept ?? '';
-      if (!accept.includes('application/json') && !accept.includes('text/event-stream') && accept !== '*/*') {
-        return reply.code(406).send({ error: 'NOT_ACCEPTABLE' });
-      }
-      const rpc = request.body as JsonRpcRequest | undefined;
-      if (!rpc || typeof rpc !== 'object' || Array.isArray(rpc) || rpc.jsonrpc !== '2.0' || typeof rpc.method !== 'string') {
-        return reply.code(400).send({ error: 'INVALID_JSON_RPC_REQUEST' });
-      }
-      const hasId = Object.prototype.hasOwnProperty.call(rpc, 'id');
-      const id = rpc.id ?? null;
-      if (rpc.method === 'notifications/initialized' || rpc.method.startsWith('notifications/')) {
-        if (hasId) return sendJsonRpc(reply, id, {});
-        return reply.code(202).send();
-      }
-      if (!hasId) return reply.code(400).send({ error: 'REQUEST_ID_REQUIRED' });
+      const server = createMcpServer(dependencies.prisma);
+      const transport = new WebStandardStreamableHTTPServerTransport({
+        sessionIdGenerator: undefined,
+        enableJsonResponse: true,
+      });
 
-      if (rpc.method === 'initialize') {
-        const requestedVersion = typeof rpc.params?.protocolVersion === 'string' ? rpc.params.protocolVersion : PROTOCOL_VERSION;
-        return sendJsonRpc(reply, id, {
-          protocolVersion: requestedVersion,
-          capabilities: { tools: { listChanged: false } },
-          serverInfo: { name: 'spk-khoroshovo-1-mcp', version: '1.0.0' },
-          instructions: 'Доступны только опубликованные публичные сведения СПК. Не запрашивайте и не раскрывайте персональные данные.',
+      try {
+        await server.connect(transport);
+        const response = await transport.handleRequest(webRequest);
+        reply.code(response.status);
+        response.headers.forEach((value, name) => reply.header(name, value));
+        reply.header('Cache-Control', 'no-store');
+
+        if (!response.body) {
+          await transport.close();
+          await server.close();
+          return reply.send();
+        }
+
+        const stream = Readable.fromWeb(response.body as import('node:stream/web').ReadableStream);
+        reply.raw.once('finish', () => {
+          void Promise.allSettled([transport.close(), server.close()]);
         });
+        reply.raw.once('close', () => {
+          void Promise.allSettled([transport.close(), server.close()]);
+        });
+        return reply.send(stream);
+      } catch (error) {
+        request.log.error({ err: error, requestId: request.id }, 'MCP request failed');
+        await Promise.allSettled([transport.close(), server.close()]);
+        if (reply.sent) return;
+        return reply.code(500).send({ error: 'MCP_INTERNAL_ERROR' });
       }
-      if (rpc.method === 'ping') return sendJsonRpc(reply, id, {});
-      if (rpc.method === 'tools/list') return sendJsonRpc(reply, id, { tools: TOOL_LIST });
-      if (rpc.method === 'tools/call') {
-        const params = rpc.params ?? {};
-        const name = typeof params.name === 'string' ? params.name : '';
-        if (!TOOL_LIST.some((tool) => tool.name === name)) {
-          return reply.code(200).send({ jsonrpc: '2.0', id, error: { code: -32602, message: 'Unknown tool' } });
-        }
-        const args = params.arguments;
-        if (args !== undefined && (!args || typeof args !== 'object' || Array.isArray(args) || Object.keys(args as object).length > 0)) {
-          return reply.code(200).send({ jsonrpc: '2.0', id, error: { code: -32602, message: 'Tool does not accept arguments' } });
-        }
-        try {
-          return sendJsonRpc(reply, id, await callTool(name, dependencies.prisma));
-        } catch {
-          return sendJsonRpc(reply, id, { isError: true, content: [{ type: 'text', text: 'Не удалось получить публичные сведения. Попробуйте позже.' }] });
-        }
-      }
-      return reply.code(200).send({ jsonrpc: '2.0', id, error: { code: -32601, message: 'Method not found' } });
     },
   });
 }
