@@ -18,7 +18,7 @@ describe('MCP Streamable HTTP endpoint', () => {
 
     const unauthorized = await app.inject({
       method: 'POST', url: '/api/mcp', headers: { accept: 'application/json' },
-      payload: { jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-11-25' } },
+      payload: { jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name: 'mcp-smoke-test', version: '1.0.0' } } },
     });
     assert.equal(unauthorized.statusCode, 401);
 
@@ -35,7 +35,7 @@ describe('MCP Streamable HTTP endpoint', () => {
     assert.equal(payload.result.serverInfo.name, 'spk-khoroshovo-1-mcp');
 
     const listed = await app.inject({
-      method: 'POST', url: '/api/mcp', headers: { authorization: 'Bearer aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', accept: 'application/json' },
+      method: 'POST', url: '/api/mcp', headers: { authorization: 'Bearer aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', accept: 'application/json', 'mcp-protocol-version': '2025-11-25' },
       payload: { jsonrpc: '2.0', id: 2, method: 'tools/list' },
     });
     assert.equal(listed.statusCode, 200);
@@ -43,7 +43,7 @@ describe('MCP Streamable HTTP endpoint', () => {
       'get_public_info', 'get_meetings_status', 'get_weather',
     ]);
 
-    const get = await app.inject({ method: 'GET', url: '/api/mcp', headers: { authorization: 'Bearer aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' } });
+    const get = await app.inject({ method: 'GET', url: '/api/mcp', headers: { authorization: 'Bearer aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', 'mcp-protocol-version': '2025-11-25', accept: 'text/event-stream' } });
     assert.equal(get.statusCode, 405);
     await app.close();
   });
