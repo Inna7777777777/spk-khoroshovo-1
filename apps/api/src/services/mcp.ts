@@ -41,7 +41,7 @@ async function publicInfo(prisma: PrismaClient) {
 
 async function meetingsStatus(prisma: PrismaClient) {
   const meetings = await prisma.meeting.findMany({
-    where: { startsAt: { gte: new Date() } },
+    where: { endsAt: { gte: new Date() } },
     orderBy: { startsAt: 'asc' },
     take: 10,
     select: {
