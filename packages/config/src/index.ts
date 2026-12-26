@@ -1,9 +1,9 @@
 export const SPK_REQUISITES = {
   fullName: 'Садоводческий потребительский кооператив «Хорошово-1»',
   shortName: 'СПК «Хорошово-1»',
-  inn: '7720352009',
-  kpp: '772401001',
-  ogrn: '1167746829579',
+  inn: '',
+  kpp: '',
+  ogrn: '',
   parentMassifCadastral: '50:34:0010510:677',
   baseAreaSotka: 12,
 } as const;
