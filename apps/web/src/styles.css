@@ -2013,3 +2013,26 @@ html{color-scheme:only light;scroll-padding-top:88px}body{margin:0;color:var(--i
 @media(prefers-reduced-motion:reduce){#root .public-brand strong,#root .portal-brand-title,#root .public-hero-title{animation:none;background-position:50% center}*,*::before,*::after{scroll-behavior:auto;transition-duration:.01ms;animation-duration:.01ms;animation-iteration-count:1}}
 @media(max-width:900px){#root .public-hero{grid-template-columns:1fr}#root .portal-content{padding:16px}}
 @media(max-width:420px){#root .public-hero h1.ant-typography{font-size:clamp(32px,10vw,42px)}#root .public-topbar{padding-inline:16px}}
+
+#root .public-charter-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin:18px 0}
+#root .public-charter-section{min-width:0;padding:18px;background:var(--page);border:1px solid var(--border);border-top:3px solid var(--cta);border-radius:16px}
+#root .public-charter-reference{color:var(--cta-deep);font-size:12px;font-weight:800;letter-spacing:.02em}
+#root .public-charter-section h4{margin:7px 0 12px;color:var(--ink)}
+#root .public-charter-section ul{display:grid;gap:9px;margin:0;padding-left:20px;color:var(--ink);line-height:1.6}
+#root .public-charter-actions{margin-top:16px}
+#root .public-charter-viewer iframe{display:block;width:100%;height:min(72vh,900px);border:1px solid var(--border);border-radius:12px;background:#fff}
+#root .territory-map-card{width:100%;max-width:none}
+#root .territory-plan-preview{grid-template-columns:minmax(0,1.7fr) minmax(280px,.75fr);gap:22px}
+#root .territory-plan-image-button img{max-height:78vh;object-fit:contain}
+#root .territory-plan-modal-scroll{max-height:72vh;overflow:auto;border:1px solid var(--border);border-radius:12px;background:var(--page-warm);overscroll-behavior:contain}
+#root .territory-plan-modal-wrap{position:relative;max-width:none}
+#root .territory-plan-modal-wrap>picture,#root .territory-plan-modal-wrap img{display:block;width:100%}
+#root .territory-plan-zoom-controls{display:flex;align-items:center;gap:10px;margin-bottom:12px;padding:8px 10px;border:1px solid var(--border);border-radius:12px;background:var(--page)}
+#root .territory-plan-zoom-controls .ant-slider{flex:1;min-width:120px;margin:0 8px}
+@media(max-width:800px){
+ #root .public-charter-grid{grid-template-columns:1fr}
+ #root .territory-plan-preview{grid-template-columns:1fr}
+ #root .territory-plan-zoom-controls{flex-wrap:wrap}
+ #root .territory-plan-modal-scroll{max-height:65vh}
+ #root .public-charter-viewer iframe{height:65vh}
+}
