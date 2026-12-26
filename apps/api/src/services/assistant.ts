@@ -87,7 +87,7 @@ async function deepseek(messages: ChatMessage[]) {
   const key = (process.env.DEEPSEEK_API_KEY || process.env.AI_API_KEY || '').trim();
   if (!key) throw new Error('DEEPSEEK_NOT_CONFIGURED');
   const model = (process.env.DEEPSEEK_MODEL || process.env.AI_MODEL || 'deepseek-flash').trim();
-  const base = (process.env.AI_API_BASE_URL || 'https://api.deepseek.com').trim().replace(/\\/+$/, '');
+  const base = (process.env.AI_API_BASE_URL || 'https://api.deepseek.com').trim().replace(/\/+$/, '');
   const endpoint = base.endsWith('/chat/completions') ? base : base + '/chat/completions';
   return requestChat(endpoint, key, model, messages);
 }
