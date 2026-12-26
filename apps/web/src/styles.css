@@ -6476,3 +6476,18 @@ html:not([data-contrast="high"]) #root :focus-visible { outline:3px solid #F5CE7
 @media(prefers-reduced-motion:reduce) {
   html:not([data-contrast="high"]) #root a { animation:none!important; }
 }
+
+
+/* Cabinet table edge columns remain readable while horizontal scrolling. */
+html:not([data-contrast="high"]) #root .ant-table-thead>tr>th:first-child,
+html:not([data-contrast="high"]) #root .ant-table-tbody>tr>td:first-child {
+  position:sticky!important; left:0!important; z-index:21; background:#082E2B!important;
+  box-shadow:6px 0 14px rgba(0,0,0,.38);
+}
+html:not([data-contrast="high"]) #root .ant-table-thead>tr>th:last-child,
+html:not([data-contrast="high"]) #root .ant-table-tbody>tr>td:last-child {
+  position:sticky!important; right:0!important; z-index:21; background:#082E2B!important;
+  box-shadow:-6px 0 14px rgba(0,0,0,.38);
+}
+html:not([data-contrast="high"]) #root .ant-table-thead>tr>th:first-child,
+html:not([data-contrast="high"]) #root .ant-table-thead>tr>th:last-child { background:#051E1C!important; z-index:26; }
