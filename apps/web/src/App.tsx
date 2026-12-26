@@ -586,7 +586,7 @@ export default function App(){
  useEffect(()=>{
   if(!USE_API||(!hasSessionHint()&&requestedSection!=='calls')){setChecking(false);return;}
   let active=true;
-  api<Session>('auth/me').then(value=>{if(active)setSession(value);}).catch(()=>{clearSessionHint();if(active)setSession(null);}).finally(()=>{if(active)setChecking(false);});
+  api<Session>('auth/me').then(value=>{if(active){setSessionHint();setSession(value);}}).catch(()=>{clearSessionHint();if(active)setSession(null);}).finally(()=>{if(active)setChecking(false);});
   return()=>{active=false;};
  },[]);
  useEffect(()=>{const onSessionExpired=()=>{clearSessionHint();if(!session)return;setSession(null);setChecking(false);setLocalMode(false);setLoginMode(true);setSessionExpired(true);setPage('overview');};window.addEventListener('spk:session-expired',onSessionExpired);return()=>window.removeEventListener('spk:session-expired',onSessionExpired);},[session]);
