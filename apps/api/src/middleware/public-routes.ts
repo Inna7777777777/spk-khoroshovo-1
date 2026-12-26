@@ -5,6 +5,7 @@
  */
 const PUBLIC_ROUTE_METHODS: Readonly<Record<string, readonly string[]>> = Object.freeze({
   '/api/public/landing': ['GET'],
+  '/api/public/privacy/operator': ['GET'],
   '/api/weather': ['GET'],
   '/api/forum/topics': ['GET'],
   '/api/public/guest-chat/messages': ['GET'],
