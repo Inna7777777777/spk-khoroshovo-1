@@ -34,7 +34,7 @@ export default function PublicAssistantWidget({ compact = false }: { compact?: b
   return <Card
     size={compact ? 'small' : 'default'}
     title={<span style={{ color: 'var(--ink)' }}>ИИ-помощник СПК</span>}
-    style={{ borderColor: 'var(--cta)', background: 'linear-gradient(145deg, var(--surface), var(--page-warm))' }}
+    style={{ borderColor: 'var(--border)', background: 'var(--surface)' }}
     extra={<Text style={{ color: 'var(--link)' }}>217-ФЗ · открытые сведения</Text>}
   >
     {!compact && <Paragraph type="secondary">Задай вопрос о кооперативе, опубликованных объявлениях, собраниях и работе портала. Не отправляй персональные данные, пароли и платёжные сведения.</Paragraph>}
