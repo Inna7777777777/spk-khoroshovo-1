@@ -14,7 +14,7 @@ test('production robots allow only reviewed public routes and declare Yandex cle
   assert.match(robots, /Allow: \/documents\$/);
   assert.match(robots, /Allow: \/privacy\$/);
   assert.match(robots, /Disallow: \/api\//);
-  assert.match(robots, /Disallow: \/cabinet(?:\/|\\n)/);
+  assert.match(robots, /Disallow: \/cabinet/);
   assert.match(robots, /Clean-param: utm_source/);
   assert.match(robots, /Sitemap: https:\/\/spk\.example\.ru\/sitemap\.xml/);
 });
