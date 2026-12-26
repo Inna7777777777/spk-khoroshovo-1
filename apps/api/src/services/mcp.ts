@@ -52,7 +52,7 @@ async function meetingsStatus(prisma: PrismaClient) {
   return Promise.all(meetings.map(async (meeting) => {
     const [eligibleVoters, ballotsCast] = await Promise.all([
       prisma.meetingEligibilitySnapshot.count({ where: { meetingId: meeting.id, canVote: true } }),
-      prisma.ballot.count({ where: { agendaItem: { is: { meetingId: meeting.id } } } }),
+      Promise.resolve(meeting.agendaItems.reduce((total, item) => total + item._count.ballots, 0)),
     ]);
     return {
       title: sanitizePublicText(meeting.title),
@@ -61,11 +61,15 @@ async function meetingsStatus(prisma: PrismaClient) {
       form: meeting.form,
       eligibleVoters,
       ballotsCast,
-      quorumReached: eligibleVoters > 0 && ballotsCast > eligibleVoters / 2,
+      // The schema stores voting eligibility and ballots, but no attendance register.
+      // Therefore a legal meeting quorum cannot be asserted from votes alone.
+      quorumStatus: 'not_recorded',
+      quorumNote: 'В БД нет отдельной ведомости присутствия; число голосов не является подтверждённым числом присутствующих.',
       agenda: meeting.agendaItems.map((item) => ({
         order: item.orderNo,
         question: sanitizePublicText(item.question),
         ballotsCast: item._count.ballots,
+        estimatedVoteParticipation: eligibleVoters > 0 ? Number((item._count.ballots / eligibleVoters).toFixed(3)) : null,
       })),
     };
   }));
@@ -140,8 +144,7 @@ export function registerMcpRoute(app: FastifyInstance, dependencies: McpDependen
           headers.set(name, value);
         }
       }
-      const host = typeof request.headers.host === 'string' ? request.headers.host : 'localhost';
-      const url = new URL(request.url, `http://${host}`);
+      const url = new URL(request.url, 'http://localhost');
       const rawBody = (request as FastifyRequest & { rawBody?: string }).rawBody;
       const body = ['GET', 'HEAD'].includes(request.method) ? undefined : rawBody ?? JSON.stringify(request.body ?? {});
       const webRequest = new Request(url, {
