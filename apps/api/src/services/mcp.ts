@@ -13,7 +13,7 @@ function bearerAuthorized(request: FastifyRequest) {
   const configured = process.env.MCP_AUTH_TOKEN?.trim() ?? '';
   const header = request.headers.authorization;
   const supplied = typeof header === 'string' && header.startsWith('Bearer ') ? header.slice(7).trim() : '';
-  if (!/^[a-f0-9]{64}$/i.test(configured) || !supplied) return false;
+  if (!/^[\\x21-\\x7e]{32,}$/.test(configured) || !supplied) return false;
   const expectedBytes = Buffer.from(configured, 'utf8');
   const suppliedBytes = Buffer.from(supplied, 'utf8');
   return expectedBytes.length === suppliedBytes.length && timingSafeEqual(expectedBytes, suppliedBytes);
