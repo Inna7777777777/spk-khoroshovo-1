@@ -4,8 +4,8 @@ import Fastify from 'fastify';
 import type { PrismaClient } from '@spk/db';
 import { registerMcpRoute } from './mcp.js';
 
-async function readMcpJson(response: { text(): Promise<string> }) {
-  const text = await response.text();
+async function readMcpJson(response: { payload: string }) {
+  const text = response.payload;
   if (text.trimStart().startsWith('{')) return JSON.parse(text);
   const data = text.split(/\r?\n/).find((line) => line.startsWith('data:'));
   if (!data) throw new Error('MCP response did not contain a JSON data frame: ' + text);
