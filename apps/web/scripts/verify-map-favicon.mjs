@@ -16,7 +16,7 @@ assert.equal(ico.readUInt16LE(0), 0, 'ICO reserved header');
 assert.equal(ico.readUInt16LE(2), 1, 'ICO image type');
 assert.ok(ico.readUInt16LE(4) >= 1, 'ICO must contain at least one image');
 const svg = (await read(distDir, 'favicon.svg')).toString('utf8');
-assert.match(svg, /<svg[\\s>]/i, 'favicon.svg must contain SVG markup');
+assert.match(svg, /<svg[\s>]/i, 'favicon.svg must contain SVG markup');
 const apple = await read(distDir, 'apple-touch-icon.png');
 assert.equal(apple.toString('ascii', 1, 4), 'PNG');
 assert.equal(apple.readUInt32BE(16), 180, 'Apple touch icon width');
@@ -31,5 +31,5 @@ for (const point of points) {
   assert.ok(Number.isFinite(point.yPercent) && point.yPercent >= 0 && point.yPercent <= 100, 'valid yPercent');
 }
 const styles = (await readFile(join(root, 'src/styles.css'))).toString('utf8');
-assert.match(styles, /territory-plan-markers \\.territory-plan-marker[\\s\\S]{0,500}pointer-events:auto/i, 'marker layer must expose clickable marker children');
+assert.match(styles, /territory-plan-markers \.territory-plan-marker[\s\S]{0,500}pointer-events:auto/i, 'marker layer must expose clickable marker children');
 console.log('MAP_FAVICON_ASSETS_OK: icons, manifest paths and access point markers verified');
