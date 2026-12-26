@@ -1,4 +1,4 @@
-import { readFile, writeFile } from 'node:fs/promises';
+import { writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
 import { defineConfig, loadEnv } from 'vite';
@@ -24,7 +24,7 @@ export default defineConfig(({ mode }) => {
           return html.replaceAll(githubPagesOrigin, siteUrl);
         },
         async writeBundle() {
-          const origin = new URL(siteUrl).origin;
+          const origin = new URL(siteUrl).origin;\n          const siteBase = siteUrl.replace(/\\/+$/, '');
           const temporary = /(^|\\.)sslip\\.io$/i.test(new URL(origin).hostname);
           const robots = temporary
             ? 'User-agent: *\\nDisallow: /\\n'
@@ -66,13 +66,13 @@ export default defineConfig(({ mode }) => {
                 'Disallow: /accounting/', 'Disallow: /meetings/', 'Disallow: /voting/',
                 'Disallow: /profile/', 'Disallow: /private/', 'Disallow: /auth/',
                 'Clean-param: utm_source&utm_medium&utm_campaign&utm_term&utm_content&utm_id&yclid&gclid&fbclid&section&refresh /',
-                'Sitemap: ' + origin + '/sitemap.xml', '',
+                'Sitemap: ' + siteBase + '/sitemap.xml', '',
               ].join('\\n');
           await writeFile(resolve(root, 'dist', 'robots.txt'), robots, 'utf8');
           const sitemap = temporary
             ? '<?xml version="1.0" encoding="UTF-8"?>\\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"></urlset>\\n'
             : '<?xml version="1.0" encoding="UTF-8"?>\\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\\n' +
-              ['/', '/neighborhood', '/documents', '/privacy'].map(path => '  <url><loc>' + origin + path + '</loc></url>').join('\\n') +
+              ['/', '/neighborhood', '/documents', '/privacy'].map(path => '  <url><loc>' + siteBase + (path === '/' ? '/' : path) + '</loc></url>').join('\\n') +
               '\\n</urlset>\\n';
           await writeFile(resolve(root, 'dist', 'sitemap.xml'), sitemap, 'utf8');
         },
