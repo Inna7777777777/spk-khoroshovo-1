@@ -392,6 +392,75 @@ jobs:
           exit 1
           REMOTE
 
+  verify-vps-public:
+    name: Verify public VPS homepage, data, charter and assistant
+    needs: [deploy-vps]
+    if: ${{ always() && github.ref == 'refs/heads/main' && ((github.event_name == 'workflow_dispatch' && inputs.confirm_production_deploy == true) || (github.event_name == 'push' && contains(github.event.head_commit.message, '[production-deploy]'))) && needs.deploy-vps.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Verify public homepage and same-origin assets
+        shell: bash
+        env:
+          APP_ORIGIN: ${{ vars.APP_ORIGIN }}
+        run: |
+          set -euo pipefail
+          origin="${APP_ORIGIN:-https://153-51-190-90.sslip.io}"
+          origin="${origin%/}"
+          curl --retry 8 --retry-delay 5 --retry-connrefused -fsS "$origin/" -o "$RUNNER_TEMP/home.html"
+          grep -q 'id="root"' "$RUNNER_TEMP/home.html"
+          curl --retry 5 --retry-delay 3 --retry-connrefused -fsS "$origin/data/landing.json" -o "$RUNNER_TEMP/landing.json"
+          curl --retry 5 --retry-delay 3 --retry-connrefused -fsS "$origin/docs/ustav-spk-khoroshovo-1.pdf" -o "$RUNNER_TEMP/charter.pdf"
+          curl --retry 5 --retry-delay 3 --retry-connrefused -fsS "$origin/api/public/landing" -o "$RUNNER_TEMP/public.json"
+          python3 - "$RUNNER_TEMP/landing.json" "$RUNNER_TEMP/public.json" "$RUNNER_TEMP/charter.pdf" <<'PY'
+          import json, pathlib, sys
+          landing = json.loads(pathlib.Path(sys.argv[1]).read_text(encoding="utf-8"))
+          public = json.loads(pathlib.Path(sys.argv[2]).read_text(encoding="utf-8"))
+          pdf = pathlib.Path(sys.argv[3])
+          content = public.get("content") or {}
+          def count(value):
+              if isinstance(value, list): return len(value)
+              if isinstance(value, dict) and isinstance(value.get("items"), list): return len(value["items"])
+              return 0
+          docs = public.get("documents") or []
+          charter = any(isinstance(item, dict) and item.get("path") == "/docs/ustav-spk-khoroshovo-1.pdf" for item in docs)
+          if not pdf.is_file() or pdf.stat().st_size < 10000: raise SystemExit("Public charter PDF missing or unexpectedly small")
+          infrastructure, access_points = count(content.get("infrastructure")), count(content.get("accessPoints"))
+          if infrastructure < 1 or access_points != 6 or not charter: raise SystemExit("Public landing data contract is incomplete")
+          serialized = json.dumps(landing, ensure_ascii=False)
+          if "github.com" in serialized or "raw.githubusercontent.com" in serialized: raise SystemExit("Public charter still links to GitHub")
+          print("PUBLIC_SITE_OK infrastructure=" + str(infrastructure) + " access_points=" + str(access_points) + " charter_pdf_bytes=" + str(pdf.stat().st_size))
+          PY
+      - name: Diagnose assistant configuration without exposing secrets
+        shell: bash
+        env:
+          APP_ORIGIN: ${{ vars.APP_ORIGIN }}
+        run: |
+          set -euo pipefail
+          origin="${APP_ORIGIN:-https://153-51-190-90.sslip.io}"
+          origin="${origin%/}"
+          curl --retry 3 --retry-delay 3 --retry-connrefused -fsS "$origin/api/assistant/status" -o "$RUNNER_TEMP/assistant-status.json"
+          python3 - "$RUNNER_TEMP/assistant-status.json" <<'PY'
+          import json, pathlib, sys
+          value = json.loads(pathlib.Path(sys.argv[1]).read_text(encoding="utf-8"))
+          providers = value.get("providers") or {}
+          print("ASSISTANT_CONFIG enabled=" + str(bool(value.get("enabled"))).lower()
+                + " primary=" + str(providers.get("primaryProvider", "unknown"))
+                + " yandex=" + str(bool(providers.get("yandex"))).lower()
+                + " secondary=" + str(providers.get("secondaryProvider", "unknown"))
+                + " secondary_key_configured=" + str(bool(providers.get("deepseek") or providers.get("mistral") or providers.get("groq"))).lower())
+          PY
+          if curl --max-time 45 -fsS -H 'Content-Type: application/json' -d '{"message":"Ответь одним словом: проверка."}' "$origin/api/assistant/chat" -o "$RUNNER_TEMP/assistant-smoke.json"; then
+            python3 - "$RUNNER_TEMP/assistant-smoke.json" <<'PY'
+          import json, pathlib, sys
+          value = json.loads(pathlib.Path(sys.argv[1]).read_text(encoding="utf-8"))
+          provider = str(value.get("provider", "unknown"))
+          print("ASSISTANT_SMOKE provider=" + provider + " result=" + ("ok" if provider != "unavailable" else "unavailable"))
+          PY
+          else
+            echo "ASSISTANT_SMOKE result=unavailable_or_timeout"
+          fi
+
   deploy-yandex:
     name: Deploy Yandex Cloud (Object Storage + Serverless Containers + API Gateway)
     needs: [ci-build, ci-db, migrate]
