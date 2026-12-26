@@ -59,7 +59,7 @@ body { margin:0; background:var(--grad-page)!important; color:var(--ink)!importa
 #root a:not(.ant-btn):hover,#root .ant-typography a:hover { color:var(--link-hover)!important; text-decoration-color:currentColor!important; }
 #root :where(a,button,input,textarea,select,[role="button"],.ant-select-focused .ant-select-selector):focus-visible { outline:3px solid rgba(61,184,192,.45)!important; outline-offset:3px!important; box-shadow:0 0 0 3px rgba(61,184,192,.18)!important; }
 #root .public-landing,#root .portal-shell,#root .portal-shell .ant-layout,#root .portal-content,#root .portal-shell .ant-layout-content,#root .local-cabinet,#root .accounting-cabinet,#root .admin-console { color:var(--ink)!important; background:transparent!important; }
-#root .public-topbar,#root .portal-header,#root .portal-shell .ant-layout-header { background:var(--header-bg)!important; color:var(--ink)!important; border-bottom:1px solid var(--border)!important; box-shadow:0 6px 24px rgba(10,61,66,.06)!important; backdrop-filter:blur(16px); -webkit-backdrop-filter:blur(16px); }
+#root .public-topbar,#root .portal-header,#root .portal-shell .ant-layout-header { position:sticky!important; top:0; z-index:1000; background:var(--header-bg)!important; color:var(--ink)!important; border-bottom:1px solid var(--border)!important; box-shadow:0 6px 24px rgba(10,61,66,.06)!important; backdrop-filter:blur(16px); -webkit-backdrop-filter:blur(16px); }
 #root .public-topbar { position:sticky!important; z-index:1000; top:0; max-width:none; padding-inline:clamp(16px,3vw,42px); }
 #root .public-brand,#root .portal-brand,#root .portal-brand-title { color:var(--ink)!important; }
 #root .public-brand strong,#root .portal-brand-title {
