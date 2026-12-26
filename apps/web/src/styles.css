@@ -6361,3 +6361,156 @@ html[data-contrast="high"] #root .public-hero-title {
 @media(prefers-reduced-motion:reduce) {
   #root .public-topbar .public-brand strong { animation:none!important; }
 }
+
+
+
+/* FINAL RELEASE OVERRIDE — deep turquoise/emerald + ochre, contrast-safe. */
+html:not([data-contrast="high"]) {
+  --bg-emerald-deep:#062422; --bg-emerald-main:#0A3834; --bg-turquoise-rich:#0F544E; --bg-turquoise-glow:#146E66;
+  --surface-card-bg:rgba(9,44,41,.92); --surface-card-hover:rgba(13,62,57,.96);
+  --surface-card-border:rgba(226,173,72,.38); --ochre-light:#F5CE7A; --ochre-bright:#E2AD48;
+  --ochre-main:#C98E2B; --ochre-deep:#9E6916; --text-primary:#F5F7F6; --text-secondary:#CDE0DD;
+  --text-on-ochre:#062422;
+  --gradient-bg-emerald-turquoise:linear-gradient(135deg,#062422 0%,#0A3834 42%,#0F544E 78%,#082E2B 100%);
+  --gradient-ochre-shimmer:linear-gradient(110deg,#C98E2B 0%,#E2AD48 25%,#F7D98C 50%,#E2AD48 75%,#B5791D 100%);
+}
+@keyframes spk-ochre-shimmer { 0%{background-position:0% 50%}50%{background-position:100% 50%}100%{background-position:0% 50%} }
+html:not([data-contrast="high"]) body,
+html:not([data-contrast="high"]) #root,
+html:not([data-contrast="high"]) .portal-shell,
+html:not([data-contrast="high"]) .portal-content,
+html:not([data-contrast="high"]) .public-landing,
+html:not([data-contrast="high"]) .page-landing,
+html:not([data-contrast="high"]) .page-neighborhood,
+html:not([data-contrast="high"]) .ant-layout,
+html:not([data-contrast="high"]) .ant-layout-content {
+  color:#F5F7F6!important;
+  background:linear-gradient(135deg,#062422 0%,#0A3834 42%,#0F544E 78%,#082E2B 100%)!important;
+  background-attachment:fixed!important;
+  min-height:100vh;
+}
+html:not([data-contrast="high"]) #root :where(h1,h2,h3,h4,.section-title,.hero-title,.public-hero-title,.ant-card-head-title,.portal-page-title) {
+  color:#E2AD48!important; opacity:1!important; visibility:visible!important;
+  text-shadow:0 2px 12px rgba(4,20,18,.75); letter-spacing:-.01em;
+}
+html:not([data-contrast="high"]) #root :where(p,span,small,label,.ant-typography,.ant-form-item-label,.ant-statistic-title,.ant-statistic-content,.portal-muted,.public-source-note) {
+  color:#F5F7F6;
+}
+html:not([data-contrast="high"]) #root a:not(.ant-btn):not(.btn-ochre):not(.hero-cta-link):not(.public-cta-primary):not(.public-skip-link) {
+  color:#F5CE7A!important; background-image:linear-gradient(110deg,#C98E2B 0%,#E2AD48 25%,#F7D98C 50%,#E2AD48 75%,#B5791D 100%);
+  background-size:220% auto; background-clip:text; -webkit-background-clip:text;
+  -webkit-text-fill-color:transparent; font-weight:650; text-decoration:none;
+  border-bottom:1px solid rgba(226,173,72,.55); animation:spk-ochre-shimmer 5s ease-in-out infinite;
+}
+html:not([data-contrast="high"]) #root :where(.ant-btn-primary,.public-cta-primary,.hero-cta-link,.btn-ochre) {
+  color:#062422!important; -webkit-text-fill-color:#062422!important;
+  background:linear-gradient(110deg,#C98E2B 0%,#E2AD48 25%,#F7D98C 50%,#E2AD48 75%,#B5791D 100%)!important;
+  border:1px solid rgba(255,243,214,.55)!important; font-weight:750!important;
+  box-shadow:0 6px 20px rgba(0,0,0,.35);
+}
+html:not([data-contrast="high"]) #root :where(.ant-card,.premium-card,.neighborhood-card,.public-info-card,.portal-stat-card,.ant-modal-content,.ant-drawer-content) {
+  color:#F5F7F6!important; background:rgba(9,44,41,.92)!important;
+  border:1px solid rgba(226,173,72,.38)!important; border-radius:14px;
+  box-shadow:0 8px 28px rgba(3,18,16,.4); backdrop-filter:blur(12px); -webkit-backdrop-filter:blur(12px);
+}
+html:not([data-contrast="high"]) #root :where(.ant-card-body,.ant-card-head,.ant-modal-header,.ant-drawer-header) {
+  color:#F5F7F6!important; background:transparent!important; border-color:rgba(226,173,72,.25)!important;
+}
+html:not([data-contrast="high"]) #root :where(.public-topbar,.app-header,.portal-header,.ant-layout-header) {
+  position:sticky!important; top:0!important; z-index:1000!important; width:100%;
+  background:rgba(6,36,34,.94)!important; color:#F5F7F6!important;
+  backdrop-filter:blur(14px); -webkit-backdrop-filter:blur(14px);
+  border-bottom:1px solid rgba(226,173,72,.35)!important; box-shadow:0 4px 20px rgba(0,0,0,.35);
+}
+html:not([data-contrast="high"]) #root :where(.ant-table-wrapper,.cabinet-table-scroll) {
+  width:100%; overflow-x:auto!important; -webkit-overflow-scrolling:touch;
+  border:1px solid rgba(226,173,72,.3); border-radius:12px;
+}
+html:not([data-contrast="high"]) #root .ant-table,
+html:not([data-contrast="high"]) #root .ant-table-container,
+html:not([data-contrast="high"]) #root .ant-table-content { background:#092C29!important; color:#F5F7F6!important; }
+html:not([data-contrast="high"]) #root .ant-table-thead>tr>th {
+  color:#E2AD48!important; background:#062422!important; font-weight:750!important;
+  border-bottom:1px solid rgba(226,173,72,.4)!important; white-space:nowrap; padding:12px 14px!important;
+}
+html:not([data-contrast="high"]) #root .ant-table-tbody>tr>td {
+  color:#F5F7F6!important; background:#092C29!important; border-bottom:1px solid rgba(205,224,221,.14)!important;
+  padding:12px 14px!important; line-height:1.5!important; overflow-wrap:break-word; word-break:normal; vertical-align:middle;
+}
+html:not([data-contrast="high"]) #root .ant-table-tbody>tr:hover>td { background:#0E423D!important; }
+html:not([data-contrast="high"]) #root :where(.ant-table-cell-fix-left,.ant-table-cell-fix-right) {
+  position:sticky!important; z-index:20!important; background:#082E2B!important;
+}
+html:not([data-contrast="high"]) #root .ant-table-cell-fix-left { left:0!important; box-shadow:6px 0 14px rgba(0,0,0,.45); }
+html:not([data-contrast="high"]) #root .ant-table-cell-fix-right { right:0!important; box-shadow:-6px 0 14px rgba(0,0,0,.45); }
+html:not([data-contrast="high"]) #root .ant-table-thead .ant-table-cell-fix-left,
+html:not([data-contrast="high"]) #root .ant-table-thead .ant-table-cell-fix-right { background:#051E1C!important; z-index:25!important; }
+html:not([data-contrast="high"]) #root :where(.ant-input,.ant-input-affix-wrapper,.ant-select-selector,.ant-picker,.ant-input-number,.ant-input-number-input) {
+  color:#F5F7F6!important; background:#072825!important; border-color:rgba(226,173,72,.45)!important;
+}
+html:not([data-contrast="high"]) #root :where(.ant-input::placeholder,.ant-select-selection-placeholder) { color:rgba(205,224,221,.72)!important; }
+html:not([data-contrast="high"]) :where(.ant-select-dropdown,.ant-dropdown-menu,.ant-modal-content,.ant-modal-header,.ant-drawer-content,.ant-drawer-header,.ant-popover-inner,.ant-picker-panel-container,.ant-tooltip-inner) {
+  color:#F5F7F6!important; background:#082E2B!important; border-color:rgba(226,173,72,.38)!important;
+}
+html:not([data-contrast="high"]) #root :where(.ant-modal-title,.ant-drawer-title,.ant-picker-header,.ant-picker-content th) { color:#E2AD48!important; }
+html:not([data-contrast="high"]) #root :where(.ant-select-item,.ant-dropdown-menu-item,.ant-picker-cell-inner) { color:#F5F7F6!important; }
+html:not([data-contrast="high"]) #root :where(.ant-select-item-option-active,.ant-select-item-option-selected,.ant-dropdown-menu-item:hover,.ant-picker-cell:hover .ant-picker-cell-inner) { background:#0F544E!important; color:#F5CE7A!important; }
+html:not([data-contrast="high"]) #root :where(.ant-pagination-item,.ant-pagination-prev,.ant-pagination-next) { background:#082E2B!important; border-color:rgba(226,173,72,.4)!important; }
+html:not([data-contrast="high"]) #root .ant-pagination-item a { color:#F5CE7A!important; -webkit-text-fill-color:#F5CE7A!important; background:none!important; }
+html:not([data-contrast="high"]) #root .ant-pagination-item-active { background:#C98E2B!important; border-color:#F5CE7A!important; }
+html:not([data-contrast="high"]) #root .ant-pagination-item-active a { color:#062422!important; -webkit-text-fill-color:#062422!important; }
+html:not([data-contrast="high"]) #root :where(.bg-white,.light-surface,[style*="background: #fff"],[style*="background-color: #fff"],[style*="background: white"],[style*="background-color: white"]) {
+  color:#062422!important;
+}
+html:not([data-contrast="high"]) #root :where(.bg-white,.light-surface) a {
+  color:#8F5B0C!important; -webkit-text-fill-color:#8F5B0C!important; background:none!important; text-decoration:underline!important;
+}
+html:not([data-contrast="high"]) #root :focus-visible { outline:3px solid #F5CE7A!important; outline-offset:3px!important; }
+@media(max-width:1024px) { html:not([data-contrast="high"]) #root :where(.ant-layout-content,main,.portal-content) { padding:16px!important; } }
+@media(max-width:767px) {
+  html:not([data-contrast="high"]) #root :where(.ant-layout-content,main,.portal-content) { padding:12px!important; }
+  html:not([data-contrast="high"]) #root :where(h1,.hero-title,.public-hero-title) { font-size:1.65rem!important; line-height:1.25!important; }
+  html:not([data-contrast="high"]) #root :where(h2,.section-title) { font-size:1.35rem!important; }
+  html:not([data-contrast="high"]) #root :where(.ant-table-thead>tr>th,.ant-table-tbody>tr>td) { padding:10px!important; font-size:13px!important; }
+}
+@media(prefers-reduced-motion:reduce) {
+  html:not([data-contrast="high"]) #root a { animation:none!important; }
+}
+
+
+/* Cabinet table edge columns remain readable while horizontal scrolling. */
+html:not([data-contrast="high"]) #root .ant-table-thead>tr>th:first-child,
+html:not([data-contrast="high"]) #root .ant-table-tbody>tr>td:first-child {
+  position:sticky!important; left:0!important; z-index:21; background:#082E2B!important;
+  box-shadow:6px 0 14px rgba(0,0,0,.38);
+}
+html:not([data-contrast="high"]) #root .ant-table-thead>tr>th:last-child,
+html:not([data-contrast="high"]) #root .ant-table-tbody>tr>td:last-child {
+  position:sticky!important; right:0!important; z-index:21; background:#082E2B!important;
+  box-shadow:-6px 0 14px rgba(0,0,0,.38);
+}
+html:not([data-contrast="high"]) #root .ant-table-thead>tr>th:first-child,
+html:not([data-contrast="high"]) #root .ant-table-thead>tr>th:last-child { background:#051E1C!important; z-index:26; }
+
+
+/* Public navigation, status strip and back-to-top controls. */
+html:not([data-contrast="high"]) #root .public-mobile-menu-trigger { display:none; }
+html:not([data-contrast="high"]) #root .public-coop-status {
+  display:flex; align-items:center; justify-content:center; flex-wrap:wrap; gap:12px 22px;
+  padding:8px 16px; color:#F5F7F6; background:rgba(8,46,43,.94);
+  border-bottom:1px solid rgba(226,173,72,.28); font-size:13px;
+}
+html:not([data-contrast="high"]) #root .public-coop-status strong { color:#E2AD48; }
+html:not([data-contrast="high"]) #root .public-drawer-nav { display:flex; flex-direction:column; gap:14px; }
+html:not([data-contrast="high"]) #root .public-drawer-nav a { display:block; padding:10px 8px; border-bottom:1px solid rgba(226,173,72,.25); }
+html:not([data-contrast="high"]) #root .public-back-to-top {
+  position:fixed; right:18px; bottom:86px; z-index:1100;
+  color:#062422!important; background:#E2AD48!important; border-color:#F5CE7A!important;
+  box-shadow:0 6px 20px rgba(0,0,0,.4); font-weight:750;
+}
+@media(max-width:767px) {
+  html:not([data-contrast="high"]) #root .public-mobile-menu-trigger { display:inline-flex; }
+  html:not([data-contrast="high"]) #root .public-desktop-nav { display:none!important; }
+  html:not([data-contrast="high"]) #root .public-topbar { flex-wrap:wrap; }
+  html:not([data-contrast="high"]) #root .public-coop-status { justify-content:flex-start; font-size:12px; }
+}

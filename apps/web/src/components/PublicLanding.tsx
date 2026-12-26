@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Alert, Button, Card, message, Modal, Progress, Segmented, Skeleton, Space, Tag, Typography } from 'antd';
+import { Alert, Button, Card, Drawer, message, Modal, Progress, Segmented, Skeleton, Space, Tag, Typography } from 'antd';
 import { BUDGET_PERIODS, calculateBudgetPeriod, dataAdapter, isValidAccessPointCoordinates, type AccessPoint, type BudgetPeriod, type BudgetPeriodId } from '../lib/dataAdapter';
 import { buildPublicCalendarItems } from '../lib/publicCalendarEvents';
 import PublicCalendarRadio from './PublicCalendarRadio';
@@ -9,7 +9,7 @@ import PublicCommunity from './PublicCommunity';
 import LiveKitCallPanel from './LiveKitCallPanel';
 import PublicAssistantWidget from './PublicAssistantWidget';
 import {
-  ArrowRightOutlined, CalendarOutlined, EnvironmentOutlined,
+  ArrowRightOutlined, CalendarOutlined, CopyOutlined, EnvironmentOutlined, MenuOutlined,
   EyeOutlined, FileSearchOutlined, SafetyCertificateOutlined, ThunderboltOutlined, WifiOutlined,
 } from '@ant-design/icons';
 
@@ -184,6 +184,7 @@ async function loadPublicData(force = true): Promise<LoadedPublicData> { return 
 export default function PublicLanding({ onLogin, apiEnabled = true }: { onLogin: (target?: 'chat'|'forum'|'calls'|'calendar'|'meetings'|'billing'|'contacts') => void; apiEnabled?: boolean; initialData?: LoadedPublicData }) {
   const [contrast, setContrast] = useState(false);
   const [isScrolled, setIsScrolled] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [largeText, setLargeText] = useState(false);
   const [content, setContent] = useState<PublicContent | null>(null);
   const [loading, setLoading] = useState(true);
@@ -217,6 +218,20 @@ export default function PublicLanding({ onLogin, apiEnabled = true }: { onLogin:
     } catch { message.error('Не удалось скопировать реквизиты. Выделите и скопируйте их вручную.'); }
   };
   const [territoryPlanOpen, setTerritoryPlanOpen] = useState(false);
+  const copySha256 = async (value: string) => {
+    try {
+      if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(value);
+      else {
+        const field = document.createElement('textarea'); field.value = value;
+        field.setAttribute('readonly', ''); field.style.position = 'fixed'; field.style.opacity = '0';
+        document.body.appendChild(field); field.select();
+        const copied = document.execCommand('copy'); field.remove();
+        if (!copied) throw new Error('Clipboard copy failed');
+      }
+      message.success('SHA-256 скопирован');
+    } catch { message.error('Не удалось скопировать SHA-256.'); }
+  };
+
   const [selectedPlan, setSelectedPlan] = useState<'territory'|'topo'>('territory');
   const [documentCategory, setDocumentCategory] = useState('all');
   const [selectedPublicEvent, setSelectedPublicEvent] = useState<{id:string;title:string;date:string;category:string;description:string;target:'calendar'|'meetings'|'billing'|'contacts'}|null>(null);
@@ -378,6 +393,7 @@ export default function PublicLanding({ onLogin, apiEnabled = true }: { onLogin:
         <picture><source type="image/webp" srcSet={`${imageBase}logo-khoroshovo-1-256.webp`} /><img className="public-brand-logo" src={`${imageBase}logo-khoroshovo-1.png`} data-fallback-src={`${imageBase}logo-khoroshovo-1.png`} alt="" width="48" height="48" loading="eager" decoding="async" onError={handlePictureImageError} /></picture>
         <span><strong>{content.organization}</strong><small>Официальный портал кооператива</small></span>
       </a>
+      <Button className="public-mobile-menu-trigger" icon={<MenuOutlined />} aria-label="Открыть меню" onClick={() => setMobileMenuOpen(true)} />
       <nav className="public-desktop-nav" aria-label="Основная навигация">
         {navItems.map(([href, label]) => <a href={href} key={href}>{label}</a>)}
       </nav>
@@ -387,6 +403,18 @@ export default function PublicLanding({ onLogin, apiEnabled = true }: { onLogin:
         <Button href="#calls">Звонки <ArrowRightOutlined /></Button><Button type="primary" onClick={()=>onLogin()}>Личный кабинет <ArrowRightOutlined /></Button>
       </Space>
     </header>
+    <Drawer title="Навигация СПК" placement="right" open={mobileMenuOpen} onClose={() => setMobileMenuOpen(false)} width={300}>
+      <nav aria-label="Мобильная навигация" className="public-drawer-nav">
+        {navItems.map(([href, label]) => <a href={href} key={href} onClick={() => setMobileMenuOpen(false)}>{label}</a>)}
+        <Button type="primary" block onClick={() => { setMobileMenuOpen(false); onLogin(); }}>Личный кабинет</Button>
+      </nav>
+    </Drawer>
+    <div className="public-coop-status" role="status" aria-live="polite">
+      <span><strong>Погода:</strong> {weather?.current ? `${Math.round(weather.current.temperatureC)}°C` : 'нет данных'}</span>
+      <span><strong>Ближайшее собрание:</strong> {meetings[0]?.title ?? 'не назначено'}</span>
+      <Button size="small" onClick={() => document.getElementById('ai-assistant')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>Вызвать ИИ</Button>
+    </div>
+    {isScrolled && <Button className="public-back-to-top" onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}>Наверх ↑</Button>}
     {loadError && <div className="public-refresh-error" role="status"><Alert type="warning" showIcon message="Не удалось обновить данные. Показана последняя загруженная версия." description={loadError} /></div>}
 
     <section className="public-hero" id="top">
@@ -534,7 +562,7 @@ export default function PublicLanding({ onLogin, apiEnabled = true }: { onLogin:
 
     <section className="public-section public-reveal public-documents-section" id="public-documents">
       <div className="public-section-heading"><div><Text className="public-eyebrow">ОТКРЫТЫЕ МАТЕРИАЛЫ</Text><Title level={2}>Публичные документы</Title></div></div>
-      <Card className="public-info-card"><Space wrap style={{marginBottom:16}}><Button type={documentCategory==='all'?'primary':'default'} onClick={()=>setDocumentCategory('all')}>Все</Button>{[...new Set(publicDocuments.map(doc=>doc.category??'other'))].map(category=><Button key={category} type={documentCategory===category?'primary':'default'} onClick={()=>setDocumentCategory(category)}>{documentCategoryLabels[category]??category}</Button>)}</Space>{visibleDocuments.length ? visibleDocuments.map(doc => <div className="public-document-row" key={doc.id}><div><strong>{doc.path?<a href={publicAssetUrl(doc.path)} target="_blank" rel="noopener noreferrer">{doc.title}</a>:doc.title}</strong><small>{doc.fileName}{doc.sizeLabel ? ` · ${doc.sizeLabel}` : ''}{doc.uploadedAt ? ` · Загружен ${new Intl.DateTimeFormat('ru-RU',{dateStyle:'short',timeStyle:'short',timeZone:'Europe/Moscow'}).format(new Date(doc.uploadedAt))}` : ''}</small>{doc.showTextPreview && doc.extractedText && <details style={{marginTop:8}}><summary>Читать текст документа</summary><div style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere',padding:12}}>{doc.extractedText}</div></details>}</div>{doc.path && <a href={publicAssetUrl(doc.path)} target="_blank" rel="noopener noreferrer">Открыть / скачать <ArrowRightOutlined /></a>}</div>) : <p className="public-empty-state">Публичные документы пока не опубликованы.</p>}</Card>
+      <Card className="public-info-card"><Space wrap style={{marginBottom:16}}><Button type={documentCategory==='all'?'primary':'default'} onClick={()=>setDocumentCategory('all')}>Все</Button>{[...new Set(publicDocuments.map(doc=>doc.category??'other'))].map(category=><Button key={category} type={documentCategory===category?'primary':'default'} onClick={()=>setDocumentCategory(category)}>{documentCategoryLabels[category]??category}</Button>)}</Space>{visibleDocuments.length ? visibleDocuments.map(doc => <div className="public-document-row" key={doc.id}><div><strong>{doc.path?<a href={publicAssetUrl(doc.path)} target="_blank" rel="noopener noreferrer">{doc.title}</a>:doc.title}</strong><small>{doc.fileName}{doc.sizeLabel ? ` · ${doc.sizeLabel}` : ''}{doc.uploadedAt ? ` · Загружен ${new Intl.DateTimeFormat('ru-RU',{dateStyle:'short',timeStyle:'short',timeZone:'Europe/Moscow'}).format(new Date(doc.uploadedAt))}` : ''}</small>{doc.showTextPreview && doc.extractedText && <details style={{marginTop:8}}><summary>Читать текст документа</summary><div style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere',padding:12}}>{doc.extractedText}</div></details>}{doc.sha256 && <div style={{marginTop:8}}><Text code>{doc.sha256}</Text> <Button size="small" type="link" icon={<CopyOutlined />} onClick={() => void copySha256(doc.sha256!)}>Копировать SHA-256</Button></div>}</div>{doc.path && <a href={publicAssetUrl(doc.path)} target="_blank" rel="noopener noreferrer">Открыть / скачать <ArrowRightOutlined /></a>}</div>) : <p className="public-empty-state">Публичные документы пока не опубликованы.</p>}</Card>
     </section>
 
     <section className="public-section public-reveal" id="territory">

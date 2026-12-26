@@ -12,6 +12,7 @@
     "migrate:documents:fs": "node --import tsx src/scripts/migrate-document-bytea-to-fs.ts"
   },
   "dependencies": {
+    "@modelcontextprotocol/server": "^2.6.0",
     "@spk/audit": "workspace:*",
     "@spk/auth": "workspace:*",
     "@spk/db": "workspace:*",

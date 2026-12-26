@@ -43,6 +43,7 @@ import { sendExternalNotification } from './services/notifications.js';
 import { registerIdempotencyHooks } from './services/idempotency.js';
 import { accountantDocumentAccessWhere, auditorDocumentUploadError, boardDocumentAccessWhere, documentAccessByIdWhere, rightsholderDocumentVisibilityRole } from './services/document-access.js';
 import { answerAssistant, assistantProviderStatus } from './services/assistant.js';
+import { registerMcpRoute } from './services/mcp.js';
 import { canReadPaymentStatus } from './services/payment-access.js';
 import { recognizeDocumentOcr, MAX_OCR_BYTES } from './services/ocr.js';
 import { createRealtimeWebSocketGateway, realtimeCollectionForMutation } from './services/realtime-websocket.js';
@@ -236,7 +237,7 @@ app.addHook('onRequest', async (request, reply) => {
     reply.header('Access-Control-Allow-Origin', normalizedOrigin);
     reply.header('Access-Control-Allow-Credentials', 'true');
     reply.header('Access-Control-Allow-Methods', 'GET,POST,PUT,PATCH,DELETE,OPTIONS');
-    reply.header('Access-Control-Allow-Headers', 'Content-Type,Authorization,X-Requested-With,Idempotency-Key');
+    reply.header('Access-Control-Allow-Headers', 'Content-Type,Authorization,X-Requested-With,Idempotency-Key,MCP-Protocol-Version,MCP-Session-Id,Last-Event-ID');
     reply.header('Vary', 'Origin');
   }
   if (request.method === 'OPTIONS') {
@@ -247,6 +248,8 @@ app.addHook('onRequest', async (request, reply) => {
 
 app.addHook('preHandler', async (request, reply) => {
   const requestPath = request.url.split('?')[0] ?? '';
+  // MCP has its own mandatory bearer-token authentication and must not require a portal cookie.
+  if (requestPath === '/api/mcp') return;
   if (isPublicRoute(request.method, requestPath)) {
     if (request.method === 'POST' && requestPath === '/api/auth/logout') request.actor = await tryAuthenticateSession(prisma, request);
     return;
@@ -2317,6 +2320,7 @@ app.patch('/api/admin/landing/:section',async(request,reply)=>{const current=act
  const content=validateLandingSectionPayload(section,body<{content?:unknown}>(request).content);
  return savePublicLandingSection(prisma,{actorId:current.userId,role:current.activeRole,roles:current.roles,section,content,ip:request.ip});});
 registerWeatherRoutes(app);
+registerMcpRoute(app, { prisma });
 app.post('/api/public/ai/assistant', async (request, reply) => {
   const retryAfter = publicAssistantRateLimiter.consume('public-ai:' + request.ip, { limit: 12, windowMs: 10 * 60 * 1000 });
   if (retryAfter !== null) {
@@ -2326,8 +2330,8 @@ app.post('/api/public/ai/assistant', async (request, reply) => {
   const input = body<{ message?: string }>(request);
   const question = typeof input.message === 'string' ? input.message.trim() : '';
   if (!question || question.length > 4000) return reply.code(400).send({ status: 'invalid_request', message: 'Напиши вопрос длиной до 4000 символов.' });
-  if (!(process.env.AI_API_KEY?.trim() || process.env.DEEPSEEK_API_KEY?.trim())) {
-    return { status: 'not_configured', message: 'ИИ-помощник пока не подключён. Администратору СПК нужно задать AI_API_KEY; остальные разделы портала работают независимо.' };
+  if (!assistantProviderStatus().enabled) {
+    return { status: 'not_configured', message: 'ИИ-помощник пока не подключён. Администратору СПК нужно настроить хотя бы один ИИ-провайдер; остальные разделы портала работают независимо.' };
   }
   try {
     const [announcementRow, meetings] = await Promise.all([
@@ -2348,7 +2352,7 @@ app.post('/api/public/ai/assistant', async (request, reply) => {
       'Нормативный контекст: Федеральный закон № 217-ФЗ и действующий Устав СПК. Не называй номера статей и сроки, если они не подтверждены конкретным текстом закона или Устава.',
       'Объявления и собрания актуальны на дату ответа; если список пуст, сообщи, что сведения пока не опубликованы.',
     ].join('\n');
-    const result = await answerAssistant({ provider: 'deepseek', message: question, context: publicContext });
+    const result = await answerAssistant({ provider: 'auto', message: question, context: publicContext });
     return { status: result.provider === 'unavailable' ? 'unavailable' : 'ok', ...result };
   } catch (error) {
     const code = error instanceof Error ? error.message : 'ASSISTANT_ERROR';
@@ -2571,9 +2575,9 @@ app.post('/api/meetings/:meetingId/agenda/:agendaItemId/ballots', async (request
   }
 });
 
-app.get('/api/assistant/status', async () => { const providers = assistantProviderStatus(); return { enabled: providers.ollama || providers.gigachat || providers.deepseek || providers.alice, providers, privacyMode: 'best-effort-pii-filter' }; });
+app.get('/api/assistant/status', async () => { const providers = assistantProviderStatus(); return { enabled: providers.enabled, providers, privacyMode: 'best-effort-pii-filter', fallback: 'automatic' }; });
 app.post('/api/assistant/chat', async (request, reply) => {
-  const input = body<{ provider?: 'auto' | 'gigachat' | 'deepseek' | 'alice' | 'ollama'; message?: string; history?: Array<{role:'user'|'assistant';content:string}> }>(request);
+  const input = body<{ provider?: 'auto' | 'yandex' | 'deepseek' | 'alice' | 'gigachat' | 'ollama'; message?: string; history?: Array<{role:'user'|'assistant';content:string}> }>(request);
   try { return await answerAssistant(input); }
   catch (error) {
     const code = error instanceof Error ? error.message : 'ASSISTANT_ERROR';
