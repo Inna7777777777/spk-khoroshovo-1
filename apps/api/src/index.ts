@@ -550,23 +550,65 @@ app.post('/api/privacy/staff-acknowledgements', async (request, reply) => {
 });
 
 const OWN_DATA_CONSENT_VERSION = '2026-12-v1';
+async function getActiveSpkPdnConfiguration() {
+  const [profile, purposeRows] = await Promise.all([
+    prisma.consentOperatorProfile.findFirst({ where: { operatorKind: 'SPK', status: 'ACTIVE' } }),
+    prisma.consentPurpose.findMany({ where: { operatorKind: 'SPK', status: 'ACTIVE' }, orderBy: [{ title: 'asc' }, { version: 'desc' }] }),
+  ]);
+  const unique = (values: string[]) => [...new Set(values.map(value => value.trim()).filter(Boolean))].join('; ');
+  const completePurposes = purposeRows.filter(item =>
+    item.title.trim() && item.purpose.trim() && item.dataCategories.length > 0 &&
+    item.operations.length > 0 && item.processingMethods.length > 0 && item.legalBasis.trim() &&
+    item.recipients.trim() && item.retention.trim() && item.consentTerm.trim() &&
+    item.withdrawalMethod.trim() && item.consentText.trim()
+  );
+  const configured = Boolean(
+    profile && profile.legalName.trim() && /^(?:\\d{10}|\\d{12})$/.test(profile.inn) &&
+    /^(?:\\d{13}|\\d{15})$/.test(profile.ogrn) && profile.address.trim() &&
+    profile.contact.trim() && profile.responsible.trim() && profile.responsibleBasis.trim() &&
+    profile.policyVersion.trim() && profile.policyUrl.trim() && completePurposes.length > 0
+  );
+  const operator = profile ? {
+    name: profile.legalName,
+    inn: profile.inn,
+    ogrn: profile.ogrn,
+    address: profile.address,
+    contact: profile.contact,
+    responsible: profile.responsible,
+    retention: unique(completePurposes.map(item => item.retention)),
+    processors: unique(completePurposes.map(item => item.recipients)),
+    dataCategories: unique(completePurposes.flatMap(item => item.dataCategories)),
+    operations: unique(completePurposes.flatMap(item => item.operations)),
+    policyVersion: profile.policyVersion,
+    policyUrl: profile.policyUrl,
+  } : null;
+  return {
+    configured,
+    operator: configured ? operator : null,
+    purposes: configured ? completePurposes.map(item => ({ code: item.code, label: item.title })) : [],
+    purposeDefinitions: configured ? completePurposes : [],
+  };
+}
 app.get('/api/privacy/own-data-consent', async (request, reply) => {
   const current = actor(request);
   if (!await canAccessStaffPrivacy(current.userId, current.roles)) return reply.code(403).send({ error: 'STAFF_PRIVACY_ACCESS_REQUIRED' });
-  const records = await prisma.officialPersonalDataConsent.findMany({
-    where: { userId: current.userId }, orderBy: { acceptedAt: 'desc' }, take: 20,
-    select: { id: true, version: true, purposes: true, subjectName: true, operatorSnapshot: true, acceptedAt: true, withdrawnAt: true, source: true },
-  });
-  const configured = pdnOperatorConfigured();
-  return { configured, operator: configured ? pdnOperatorConfig() : null, purposes: configured ? pdnConsentPurposes() : [], version: OWN_DATA_CONSENT_VERSION, records };
+  const [configuration, records] = await Promise.all([
+    getActiveSpkPdnConfiguration(),
+    prisma.officialPersonalDataConsent.findMany({
+      where: { userId: current.userId }, orderBy: { acceptedAt: 'desc' }, take: 20,
+      select: { id: true, version: true, purposes: true, subjectName: true, operatorSnapshot: true, acceptedAt: true, withdrawnAt: true, source: true },
+    }),
+  ]);
+  return { ...configuration, version: OWN_DATA_CONSENT_VERSION, records };
 });
 app.post('/api/privacy/own-data-consent', async (request, reply) => {
   const current = actor(request);
   if (!await canAccessStaffPrivacy(current.userId, current.roles)) return reply.code(403).send({ error: 'STAFF_PRIVACY_ACCESS_REQUIRED' });
-  if (!pdnOperatorConfigured()) return reply.code(503).send({ error: 'PDN_OPERATOR_NOT_CONFIGURED' });
+  const configuration = await getActiveSpkPdnConfiguration();
+  if (!configuration.configured || !configuration.operator) return reply.code(503).send({ error: 'PDN_OPERATOR_NOT_CONFIGURED' });
   const input = body<{ accepted?: boolean; purposes?: string[] }>(request);
   const purposes = Array.isArray(input.purposes) ? [...new Set(input.purposes)] : [];
-  const allowedPurposes = new Set(pdnConsentPurposes().map(item => item.code));
+  const allowedPurposes = new Set(configuration.purposes.map(item => item.code));
   if (input.accepted !== true || purposes.length === 0 || purposes.some(value => !allowedPurposes.has(value))) {
     return reply.code(422).send({ error: 'OWN_DATA_CONSENT_INVALID' });
   }
@@ -580,7 +622,9 @@ app.post('/api/privacy/own-data-consent', async (request, reply) => {
     });
     if (active) return { active };
     const row = await tx.officialPersonalDataConsent.create({ data: {
-      id: randomUUID(), userId: current.userId, version: OWN_DATA_CONSENT_VERSION, purposes, subjectName: subject.fullName, operatorSnapshot: { ...pdnOperatorConfig(), purposeDefinitions: pdnConsentPurposes() } as never, source: 'personal_cabinet', ip: request.ip,
+      id: randomUUID(), userId: current.userId, version: OWN_DATA_CONSENT_VERSION, purposes, subjectName: subject.fullName,
+      operatorSnapshot: { ...configuration.operator, purposeDefinitions: configuration.purposeDefinitions } as never,
+      source: 'personal_cabinet', ip: request.ip,
     }, select: { id: true, version: true, purposes: true, subjectName: true, operatorSnapshot: true, acceptedAt: true, withdrawnAt: true, source: true } });
     await appendAuditLog(tx, { actorId: current.userId, action: 'OFFICIAL_PDN_CONSENT_ACCEPTED', entity: 'OfficialPersonalDataConsent', entityId: row.id,
       meta: { version: row.version, purposes: row.purposes }, ip: request.ip });
@@ -2031,7 +2075,7 @@ app.get('/api/privacy/consents', async (request, reply) => {
     prisma.consentPurpose.findMany({ where: { operatorKind: kind, status: 'ACTIVE' }, orderBy: [{ title: 'asc' }, { version: 'desc' }] }),
     prisma.consentRecord.findMany({ where: { userId: current.userId, operatorKind: kind }, include: { withdrawal: true }, orderBy: { acceptedAt: 'desc' }, take: 100 }),
   ]);
-  return { operatorKind: kind, configured: Boolean(profile), operator: profile, purposes, records };
+  return { operatorKind: kind, configured: Boolean(profile && purposes.length > 0), operator: profile, purposes, records };
 });
 
 app.get('/api/admin/privacy/consents', async (request, reply) => {
