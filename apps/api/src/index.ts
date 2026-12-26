@@ -295,9 +295,11 @@ app.get('/api/public/seo', async (request, reply) => {
     select: { legalName: true, contact: true, responsible: true, responsibleBasis: true, inn: true, ogrn: true, address: true, policyVersion: true, policyUrl: true },
   });
   const approvedProfile = isCompletePdnOperatorProfile(profile) ? profile : null;
-  const latitude = Number(process.env.SPK_LAT);
-  const longitude = Number(process.env.SPK_LON);
-  const hasCoordinates = Number.isFinite(latitude) && Number.isFinite(longitude) &&
+  const latitudeRaw = process.env.SPK_LAT?.trim() ?? '';
+  const longitudeRaw = process.env.SPK_LON?.trim() ?? '';
+  const latitude = Number(latitudeRaw);
+  const longitude = Number(longitudeRaw);
+  const hasCoordinates = latitudeRaw !== '' && longitudeRaw !== '' && Number.isFinite(latitude) && Number.isFinite(longitude) &&
     latitude >= -90 && latitude <= 90 && longitude >= -180 && longitude <= 180;
   reply.header('Cache-Control', 'public, max-age=300');
   return {
