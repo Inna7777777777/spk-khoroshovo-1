@@ -23,7 +23,8 @@ test('public endpoints do not make unlisted methods public', () => {
   assert.equal(isPublicRoute('PATCH', '/api/public/guest-chat/messages'), false);
   assert.equal(isPublicRoute('POST', '/api/public/guest-chat/messages'), false);
   assert.equal(isPublicRoute('POST', '/api/public/calls/guest-access'), true);
-  assert.equal(isPublicRoute('POST', '/api/public/ai/assistant'), true);\n  assert.equal(isPublicRoute('GET', '/api/public/ai/assistant'), false);
+  assert.equal(isPublicRoute('POST', '/api/public/ai/assistant'), true);
+  assert.equal(isPublicRoute('GET', '/api/public/ai/assistant'), false);
   assert.equal(isPublicRoute('GET', '/api/public/calls/guest-access'), false);
 });
 
