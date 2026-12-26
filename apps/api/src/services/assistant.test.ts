@@ -57,6 +57,24 @@ describe('SPK multi-provider assistant', () => {
     assert.equal(payload.model, 'gpt://folder-test/yandexgpt/latest');
   });
 
+  it('defaults Yandex AI Studio model URI when the setting is missing or whitespace-only', async () => {
+    process.env.YANDEX_API_KEY = 'test-yandex-key';
+    process.env.YANDEX_FOLDER_ID = 'folder-test';
+    let payload: any;
+    globalThis.fetch = (async (_input: Parameters<typeof fetch>[0], init?: RequestInit) => {
+      payload = JSON.parse(String(init?.body));
+      return new Response(JSON.stringify({ choices: [{ message: { content: 'Ответ Yandex' } }] }), { status: 200 });
+    }) as typeof fetch;
+
+    for (const configured of [undefined, '', '   ']) {
+      if (configured === undefined) delete process.env.YANDEX_MODEL_URI;
+      else process.env.YANDEX_MODEL_URI = configured;
+      const result = await answerAssistant({ provider: 'yandex', message: 'Проверка модели Yandex' });
+      assert.equal(result.provider, 'yandex');
+      assert.equal(payload.model, 'gpt://folder-test/yandexgpt-lite/latest');
+    }
+  });
+
   it('uses the official DeepSeek endpoint', async () => {
     process.env.DEEPSEEK_API_KEY = 'test-deepseek-key';
     process.env.DEEPSEEK_MODEL = 'deepseek-flash';
