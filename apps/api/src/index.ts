@@ -39,7 +39,7 @@ import { PrismaMaxConversationLinkStore } from './services/max-link-store.js';
 import { oneCStatus, parseOneCFile, syncOneC } from './services/oneC.js';
 import { konturStatus, readKonturReports, syncKontur } from './services/kontur.js';
 import { IMPORT_MIME, MAX_IMPORT_BYTES } from './services/document-import.js';
-import {LANDING_SECTIONS,canEditLandingSection,validateLandingSectionPayload,savePublicLandingSection,sanitizePublicLandingContent,sanitizePublicText,portalGateCameraSettings} from './services/public-landing.js';
+import {LANDING_SECTIONS,canEditLandingSection,validateLandingSectionPayload,savePublicLandingSection,sanitizePublicLandingContent,sanitizePublicText,portalGateCameraSettings,loadPublicLandingDefaults} from './services/public-landing.js';
 import { sendExternalNotification } from './services/notifications.js';
 import { registerIdempotencyHooks } from './services/idempotency.js';
 import { accountantDocumentAccessWhere, auditorDocumentUploadError, boardDocumentAccessWhere, documentAccessByIdWhere, rightsholderDocumentVisibilityRole } from './services/document-access.js';
@@ -2346,42 +2346,53 @@ app.get('/api/public/privacy/operator', async () => {
   return { configured, operator };
 });
 
-app.get('/api/public/landing',async()=>{const [stored,weather,meetings,plotsWithRights,plotRecordsCount]=await Promise.all([
- prisma.publicLandingSection.findMany({where:{section:{in:[...LANDING_SECTIONS]}},select:{section:true,content:true,updatedAt:true}}),
- getSpkWeatherSafe(),
- prisma.meeting.findMany({where:{startsAt:{gte:new Date()}},orderBy:{startsAt:'asc'},take:10,select:{id:true,title:true,startsAt:true,endsAt:true,form:true}}),
- prisma.plot.count({where:{OR:[{ownerUserId:{not:null}},{ownerPhone:{not:null}},{ownerFullName:{not:null}},{tenures:{some:{OR:[{validTo:null},{validTo:{gt:new Date()}}]}}}]}}),
- prisma.plot.count(),
-]);const content=Object.fromEntries(stored.map(x=>[x.section,x.content])) as Record<string,any>;
-content.organization??='СПК «ХОРОШОВО-1»';
-content.legal??={fullName:'СПК «ХОРОШОВО-1»'};
-content.location??='Московская область, Коломенский округ, вблизи с. Чанки и с. Нижнее Хорошово';
-content.territoryStats??={arrayAreaHa:94.5,siteAreaHa:47.96,commonLandSqm:140022,individualLandSqm:339600,plotAreaSqm:'1 200 ± 24 м²',plannedPlots:283,ownedPlots:267,unownedPlots:16};
-content.localHelpers??={items:[{id:'snow',role:'Расчистка проездов от снега',contact:'Телефон через правление',note:'Плановая смена по ФЭО: подача техники + 4 часа работы (13 500 ₽/смена)'},{id:'guard',role:'Круглосуточная охрана (сторожка)',contact:'Контакт не опубликован',note:'2 ставки, сменный график 15/15'}]};
-if(Array.isArray(content.documents))content.documents={items:content.documents.filter((document:any)=>document?.isPublic===true)};
-else if(Array.isArray(content.documents?.items))content.documents={...content.documents,items:content.documents.items.filter((document:any)=>document?.isPublic===true)};
-if(!Array.isArray(content.documents?.items)||content.documents.items.length===0)content.documents={items:[{id:'ustav-current',title:'Устав СПК «ХОРОШОВО-1» — действующая редакция (PDF)',fileName:'ustav-spk-khoroshovo-1.pdf',path:'https://raw.githubusercontent.com/Inna7777777777/spk-khoroshovo-1/main/docs/legal/ustav-spk-khoroshovo-1.pdf',category:'legal',isPublic:true}]};
-if(!content.contacts||!Array.isArray(content.contacts.items)||content.contacts.items.length===0)content.contacts={items:[{id:'chair',role:'Председатель правления',note:'Для связи используйте раздел обращений личного кабинета'}]};
-// The DB seed intentionally creates only the 16 UNVERIFIED placeholders. Until
-// the registry contains all 283 plots, use the published territory baseline
-// (267 with rights / 16 without) instead of reporting a misleading 0 / 283.
-const registryComplete=plotRecordsCount>=283&&plotsWithRights>=267;
-const withRights=267;
-const publicLanding=sanitizePublicLandingContent(content);
-const publicContent=publicLanding.content as Record<string,any>;
-const budgetPeriod={membership:publicContent.membershipBudget?.periods??{},target:publicContent.targetBudget?.periods??{}};
-const budgetTotals=publicLanding.budgetTotals;
-const published=publicLanding.published;
-const sectionItems=(section:string)=>Array.isArray(publicContent[section]?.items)?publicContent[section].items:[];
-return {
- content:publicContent,
- budget:publicContent.membershipBudget??null,targetBudget:publicContent.targetBudget??null,budgetTotals,budgetPeriod,published,
- announcements:sectionItems('announcements'),infrastructure:sectionItems('infrastructure'),
- documents:sectionItems('documents').filter((document:any)=>document.isPublic===true),
- localHelpers:sectionItems('localHelpers'),contacts:sectionItems('contacts'),
- weather,meetings:meetings.map(meeting=>({...meeting,title:sanitizePublicText(meeting.title)||'Собрание кооператива'})),plotStats:{total:283,withRights,withoutRights:283-withRights,registryComplete,recordsInDatabase:plotRecordsCount},
- messengerBots:getMessengerBotPublicConfig()
-};});
+app.get('/api/public/landing',async()=>{
+ const defaults=loadPublicLandingDefaults();
+ const [storedResult,weatherResult,meetingsResult,plotsResult,plotRecordsResult]=await Promise.allSettled([
+  prisma.publicLandingSection.findMany({where:{section:{in:[...LANDING_SECTIONS]}},select:{section:true,content:true,updatedAt:true}}),
+  getSpkWeatherSafe(),
+  prisma.meeting.findMany({where:{startsAt:{gte:new Date()}},orderBy:{startsAt:'asc'},take:10,select:{id:true,title:true,startsAt:true,endsAt:true,form:true}}),
+  prisma.plot.count({where:{OR:[{ownerUserId:{not:null}},{ownerPhone:{not:null}},{ownerFullName:{not:null}},{tenures:{some:{OR:[{validTo:null},{validTo:{gt:new Date()}}]}}}]}}),
+  prisma.plot.count(),
+ ]);
+ const stored=storedResult.status==='fulfilled'?storedResult.value:[];
+ const content={...defaults,...Object.fromEntries(stored.map(x=>[x.section,x.content]))} as Record<string,any>;
+ const items=(value:unknown):any[]=>Array.isArray(value)?value:Array.isArray((value as any)?.items)?(value as any).items:[];
+ for(const section of ['localHelpers','infrastructure','accessPoints','announcements','messengerLinks','documents']){
+  if(items(content[section]).length===0&&items(defaults[section]).length>0)content[section]=defaults[section];
+ }
+ if(!content.contacts||items(content.contacts).length===0)content.contacts=defaults.contacts;
+ if(!content.organization)content.organization=defaults.organization;
+ if(!content.legal)content.legal=defaults.legal;
+ if(!content.location)content.location=defaults.location;
+ if(!content.territoryStats)content.territoryStats=defaults.territoryStats;
+ if(!Array.isArray(content.documents?.items)||content.documents.items.length===0)content.documents=defaults.documents;
+ const plotRecordsCount=plotRecordsResult.status==='fulfilled'?plotRecordsResult.value:0;
+ const plotsWithRights=plotsResult.status==='fulfilled'?plotsResult.value:267;
+ // Until the private register contains all 283 records, show the published baseline
+ // rather than converting the 16 UNASSIGNED placeholders into missing rights.
+ const registryComplete=plotRecordsCount>=283&&plotsWithRights>=267;
+ const withRights=267;
+ const publicLanding=sanitizePublicLandingContent(content);
+ const publicContent=publicLanding.content as Record<string,any>;
+ const budgetPeriod={membership:publicContent.membershipBudget?.periods??{},target:publicContent.targetBudget?.periods??{}};
+ const budgetTotals=publicLanding.budgetTotals;
+ const published=publicLanding.published;
+ const sectionItems=(section:string)=>Array.isArray(publicContent[section]?.items)?publicContent[section].items:[];
+ const meetings=meetingsResult.status==='fulfilled'?meetingsResult.value:[];
+ return {
+  content:publicContent,
+  budget:publicContent.membershipBudget??null,targetBudget:publicContent.targetBudget??null,budgetTotals,budgetPeriod,published,
+  announcements:sectionItems('announcements'),infrastructure:sectionItems('infrastructure'),
+  documents:sectionItems('documents').filter((document:any)=>document.isPublic===true),
+  localHelpers:sectionItems('localHelpers'),contacts:sectionItems('contacts'),
+  contributionsPolicy:defaults.contributionsPolicy,charterSummary:defaults.charterSummary,
+  weather:weatherResult.status==='fulfilled'?weatherResult.value:null,
+  meetings:meetings.map(meeting=>({...meeting,title:sanitizePublicText(meeting.title)||'Собрание кооператива'})),
+  plotStats:{total:283,withRights,withoutRights:283-withRights,registryComplete,recordsInDatabase:plotRecordsCount},
+  messengerBots:getMessengerBotPublicConfig(),
+ };
+});
 app.get('/api/portal/gate-cameras', async (request) => {
   actor(request); // The session hook protects this endpoint; camera URLs never enter public landing JSON.
   const saved = await prisma.publicLandingSection.findUnique({ where: { section: 'gateCameras' }, select: { content: true } });
