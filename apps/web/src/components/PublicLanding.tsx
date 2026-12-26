@@ -6,7 +6,8 @@ import PublicCalendarRadio from './PublicCalendarRadio';
 import SiteContacts from './SiteContacts';
 import MoscowClock from './MoscowClock';
 import PublicCommunity from './PublicCommunity';
-import LiveKitCallPanel from './LiveKitCallPanel';\nimport PublicAssistantWidget from './PublicAssistantWidget';
+import LiveKitCallPanel from './LiveKitCallPanel';
+import PublicAssistantWidget from './PublicAssistantWidget';
 import {
   ArrowRightOutlined, CalendarOutlined, EnvironmentOutlined,
   EyeOutlined, FileSearchOutlined, SafetyCertificateOutlined, ThunderboltOutlined, WifiOutlined,
