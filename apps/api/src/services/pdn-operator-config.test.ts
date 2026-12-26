@@ -27,7 +27,7 @@ test('operator identifiers are not embedded in source defaults', () => {
   assert.equal(config.responsible, '');
   assert.equal(config.retention, '');
   assert.equal(config.processors, '');
-  assert.equal(pdnConsentPurposes({}).length, 3);
+  assert.equal(pdnConsentPurposes({}).length, 0);
 });
 test('explicit PDN environment values override defaults', () => {
   assert.equal(pdnOperatorConfigured(completeEnv), true);
