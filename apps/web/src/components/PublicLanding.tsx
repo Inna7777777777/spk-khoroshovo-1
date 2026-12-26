@@ -205,7 +205,7 @@ async function fetchApiData(force: boolean): Promise<LoadedPublicData> {
  };
  return { content, announcements: Array.isArray(landing.announcements) ? landing.announcements : items('announcements'),
   meetings: normaliseMeetings(Array.isArray(landing.meetings) ? landing.meetings : items('meetings')),
-  weather: mapWeatherPayload(weatherCandidate), weatherFallback: typeof landing.weatherFallback === 'string' ? landing.weatherFallback : '', updatedAt: new Date().toISOString(),
+  weather: mapWeatherPayload(weatherCandidate) ?? mapWeatherPayload(landing.weather), weatherFallback: typeof landing.weatherFallback === 'string' ? landing.weatherFallback : '', updatedAt: new Date().toISOString(),
   plotStats: landing.plotStats && typeof landing.plotStats === 'object' ? landing.plotStats : { total: 283, withRights: 267, withoutRights: 16 } };
 }
 
