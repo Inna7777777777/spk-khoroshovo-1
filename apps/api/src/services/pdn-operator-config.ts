@@ -10,11 +10,7 @@ const SPK_PDN_DEFAULTS: PdnOperatorConfig = {
   name: '', inn: '', ogrn: '', address: '', contact: '',
   responsible: '', retention: '', processors: '', dataCategories: '', operations: '',
 };
-const SPK_PDN_PURPOSES: PdnConsentPurpose[] = [
-  { code: 'spk_members_registry', label: 'Ведение реестра членов СПК и правообладателей участков (217-ФЗ)' },
-  { code: 'spk_contributions_accounting', label: 'Начисление и учет членских и целевых взносов' },
-  { code: 'spk_member_notifications', label: 'Информирование о собраниях и работе кооператива' },
-];
+const SPK_PDN_PURPOSES: PdnConsentPurpose[] = [];
 
 export function pdnOperatorConfig(env: NodeJS.ProcessEnv = process.env): PdnOperatorConfig {
   return {
@@ -33,7 +29,7 @@ export function pdnOperatorConfig(env: NodeJS.ProcessEnv = process.env): PdnOper
 
 export function pdnConsentPurposes(env: NodeJS.ProcessEnv = process.env): PdnConsentPurpose[] {
   const raw = env.PDN_CONSENT_PURPOSES_JSON?.trim();
-  if (!raw) return SPK_PDN_PURPOSES.map(item => ({ ...item }));
+  if (!raw) return [];
   try {
     const parsed: unknown = JSON.parse(raw);
     if (!Array.isArray(parsed) || parsed.length < 1 || parsed.length > 10) return [];
