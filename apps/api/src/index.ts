@@ -1,5 +1,5 @@
 import Fastify, { type FastifyReply, type FastifyRequest } from 'fastify';
-import { pdnOperatorConfig, pdnConsentPurposes, pdnOperatorConfigured, pdnConsentOperatorProfileDefaults } from './services/pdn-operator-config.js';
+import { pdnOperatorConfig, pdnConsentPurposes, pdnConsentOperatorProfileDefaults } from './services/pdn-operator-config.js';
 import { createHash, createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
 import { buildDocumentStoragePath, createReadPresignedUrl, readStoredDocument, removeStoredDocument, storageDriver, writeStoredDocument } from './services/document-storage.js';
 import { createCaptcha, verifyCaptcha, getCaptchaPublicConfig } from './services/captcha.js';
@@ -549,24 +549,78 @@ app.post('/api/privacy/staff-acknowledgements', async (request, reply) => {
   return reply.code(200).send(row);
 });
 
+type PdnOperatorProfileFields = {
+  legalName: string; inn: string; ogrn: string; address: string; contact: string;
+  responsible: string; responsibleBasis: string; policyVersion: string; policyUrl: string;
+};
+function isCompletePdnOperatorProfile(profile: PdnOperatorProfileFields | null | undefined): boolean {
+  if (!profile) return false;
+  return Boolean(
+    profile.legalName.trim() &&
+    /^(?:\d{10}|\d{12})$/.test(profile.inn) &&
+    /^(?:\d{13}|\d{15})$/.test(profile.ogrn) &&
+    profile.address.trim() && profile.contact.trim() &&
+    profile.responsible.trim() && profile.responsibleBasis.trim() &&
+    profile.policyVersion.trim() && profile.policyUrl.trim() &&
+    !/не указан|не назначен|уточнить|требует документального подтверждения|не предоставлен/i.test(profile.responsible) &&
+    !/требует документального подтверждения|не предоставлен/i.test(profile.responsibleBasis)
+  );
+}
 const OWN_DATA_CONSENT_VERSION = '2026-12-v1';
+async function getActiveSpkPdnConfiguration() {
+  const [profile, purposeRows] = await Promise.all([
+    prisma.consentOperatorProfile.findFirst({ where: { operatorKind: 'SPK', status: 'ACTIVE' } }),
+    prisma.consentPurpose.findMany({ where: { operatorKind: 'SPK', status: 'ACTIVE' }, orderBy: [{ title: 'asc' }, { version: 'desc' }] }),
+  ]);
+  const unique = (values: string[]) => [...new Set(values.map(value => value.trim()).filter(Boolean))].join('; ');
+  const completePurposes = purposeRows.filter(item =>
+    item.approvedAt !== null && item.title.trim() && item.purpose.trim() && item.dataCategories.length > 0 &&
+    item.operations.length > 0 && item.processingMethods.length > 0 && item.legalBasis.trim() &&
+    item.recipients.trim() && item.retention.trim() && item.consentTerm.trim() &&
+    item.withdrawalMethod.trim() && item.consentText.trim()
+  );
+  const configured = isCompletePdnOperatorProfile(profile) && completePurposes.length > 0;
+  const operator = profile ? {
+    name: profile.legalName,
+    inn: profile.inn,
+    ogrn: profile.ogrn,
+    address: profile.address,
+    contact: profile.contact,
+    responsible: profile.responsible,
+    retention: unique(completePurposes.map(item => item.retention)),
+    processors: unique(completePurposes.map(item => item.recipients)),
+    dataCategories: unique(completePurposes.flatMap(item => item.dataCategories)),
+    operations: unique(completePurposes.flatMap(item => item.operations)),
+    policyVersion: profile.policyVersion,
+    policyUrl: profile.policyUrl,
+  } : null;
+  return {
+    configured,
+    operator: configured ? operator : null,
+    purposes: configured ? completePurposes.map(item => ({ code: item.code, label: item.title })) : [],
+    purposeDefinitions: configured ? completePurposes : [],
+  };
+}
 app.get('/api/privacy/own-data-consent', async (request, reply) => {
   const current = actor(request);
   if (!await canAccessStaffPrivacy(current.userId, current.roles)) return reply.code(403).send({ error: 'STAFF_PRIVACY_ACCESS_REQUIRED' });
-  const records = await prisma.officialPersonalDataConsent.findMany({
-    where: { userId: current.userId }, orderBy: { acceptedAt: 'desc' }, take: 20,
-    select: { id: true, version: true, purposes: true, subjectName: true, operatorSnapshot: true, acceptedAt: true, withdrawnAt: true, source: true },
-  });
-  const configured = pdnOperatorConfigured();
-  return { configured, operator: configured ? pdnOperatorConfig() : null, purposes: configured ? pdnConsentPurposes() : [], version: OWN_DATA_CONSENT_VERSION, records };
+  const [configuration, records] = await Promise.all([
+    getActiveSpkPdnConfiguration(),
+    prisma.officialPersonalDataConsent.findMany({
+      where: { userId: current.userId }, orderBy: { acceptedAt: 'desc' }, take: 20,
+      select: { id: true, version: true, purposes: true, subjectName: true, operatorSnapshot: true, acceptedAt: true, withdrawnAt: true, source: true },
+    }),
+  ]);
+  return { ...configuration, version: OWN_DATA_CONSENT_VERSION, records };
 });
 app.post('/api/privacy/own-data-consent', async (request, reply) => {
   const current = actor(request);
   if (!await canAccessStaffPrivacy(current.userId, current.roles)) return reply.code(403).send({ error: 'STAFF_PRIVACY_ACCESS_REQUIRED' });
-  if (!pdnOperatorConfigured()) return reply.code(503).send({ error: 'PDN_OPERATOR_NOT_CONFIGURED' });
+  const configuration = await getActiveSpkPdnConfiguration();
+  if (!configuration.configured || !configuration.operator) return reply.code(503).send({ error: 'PDN_OPERATOR_NOT_CONFIGURED' });
   const input = body<{ accepted?: boolean; purposes?: string[] }>(request);
   const purposes = Array.isArray(input.purposes) ? [...new Set(input.purposes)] : [];
-  const allowedPurposes = new Set(pdnConsentPurposes().map(item => item.code));
+  const allowedPurposes = new Set(configuration.purposes.map(item => item.code));
   if (input.accepted !== true || purposes.length === 0 || purposes.some(value => !allowedPurposes.has(value))) {
     return reply.code(422).send({ error: 'OWN_DATA_CONSENT_INVALID' });
   }
@@ -580,7 +634,9 @@ app.post('/api/privacy/own-data-consent', async (request, reply) => {
     });
     if (active) return { active };
     const row = await tx.officialPersonalDataConsent.create({ data: {
-      id: randomUUID(), userId: current.userId, version: OWN_DATA_CONSENT_VERSION, purposes, subjectName: subject.fullName, operatorSnapshot: { ...pdnOperatorConfig(), purposeDefinitions: pdnConsentPurposes() } as never, source: 'personal_cabinet', ip: request.ip,
+      id: randomUUID(), userId: current.userId, version: OWN_DATA_CONSENT_VERSION, purposes, subjectName: subject.fullName,
+      operatorSnapshot: { ...configuration.operator, purposeDefinitions: configuration.purposeDefinitions.map(item => ({ code: item.code, version: item.version, title: item.title, purpose: item.purpose, dataCategories: item.dataCategories, operations: item.operations, processingMethods: item.processingMethods, legalBasis: item.legalBasis, recipients: item.recipients, retention: item.retention, consentTerm: item.consentTerm, withdrawalMethod: item.withdrawalMethod, consentText: item.consentText })) } as never,
+      source: 'personal_cabinet', ip: request.ip,
     }, select: { id: true, version: true, purposes: true, subjectName: true, operatorSnapshot: true, acceptedAt: true, withdrawnAt: true, source: true } });
     await appendAuditLog(tx, { actorId: current.userId, action: 'OFFICIAL_PDN_CONSENT_ACCEPTED', entity: 'OfficialPersonalDataConsent', entityId: row.id,
       meta: { version: row.version, purposes: row.purposes }, ip: request.ip });
@@ -1739,7 +1795,7 @@ app.post('/api/integrations/documents/import', async (request, reply) => {
   const sha256 = createHash('sha256').update(bytes).digest('hex');
   const category = input.category === 'TAX_REPORT' ? 'BUDGET' : input.category ?? (ext === 'pdf' ? 'PROTOCOL' : 'BUDGET');
   const result = await prisma.$transaction(async tx => {
-    const document = await tx.document.create({ data: { title: (input.title ?? fileName).trim() + (input.periodId ? ' — ' + input.periodId : ''), category, documentYear: input.periodId && /^\\d{4}/.test(input.periodId) ? Number(input.periodId.slice(0, 4)) : new Date().getFullYear(), visibleRoles: [...current.roles], searchText: fileName + ' ' + (input.periodId ?? '') } });
+    const document = await tx.document.create({ data: { title: (input.title ?? fileName).trim() + (input.periodId ? ' — ' + input.periodId : ''), category, documentYear: input.periodId && /^\d{4}/.test(input.periodId) ? Number(input.periodId.slice(0, 4)) : new Date().getFullYear(), visibleRoles: [...current.roles], searchText: fileName + ' ' + (input.periodId ?? '') } });
     const version = await createStoredDocumentVersion(tx, document, { fileName, mimeType: input.mimeType, bytes, sha256, uploadedById: current.userId, versionNo: 1 });
     await appendAuditLog(tx, { actorId: current.userId, action: 'INTEGRATION_DOCUMENT_IMPORTED', entity: 'DocumentVersion', entityId: version.id, meta: { documentId: document.id, sha256, sizeBytes: bytes.length, fileName, periodId: input.periodId ?? null }, ip: request.ip });
     return { documentId: document.id, title: document.title, category: document.category, sha256, sizeBytes: bytes.length, uploadedAt: version.createdAt };
@@ -1757,7 +1813,7 @@ app.post('/api/integrations/kontur/receipts', async (request, reply) => {
   if (bytes.subarray(0, 5).toString('ascii') !== '%PDF-') return reply.code(400).send({ error: 'KONTUR_RECEIPT_INVALID_PDF' });
   const sha256 = createHash('sha256').update(bytes).digest('hex');
   const result = await prisma.$transaction(async tx => {
-    const document = await tx.document.create({ data: { title: (input.title ?? fileName).trim() + (input.periodId ? ' — ' + input.periodId : ''), category: 'BUDGET', documentYear: input.periodId && /^\\d{4}/.test(input.periodId) ? Number(input.periodId.slice(0, 4)) : new Date().getFullYear(), visibleRoles: [...current.roles], searchText: fileName } });
+    const document = await tx.document.create({ data: { title: (input.title ?? fileName).trim() + (input.periodId ? ' — ' + input.periodId : ''), category: 'BUDGET', documentYear: input.periodId && /^\d{4}/.test(input.periodId) ? Number(input.periodId.slice(0, 4)) : new Date().getFullYear(), visibleRoles: [...current.roles], searchText: fileName } });
     const version = await createStoredDocumentVersion(tx, document, { fileName, mimeType: input.mimeType, bytes, sha256, uploadedById: current.userId, versionNo: 1 });
     await appendAuditLog(tx, { actorId: current.userId, action: 'KONTUR_RECEIPT_UPLOADED', entity: 'DocumentVersion', entityId: version.id, meta: { sha256, sizeBytes: bytes.length }, ip: request.ip });
     return { documentId: document.id, title: document.title, sha256, sizeBytes: bytes.length, uploadedAt: version.createdAt };
@@ -1796,11 +1852,11 @@ function normalizePlotImport(input:unknown){
  const note=String(row.note??row.boardNote??'').trim()||null;
  const statuses=['OCCUPIED_MEMBER','OCCUPIED_NON_MEMBER','UNASSIGNED','COMMON_LAND','DISPUTED','UNVERIFIED','AVAILABLE','ASSIGNED','RESERVED','INACTIVE'];
  const errors:string[]=[];
- if(!/^\\d{1,4}$/.test(plotNumber)||Number(plotNumber)<1||Number(plotNumber)>283)errors.push('plot_number: ожидается номер 1–283');
+ if(!/^\d{1,4}$/.test(plotNumber)||Number(plotNumber)<1||Number(plotNumber)>283)errors.push('plot_number: ожидается номер 1–283');
  if(areaSqm!==null&&(!Number.isFinite(areaSqm)||areaSqm<=0))errors.push('area_sqm: требуется положительное число');
- if(cadastralNumber&&!/^50:\\d{2}:\\d{7}:\\d{3}$/.test(cadastralNumber))errors.push('cadastral_number: неверный формат');
+ if(cadastralNumber&&!/^50:\d{2}:\d{7}:\d{3}$/.test(cadastralNumber))errors.push('cadastral_number: неверный формат');
  if(!statuses.includes(status))errors.push('status: неизвестный статус');
- if(ownerPhone&&!/^\\+[1-9]\\d{7,14}$/.test(ownerPhone))errors.push('owner_phone: неверный формат телефона');
+ if(ownerPhone&&!/^\\+[1-9]\d{7,14}$/.test(ownerPhone))errors.push('owner_phone: неверный формат телефона');
  if(membershipDate&&Number.isNaN(membershipDate.getTime()))errors.push('membership_date: неверная дата');
  return {plotNumber,lineName,areaSqm,cadastralNumber,status,ownerPhone,ownerFullName,directPowerContract,powerAccount,membershipDate,note,errors};
 }
@@ -1923,7 +1979,7 @@ app.patch('/api/plots/:plotNumber', async (request, reply) => {
     contributionFactor?:number; powerAccount?:string|null; directPowerContract?:boolean; boardNote?:string|null; consentAccepted?:boolean;
   }>(request);
   if(input.areaSqm!==undefined&&input.areaSqm!==null&&(!Number.isFinite(input.areaSqm)||input.areaSqm<=0))return reply.code(400).send({error:'INVALID_PLOT_AREA'});
-  if(input.cadastralNumber&&!/^50:\\d{2}:\\d{7}:\\d{3}$/.test(input.cadastralNumber))return reply.code(400).send({error:'INVALID_CADASTRAL_NUMBER'});
+  if(input.cadastralNumber&&!/^50:\d{2}:\d{7}:\d{3}$/.test(input.cadastralNumber))return reply.code(400).send({error:'INVALID_CADASTRAL_NUMBER'});
   if(input.contributionFactor!==undefined&&(!Number.isFinite(input.contributionFactor)||input.contributionFactor<=0||input.contributionFactor>100))return reply.code(400).send({error:'INVALID_CONTRIBUTION_FACTOR'});
   const contactFieldsChanged=input.ownerPhone!==undefined||input.ownerFullName!==undefined;
   if(contactFieldsChanged&&input.consentAccepted!==true)return reply.code(422).send({error:'PDN_CONSENT_REQUIRED',message:'Для изменения ФИО или телефона правообладателя необходимо согласие на обработку персональных данных.'});
@@ -1974,17 +2030,17 @@ app.post('/api/privacy/consent/revoke',async(request)=>{
 });
 
 // Separate, versioned consent registry for the SPK «Хорошово-1» only.
-// Built-in defaults let members review and record a separate, voluntary consent without
-// requiring eleven manually duplicated environment variables. The responsible-person
-// placeholder is deliberately retained; no appointee or appointment document is invented.
+// Operator identifiers and contacts come only from protected configuration or the
+// administrator-managed profile; source defaults must never activate a legal profile.
 type ConsentOperatorKindValue = 'SPK';
 async function ensureDefaultSpkConsentConfiguration() {
   const operator = pdnConsentOperatorProfileDefaults(process.env);
   const pdn = pdnOperatorConfig(process.env);
   const profile = await prisma.consentOperatorProfile.upsert({
     where: { operatorKind: 'SPK' },
-    create: { operatorKind: 'SPK', ...operator, status: 'ACTIVE' },
-    update: { status: 'ACTIVE' },
+    create: { operatorKind: 'SPK', ...operator, status: 'DRAFT' },
+    // Preserve any administrator-reviewed profile values and ACTIVE/DRAFT status.
+    update: {},
   });
   const purposeDefinitions = pdnConsentPurposes(process.env);
   const categories = pdn.dataCategories.split(',').map(value => value.trim()).filter(Boolean);
@@ -2004,13 +2060,14 @@ async function ensureDefaultSpkConsentConfiguration() {
       consentTerm: 'До отзыва согласия субъектом либо до достижения цели обработки, если иное не предусмотрено законом.',
       withdrawalMethod: 'Через раздел персональных данных личного кабинета либо письменным обращением оператору по указанному контакту.',
       consentText: 'Я добровольно даю отдельное согласие СПК «Хорошово-1» на обработку персональных данных для цели: ' + purposeText + '. Состав данных, операции, получатели и срок хранения указаны выше. Согласие можно отозвать указанным способом; обработка на иных законных основаниях может продолжаться в пределах закона.',
-      status: 'ACTIVE' as const,
-      simpleElectronicAllowed: true,
+      status: 'DRAFT' as const,
+      simpleElectronicAllowed: false,
     };
     await prisma.consentPurpose.upsert({
       where: { operatorKind_code_version: { operatorKind: 'SPK', code: definition.code, version } },
       create: { operatorKind: 'SPK', code: definition.code, version, ...purposeData },
-      update: { status: 'ACTIVE', simpleElectronicAllowed: true },
+      // Never overwrite administrator-edited purpose definitions or activate them implicitly.
+      update: {},
     });
   }
 }
@@ -2028,10 +2085,16 @@ app.get('/api/privacy/consents', async (request, reply) => {
   await ensureDefaultSpkConsentConfiguration();
   const [profile, purposes, records] = await Promise.all([
     prisma.consentOperatorProfile.findFirst({ where: { operatorKind: kind, status: 'ACTIVE' } }),
-    prisma.consentPurpose.findMany({ where: { operatorKind: kind, status: 'ACTIVE' }, orderBy: [{ title: 'asc' }, { version: 'desc' }] }),
+    prisma.consentPurpose.findMany({ where: { operatorKind: kind, status: 'ACTIVE', approvedAt: { not: null } }, orderBy: [{ title: 'asc' }, { version: 'desc' }] }),
     prisma.consentRecord.findMany({ where: { userId: current.userId, operatorKind: kind }, include: { withdrawal: true }, orderBy: { acceptedAt: 'desc' }, take: 100 }),
   ]);
-  return { operatorKind: kind, configured: Boolean(profile), operator: profile, purposes, records };
+  const configured = isCompletePdnOperatorProfile(profile) && purposes.length > 0;
+  const operator = configured && profile ? {
+    legalName: profile.legalName, inn: profile.inn, ogrn: profile.ogrn,
+    address: profile.address, contact: profile.contact,
+    policyVersion: profile.policyVersion, policyUrl: profile.policyUrl,
+  } : null;
+  return { operatorKind: kind, configured, operator, purposes, records };
 });
 
 app.get('/api/admin/privacy/consents', async (request, reply) => {
@@ -2062,8 +2125,11 @@ app.put('/api/admin/privacy/consents/operator', async (request, reply) => {
     policyUrl: consentText(input.policyUrl, 500) || process.env.PDN_OPERATOR_POLICY_URL?.trim() || existing?.policyUrl || defaults.policyUrl,
   };
   if (!(data.policyUrl.startsWith('https://') || (data.policyUrl.startsWith('/') && !data.policyUrl.startsWith('//'))) || data.policyUrl.includes('..') || data.policyUrl.includes(' ')) return reply.code(422).send({ error: 'CONSENT_OPERATOR_POLICY_URL_INVALID' });
-  if (!/^(?:\d{10}|\d{12})$/.test(data.inn) || !/^(?:\d{13}|\d{15})$/.test(data.ogrn)) return reply.code(422).send({ error: 'CONSENT_OPERATOR_REQUISITES_INVALID' });
+  const validInn = /^(?:\d{10}|\d{12})$/.test(data.inn);
+  const validOgrn = /^(?:\d{13}|\d{15})$/.test(data.ogrn);
+  if ((data.inn && !validInn) || (data.ogrn && !validOgrn) || (input.activate === true && (!validInn || !validOgrn))) return reply.code(422).send({ error: 'CONSENT_OPERATOR_REQUISITES_INVALID' });
   if (input.activate === true && input.legalReviewConfirmed !== true) return reply.code(422).send({ error: 'LEGAL_REVIEW_CONFIRMATION_REQUIRED' });
+  if (input.activate === true && !isCompletePdnOperatorProfile(data)) return reply.code(422).send({ error: 'CONSENT_OPERATOR_FIELDS_REQUIRED' });
   if (input.activate === true && (data.responsible === defaults.responsible || data.responsibleBasis === defaults.responsibleBasis)) return reply.code(409).send({ error: 'CONSENT_OPERATOR_REVIEW_REQUIRED', message: 'Для активации укажи фактического ответственного и документальное основание его назначения.' });
   if (input.activate === true && input.operatorKind === 'SPK' && /требует документального подтверждения|отдельный акт .*не предоставлен/i.test(data.responsibleBasis)) return reply.code(422).send({ error: 'RESPONSIBLE_APPOINTMENT_BASIS_REQUIRED' });
   const row = await prisma.consentOperatorProfile.upsert({
@@ -2120,8 +2186,8 @@ app.post('/api/privacy/consents', async (request, reply) => {
   const current = actor(request);
   const input = body<{ operatorKind?: string; purposeId?: string; confirmed?: boolean }>(request);
   if (!validConsentOperatorKind(input.operatorKind) || typeof input.purposeId !== 'string' || input.confirmed !== true) return reply.code(422).send({ error: 'CONSENT_CONFIRMATION_REQUIRED' });
-  const purpose = await prisma.consentPurpose.findFirst({ where: { id: input.purposeId, operatorKind: input.operatorKind, status: 'ACTIVE', simpleElectronicAllowed: true, operator: { is: { status: 'ACTIVE' } } }, include: { operator: true } });
-  if (!purpose) return reply.code(409).send({ error: 'CONSENT_PURPOSE_NOT_AVAILABLE' });
+  const purpose = await prisma.consentPurpose.findFirst({ where: { id: input.purposeId, operatorKind: input.operatorKind, status: 'ACTIVE', approvedAt: { not: null }, simpleElectronicAllowed: true, operator: { is: { status: 'ACTIVE' } } }, include: { operator: true } });
+  if (!purpose || !isCompletePdnOperatorProfile(purpose.operator)) return reply.code(409).send({ error: 'CONSENT_PURPOSE_NOT_AVAILABLE' });
   const subject = await prisma.user.findUnique({ where: { id: current.userId }, select: { id: true, fullName: true } });
   if (!subject) return reply.code(401).send({ error: 'UNAUTHENTICATED' });
   const snapshot = {
@@ -2172,6 +2238,20 @@ app.post('/api/privacy/consents/:recordId/withdraw', async (request, reply) => {
   }
 });
 
+app.get('/api/public/privacy/operator', async () => {
+  const profile = await prisma.consentOperatorProfile.findFirst({
+    where: { operatorKind: 'SPK', status: 'ACTIVE' },
+    select: { legalName: true, inn: true, ogrn: true, address: true, contact: true, responsible: true, responsibleBasis: true, policyVersion: true, policyUrl: true },
+  });
+  const configured = isCompletePdnOperatorProfile(profile);
+  const operator = configured && profile ? {
+    legalName: profile.legalName, inn: profile.inn, ogrn: profile.ogrn,
+    address: profile.address, contact: profile.contact,
+    policyVersion: profile.policyVersion, policyUrl: profile.policyUrl,
+  } : null;
+  return { configured, operator };
+});
+
 app.get('/api/public/landing',async()=>{const [stored,weather,meetings,plotsWithRights,plotRecordsCount]=await Promise.all([
  prisma.publicLandingSection.findMany({where:{section:{in:[...LANDING_SECTIONS]}},select:{section:true,content:true,updatedAt:true}}),
  getSpkWeatherSafe(),
@@ -2180,14 +2260,14 @@ app.get('/api/public/landing',async()=>{const [stored,weather,meetings,plotsWith
  prisma.plot.count(),
 ]);const content=Object.fromEntries(stored.map(x=>[x.section,x.content])) as Record<string,any>;
 content.organization??='СПК «ХОРОШОВО-1»';
-content.legal??={fullName:'Садоводческий потребительский кооператив «ХОРОШОВО-1»',ogrn:'1167746829579',registeredAt:'05.09.2016',inn:'7720352009',kpp:'772401001',okpo:'04404906',okved:'68.32.2',cadastralArray:'50:34:0010510:677',planningOrder:'Распоряжение Минстройкомплекса МО от 13.11.2015 № П09/2075'};
+content.legal??={fullName:'СПК «ХОРОШОВО-1»'};
 content.location??='Московская область, Коломенский округ, вблизи с. Чанки и с. Нижнее Хорошово';
 content.territoryStats??={arrayAreaHa:94.5,siteAreaHa:47.96,commonLandSqm:140022,individualLandSqm:339600,plotAreaSqm:'1 200 ± 24 м²',plannedPlots:283,ownedPlots:267,unownedPlots:16};
 content.localHelpers??={items:[{id:'snow',role:'Расчистка проездов от снега',contact:'Телефон через правление',note:'Плановая смена по ФЭО: подача техники + 4 часа работы (13 500 ₽/смена)'},{id:'guard',role:'Круглосуточная охрана (сторожка)',contact:'Контакт не опубликован',note:'2 ставки, сменный график 15/15'}]};
 if(Array.isArray(content.documents))content.documents={items:content.documents.filter((document:any)=>document?.isPublic===true)};
 else if(Array.isArray(content.documents?.items))content.documents={...content.documents,items:content.documents.items.filter((document:any)=>document?.isPublic===true)};
 if(!Array.isArray(content.documents?.items)||content.documents.items.length===0)content.documents={items:[{id:'ustav-current',title:'Устав СПК «ХОРОШОВО-1» — действующая редакция (PDF)',fileName:'ustav-spk-khoroshovo-1.pdf',path:'https://raw.githubusercontent.com/Inna7777777777/spk-khoroshovo-1/main/docs/legal/ustav-spk-khoroshovo-1.pdf',category:'legal',isPublic:true}]};
-if(!content.contacts||!Array.isArray(content.contacts.items)||content.contacts.items.length===0)content.contacts={items:[{id:'chair',role:'Председатель правления',email:'spk.horoshovo-1@yandex.ru'}]};
+if(!content.contacts||!Array.isArray(content.contacts.items)||content.contacts.items.length===0)content.contacts={items:[{id:'chair',role:'Председатель правления',note:'Для связи используйте раздел обращений личного кабинета'}]};
 // The DB seed intentionally creates only the 16 UNVERIFIED placeholders. Until
 // the registry contains all 283 plots, use the published territory baseline
 // (267 with rights / 16 without) instead of reporting a misleading 0 / 283.
@@ -2262,7 +2342,7 @@ app.post('/api/public/ai/assistant', async (request, reply) => {
       publishedAt: String(item?.publishedAt ?? ''),
     })).filter(item => item.title || item.body) : [];
     const publicContext = [
-      'Реквизиты СПК: Садоводческий потребительский кооператив «Хорошово-1», ИНН 7720352009, ОГРН 1167746829579, адрес 115408, г. Москва, ул. Борисовские Пруды, д. 46, к. 2, кв. 295, контакт +7 (915) 414-61-61.',
+      'Реквизиты и контактные сведения СПК не подставляются из исходного кода; используй только подтверждённые публичные документы, переданные в контекст.',
       'Объявления (публичные): ' + JSON.stringify(announcements),
       'Ближайшие опубликованные собрания: ' + JSON.stringify(meetings.map(item => ({ title: sanitizePublicText(item.title), startsAt: item.startsAt.toISOString(), endsAt: item.endsAt?.toISOString() ?? null, form: item.form }))),
       'Нормативный контекст: Федеральный закон № 217-ФЗ и действующий Устав СПК. Не называй номера статей и сроки, если они не подтверждены конкретным текстом закона или Устава.',

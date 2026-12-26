@@ -180,15 +180,18 @@ export function sanitizePublicLandingContent(content:Record<string,unknown>){
   }));
  sanitized.localHelpers={items:helperItems};
  const roleById:Record<string,string>={chair:'Председатель правления',board:'Правление','board-member':'Член правления'};
+ const approvedPublicEmail=process.env.PUBLIC_OPERATOR_EMAIL?.trim().toLowerCase()??'';
  const contactItems=Array.isArray(rawContacts.items)?rawContacts.items.filter(obj).flatMap(item=>{
   const id=typeof item.id==='string'?item.id:'';
   const role=roleById[id];
   if(!role)return [];
-  return [{id,role,...(item.email==='spk.horoshovo-1@yandex.ru'?{email:item.email}:{})}];
+  const candidate=typeof item.email==='string'?item.email.trim().toLowerCase():'';
+  const email=approvedPublicEmail&&candidate===approvedPublicEmail&&/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(candidate)?candidate:'';
+  return [{id,role,...(email?{email}:{})}];
  }):[];
- const officialChair={id:'chair',role:'Председатель правления',email:'spk.horoshovo-1@yandex.ru'};
+ const officialChair={id:'chair',role:'Председатель правления'};
  const officialChairIndex=contactItems.findIndex(item=>item.id==='chair');
- if(officialChairIndex>=0)contactItems[officialChairIndex]=officialChair;
+ if(officialChairIndex>=0){const chairEmail=contactItems[officialChairIndex]?.email;contactItems[officialChairIndex]={id:'chair',role:officialChair.role,...(chairEmail?{email:chairEmail}:{})};}
  else contactItems.unshift(officialChair);
  sanitized.contacts={items:contactItems};
   const rawAccountingRows=Array.isArray(accountingSummary.rows)?accountingSummary.rows:Array.isArray(content.accountingSummaryGirBo)?content.accountingSummaryGirBo:[];

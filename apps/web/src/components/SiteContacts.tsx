@@ -9,7 +9,7 @@ type BotSettings = { maxUrl:string; whatsappUrl:string };
 
 const defaults:Contact[]=[];
 const roleById:Record<string,string>={chair:'Председатель правления',board:'Правление','board-member':'Член правления'};
-const normalizeContacts=(rows:Contact[]):Contact[]=>rows.filter(item=>typeof item.id==='string'&&Boolean(roleById[item.id])).map(item=>({id:item.id,role:roleById[item.id],...(item.email==='spk.horoshovo-1@yandex.ru'?{email:item.email}:{})}));
+const normalizeContacts=(rows:Contact[]):Contact[]=>rows.filter(item=>typeof item.id==='string'&&Boolean(roleById[item.id])&&typeof item.email==='string'&&/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(item.email)).map(item=>({id:item.id,role:roleById[item.id],email:item.email!.trim().slice(0,254)}));
 const fallbackMessengers:Messenger[]=[
   {id:'max',label:'MAX',url:null,note:'Группа СПК «ХОРОШОВО-1» в MAX'},
   {id:'whatsapp',label:'WhatsApp',url:null,note:'Чат СПК «ХОРОШОВО-1» в WhatsApp'},
