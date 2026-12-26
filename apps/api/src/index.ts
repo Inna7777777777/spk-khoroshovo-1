@@ -2379,6 +2379,12 @@ app.get('/api/public/landing',async()=>{
  const withRights=267;
  const publicLanding=sanitizePublicLandingContent(content);
  const publicContent=publicLanding.content as Record<string,any>;
+ // These read-only public facts are deliberately bundled outside editable DB sections.
+ Object.assign(publicContent,{
+  organization:defaults.organization,legal:defaults.legal,location:defaults.location,
+  territoryStats:defaults.territoryStats,accountingSummaryGirBo:defaults.accountingSummaryGirBo,
+  accountingNote:defaults.accountingNote,contributionsPolicy:defaults.contributionsPolicy,
+ });
  const budgetPeriod={membership:publicContent.membershipBudget?.periods??{},target:publicContent.targetBudget?.periods??{}};
  const budgetTotals=publicLanding.budgetTotals;
  const published=publicLanding.published;
