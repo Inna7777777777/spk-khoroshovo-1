@@ -549,6 +549,23 @@ app.post('/api/privacy/staff-acknowledgements', async (request, reply) => {
   return reply.code(200).send(row);
 });
 
+type PdnOperatorProfileFields = {
+  legalName: string; inn: string; ogrn: string; address: string; contact: string;
+  responsible: string; responsibleBasis: string; policyVersion: string; policyUrl: string;
+};
+function isCompletePdnOperatorProfile(profile: PdnOperatorProfileFields | null | undefined): boolean {
+  if (!profile) return false;
+  return Boolean(
+    profile.legalName.trim() &&
+    /^(?:\\d{10}|\\d{12})$/.test(profile.inn) &&
+    /^(?:\\d{13}|\\d{15})$/.test(profile.ogrn) &&
+    profile.address.trim() && profile.contact.trim() &&
+    profile.responsible.trim() && profile.responsibleBasis.trim() &&
+    profile.policyVersion.trim() && profile.policyUrl.trim() &&
+    !/не указан|не назначен|уточнить|требует документального подтверждения|не предоставлен/i.test(profile.responsible) &&
+    !/требует документального подтверждения|не предоставлен/i.test(profile.responsibleBasis)
+  );
+}
 const OWN_DATA_CONSENT_VERSION = '2026-12-v1';
 async function getActiveSpkPdnConfiguration() {
   const [profile, purposeRows] = await Promise.all([
@@ -2075,7 +2092,7 @@ app.get('/api/privacy/consents', async (request, reply) => {
     prisma.consentPurpose.findMany({ where: { operatorKind: kind, status: 'ACTIVE', approvedAt: { not: null } }, orderBy: [{ title: 'asc' }, { version: 'desc' }] }),
     prisma.consentRecord.findMany({ where: { userId: current.userId, operatorKind: kind }, include: { withdrawal: true }, orderBy: { acceptedAt: 'desc' }, take: 100 }),
   ]);
-  return { operatorKind: kind, configured: Boolean(profile && purposes.length > 0), operator: profile, purposes, records };
+  return { operatorKind: kind, configured: isCompletePdnOperatorProfile(profile) && purposes.length > 0, operator: profile, purposes, records };
 });
 
 app.get('/api/admin/privacy/consents', async (request, reply) => {
@@ -2110,7 +2127,7 @@ app.put('/api/admin/privacy/consents/operator', async (request, reply) => {
   const validOgrn = /^(?:\d{13}|\d{15})$/.test(data.ogrn);
   if ((data.inn && !validInn) || (data.ogrn && !validOgrn) || (input.activate === true && (!validInn || !validOgrn))) return reply.code(422).send({ error: 'CONSENT_OPERATOR_REQUISITES_INVALID' });
   if (input.activate === true && input.legalReviewConfirmed !== true) return reply.code(422).send({ error: 'LEGAL_REVIEW_CONFIRMATION_REQUIRED' });
-  if (input.activate === true && (!data.legalName.trim() || !data.address.trim() || !data.contact.trim() || !data.responsible.trim() || !data.responsibleBasis.trim() || !data.policyVersion.trim())) return reply.code(422).send({ error: 'CONSENT_OPERATOR_FIELDS_REQUIRED' });
+  if (input.activate === true && !isCompletePdnOperatorProfile(data)) return reply.code(422).send({ error: 'CONSENT_OPERATOR_FIELDS_REQUIRED' });
   if (input.activate === true && (data.responsible === defaults.responsible || data.responsibleBasis === defaults.responsibleBasis)) return reply.code(409).send({ error: 'CONSENT_OPERATOR_REVIEW_REQUIRED', message: 'Для активации укажи фактического ответственного и документальное основание его назначения.' });
   if (input.activate === true && input.operatorKind === 'SPK' && /требует документального подтверждения|отдельный акт .*не предоставлен/i.test(data.responsibleBasis)) return reply.code(422).send({ error: 'RESPONSIBLE_APPOINTMENT_BASIS_REQUIRED' });
   const row = await prisma.consentOperatorProfile.upsert({
@@ -2168,7 +2185,7 @@ app.post('/api/privacy/consents', async (request, reply) => {
   const input = body<{ operatorKind?: string; purposeId?: string; confirmed?: boolean }>(request);
   if (!validConsentOperatorKind(input.operatorKind) || typeof input.purposeId !== 'string' || input.confirmed !== true) return reply.code(422).send({ error: 'CONSENT_CONFIRMATION_REQUIRED' });
   const purpose = await prisma.consentPurpose.findFirst({ where: { id: input.purposeId, operatorKind: input.operatorKind, status: 'ACTIVE', approvedAt: { not: null }, simpleElectronicAllowed: true, operator: { is: { status: 'ACTIVE' } } }, include: { operator: true } });
-  if (!purpose) return reply.code(409).send({ error: 'CONSENT_PURPOSE_NOT_AVAILABLE' });
+  if (!purpose || !isCompletePdnOperatorProfile(purpose.operator)) return reply.code(409).send({ error: 'CONSENT_PURPOSE_NOT_AVAILABLE' });
   const subject = await prisma.user.findUnique({ where: { id: current.userId }, select: { id: true, fullName: true } });
   if (!subject) return reply.code(401).send({ error: 'UNAUTHENTICATED' });
   const snapshot = {
@@ -2224,7 +2241,8 @@ app.get('/api/public/privacy/operator', async () => {
     where: { operatorKind: 'SPK', status: 'ACTIVE' },
     select: { legalName: true, inn: true, ogrn: true, address: true, contact: true, policyVersion: true, policyUrl: true },
   });
-  return { configured: Boolean(operator), operator };
+  const configured = isCompletePdnOperatorProfile(operator);
+  return { configured, operator: configured ? operator : null };
 });
 
 app.get('/api/public/landing',async()=>{const [stored,weather,meetings,plotsWithRights,plotRecordsCount]=await Promise.all([
