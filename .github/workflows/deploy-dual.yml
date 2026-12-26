@@ -190,6 +190,12 @@ jobs:
             echo "AI_PRIMARY_PROVIDER must be yandex or deepseek"
             exit 1
           fi
+          for name in YANDEX_API_KEY YANDEX_FOLDER_ID; do
+            if [[ -z "${!name:-}" ]]; then
+              echo "Required Environment vps secret is missing: $name"
+              exit 1
+            fi
+          done
           payload="$RUNNER_TEMP/spk-ai-secrets.json"
           python3 - "$payload" <<'PY'
           import json, os, sys
@@ -281,6 +287,31 @@ jobs:
           finally:
               if os.path.exists(temp_path):
                   os.unlink(temp_path)
+          PY
+          # Verify the Yandex credentials reached the protected VPS .env without printing values.
+          python3 - "$ENV_FILE" <<'PY'
+          import json, sys
+          values = {}
+          with open(sys.argv[1], encoding="utf-8") as f:
+              for line in f:
+                  stripped = line.strip()
+                  if not stripped or stripped.startswith("#") or "=" not in stripped:
+                      continue
+                  key, value = stripped.split("=", 1)
+                  value = value.strip()
+                  if value.startswith('"'):
+                      try:
+                          value = json.loads(value)
+                      except json.JSONDecodeError:
+                          value = ""
+                  elif value.startswith("'") and value.endswith("'"):
+                      value = value[1:-1]
+                  values[key.strip()] = value
+          missing = [key for key in ("YANDEX_API_KEY", "YANDEX_FOLDER_ID") if not str(values.get(key, "")).strip()]
+          if missing:
+              raise SystemExit("VPS .env is missing required Yandex settings: " + ", ".join(missing))
+          model = str(values.get("YANDEX_MODEL_URI", "")).strip()
+          print("YANDEX_RUNTIME_CONFIG_OK api_key=present folder_id=present model_uri=" + ("explicit" if model else "automatic-default"))
           PY
           test -f "$APP_DIR/deploy/caddy/Caddyfile"
 
