@@ -12,68 +12,70 @@ export default defineConfig(({ mode }) => {
   const rawBase = process.env.VITE_BASE_PATH ?? env.VITE_BASE_PATH ?? (mode === 'production' ? './' : '/');
   const dataSource = process.env.VITE_DATA_SOURCE ?? env.VITE_DATA_SOURCE ?? (mode === 'production' ? 'static' : 'api');
   const base = rawBase === '.' || rawBase === './' ? './' : rawBase.endsWith('/') ? rawBase : rawBase + '/';
-  const siteUrl = (process.env.VITE_SITE_URL ?? env.VITE_SITE_URL ?? githubPagesOrigin).replace(/\/+$/, '');
+  const siteUrl = (process.env.APP_ORIGIN ?? env.APP_ORIGIN ??
+    process.env.VITE_SITE_URL ?? env.VITE_SITE_URL ?? githubPagesOrigin).replace(/\/+$/, '');
+  const parsedSite = new URL(siteUrl);
+  const siteOrigin = parsedSite.origin;
+  const siteBase = siteUrl.slice(siteOrigin.length);
+  const temporary = parsedSite.hostname === 'sslip.io' ||
+    parsedSite.hostname.endsWith('.sslip.io') ||
+    parsedSite.hostname === 'localhost' || parsedSite.hostname === '127.0.0.1';
+
   return {
-    root, base, publicDir: resolve(root, 'public'),
+    root,
+    base,
+    publicDir: resolve(root, 'public'),
     define: { 'import.meta.env.VITE_DATA_SOURCE': JSON.stringify(dataSource) },
     plugins: [
       react(),
       {
         name: 'spk-site-origin',
         transformIndexHtml(html) {
-          return html.replaceAll(githubPagesOrigin, siteUrl);
+          const robots = temporary ? 'noindex, nofollow' : 'index, follow, max-image-preview:large';
+          return html
+            .replaceAll(githubPagesOrigin, siteUrl)
+            .replace(/(<meta name="robots" content=")[^"]*(")/, '$1' + robots + '$2');
         },
         async writeBundle() {
-          const origin = new URL(siteUrl).origin;\n          const siteBase = siteUrl.replace(/\\/+$/, '');
-          const temporary = /(^|\\.)sslip\\.io$/i.test(new URL(origin).hostname);
           const robots = temporary
-            ? 'User-agent: *\\nDisallow: /\\n'
+            ? 'User-agent: *\nDisallow: /\n'
             : [
-                'User-agent: *', 'Disallow: /', 'Allow: /
-    ],
-    build: { outDir: resolve(root, 'dist'), emptyOutDir: true, assetsDir: 'assets', sourcemap: false, target: 'es2020' },
-    server: { host: '0.0.0.0', port: 3000, strictPort: true, proxy: { '/api': process.env.API_PROXY_TARGET ?? env.API_PROXY_TARGET ?? 'http://127.0.0.1:4000' } },
-    preview: { host: '0.0.0.0', port: 4173, strictPort: true },
-  };
-});
-, 'Allow: /neighborhood
-    ],
-    build: { outDir: resolve(root, 'dist'), emptyOutDir: true, assetsDir: 'assets', sourcemap: false, target: 'es2020' },
-    server: { host: '0.0.0.0', port: 3000, strictPort: true, proxy: { '/api': process.env.API_PROXY_TARGET ?? env.API_PROXY_TARGET ?? 'http://127.0.0.1:4000' } },
-    preview: { host: '0.0.0.0', port: 4173, strictPort: true },
-  };
-});
-,
-                'Allow: /documents
-    ],
-    build: { outDir: resolve(root, 'dist'), emptyOutDir: true, assetsDir: 'assets', sourcemap: false, target: 'es2020' },
-    server: { host: '0.0.0.0', port: 3000, strictPort: true, proxy: { '/api': process.env.API_PROXY_TARGET ?? env.API_PROXY_TARGET ?? 'http://127.0.0.1:4000' } },
-    preview: { host: '0.0.0.0', port: 4173, strictPort: true },
-  };
-});
-, 'Allow: /privacy
-    ],
-    build: { outDir: resolve(root, 'dist'), emptyOutDir: true, assetsDir: 'assets', sourcemap: false, target: 'es2020' },
-    server: { host: '0.0.0.0', port: 3000, strictPort: true, proxy: { '/api': process.env.API_PROXY_TARGET ?? env.API_PROXY_TARGET ?? 'http://127.0.0.1:4000' } },
-    preview: { host: '0.0.0.0', port: 4173, strictPort: true },
-  };
-});
-, 'Allow: /assets/', 'Allow: /images/',
-                'Allow: /favicon.svg', 'Allow: /favicon.ico', 'Allow: /apple-touch-icon.png',
-                'Allow: /manifest.webmanifest', 'Allow: /og-cover.svg', 'Disallow: /api/',
-                'Disallow: /cabinet/', 'Disallow: /admin/', 'Disallow: /login',
-                'Disallow: /register', 'Disallow: /chat/', 'Disallow: /forum/',
-                'Disallow: /accounting/', 'Disallow: /meetings/', 'Disallow: /voting/',
-                'Disallow: /profile/', 'Disallow: /private/', 'Disallow: /auth/',
+                'User-agent: *',
+                'Disallow: /',
+                'Allow: /$',
+                'Allow: /neighborhood$',
+                'Allow: /documents$',
+                'Allow: /privacy$',
+                'Allow: /assets/',
+                'Allow: /images/',
+                'Allow: /favicon.svg',
+                'Allow: /manifest.webmanifest',
+                'Allow: /og-cover.svg',
+                'Disallow: /api/',
+                'Disallow: /cabinet/',
+                'Disallow: /admin/',
+                'Disallow: /login',
+                'Disallow: /register',
+                'Disallow: /chat/',
+                'Disallow: /forum/',
+                'Disallow: /accounting/',
+                'Disallow: /meetings/',
+                'Disallow: /voting/',
+                'Disallow: /profile/',
+                'Disallow: /private/',
+                'Disallow: /auth/',
                 'Clean-param: utm_source&utm_medium&utm_campaign&utm_term&utm_content&utm_id&yclid&gclid&fbclid&section&refresh /',
-                'Sitemap: ' + siteBase + '/sitemap.xml', '',
-              ].join('\\n');
+                'Sitemap: ' + siteOrigin + siteBase + '/sitemap.xml',
+                '',
+              ].join('\n');
           await writeFile(resolve(root, 'dist', 'robots.txt'), robots, 'utf8');
+
           const sitemap = temporary
-            ? '<?xml version="1.0" encoding="UTF-8"?>\\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"></urlset>\\n'
-            : '<?xml version="1.0" encoding="UTF-8"?>\\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\\n' +
-              ['/', '/neighborhood', '/documents', '/privacy'].map(path => '  <url><loc>' + siteBase + (path === '/' ? '/' : path) + '</loc></url>').join('\\n') +
-              '\\n</urlset>\\n';
+            ? '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"></urlset>\n'
+            : '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' +
+              ['/', '/neighborhood', '/documents', '/privacy']
+                .map(path => '  <url><loc>' + siteOrigin + siteBase + (path === '/' ? '/' : path) + '</loc></url>')
+                .join('\n') + '\n</urlset>\n';
           await writeFile(resolve(root, 'dist', 'sitemap.xml'), sitemap, 'utf8');
         },
       },
