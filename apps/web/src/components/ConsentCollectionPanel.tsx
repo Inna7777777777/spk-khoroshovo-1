@@ -13,8 +13,8 @@ const operatorName='СПК «Хорошово-1»';
 const emptyProfile=():Partial<Profile>=>({
  legalName:'Садоводческий потребительский кооператив «Хорошово-1»',
  inn:'7720352009',ogrn:'1167746829579',address:'115408, г. Москва, ул. Борисовские Пруды, д. 46, к. 2, кв. 295',
- contact:'spk.horoshovo-1@yandex.ru',responsible:'Председатель правления Ляхова Анастасия Михайловна',
- responsibleBasis:'Реквизиты документа о назначении ответственного необходимо подтвердить и внести перед активацией профиля',
+ contact:'+7 (915) 414-61-61',responsible:'Ответственный за организацию обработки персональных данных не указан',
+ responsibleBasis:'Реквизиты документа о назначении ответственного требуют документального подтверждения оператором',
  policyVersion:'2026-12-v1',policyUrl:'/privacy'
 });
 const comma=(value:string)=>value.split(/[;,\\n]/).map(x=>x.trim()).filter(Boolean);
@@ -109,7 +109,7 @@ export default function ConsentCollectionPanel({isAdmin}:{isAdmin:boolean}){
    </>}
   </Card>
   {isAdmin&&<Card title="Настройка оператора и целей · только администратор">
-   <Alert type="warning" showIcon message="Никакие цели не активируются автоматически" description="Заполняй поля по действующим документам оператора. Для активации требуется отдельное подтверждение проведённой правовой проверки. Реквизиты и документы должны соответствовать СПК «Хорошово-1»."/>
+   <Alert type="warning" showIcon message="Базовые цели СПК доступны автоматически" description="Базовые реквизиты и цели уже доступны для приёма отдельных согласий. Изменения профиля и дополнительные цели вноси только по подтверждённым документам; не указывай неподтверждённые сведения."/>
    <Title level={5}>Профиль {operatorName}</Title>
    <Space direction="vertical" style={{width:'100%'}}>
     {(['legalName','inn','ogrn','address','contact','responsible','responsibleBasis','policyVersion','policyUrl'] as const).map(field=><Input key={field} value={profile[field]??''} placeholder={{legalName:'Полное наименование',inn:'ИНН',ogrn:'ОГРН',address:'Адрес оператора',contact:'Контакт оператора',responsible:'Ответственный за организацию обработки ПДн',responsibleBasis:'Документальное основание назначения ответственного',policyVersion:'Версия политики',policyUrl:'Публичная ссылка на утверждённую политику'}[field]} onChange={e=>setProfile(v=>({...v,[field]:e.target.value}))}/>)}
