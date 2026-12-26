@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Alert, Button, Card, Drawer, message, Modal, Progress, Segmented, Skeleton, Space, Tag, Typography } from 'antd';
-import { BUDGET_PERIODS, calculateBudgetPeriod, dataAdapter, isValidAccessPointCoordinates, type AccessPoint, type BudgetPeriod, type BudgetPeriodId } from '../lib/dataAdapter';
+import { BUDGET_PERIODS, calculateBudgetPeriod, isValidAccessPointCoordinates, type AccessPoint, type BudgetPeriod, type BudgetPeriodId } from '../lib/dataAdapter';
 import { buildPublicCalendarItems } from '../lib/publicCalendarEvents';
 import PublicCalendarRadio from './PublicCalendarRadio';
 import SiteContacts from './SiteContacts';
@@ -175,9 +175,12 @@ async function fetchApiData(force: boolean): Promise<LoadedPublicData> {
  ]);
  if (landingResult.status === 'rejected') throw landingResult.reason;
  const landingResponse = landingResult.value;
+ const responseEnvelope = landingResponse && typeof landingResponse === 'object' ? landingResponse : {};
+ const envelopeData = (responseEnvelope as any).data && typeof (responseEnvelope as any).data === 'object' ? (responseEnvelope as any).data : responseEnvelope;
+ const landing = envelopeData.landing && typeof envelopeData.landing === 'object' ? envelopeData.landing : envelopeData;
  const weatherResponse = weatherResult.status === 'fulfilled' ? weatherResult.value : null;
- const landing = landingResponse.data ?? landingResponse;
- const raw = (landing.content ?? (landing as any).landing ?? {}) as Record<string, any>;
+ const rawCandidate = landing.content && typeof landing.content === 'object' ? landing.content : landing.landing && typeof landing.landing === 'object' ? landing.landing : landing;
+ const raw = rawCandidate as Record<string, any>;
  const items = (key: string): any[] => Array.isArray(raw[key]?.items) ? raw[key].items : Array.isArray(raw[key]) ? raw[key] : [];
  const budgetPeriodsRaw = { membership: raw.membershipBudget?.periods ?? {}, target: raw.targetBudget?.periods ?? {} };
  const budgetPeriods = Object.fromEntries((Object.keys(BUDGET_PERIODS) as BudgetPeriodId[]).map(periodId => {
@@ -188,8 +191,8 @@ async function fetchApiData(force: boolean): Promise<LoadedPublicData> {
  const content: PublicContent = {
   organization: typeof raw.organization === 'string' ? raw.organization : 'СПК «ХОРОШОВО-1»',
   legal: raw.legal && typeof raw.legal === 'object' ? raw.legal : { fullName: '' },
-  location: typeof raw.location === 'string' ? raw.location : '',
-  territoryStats: raw.territoryStats && typeof raw.territoryStats === 'object' ? raw.territoryStats : { arrayAreaHa: 0, siteAreaHa: 0, commonLandSqm: 0, individualLandSqm: 0, plotAreaSqm: '', plannedPlots: 0, ownedPlots: 0, unownedPlots: 0 },
+  location: typeof raw.location === 'string' && raw.location.trim() ? raw.location : 'Нижнее Хорошово, Коломенский городской округ, Московская область',
+  territoryStats: raw.territoryStats && typeof raw.territoryStats === 'object' ? raw.territoryStats : { arrayAreaHa: 94.5, siteAreaHa: 47.96, commonLandSqm: 140022, individualLandSqm: 479600, plotAreaSqm: '', plannedPlots: 283, ownedPlots: 267, unownedPlots: 16 },
   accountingSummaryGirBo: Array.isArray(raw.accountingSummaryGirBo) ? raw.accountingSummaryGirBo : [],
   accountingNote: typeof raw.accountingNote === 'string' ? raw.accountingNote : '',
   localHelpers: items('localHelpers') as LocalHelper[], infrastructure: items('infrastructure') as InfrastructureItem[],
@@ -199,7 +202,8 @@ async function fetchApiData(force: boolean): Promise<LoadedPublicData> {
  };
  return { content, announcements: Array.isArray(landing.announcements) ? landing.announcements : items('announcements'),
   meetings: normaliseMeetings(Array.isArray(landing.meetings) ? landing.meetings : items('meetings')),
-  weather: mapWeatherPayload(weatherCandidate), weatherFallback: '', updatedAt: new Date().toISOString(), plotStats: landing.plotStats ?? null };
+  weather: mapWeatherPayload(weatherCandidate), weatherFallback: typeof landing.weatherFallback === 'string' ? landing.weatherFallback : '', updatedAt: new Date().toISOString(),
+  plotStats: landing.plotStats && typeof landing.plotStats === 'object' ? landing.plotStats : { total: 283, withRights: 267, withoutRights: 16 } };
 }
 
 async function loadPublicData(force = true): Promise<LoadedPublicData> { return fetchApiData(force); }
@@ -346,12 +350,10 @@ export default function PublicLanding({ onLogin, apiEnabled = true }: { onLogin:
   }, [refreshData]);
   useEffect(() => {
     const refresh = () => { if (document.visibilityState === 'visible') void refreshData(true); };
-    const offCalendar = dataAdapter.subscribe('calendar/events', refresh, 60_000);
-    const offMeetings = dataAdapter.subscribe('meetings', refresh, 60_000);
+    // Only public landing/weather are refreshed on the public home page.
     window.addEventListener('focus', refresh);
     document.addEventListener('visibilitychange', refresh);
     return () => {
-      offCalendar(); offMeetings();
       window.removeEventListener('focus', refresh);
       document.removeEventListener('visibilitychange', refresh);
     };
@@ -394,11 +396,11 @@ export default function PublicLanding({ onLogin, apiEnabled = true }: { onLogin:
     .sort((a, b) => Date.parse(a.startsAt!) - Date.parse(b.startsAt!)), [meetings]);
   const publicCalendarItems = useMemo(() => buildPublicCalendarItems(upcomingMeetings), [upcomingMeetings]);
 
-  if (!content) {
-    return <main className="public-landing public-loading-page" id="main-content" aria-busy={loading}>
+  if (!content && loading) {
+    return <main className="public-landing public-loading-page" id="main-content" aria-busy="true">
       <div className="public-loading-shell" aria-live="polite">
         <div className="public-loading-brand"><span className="public-live-dot" /> <span>СПК&nbsp;«ХОРОШОВО-1»</span></div>
-        {loading ? <>
+        <>
           <div className="public-loading-intro">
             <span className="public-loading-kicker">ОФИЦИАЛЬНЫЙ ПОРТАЛ КООПЕРАТИВА</span>
             <h1>Хорошово — наше общее пространство</h1>
@@ -410,19 +412,21 @@ export default function PublicLanding({ onLogin, apiEnabled = true }: { onLogin:
             <Card><Skeleton active paragraph={{ rows: 4 }} /></Card>
           </div>
           <Card><Skeleton active paragraph={{ rows: 5 }} /></Card>
-        </> : <Card className="public-loading-error" bordered>
-          <Alert type="error" showIcon message="Не удалось загрузить информацию"
-            description={loadError ?? 'Проверьте подключение и попробуйте ещё раз.'}
-            action={<Button type="primary" onClick={() => void refreshData(true)}>Повторить</Button>} />
-        </Card>}
+        </>
       </div>
     </main>;
+  }
+  if (!content) {
+    return <main className="public-landing public-loading-page" id="main-content" aria-busy="false"><div className="public-loading-shell">
+      <div className="public-loading-brand">СПК «ХОРОШОВО-1»</div><Card className="public-loading-error" bordered>
+        <Alert type="error" showIcon message="Не удалось загрузить информацию" description={loadError ?? 'Сервер временно недоступен. Проверьте подключение и повторите попытку.'} action={<Button type="primary" onClick={() => void refreshData(true)}>Обновить</Button>} />
+      </Card></div></main>;
   }
 
   return <><a className="public-skip-link" href="#main-content">Перейти к основному содержимому</a><main className="public-landing" id="main-content" tabIndex={-1}>
     <header className={`public-topbar ${isScrolled ? 'is-scrolled' : ''}`}>
       <a className="public-brand" href="#top" aria-label="СПК ХОРОШОВО-1 — главная">
-        <picture><source type="image/webp" srcSet={`${imageBase}logo-khoroshovo-1-256.webp`} /><img className="public-brand-logo" src={`${imageBase}logo-khoroshovo-1.png`} data-fallback-src={`${imageBase}logo-khoroshovo-1.png`} alt="" width="48" height="48" loading="eager" decoding="async" onError={handlePictureImageError} /></picture>
+        <picture><source type="image/webp" srcSet={`${imageBase}logo-khoroshovo-1-256.webp`} /><img className="public-brand-logo" src={`${imageBase}logo-khoroshovo-1.png`} data-fallback-src={`${imageBase}logo-khoroshovo-1.png`} alt="Логотип СПК «ХОРОШОВО-1»" width="48" height="48" loading="eager" decoding="async" onError={handlePictureImageError} /></picture>
         <span><strong>{content.organization}</strong><small>Официальный портал кооператива</small></span>
       </a>
       <Button className="public-mobile-menu-trigger" icon={<MenuOutlined />} aria-label="Открыть меню" onClick={() => setMobileMenuOpen(true)} />
@@ -494,10 +498,10 @@ export default function PublicLanding({ onLogin, apiEnabled = true }: { onLogin:
           <p className="public-source-note">Для проверки актуального статуса и получения электронной выписки используй официальный сервис ФНС России.</p>
           <a href={content.legal.inn ? 'https://egrul.nalog.ru/index.html?inn=' + encodeURIComponent(content.legal.inn) : 'https://egrul.nalog.ru/index.html'} target="_blank" rel="noreferrer">Проверить сведения и получить выписку из ЕГРЮЛ на сайте ФНС</a>
         </Card>        <Card className="public-info-card public-infrastructure-card" title={<><ThunderboltOutlined /> Инфраструктура</>}>
-          {content.infrastructure.map(item => <div className="public-status-row" key={item.id}>
+          {content.infrastructure.length ? content.infrastructure.map(item => <div className="public-status-row" key={item.id}>
             <div><strong>{item.title}</strong><p>{item.detail}</p></div>
             <span className="public-evidence-label">По опубликованным материалам: {item.stateLabel}</span>
-          </div>)}
+          </div>) : <div className="public-empty-state" role="status"><strong>Сведения об инфраструктуре пока не опубликованы</strong><p>Раздел будет дополнен после размещения подтверждённых материалов.</p></div>}
           <p className="public-source-note">Статусы и пояснения приведены по имеющимся документам и обращениям. Это не онлайн-мониторинг оборудования.</p>
           <p className="public-source-note">Онлайн-видео с ворот доступно авторизованным пользователям в личном кабинете.</p>
         </Card>
