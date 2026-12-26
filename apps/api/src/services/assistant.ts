@@ -32,7 +32,7 @@ export function resolveSecondaryAiConfig(env: NodeJS.ProcessEnv = process.env) {
     baseUrl = explicitBase ? (lowerBase.includes('deepseek.com') ? 'https://api.deepseek.com' : explicitBase.replace(/\/+$/, '')) : 'https://api.deepseek.com';
     defaultModel = 'deepseek-chat';
   }
-  const model = (env.DEEPSEEK_MODEL || env.AI_MODEL || '').trim() || defaultModel;
+  const model = (env.DEEPSEEK_MODEL || '').trim() || defaultModel;
   return { provider, baseUrl, endpoint: `${baseUrl}/chat/completions`, apiKey: key || (provider === 'ollama' ? 'ollama' : ''), model };
 }
 type ChatMessage = { role: 'user' | 'assistant'; content: string };
