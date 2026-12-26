@@ -68,9 +68,9 @@ test('saving a landing section writes the section and audit row in one transacti
  assert.deepEqual(calls,['transaction:start','section:read','section:upsert','audit:insert','transaction:commit']);
 });
 
-test('public contacts retain the official cooperative email when no rows are configured',()=>{
+test('public contacts do not embed operator email when protected contact is not configured',()=>{
  const sanitized=sanitizePublicLandingContent({}).content;
- assert.deepEqual(sanitized.contacts,{items:[{id:'chair',role:'Председатель правления',email:'spk.horoshovo-1@yandex.ru'}]});
+ assert.deepEqual(sanitized.contacts,{items:[{id:'chair',role:'Председатель правления'}]});
 });
 
 test('unapproved budget amounts are removed from the public payload',()=>{
@@ -118,7 +118,7 @@ test('public landing payload never exposes gate camera stream settings',()=>{
    accessPoints:{items:[{id:'home-address',name:'Ворота',detail:'Въезд',lat:55.1,lon:37.2,approximate:true,privateAddress:'ул. Частная, 1'}]},
    announcements:{items:[{id:'notice-1',title:'Объявление',body:'Контакт: Иван Иванов, +7 900 000-00-00.',publishedAt:'2026-12-20',pinned:true,privateNote:'do not expose'}]},
    documents:[{id:'doc-public',title:'Устав',fileName:'ustav.pdf',path:'https://raw.githubusercontent.com/example/ustav.pdf',isPublic:true,showTextPreview:true,extractedText:'Иван Иванов, +7 900 000-00-00',privateNote:'do not expose'},{id:'doc-private',title:'Личное дело',fileName:'private.pdf',path:'data/private.pdf',isPublic:false}],
-  contacts:{items:[{id:'chair',role:'Иванов Иван Иванович',phone:'+7 900 000-00-00',email:'spk.horoshovo-1@yandex.ru'},{id:'board',role:'Петров Пётр',phone:'8 999 111-22-33',email:'personal@example.test'}]},
+  contacts:{items:[{id:'chair',role:'Иванов Иван Иванович',phone:'+7 900 000-00-00',email:'public@example.invalid'},{id:'board',role:'Петров Пётр',phone:'8 999 111-22-33',email:'personal@example.test'}]},
   localHelpers:[{id:'snow',role:'Иванов Иван Иванович',contact:'+7 900 000-00-00',note:'Номер: 8 999 111-22-33',ownerName:'Иванов'}],
   messengerLinks:{items:[{id:'telegram',label:'Telegram',url:'https://t.me/SPK_Khoroshovo_1'},{id:'telegram-bot',label:'Telegram bot',url:'https://t.me/SPK_Khoroshovo_1_bot'},{id:'max',label:'MAX',url:'https://max.ru/cooperative?access_token=secret',botUrl:'https://max.ru/bot?token=secret',privateToken:'do not expose'}]},
   revisionNotes:{items:[{title:'internal review',body:'not public'}]},
@@ -156,7 +156,7 @@ test('public landing payload never exposes gate camera stream settings',()=>{
  const publicAccountingNote=sanitized.content.accountingNote as string;
  assert.equal(publicAccountingNote.includes('Иван Иванов'),false);
  assert.equal(publicAccountingNote.includes('+7'),false);
- assert.deepEqual(sanitized.content.contacts,{items:[{id:'chair',role:'Председатель правления',email:'spk.horoshovo-1@yandex.ru'},{id:'board',role:'Правление'}]});
+ assert.deepEqual(sanitized.content.contacts,{items:[{id:'chair',role:'Председатель правления'},{id:'board',role:'Правление'}]});
  const publicMessengerItems=(sanitized.content.messengerLinks as {items:Array<{id:string}>}).items;
  assert.deepEqual(publicMessengerItems.map(item=>item.id),['telegram','max']);
   const maxLink=(sanitized.content.messengerLinks as {items:Array<Record<string,unknown>>}).items.find(item=>item.id==='max')!;
