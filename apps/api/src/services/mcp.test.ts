@@ -7,7 +7,7 @@ import { registerMcpRoute } from './mcp.js';
 function rpcPayload(response: { headers: Record<string, unknown>; body: string }): any {
   const contentType = String(response.headers['content-type'] ?? '');
   if (contentType.includes('application/json')) return JSON.parse(response.body);
-  const dataLine = response.body.split('\\n').find((line) => line.startsWith('data:'));
+  const dataLine = response.body.split('\n').find((line) => line.startsWith('data:'));
   if (!dataLine) throw new Error(`MCP response has no JSON-RPC data event: ${response.body}`);
   return JSON.parse(dataLine.slice(5).trim());
 }
