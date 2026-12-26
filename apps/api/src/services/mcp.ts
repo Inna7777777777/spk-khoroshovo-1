@@ -138,6 +138,12 @@ export function registerMcpRoute(app: FastifyInstance, dependencies: McpDependen
           headers.set(name, value);
         }
       }
+      const acceptHeader = request.headers.accept;
+      if (typeof acceptHeader === 'string') headers.set('accept', acceptHeader);
+      else if (Array.isArray(acceptHeader)) headers.set('accept', acceptHeader.join(', '));
+      const contentTypeHeader = request.headers['content-type'];
+      if (typeof contentTypeHeader === 'string') headers.set('content-type', contentTypeHeader);
+      else if (Array.isArray(contentTypeHeader)) headers.set('content-type', contentTypeHeader.join(', '));
       const url = new URL(request.url, 'http://localhost');
       const rawBody = (request as FastifyRequest & { rawBody?: string }).rawBody;
       const body = ['GET', 'HEAD'].includes(request.method) ? undefined : rawBody ?? JSON.stringify(request.body ?? {});
