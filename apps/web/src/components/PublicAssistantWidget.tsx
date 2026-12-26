@@ -47,7 +47,7 @@ export default function PublicAssistantWidget({ compact = false }: { compact?: b
         placeholder="Например: когда ближайшее собрание?"
         onPressEnter={event => { if (!event.shiftKey) { event.preventDefault(); void ask(); } }}
       />
-      <Button type="primary" loading={busy} disabled={!question.trim()} onClick={() => void ask()} style={{ background: 'var(--primary)', borderColor: 'var(--cta)' }}>
+      <Button type="primary" loading={busy} disabled={!question.trim()} onClick={() => void ask()} style={{ background: 'var(--grad-cta)', borderColor: 'var(--cta-deep)', color: 'var(--ink)' }}>
         Спросить ИИ
       </Button>
       {error && <Alert type="warning" showIcon message={error} />}
