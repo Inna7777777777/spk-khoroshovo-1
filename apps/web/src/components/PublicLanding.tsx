@@ -422,7 +422,7 @@ export default function PublicLanding({ onLogin, apiEnabled = true }: { onLogin:
   return <><a className="public-skip-link" href="#main-content">Перейти к основному содержимому</a><main className="public-landing" id="main-content" tabIndex={-1}>
     <header className={`public-topbar ${isScrolled ? 'is-scrolled' : ''}`}>
       <a className="public-brand" href="#top" aria-label="СПК ХОРОШОВО-1 — главная">
-        <picture><img className="public-brand-logo" src={`${imageBase}logo-khoroshovo-1.png`} data-fallback-src={`${imageBase}logo-khoroshovo-1.png`} alt="" width="48" height="48" loading="eager" decoding="async" onError={handlePictureImageError} /></picture>
+        <picture><source type="image/webp" srcSet={`${imageBase}logo-khoroshovo-1-256.webp`} /><img className="public-brand-logo" src={`${imageBase}logo-khoroshovo-1.png`} data-fallback-src={`${imageBase}logo-khoroshovo-1.png`} alt="" width="48" height="48" loading="eager" decoding="async" onError={handlePictureImageError} /></picture>
         <span><strong>{content.organization}</strong><small>Официальный портал кооператива</small></span>
       </a>
       <Button className="public-mobile-menu-trigger" icon={<MenuOutlined />} aria-label="Открыть меню" onClick={() => setMobileMenuOpen(true)} />
@@ -602,7 +602,7 @@ export default function PublicLanding({ onLogin, apiEnabled = true }: { onLogin:
       <Card className="territory-map-card">
         <div className="territory-plan-preview">
           <button type="button" className="territory-plan-image-button" onClick={() => { setSelectedPlan('territory'); setTerritoryPlanOpen(true); }} aria-label="Увеличить план территории">
-            <picture><img src={publicAssetUrl('images/territory-plan.png')} data-fallback-src={publicAssetUrl('images/territory-plan.png')} alt="План территории СПК ХОРОШОВО-1" width="1045" height="1280" loading="lazy" decoding="async" onError={handlePictureImageError} /></picture><div className="territory-plan-markers" aria-label="Маркеры точек доступа">{content.accessPoints.map((point, index) => <span key={point.id} role="button" tabIndex={0} onClick={event => { event.stopPropagation(); setSelectedPoint(index); }} onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); event.stopPropagation(); setSelectedPoint(index); } }} className={`territory-plan-marker ${selectedPoint === index ? 'is-active' : ''}`} style={{ left: `${point.xPercent ?? 50}%`, top: `${point.yPercent ?? 50}%` }} aria-label={`Выбрать точку ${index + 1}: ${point.name}`} aria-pressed={selectedPoint === index}>{index + 1}</span>)}</div><span>Открыть крупнее</span>
+            <picture><source type="image/webp" srcSet={`${publicAssetUrl('images/territory-plan-800.webp')} 800w, ${publicAssetUrl('images/territory-plan.webp')} 1045w`} sizes="(max-width: 800px) 100vw, 70vw" /><img src={publicAssetUrl('images/territory-plan.png')} data-fallback-src={publicAssetUrl('images/territory-plan.png')} alt="План территории СПК ХОРОШОВО-1" width="1045" height="1280" loading="lazy" decoding="async" onError={handlePictureImageError} /></picture><div className="territory-plan-markers" aria-label="Маркеры точек доступа">{content.accessPoints.map((point, index) => <span key={point.id} role="button" tabIndex={0} onClick={event => { event.stopPropagation(); setSelectedPoint(index); }} onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); event.stopPropagation(); setSelectedPoint(index); } }} className={`territory-plan-marker ${selectedPoint === index ? 'is-active' : ''}`} style={{ left: `${point.xPercent ?? 50}%`, top: `${point.yPercent ?? 50}%` }} aria-label={`Выбрать точку ${index + 1}: ${point.name}`} aria-pressed={selectedPoint === index}>{index + 1}</span>)}</div><span>Открыть крупнее</span>
           </button>
           <div className="territory-map-details">{content.accessPoints.map((point, index) => <button type="button"
             className={`territory-point ${selectedPoint === index ? 'is-active' : ''}`} key={point.id}
@@ -611,7 +611,7 @@ export default function PublicLanding({ onLogin, apiEnabled = true }: { onLogin:
           </button>)}</div>
         </div>
         <details className="topo-plan-details"><summary>Инженерная схема и отметки рельефа</summary>
-          <button type="button" className="territory-plan-image-button" onClick={() => { setSelectedPlan('topo'); setTerritoryPlanOpen(true); }} aria-label="Увеличить инженерную схему"><picture><img src={publicAssetUrl('images/topo-plan.png')} data-fallback-src={publicAssetUrl('images/topo-plan.png')} alt="Инженерная схема территории и отметки рельефа" width="1600" height="1130" loading="lazy" decoding="async" onError={handlePictureImageError} /></picture><span>Открыть крупнее</span></button></details>
+          <button type="button" className="territory-plan-image-button" onClick={() => { setSelectedPlan('topo'); setTerritoryPlanOpen(true); }} aria-label="Увеличить инженерную схему"><picture><source type="image/webp" srcSet={`${publicAssetUrl('images/topo-plan-800.webp')} 800w, ${publicAssetUrl('images/topo-plan.webp')} 1600w`} sizes="(max-width: 800px) 100vw, 70vw" /><img src={publicAssetUrl('images/topo-plan.png')} data-fallback-src={publicAssetUrl('images/topo-plan.png')} alt="Инженерная схема территории и отметки рельефа" width="1600" height="1130" loading="lazy" decoding="async" onError={handlePictureImageError} /></picture><span>Открыть крупнее</span></button></details>
         <div className="public-osm-territory" id="territory-osm-map">
           <iframe title={`Точка доступа: ${activeAccessPoint?.name ?? 'массив СПК ХОРОШОВО-1'}`} loading="lazy" src={osmEmbed} />
           <div className="territory-map-location-pill"><strong>{mapLabel}</strong><span>{mapLat.toFixed(6)}, {mapLon.toFixed(6)}</span>{(activeAccessPoint?.approximate || !activeAccessPoint) && <small>{activeAccessPoint?.coordinateNote ?? 'Координаты центра массива ориентировочные; точный полигон и геодезическая привязка не подтверждены.'}</small>}</div>
@@ -620,7 +620,7 @@ export default function PublicLanding({ onLogin, apiEnabled = true }: { onLogin:
         </div>
       </Card>
       <figure className="public-nature-panel"><Text className="public-eyebrow">ПЕЙЗАЖИ И ВПЕЧАТЛЕНИЯ</Text><Title level={3}>Природа и настроение</Title>
-        <picture><img className="public-nature-image" src={publicAssetUrl('images/Cartina.png')} data-fallback-src={publicAssetUrl('images/Cartina.png')} alt="Художественный пейзаж: река и деревянный мостик" width="1163" height="729" loading="lazy" decoding="async" onError={handlePictureImageError} /></picture>
+        <picture><source type="image/webp" srcSet={`${publicAssetUrl('images/Cartina-800.webp')} 800w, ${publicAssetUrl('images/Cartina.webp')} 1163w`} sizes="(max-width: 800px) 100vw, 70vw" /><img className="public-nature-image" src={publicAssetUrl('images/Cartina.png')} data-fallback-src={publicAssetUrl('images/Cartina.png')} alt="Художественный пейзаж: река и деревянный мостик" width="1163" height="729" loading="lazy" decoding="async" onError={handlePictureImageError} /></picture>
         <figcaption>Художественный пейзаж: река и деревянный мостик (художник Екатерина Нуждина)</figcaption>
       </figure>
       <Modal open={territoryPlanOpen} onCancel={() => setTerritoryPlanOpen(false)} footer={null} title={selectedPlan==='topo'?"Инженерная схема территории":"План территории СПК «ХОРОШОВО-1»"} width="min(1100px, 96vw)">
@@ -633,7 +633,7 @@ export default function PublicLanding({ onLogin, apiEnabled = true }: { onLogin:
 
     <section className="public-help public-reveal" id="help">
       <div><Text className="public-eyebrow">СОСЕДСКАЯ ПОМОЩЬ</Text>
-        <img className="public-help-meadow-image" src={publicAssetUrl("images/meadow-bright.webp")} alt="Зелёный луг и деревья" width="1200" height="525" loading="lazy" decoding="async" />
+        <picture><source type="image/webp" srcSet={`${publicAssetUrl('images/meadow-bright-480.webp')} 480w, ${publicAssetUrl('images/meadow-bright-800.webp')} 800w`} sizes="(max-width: 480px) 100vw, 50vw" /><img className="public-help-meadow-image" src={publicAssetUrl("images/meadow-bright.webp")} data-fallback-src={publicAssetUrl("images/hero-forest.webp")} alt="Зелёный луг и деревья" width="1200" height="525" loading="lazy" decoding="async" />
         <Title level={2}>Хорошово начинается с участия</Title>
         <Paragraph>Есть вопрос, идея или желание помочь? Выбери удобный канал связи или направь обращение через личный кабинет.</Paragraph>
         <div className="public-helper-list">{content.localHelpers.filter(helper => !/снег|охран|сторож/i.test(helper.role+' '+helper.contact+' '+helper.note)).length ? content.localHelpers.filter(helper => !/снег|охран|сторож/i.test(helper.role+' '+helper.contact+' '+helper.note)).map(helper => <div className="public-helper" key={helper.id}>
