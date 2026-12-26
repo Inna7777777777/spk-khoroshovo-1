@@ -2298,7 +2298,7 @@ a:focus-visible,.ant-btn-link:focus-visible { outline:3px solid #C97E1D!importan
 /* Territory plan: clickable numbered markers, separated from the enlarge control. */
 .territory-plan-markers,.territory-plan-markers-modal { pointer-events:none; }
 .territory-plan-marker {
-  pointer-events:auto!important;cursor:pointer!important;user-select:none;
+  pointer-events:auto!important;cursor:pointer!important;user-select:none;z-index:30!important;
   background:#0B3B45!important;color:#FFFFFF!important;border:2px solid #FFFFFF!important;
   box-shadow:0 2px 8px rgba(18,38,40,.32)!important;
 }
