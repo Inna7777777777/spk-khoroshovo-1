@@ -85,7 +85,7 @@ function createMcpServer(prisma: PrismaClient) {
       description: 'Возвращает только опубликованные публичные сведения СПК: объявления, инфраструктуру, официальные контакты и документы. Не содержит закрытых кабинетов, реестра жителей или персональных данных.',
     },
     async () => ({
-      content: [{ type: 'text', text: JSON.stringify(await publicInfo(prisma)) }],
+      content: [{ type: 'text' as const, text: JSON.stringify(await publicInfo(prisma)) }],
     }),
   );
 
@@ -94,10 +94,9 @@ function createMcpServer(prisma: PrismaClient) {
     {
       title: 'Статус собраний',
       description: 'Показывает ближайшие собрания, опубликованную повестку, число поданных голосов и расчётный статус кворума. Не раскрывает личности голосовавших.',
-      inputSchema: {},
     },
     async () => ({
-      content: [{ type: 'text', text: JSON.stringify(await meetingsStatus(prisma)) }],
+      content: [{ type: 'text' as const, text: JSON.stringify(await meetingsStatus(prisma)) }],
     }),
   );
 
@@ -106,10 +105,9 @@ function createMcpServer(prisma: PrismaClient) {
     {
       title: 'Погода в СПК',
       description: 'Возвращает текущую погоду и доступный прогноз по координатам СПК.',
-      inputSchema: {},
     },
     async () => ({
-      content: [{ type: 'text', text: JSON.stringify(await getSpkWeatherSafe()) }],
+      content: [{ type: 'text' as const, text: JSON.stringify(await getSpkWeatherSafe()) }],
     }),
   );
 
