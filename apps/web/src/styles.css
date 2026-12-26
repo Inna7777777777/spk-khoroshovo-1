@@ -6491,3 +6491,26 @@ html:not([data-contrast="high"]) #root .ant-table-tbody>tr>td:last-child {
 }
 html:not([data-contrast="high"]) #root .ant-table-thead>tr>th:first-child,
 html:not([data-contrast="high"]) #root .ant-table-thead>tr>th:last-child { background:#051E1C!important; z-index:26; }
+
+
+/* Public navigation, status strip and back-to-top controls. */
+html:not([data-contrast="high"]) #root .public-mobile-menu-trigger { display:none; }
+html:not([data-contrast="high"]) #root .public-coop-status {
+  display:flex; align-items:center; justify-content:center; flex-wrap:wrap; gap:12px 22px;
+  padding:8px 16px; color:#F5F7F6; background:rgba(8,46,43,.94);
+  border-bottom:1px solid rgba(226,173,72,.28); font-size:13px;
+}
+html:not([data-contrast="high"]) #root .public-coop-status strong { color:#E2AD48; }
+html:not([data-contrast="high"]) #root .public-drawer-nav { display:flex; flex-direction:column; gap:14px; }
+html:not([data-contrast="high"]) #root .public-drawer-nav a { display:block; padding:10px 8px; border-bottom:1px solid rgba(226,173,72,.25); }
+html:not([data-contrast="high"]) #root .public-back-to-top {
+  position:fixed; right:18px; bottom:86px; z-index:1100;
+  color:#062422!important; background:#E2AD48!important; border-color:#F5CE7A!important;
+  box-shadow:0 6px 20px rgba(0,0,0,.4); font-weight:750;
+}
+@media(max-width:767px) {
+  html:not([data-contrast="high"]) #root .public-mobile-menu-trigger { display:inline-flex; }
+  html:not([data-contrast="high"]) #root .public-desktop-nav { display:none!important; }
+  html:not([data-contrast="high"]) #root .public-topbar { flex-wrap:wrap; }
+  html:not([data-contrast="high"]) #root .public-coop-status { justify-content:flex-start; font-size:12px; }
+}
