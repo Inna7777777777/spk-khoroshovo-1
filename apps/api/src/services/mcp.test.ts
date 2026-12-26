@@ -40,7 +40,7 @@ describe('MCP Streamable HTTP endpoint', () => {
     });
     assert.equal(listed.statusCode, 200);
     assert.deepEqual(listed.json().result.tools.map((tool: { name: string }) => tool.name), [
-      'get_public_info', 'get_meetings_status', 'get_weather',
+      'get_public_info', 'get_meetings_status', 'get_weather', 'ask_deepseek_expert',
     ]);
 
     const get = await app.inject({ method: 'GET', url: '/api/mcp', headers: { authorization: 'Bearer aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', 'mcp-protocol-version': '2025-11-25', accept: 'text/event-stream' } });
