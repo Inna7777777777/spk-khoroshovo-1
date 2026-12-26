@@ -146,15 +146,15 @@ export function assistantProviderStatus() {
   return {
     yandex: isConfigured('yandex'),
     alice: isConfigured('yandex'),
-    deepseek: isConfigured('deepseek'),
+    deepseek: secondary.provider === 'deepseek' && Boolean(secondary.apiKey),
     mistral: secondary.provider === 'mistral' && Boolean(secondary.apiKey),
     groq: secondary.provider === 'groq' && Boolean(secondary.apiKey),
     secondaryProvider: secondary.provider,
     gigachat: isConfigured('gigachat'),
-    ollama: isConfigured('ollama'),
+    ollama: (secondary.provider === 'ollama' && Boolean(secondary.apiKey)) || isConfigured('ollama'),
     primaryProvider,
     defaultProvider: primaryProvider,
-    enabled: isConfigured('yandex') || isConfigured('deepseek') || isConfigured('gigachat') || isConfigured('ollama'),
+    enabled: isConfigured('yandex') || Boolean(secondary.apiKey) || isConfigured('gigachat') || isConfigured('ollama'),
   };
 }
 
@@ -194,6 +194,7 @@ export async function answerAssistant(input: {
     if (selected === 'yandex') return { provider: 'yandex', answer: await yandex(messages) };
     if (selected === 'deepseek' || selected === 'mistral' || selected === 'groq') return { provider: resolveSecondaryAiConfig().provider, answer: await secondaryAi(messages) };
     if (selected === 'gigachat') return { provider: 'gigachat', answer: await giga(messages) };
+    if (selected === 'ollama' && (process.env.DEEPSEEK_BASE_URL || '').trim()) return { provider: 'ollama', answer: await secondaryAi(messages) };
     try { return { provider: 'ollama', answer: await ollama(messages) }; }
     catch { return { provider: 'unavailable', answer: ASSISTANT_UNAVAILABLE_ANSWER }; }
   }
