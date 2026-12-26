@@ -2347,7 +2347,7 @@ app.get('/api/public/privacy/operator', async () => {
 });
 
 app.get('/api/public/landing',async()=>{
- const defaults=loadPublicLandingDefaults();
+ const defaults=loadPublicLandingDefaults() as Record<string,any>;
  const boundedRead=<T,>(promise:Promise<T>,timeoutMs=5500)=>new Promise<T>((resolve,reject)=>{
   const timer=setTimeout(()=>reject(new Error('PUBLIC_LANDING_READ_TIMEOUT')),timeoutMs);
   promise.then(value=>{clearTimeout(timer);resolve(value);},error=>{clearTimeout(timer);reject(error);});
