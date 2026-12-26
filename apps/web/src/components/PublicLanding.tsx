@@ -543,7 +543,7 @@ export default function PublicLanding({ onLogin, apiEnabled = true }: { onLogin:
       <Button size="small" onClick={() => document.getElementById('ai-assistant')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>Вызвать ИИ</Button>
     </div>
     {isScrolled && <Button className="public-back-to-top" onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}>Наверх ↑</Button>}
-    {loadError && <div className="public-refresh-error" role="status"><Alert type="warning" showIcon message="Не удалось обновить данные. Показана последняя загруженная версия." description={loadError} /></div>}
+    {loadError && <div className="public-refresh-error" role="status"><Alert type="warning" showIcon message="Показан последний доступный набор публичных сведений." description={loadError} /></div>}
 
     <section className="public-hero" id="top">
       <div className="public-hero-copy">
