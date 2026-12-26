@@ -179,6 +179,14 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          if [[ -n "${MCP_AUTH_TOKEN:-}" && ! "${MCP_AUTH_TOKEN}" =~ ^[a-fA-F0-9]{64}$ ]]; then
+            echo "MCP_AUTH_TOKEN must be 64 hexadecimal characters"
+            exit 1
+          fi
+          if [[ -n "${AI_PRIMARY_PROVIDER:-}" && ! "${AI_PRIMARY_PROVIDER}" =~ ^(yandex|deepseek)$ ]]; then
+            echo "AI_PRIMARY_PROVIDER must be yandex or deepseek"
+            exit 1
+          fi
           payload="$RUNNER_TEMP/spk-ai-secrets.json"
           python3 - "$payload" <<'PY'
           import json, os, sys
