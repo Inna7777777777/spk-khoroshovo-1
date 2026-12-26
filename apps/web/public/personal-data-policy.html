@@ -12,35 +12,5 @@
 <h2>6. Передача третьим лицам</h2><p>Данные не размещаются в открытом доступе и не передаются третьим лицам, кроме случаев, предусмотренных законодательством, уставом, необходимостью исполнения отношений с субъектом или поручением обработки надлежащему лицу при соблюдении требований закона. При предоставлении доступа подрядчикам оператор обеспечивает договорные обязательства по конфиденциальности и защите данных.</p>
 <h2>7. Права субъекта и отзыв согласия</h2><p>Субъект вправе запросить сведения об обработке, потребовать уточнения, блокирования или уничтожения данных при наличии предусмотренных законом оснований, а также отозвать согласие. Отзыв направляется оператору в письменной форме по официальным контактам кооператива, указанным на сайте, с указанием ФИО, способа обратной связи и сути требования. Отзыв согласия не делает незаконной обработку, осуществлённую до его получения, и не прекращает обработку, если для неё сохраняется иное законное основание. Оператор рассматривает обращения в сроки, установленные законодательством РФ.</p>
 <h2>8. Контакт и изменения политики</h2><p>По вопросам обработки персональных данных обращайтесь к оператору СПК «ХОРОШОВО-1» через официальные контакты, опубликованные на сайте кооператива. Актуальная редакция размещается на этой странице. Версия документа: <b>2026-12-v1</b>.</p>
-<p><a href="./">Вернуться на сайт СПК «ХОРОШОВО-1»</a></p><script>
-(async function loadApprovedOperatorProfile() {
-  const target = document.getElementById('operator-meta');
-  if (!target) return;
-  try {
-    const response = await fetch('/api/public/privacy/operator', { credentials: 'omit', headers: { Accept: 'application/json' } });
-    if (!response.ok) throw new Error('PROFILE_UNAVAILABLE');
-    const payload = await response.json();
-    if (payload.configured !== true || !payload.operator) throw new Error('PROFILE_NOT_PUBLISHED');
-    const operator = payload.operator;
-    const rows = [
-      ['Оператор', operator.legalName],
-      ['ИНН', operator.inn],
-      ['ОГРН', operator.ogrn],
-      ['Адрес', operator.address],
-      ['Контакт', operator.contact],
-      ['Версия политики', operator.policyVersion]
-    ].filter(([, value]) => typeof value === 'string' && value.trim());
-    target.replaceChildren();
-    for (const [label, value] of rows) {
-      const strong = document.createElement('b');
-      strong.textContent = label + ': ';
-      const span = document.createElement('span');
-      span.textContent = value;
-      target.append(strong, span, document.createElement('br'));
-    }
-  } catch {
-    target.textContent = 'Оператор: СПК «ХОРОШОВО-1». Подтверждённые регистрационные и контактные сведения будут опубликованы после проверки и активации профиля оператора.';
-  }
-})();
-</script>
+<p><a href="./">Вернуться на сайт СПК «ХОРОШОВО-1»</a></p><script src="personal-data-policy.js" defer></script>
 </body></html>
