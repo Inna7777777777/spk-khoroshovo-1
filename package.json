@@ -9,7 +9,7 @@
     "db:format": "pnpm --filter @spk/db prisma format",
     "db:validate": "pnpm --filter @spk/db prisma validate",
     "db:generate": "pnpm --filter @spk/db prisma generate",
-    "test": "turbo run test"
+    "test": "pnpm --filter @spk/api test && pnpm --filter @spk/web test:unit"
   },
   "devDependencies": {
     "turbo": "^2.3.0",
