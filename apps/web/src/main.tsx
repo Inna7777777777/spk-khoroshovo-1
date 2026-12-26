@@ -11,6 +11,7 @@ import './styles.css';
 import './cabinet-theme.css';
 import './editorial-premium.css';
 import './industrial-dynamic.css';
+import './light-premium.css';
 import { dataAdapter, initializeRuntimeConfig } from './lib/dataAdapter';
 
 async function startApplication() {
@@ -34,11 +35,11 @@ const application = (
         fontFamily: "'Manrope', 'Inter', system-ui, sans-serif"
       },
       components: {
-        Button: { fontWeight: 800, primaryShadow: '0 6px 20px rgba(0,0,0,.35)', controlHeight: 48, defaultColor: '#F5CE7A', defaultBorderColor: 'rgba(226,173,72,.34)', defaultBg: 'rgba(9,44,41,.92)' },
+        Button: { fontWeight: 700, primaryShadow: '0 6px 18px rgba(12,70,72,.12)', controlHeight: 44, defaultColor: '#0A5F65', defaultBorderColor: '#A8DDD9', defaultBg: '#FFFFFF' },
         Card: { headerFontSize: 18 },
-        Segmented: { itemSelectedBg: '#C98E2B', itemSelectedColor: '#062422' },
-        Menu: { itemSelectedBg: '#C98E2B', itemSelectedColor: '#062422', itemHoverColor: '#F5CE7A' },
-        Tabs: { itemSelectedColor: '#F5CE7A', itemHoverColor: '#F7D98C', inkBarColor: '#E2AD48' }
+        Segmented: { itemSelectedBg: '#D1EFED', itemSelectedColor: '#0A5F65' },
+        Menu: { itemSelectedBg: '#E8F7F6', itemSelectedColor: '#0A5F65', itemHoverColor: '#0C737A' },
+        Tabs: { itemSelectedColor: '#0A5F65', itemHoverColor: '#0C737A', inkBarColor: '#C9A227' }
       }
     }}><App /></ConfigProvider>
   </React.StrictMode>
