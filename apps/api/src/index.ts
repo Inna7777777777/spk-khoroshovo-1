@@ -1974,17 +1974,17 @@ app.post('/api/privacy/consent/revoke',async(request)=>{
 });
 
 // Separate, versioned consent registry for the SPK «Хорошово-1» only.
-// Built-in defaults let members review and record a separate, voluntary consent without
-// requiring eleven manually duplicated environment variables. The responsible-person
-// placeholder is deliberately retained; no appointee or appointment document is invented.
+// Operator identifiers and contacts come only from protected configuration or the
+// administrator-managed profile; source defaults must never activate a legal profile.
 type ConsentOperatorKindValue = 'SPK';
 async function ensureDefaultSpkConsentConfiguration() {
   const operator = pdnConsentOperatorProfileDefaults(process.env);
   const pdn = pdnOperatorConfig(process.env);
   const profile = await prisma.consentOperatorProfile.upsert({
     where: { operatorKind: 'SPK' },
-    create: { operatorKind: 'SPK', ...operator, status: 'ACTIVE' },
-    update: { status: 'ACTIVE' },
+    create: { operatorKind: 'SPK', ...operator, status: 'DRAFT' },
+    // Preserve any administrator-reviewed profile values and ACTIVE/DRAFT status.
+    update: {},
   });
   const purposeDefinitions = pdnConsentPurposes(process.env);
   const categories = pdn.dataCategories.split(',').map(value => value.trim()).filter(Boolean);
