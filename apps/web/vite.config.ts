@@ -12,8 +12,10 @@ export default defineConfig(({ mode }) => {
   const rawBase = process.env.VITE_BASE_PATH ?? env.VITE_BASE_PATH ?? (mode === 'production' ? './' : '/');
   const dataSource = process.env.VITE_DATA_SOURCE ?? env.VITE_DATA_SOURCE ?? (mode === 'production' ? 'static' : 'api');
   const base = rawBase === '.' || rawBase === './' ? './' : rawBase.endsWith('/') ? rawBase : rawBase + '/';
-  const siteUrl = (process.env.APP_ORIGIN ?? env.APP_ORIGIN ??
-    process.env.VITE_SITE_URL ?? env.VITE_SITE_URL ?? githubPagesOrigin).replace(/\/+$/, '');
+  const fallbackSiteUrl = dataSource === 'api' ? 'https://localhost' : githubPagesOrigin;
+  const configuredSiteUrl = process.env.APP_ORIGIN?.trim() || env.APP_ORIGIN?.trim() ||
+    process.env.VITE_SITE_URL?.trim() || env.VITE_SITE_URL?.trim() || fallbackSiteUrl;
+  const siteUrl = configuredSiteUrl.replace(/\\/+$/, '');
   const parsedSite = new URL(siteUrl);
   const siteOrigin = parsedSite.origin;
   const siteBase = siteUrl.slice(siteOrigin.length);
