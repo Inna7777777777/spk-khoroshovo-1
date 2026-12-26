@@ -15,7 +15,7 @@ export default defineConfig(({ mode }) => {
   const fallbackSiteUrl = dataSource === 'api' ? 'https://localhost' : githubPagesOrigin;
   const configuredSiteUrl = process.env.APP_ORIGIN?.trim() || env.APP_ORIGIN?.trim() ||
     process.env.VITE_SITE_URL?.trim() || env.VITE_SITE_URL?.trim() || fallbackSiteUrl;
-  const siteUrl = configuredSiteUrl.replace(/\\/+$/, '');
+  const siteUrl = configuredSiteUrl.replace(/\/+$/, '');
   const parsedSite = new URL(siteUrl);
   const siteOrigin = parsedSite.origin;
   const siteBase = siteUrl.slice(siteOrigin.length);
