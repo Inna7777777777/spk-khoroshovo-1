@@ -87,11 +87,31 @@ const navItems = [
 ] as const;
 
 
-async function fetchJson<T>(path: string, force: boolean, timeoutMs = 8000): Promise<T> {
- const controller = new AbortController(); const timeout = window.setTimeout(() => controller.abort(), timeoutMs);
- try { const response = await fetch(path, { headers: { Accept: 'application/json' }, credentials: 'include', cache: force ? 'no-store' : 'no-cache', signal: controller.signal });
- if (!response.ok) { const payload = await response.json().catch(() => null) as { error?: string; message?: string } | null; throw new Error(payload?.message ?? payload?.error ?? `HTTP ${response.status}: ${path}`); }
- return await response.json() as T; } catch (error) { if (error instanceof Error && error.name === 'AbortError') throw new Error('Превышено время ожидания ответа сервера.'); throw error; } finally { window.clearTimeout(timeout); }
+async function fetchJson<T>(path: string, force: boolean, timeoutMs = 25_000): Promise<T> {
+  let lastError: unknown;
+  for (let attempt = 0; attempt <= 2; attempt += 1) {
+    const controller = new AbortController();
+    const timeout = window.setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      const response = await fetch(path, {
+        headers: { Accept: 'application/json' }, credentials: 'include',
+        cache: force ? 'no-store' : 'no-cache', signal: controller.signal,
+      });
+      if (!response.ok) {
+        const payload = await response.json().catch(() => null) as { error?: string; message?: string } | null;
+        throw new Error(payload?.message ?? payload?.error ?? `HTTP ${response.status}: ${path}`);
+      }
+      return await response.json() as T;
+    } catch (error) {
+      lastError = error instanceof Error && error.name === 'AbortError'
+        ? new Error('Превышено время ожидания ответа сервера после 25 секунд.')
+        : error;
+      if (attempt < 2) await new Promise(resolve => window.setTimeout(resolve, 350 * (attempt + 1)));
+    } finally {
+      window.clearTimeout(timeout);
+    }
+  }
+  throw lastError instanceof Error ? lastError : new Error('Не удалось получить данные сервера.');
 }
 
 function mapWeatherPayload(value: unknown): WeatherData | null {
@@ -149,10 +169,13 @@ type LandingApiPayload = {
 };
 
 async function fetchApiData(force: boolean): Promise<LoadedPublicData> {
- const [landingResponse, weatherResponse] = await Promise.all([
+ const [landingResult, weatherResult] = await Promise.allSettled([
   fetchJson<LandingApiPayload>(`${API_BASE_URL}/public/landing`, force),
   fetchJson<WeatherData | { data?: WeatherData }>(`${API_BASE_URL}/weather`, force),
  ]);
+ if (landingResult.status === 'rejected') throw landingResult.reason;
+ const landingResponse = landingResult.value;
+ const weatherResponse = weatherResult.status === 'fulfilled' ? weatherResult.value : null;
  const landing = landingResponse.data ?? landingResponse;
  const raw = (landing.content ?? (landing as any).landing ?? {}) as Record<string, any>;
  const items = (key: string): any[] => Array.isArray(raw[key]?.items) ? raw[key].items : Array.isArray(raw[key]) ? raw[key] : [];
@@ -373,16 +396,25 @@ export default function PublicLanding({ onLogin, apiEnabled = true }: { onLogin:
 
   if (!content) {
     return <main className="public-landing public-loading-page" id="main-content" aria-busy={loading}>
-      <div className="public-loading-shell">
-        <div className="public-loading-brand"><span className="public-live-dot" /> СПК&nbsp;«ХОРОШОВО-1»</div>
+      <div className="public-loading-shell" aria-live="polite">
+        <div className="public-loading-brand"><span className="public-live-dot" /> <span>СПК&nbsp;«ХОРОШОВО-1»</span></div>
         {loading ? <>
-          <Skeleton active title={{ width: '58%' }} paragraph={{ rows: 2 }} />
+          <div className="public-loading-intro">
+            <span className="public-loading-kicker">ОФИЦИАЛЬНЫЙ ПОРТАЛ КООПЕРАТИВА</span>
+            <h1>Хорошово — наше общее пространство</h1>
+            <p>Загружаем актуальные сведения, документы и сервисы кооператива.</p>
+          </div>
+          <Skeleton active title={{ width: '42%' }} paragraph={{ rows: 2, width: ['92%', '68%'] }} />
           <div className="public-loading-grid">
-            <Card><Skeleton active paragraph={{ rows: 5 }} /></Card>
+            <Card><Skeleton active paragraph={{ rows: 4 }} /></Card>
             <Card><Skeleton active paragraph={{ rows: 4 }} /></Card>
           </div>
-          <Card><Skeleton active paragraph={{ rows: 7 }} /></Card>
-        </> : <Alert type="error" showIcon message="Не удалось загрузить информацию" description={loadError ?? 'Проверьте подключение и попробуйте ещё раз.'} action={<Button type="primary" onClick={() => void refreshData(true)}>Повторить</Button>} />}
+          <Card><Skeleton active paragraph={{ rows: 5 }} /></Card>
+        </> : <Card className="public-loading-error" bordered>
+          <Alert type="error" showIcon message="Не удалось загрузить информацию"
+            description={loadError ?? 'Проверьте подключение и попробуйте ещё раз.'}
+            action={<Button type="primary" onClick={() => void refreshData(true)}>Повторить</Button>} />
+        </Card>}
       </div>
     </main>;
   }
