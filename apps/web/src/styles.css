@@ -1953,6 +1953,14 @@ html{color-scheme:light;scroll-padding-top:88px}body{margin:0;color:var(--ink);b
 #root .public-hero-copy{color:var(--ink);background:rgba(255,255,255,.84);border:1px solid var(--border);border-radius:22px}
 #root .public-hero h1.ant-typography,#root .public-hero-copy>.ant-typography{color:var(--ink)}
 #root .public-hero-art{background:var(--grad-hero);border:1px solid var(--border);border-radius:24px}
+#root .public-sun{background:#E0B85C}
+#root .public-hill-back{background:#E6F7F8}
+#root .public-hill-front{background:#1A7A82}
+#root .public-house{background:#fff;border:4px solid var(--ink);border-top:0;box-shadow:10px 9px 0 var(--cta-deep)}
+#root .public-house:before{background:#E0B85C;border-color:var(--ink)}
+#root .public-house span,#root .public-house i{background:#fff;border-color:var(--ink)}
+#root .public-tree{background:#7A4F14}
+#root .public-tree:before{background:#3DB8C0}
 #root .public-hero-image-shade{background:linear-gradient(180deg,rgba(243,251,252,.02),rgba(10,61,66,.12))}
 #root .public-art-caption{color:#fff;text-shadow:0 2px 10px rgba(10,61,66,.65)}
 #root .public-brand-mark,#root .portal-mark{color:#fff;background:var(--ink);border-color:var(--primary)}
