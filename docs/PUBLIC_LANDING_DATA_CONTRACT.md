@@ -78,6 +78,6 @@ The public landing response is an explicit allowlist, not a copy of every stored
 
 ## Safe assistant diagnostics
 
-- The VPS deployment workflow reports only whether primary/secondary AI configuration fields are present, the provider status booleans returned by `/api/assistant/status`, and the selected provider/result of one generic non-personal test request.
-- API keys, folder identifiers, authorization headers, provider response bodies and VPS `.env` values must never be printed.
-- AI upstream failures are reported as a diagnostic warning and do not block delivery of an otherwise healthy public portal.
+- `GET /api/assistant/status` exposes provider-configuration booleans and provider selection only; it must never include API keys, folder identifiers or authorization headers.
+- The existing VPS deploy workflow verifies that the required Yandex API key and folder ID are present in the protected `.env` without printing their values.
+- Presence checks do not prove that an upstream provider accepts the credentials. A generic test request to `POST /api/assistant/chat` is required to distinguish missing configuration from provider/network rejection. Never log the answer text, provider response body or secret values.
