@@ -199,7 +199,7 @@ jobs:
               exit 1
             fi
           done
-          if [[ -n "${LIVEKIT_API_KEY:-}" && ${#LIVEKIT_API_SECRET} -lt 32 ]]; then
+          if [[ -n "${LIVEKIT_API_SECRET:-}" && ${#LIVEKIT_API_SECRET} -lt 32 ]]; then
             echo "LIVEKIT_API_SECRET must contain at least 32 characters"
             exit 1
           fi
