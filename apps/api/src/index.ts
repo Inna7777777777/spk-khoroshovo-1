@@ -2180,7 +2180,7 @@ app.get('/api/public/landing',async()=>{const [stored,weather,meetings,plotsWith
  prisma.plot.count(),
 ]);const content=Object.fromEntries(stored.map(x=>[x.section,x.content])) as Record<string,any>;
 content.organization??='СПК «ХОРОШОВО-1»';
-content.legal??={fullName:'Садоводческий потребительский кооператив «ХОРОШОВО-1»',ogrn:'1167746829579',registeredAt:'05.09.2016',inn:'7720352009',kpp:'772401001',okpo:'04404906',okved:'68.32.2',cadastralArray:'50:34:0010510:677',planningOrder:'Распоряжение Минстройкомплекса МО от 13.11.2015 № П09/2075'};
+content.legal??={fullName:'СПК «ХОРОШОВО-1»'};
 content.location??='Московская область, Коломенский округ, вблизи с. Чанки и с. Нижнее Хорошово';
 content.territoryStats??={arrayAreaHa:94.5,siteAreaHa:47.96,commonLandSqm:140022,individualLandSqm:339600,plotAreaSqm:'1 200 ± 24 м²',plannedPlots:283,ownedPlots:267,unownedPlots:16};
 content.localHelpers??={items:[{id:'snow',role:'Расчистка проездов от снега',contact:'Телефон через правление',note:'Плановая смена по ФЭО: подача техники + 4 часа работы (13 500 ₽/смена)'},{id:'guard',role:'Круглосуточная охрана (сторожка)',contact:'Контакт не опубликован',note:'2 ставки, сменный график 15/15'}]};
@@ -2262,7 +2262,7 @@ app.post('/api/public/ai/assistant', async (request, reply) => {
       publishedAt: String(item?.publishedAt ?? ''),
     })).filter(item => item.title || item.body) : [];
     const publicContext = [
-      'Реквизиты СПК: Садоводческий потребительский кооператив «Хорошово-1», ИНН 7720352009, ОГРН 1167746829579, адрес 115408, г. Москва, ул. Борисовские Пруды, д. 46, к. 2, кв. 295, контакт +7 (915) 414-61-61.',
+      'Реквизиты и контактные сведения СПК не подставляются из исходного кода; используй только подтверждённые публичные документы, переданные в контекст.',
       'Объявления (публичные): ' + JSON.stringify(announcements),
       'Ближайшие опубликованные собрания: ' + JSON.stringify(meetings.map(item => ({ title: sanitizePublicText(item.title), startsAt: item.startsAt.toISOString(), endsAt: item.endsAt?.toISOString() ?? null, form: item.form }))),
       'Нормативный контекст: Федеральный закон № 217-ФЗ и действующий Устав СПК. Не называй номера статей и сроки, если они не подтверждены конкретным текстом закона или Устава.',
