@@ -83,7 +83,6 @@ function createMcpServer(prisma: PrismaClient) {
     {
       title: 'Публичная информация СПК',
       description: 'Возвращает только опубликованные публичные сведения СПК: объявления, инфраструктуру, официальные контакты и документы. Не содержит закрытых кабинетов, реестра жителей или персональных данных.',
-      inputSchema: {},
     },
     async () => ({
       content: [{ type: 'text', text: JSON.stringify(await publicInfo(prisma)) }],
