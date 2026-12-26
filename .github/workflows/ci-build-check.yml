@@ -25,6 +25,21 @@ jobs:
           test "$(git rev-parse HEAD)" = "$CHECKOUT_REF"
 
 
+      - name: Scan repository for exposed operator identifiers and high-confidence secrets
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          # Exact operator identifiers/contact data must never be committed. Exclude
+          # this workflow because the denylist itself necessarily contains the patterns.
+          if git grep -n -E '7720352009|1167746829579|Борисовские Пруды|Анастасия Михайловна Ляхова|SPK_HOROSHOVO-1@MAIL\\.RU|\\+7[[:space:]()\\.-]*915[[:space:]()\\.-]*414[[:space:]()\\.-]*61[[:space:]()\\.-]*61' -- . ':(exclude).github/workflows/ci-build-check.yml'; then
+            echo "SECURITY_SCAN_FAILED: operator identifiers or personal contact details remain in tracked files." >&2
+            exit 1
+          fi
+          if git grep -n -E '-----BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY-----|\\bgh[pousr]_[A-Za-z0-9]{30,}\\b|\\bsk-[A-Za-z0-9]{24,}\\b|\\bxox[baprs]-[A-Za-z0-9-]{20,}\\b|\\bAKIA[0-9A-Z]{16}\\b' -- . ':(exclude).github/workflows/ci-build-check.yml'; then
+            echo "SECURITY_SCAN_FAILED: high-confidence credential pattern found in tracked files." >&2
+            exit 1
+          fi
+          echo "SECURITY_SCAN_OK: no known operator identifiers or high-confidence secret patterns found in tracked files."
       - name: Validate production operations shell script syntax
         run: |
           set -Eeuo pipefail
