@@ -557,8 +557,8 @@ function isCompletePdnOperatorProfile(profile: PdnOperatorProfileFields | null |
   if (!profile) return false;
   return Boolean(
     profile.legalName.trim() &&
-    /^(?:\\d{10}|\\d{12})$/.test(profile.inn) &&
-    /^(?:\\d{13}|\\d{15})$/.test(profile.ogrn) &&
+    /^(?:\d{10}|\d{12})$/.test(profile.inn) &&
+    /^(?:\d{13}|\d{15})$/.test(profile.ogrn) &&
     profile.address.trim() && profile.contact.trim() &&
     profile.responsible.trim() && profile.responsibleBasis.trim() &&
     profile.policyVersion.trim() && profile.policyUrl.trim() &&
@@ -579,12 +579,7 @@ async function getActiveSpkPdnConfiguration() {
     item.recipients.trim() && item.retention.trim() && item.consentTerm.trim() &&
     item.withdrawalMethod.trim() && item.consentText.trim()
   );
-  const configured = Boolean(
-    profile && profile.legalName.trim() && /^(?:\d{10}|\d{12})$/.test(profile.inn) &&
-    /^(?:\d{13}|\d{15})$/.test(profile.ogrn) && profile.address.trim() &&
-    profile.contact.trim() && profile.responsible.trim() && profile.responsibleBasis.trim() &&
-    profile.policyVersion.trim() && profile.policyUrl.trim() && completePurposes.length > 0
-  );
+  const configured = isCompletePdnOperatorProfile(profile) && completePurposes.length > 0;
   const operator = profile ? {
     name: profile.legalName,
     inn: profile.inn,
