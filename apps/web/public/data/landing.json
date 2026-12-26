@@ -1,7 +1,7 @@
 {
   "organization": "СПК «ХОРОШОВО-1»",
   "legal": {
-    "fullName": "Садоводческий потребительский кооператив «ХОРОШОВО-1»"
+    "fullName": "Садоводческий потребительский кооператив «Хорошово-1»"
   },
   "location": "Московская область, Коломенский округ, вблизи с. Чанки и с. Нижнее Хорошово",
   "territoryStats": {
@@ -77,8 +77,8 @@
       "id": "ustav-current",
       "title": "Устав СПК «ХОРОШОВО-1» — действующая редакция (PDF)",
       "fileName": "ustav-spk-khoroshovo-1.pdf",
-      "path": "https://raw.githubusercontent.com/Inna7777777777/spk-khoroshovo-1/main/docs/legal/ustav-spk-khoroshovo-1.pdf",
-      "category": "legal",
+      "path": "docs/ustav-spk-khoroshovo-1.pdf",
+      "category": "charter",
       "isPublic": true
     },
     {

@@ -5,7 +5,6 @@ on:
   push:
     paths:
       - "docs/legal/ustav-spk-khoroshovo-1.pdf"
-      - ".github/workflows/extract-charter-text.yml"
 
 permissions:
   contents: write
@@ -18,9 +17,13 @@ jobs:
   extract:
     runs-on: ubuntu-latest
     steps:
+      - name: Configure SHA-256 Git object format
+        run: git config --global init.defaultObjectFormat sha256
+
       - name: Checkout repository
         uses: actions/checkout@v4
         with:
+          ref: ${{ github.ref }}
           persist-credentials: true
 
       - name: Set up Python
