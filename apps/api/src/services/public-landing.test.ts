@@ -1,4 +1,4 @@
-import test from 'node:test';import assert from 'node:assert/strict';import {canEditLandingSection,validateLandingSectionPayload,savePublicLandingSection,filterPublicBudgetSections,sanitizePublicLandingContent,assertLandingRoleConstraints} from './public-landing.js';
+import test from 'node:test';import assert from 'node:assert/strict';import {canEditLandingSection,validateLandingSectionPayload,savePublicLandingSection,filterPublicBudgetSections,sanitizePublicLandingContent,assertLandingRoleConstraints,loadPublicLandingDefaults} from './public-landing.js';
 test('role matrix preserves technical ADMIN boundary and statutory finance roles',()=>{assert.equal(canEditLandingSection('ADMIN','infrastructure'),true);assert.equal(canEditLandingSection('ADMIN','accessPoints'),true);assert.equal(canEditLandingSection('ADMIN','messengerLinks'),true);assert.equal(canEditLandingSection('ADMIN','documents'),true);assert.equal(canEditLandingSection('ADMIN','revisionNotes'),false);assert.equal(canEditLandingSection('ADMIN','budgetApproval'),false);assert.equal(canEditLandingSection('ADMIN','meetings'),false);assert.equal(canEditLandingSection('CHAIRMAN','infrastructure'),true);assert.equal(canEditLandingSection('CHAIRMAN','financialNotes'),false);assert.equal(canEditLandingSection('CHAIRMAN','budgetApproval'),true);assert.equal(canEditLandingSection('BOARD','agendaProjects'),false);assert.equal(canEditLandingSection('BOARD','budgetApproval'),true);assert.equal(canEditLandingSection('ACCOUNTANT','membershipBudget'),true);assert.equal(canEditLandingSection('ACCOUNTANT','budgetApproval'),false);assert.equal(canEditLandingSection('ACCOUNTANT','financialNotes'),true);assert.equal(canEditLandingSection('AUDITOR','revisionNotes'),true);assert.equal(canEditLandingSection('GARDENER_MEMBER','announcements'),false);});
 test('landing editor authorization uses all assigned roles, not the selected active role',()=>{
  assert.equal(canEditLandingSection(['USER_NON_MEMBER','CHAIRMAN'],'infrastructure'),true);
@@ -186,4 +186,18 @@ test('public landing never exposes gate camera streams, while portal projection 
  assert.equal('gateCameras' in sanitizePublicLandingContent({gateCameras:source}).content,false);
  assert.deepEqual(portalGateCameraSettings(source),{items:[{id:'central',label:'Центральные ворота',mode:'hls',url:'https://video.example.org/live.m3u8'}]});
  assert.deepEqual(portalGateCameraSettings(null),{items:[]});
+});
+
+test('public landing defaults are loaded from bundled static data and use a same-origin charter URL',()=>{
+ const defaults=loadPublicLandingDefaults();
+ assert.equal(defaults.organization,'СПК «ХОРОШОВО-1»');
+ assert.equal((defaults.territoryStats as Record<string,unknown>).plannedPlots,283);
+ assert.equal((defaults.territoryStats as Record<string,unknown>).ownedPlots,267);
+ assert.equal((defaults.territoryStats as Record<string,unknown>).unownedPlots,16);
+ assert.equal((defaults.accessPoints as {items:unknown[]}).items.length,6);
+ assert.ok((defaults.infrastructure as {items:unknown[]}).items.length>0);
+ const documents=(defaults.documents as {items:Array<Record<string,unknown>>}).items;
+ const charter=documents.find(document=>document.id==='ustav-current');
+ assert.equal(charter?.path,'/docs/ustav-spk-khoroshovo-1.pdf');
+ assert.equal(String(charter?.path).includes('github.com'),false);
 });
