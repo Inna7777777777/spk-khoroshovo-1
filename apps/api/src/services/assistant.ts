@@ -87,7 +87,9 @@ async function deepseek(messages: ChatMessage[]) {
   const key = (process.env.DEEPSEEK_API_KEY || process.env.AI_API_KEY || '').trim();
   if (!key) throw new Error('DEEPSEEK_NOT_CONFIGURED');
   const model = (process.env.DEEPSEEK_MODEL || process.env.AI_MODEL || 'deepseek-flash').trim();
-  return requestChat('https://api.deepseek.com/chat/completions', key, model, messages);
+  const base = (process.env.AI_API_BASE_URL || 'https://api.deepseek.com').trim().replace(/\\/+$/, '');
+  const endpoint = base.endsWith('/chat/completions') ? base : base + '/chat/completions';
+  return requestChat(endpoint, key, model, messages);
 }
 
 async function giga(messages: ChatMessage[]) {
@@ -104,7 +106,7 @@ async function ollama(messages: ChatMessage[]) {
 function isConfigured(provider: 'yandex' | 'deepseek' | 'gigachat' | 'ollama') {
   if (provider === 'yandex') return Boolean((process.env.YANDEX_API_KEY || process.env.YANDEX_AI_API_KEY)?.trim() && process.env.YANDEX_FOLDER_ID?.trim());
   if (provider === 'deepseek') return Boolean((process.env.DEEPSEEK_API_KEY || process.env.AI_API_KEY)?.trim());
-  if (provider === 'gigachat') return Boolean(process.env.GIGACHAT_AUTH_KEY?.trim());
+  if (provider === 'gigachat') return Boolean(process.env.GIGACHAT_AUTH_KEY?.trim()) && ['GIGACHAT_API_B2B', 'GIGACHAT_API_CORP'].includes(process.env.GIGACHAT_SCOPE || 'GIGACHAT_API_B2B');
   return process.env.OLLAMA_ENABLED === 'true';
 }
 
@@ -162,6 +164,9 @@ export async function answerAssistant(input: {
     catch { return { provider: 'unavailable', answer: ASSISTANT_UNAVAILABLE_ANSWER }; }
   }
 
+  if (!assistantProviderStatus().enabled) {
+    return { provider: 'unavailable', answer: 'Ассистент не настроен: на сервере не подключён ни один AI-провайдер. Публичная страница и личные кабинеты продолжают работать.' };
+  }
   const primary: 'yandex' | 'deepseek' = process.env.AI_PRIMARY_PROVIDER === 'deepseek' ? 'deepseek' : 'yandex';
   const secondary: 'yandex' | 'deepseek' = primary === 'yandex' ? 'deepseek' : 'yandex';
   const sequence: Array<'yandex' | 'deepseek' | 'ollama' | 'gigachat'> = [
