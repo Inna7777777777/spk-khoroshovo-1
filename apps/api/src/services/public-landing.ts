@@ -191,7 +191,7 @@ export function sanitizePublicLandingContent(content:Record<string,unknown>){
  }):[];
  const officialChair={id:'chair',role:'Председатель правления'};
  const officialChairIndex=contactItems.findIndex(item=>item.id==='chair');
- if(officialChairIndex>=0)contactItems[officialChairIndex]={...contactItems[officialChairIndex],role:officialChair.role};
+ if(officialChairIndex>=0){const chairEmail=contactItems[officialChairIndex]?.email;contactItems[officialChairIndex]={id:'chair',role:officialChair.role,...(chairEmail?{email:chairEmail}:{})};}
  else contactItems.unshift(officialChair);
  sanitized.contacts={items:contactItems};
   const rawAccountingRows=Array.isArray(accountingSummary.rows)?accountingSummary.rows:Array.isArray(content.accountingSummaryGirBo)?content.accountingSummaryGirBo:[];
