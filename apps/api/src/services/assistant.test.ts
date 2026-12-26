@@ -77,7 +77,7 @@ describe('SPK assistant local provider', () => {
   it('falls back to the next configured provider when Ollama is unreachable', async () => {
     process.env.OLLAMA_ENABLED = 'true';
     process.env.OLLAMA_BASE_URL = 'http://ollama.internal:11434';
-    process.env.DEEPSEEK_API_KEY = 'test-deepseek-key';
+    process.env.DEEPSEEK_API_KEY = 'test-deepseek-key';\n    delete process.env.AI_API_KEY;
     delete process.env.GIGACHAT_AUTH_KEY;
     delete process.env.YANDEX_AI_API_KEY;
     delete process.env.YANDEX_FOLDER_ID;
@@ -100,7 +100,7 @@ describe('SPK assistant local provider', () => {
   it('falls back after an Ollama timeout without exposing the internal URL', async () => {
     process.env.OLLAMA_ENABLED = 'true';
     process.env.OLLAMA_BASE_URL = 'http://ollama.internal:11434';
-    process.env.DEEPSEEK_API_KEY = 'test-deepseek-key';
+    process.env.DEEPSEEK_API_KEY = 'test-deepseek-key';\n    delete process.env.AI_API_KEY;
     delete process.env.GIGACHAT_AUTH_KEY;
     delete process.env.YANDEX_AI_API_KEY;
     delete process.env.YANDEX_FOLDER_ID;
@@ -118,7 +118,7 @@ describe('SPK assistant local provider', () => {
   it('falls back when Ollama reports that the requested model is not installed', async () => {
     process.env.OLLAMA_ENABLED = 'true';
     process.env.OLLAMA_BASE_URL = 'http://ollama.internal:11434';
-    process.env.DEEPSEEK_API_KEY = 'test-deepseek-key';
+    process.env.DEEPSEEK_API_KEY = 'test-deepseek-key';\n    delete process.env.AI_API_KEY;
     delete process.env.GIGACHAT_AUTH_KEY;
     delete process.env.YANDEX_AI_API_KEY;
     delete process.env.YANDEX_FOLDER_ID;
