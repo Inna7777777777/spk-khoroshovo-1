@@ -59,7 +59,7 @@ describe('SPK multi-provider assistant', () => {
 
   it('uses the official DeepSeek endpoint', async () => {
     process.env.DEEPSEEK_API_KEY = 'test-deepseek-key';
-    process.env.DEEPSEEK_MODEL = 'deepseek-chat';
+    process.env.DEEPSEEK_MODEL = 'deepseek-flash';
     let url = '';
     let payload: any;
     globalThis.fetch = (async (input: Parameters<typeof fetch>[0], init?: RequestInit) => {
@@ -71,7 +71,7 @@ describe('SPK multi-provider assistant', () => {
     assert.equal(result.provider, 'deepseek');
     assert.equal(result.answer, 'Ответ DeepSeek');
     assert.equal(url, 'https://api.deepseek.com/chat/completions');
-    assert.equal(payload.model, 'deepseek-chat');
+    assert.equal(payload.model, 'deepseek-flash');
   });
 
   it('defaults to Yandex and falls back to DeepSeek after an upstream error', async () => {
