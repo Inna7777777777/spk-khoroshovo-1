@@ -19,7 +19,7 @@ assert.doesNotMatch(landing, /LiveKitCallPanel/, 'public landing must not load g
 assert.doesNotMatch(community, /auth\/session|chat\/general\/messages\?take=50/, 'guest community must not probe protected endpoints');
 assert.doesNotMatch(calendar, /dues-|tko-|Срок оплаты членского взноса|Вывоз ТКО/, 'public calendar may show only actual published meetings');
 assert.match(landing, /Ближайших собраний не назначено/, 'empty meetings state must be explicit');
-assert.match(landing, /Смета за этот период пока не опубликована/, 'empty budget state must be explicit');
+assert.match(landing, /Смета пока не опубликована/, 'empty budget state must be explicit');
 assert.equal((css.match(/(^|\n)\s*:root\s*\{/g) ?? []).length, 1, 'one canonical :root token block');
 assert.doesNotMatch(css, /!important/i, 'no important override wars');
 assert.match(css, /--ink:#0A3D42/);
