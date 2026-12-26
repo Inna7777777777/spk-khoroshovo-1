@@ -1,0 +1,15 @@
+{
+  "name": "СПК «ХОРОШОВО-1» — официальный портал",
+  "short_name": "СПК Хорошово-1",
+  "description": "Официальный портал сельскохозяйственного потребительского кооператива «ХОРОШОВО-1».",
+  "lang": "ru",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#F4F8F7",
+  "theme_color": "#0F8A92",
+  "icons": [
+    { "src": "favicon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" },
+    { "src": "apple-touch-icon.png", "sizes": "180x180", "type": "image/png", "purpose": "any" }
+  ]
+}

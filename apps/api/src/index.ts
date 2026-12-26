@@ -12,6 +12,7 @@ import type { ChargeCategoryContract } from '@spk/contracts';
 import { authenticateSession, clearSessionCookie, issueSessionToken, refreshSessionCookie, revokeCurrentSession, setSessionCookie, tryAuthenticateSession, validateLoginPassword } from './middleware/session.js';
 import { isExpectedSessionRejection } from './middleware/session-errors.js';
 import { isPublicRoute } from './middleware/public-routes.js';
+import { buildRobotsTxt, buildSitemapXml, isIndexableSeoOrigin } from './services/seo.js';
 import { BoundedRateLimiter } from './middleware/request-rate-limit.js';
 import { canReadAllPlots, isPlatformAdmin, permissionsForRoles, requirePermission } from './services/authorization.js';
 import { generatePeriodCharges, accrueVerifiedElectricity, accrueChargePenalty, listCharges } from './services/billing.js';
@@ -173,6 +174,8 @@ app.addHook('preValidation', async (request, reply) => {
   }
 });
 app.addHook('onSend', async (request, reply, payload) => {
+  const responsePath = request.url.split('?')[0] ?? '/';
+  if (responsePath.startsWith('/api/')) reply.header('X-Robots-Tag', 'noindex, nofollow, noarchive');
   reply.header('X-Content-Type-Options', 'nosniff');
   reply.header('X-Frame-Options', 'DENY');
   reply.header('Referrer-Policy', 'strict-origin-when-cross-origin');
@@ -229,6 +232,94 @@ const configuredAppOrigin = (() => {
   } catch { return ''; }
 })();
 const allowedWebOrigins = new Set(configuredAppOrigin ? [configuredAppOrigin] : []);
+
+function seoRequestOrigin(request: FastifyRequest): string {
+  if (configuredAppOrigin) return configuredAppOrigin;
+  const host = request.hostname;
+  if (!host || /[\\s/\\\\]/.test(host)) return '';
+  return request.protocol + '://' + host;
+}
+
+app.get('/robots.txt', async (request, reply) => {
+  const origin = seoRequestOrigin(request);
+  reply.header('Cache-Control', 'public, max-age=300');
+  return reply.type('text/plain; charset=utf-8').send(buildRobotsTxt(origin, request.hostname));
+});
+
+app.get('/sitemap.xml', async (request, reply) => {
+  const origin = seoRequestOrigin(request);
+  if (!isIndexableSeoOrigin(origin, request.hostname)) {
+    reply.header('Cache-Control', 'public, max-age=300');
+    return reply.type('application/xml; charset=utf-8').send(buildSitemapXml([]));
+  }
+  const sections = await prisma.publicLandingSection.findMany({
+    where: { section: { in: [...LANDING_SECTIONS] } },
+    select: { section: true, content: true, updatedAt: true },
+  });
+  const bySection = new Map(sections.map(section => [section.section, section]));
+  const latest = sections.reduce<Date | null>((value, section) =>
+    !value || section.updatedAt > value ? section.updatedAt : value, null);
+  const entries: Array<{ loc: string; lastmod?: Date }> = [
+    { loc: origin + '/', ...(latest ? { lastmod: latest } : {}) },
+    { loc: origin + '/neighborhood', ...(latest ? { lastmod: latest } : {}) },
+    { loc: origin + '/documents', ...(bySection.get('documents')?.updatedAt ? { lastmod: bySection.get('documents')!.updatedAt } : {}) },
+    { loc: origin + '/privacy' },
+  ];
+  const documentSection = bySection.get('documents');
+  const documentContent = documentSection?.content as { items?: unknown[] } | unknown[] | null;
+  const publicItems = Array.isArray(documentContent)
+    ? documentContent
+    : documentContent && typeof documentContent === 'object' && Array.isArray(documentContent.items)
+      ? documentContent.items : [];
+  for (const value of publicItems) {
+    if (!value || typeof value !== 'object') continue;
+    const document = value as Record<string, unknown>;
+    if (document.isPublic !== true || document.published === false || document.status === 'DRAFT') continue;
+    const candidate = typeof document.url === 'string' ? document.url : typeof document.path === 'string' ? document.path : '';
+    try {
+      const url = new URL(candidate, origin);
+      if (url.protocol !== 'https:' || url.origin !== new URL(origin).origin ||
+        url.username || url.password ||
+        /^\/(api|cabinet|admin|login|register|chat|private|profile|auth)(\/|$)/i.test(url.pathname)) continue;
+      const lastmod = typeof document.updatedAt === 'string' || typeof document.updatedAt === 'number'
+        ? new Date(document.updatedAt) : documentSection?.updatedAt;
+      entries.push({ loc: url.toString(), ...(lastmod && !Number.isNaN(lastmod.getTime()) ? { lastmod } : {}) });
+    } catch { /* Invalid or non-public document URLs are deliberately omitted. */ }
+  }
+  reply.header('Cache-Control', 'public, max-age=300');
+  return reply.type('application/xml; charset=utf-8').send(buildSitemapXml(entries));
+});
+
+app.get('/api/public/seo', async (request, reply) => {
+  const origin = seoRequestOrigin(request);
+  const profile = await prisma.consentOperatorProfile.findFirst({
+    where: { operatorKind: 'SPK', status: 'ACTIVE' },
+    select: { legalName: true, contact: true, responsible: true, responsibleBasis: true, inn: true, ogrn: true, address: true, policyVersion: true, policyUrl: true },
+  });
+  const approvedProfile = isCompletePdnOperatorProfile(profile) ? profile : null;
+  const latitudeRaw = process.env.SPK_LAT?.trim() ?? '';
+  const longitudeRaw = process.env.SPK_LON?.trim() ?? '';
+  const latitude = Number(latitudeRaw);
+  const longitude = Number(longitudeRaw);
+  const hasCoordinates = latitudeRaw !== '' && longitudeRaw !== '' && Number.isFinite(latitude) && Number.isFinite(longitude) &&
+    latitude >= -90 && latitude <= 90 && longitude >= -180 && longitude <= 180;
+  reply.header('Cache-Control', 'public, max-age=300');
+  return {
+    origin,
+    indexable: isIndexableSeoOrigin(origin, request.hostname),
+    verificationCode: process.env.YANDEX_VERIFICATION_CODE?.trim() || null,
+    metrikaId: process.env.YANDEX_METRIKA_ID?.trim() || null,
+    organization: {
+      name: 'Сельскохозяйственный потребительский кооператив «ХОРОШОВО-1»',
+      region: 'Московская область',
+      locality: 'село Нижнее Хорошово',
+      streetAddress: 'территория СПК «ХОРОШОВО-1»',
+      ...(hasCoordinates ? { latitude, longitude } : {}),
+      ...(approvedProfile ? { publicContact: approvedProfile.contact } : {}),
+    },
+  };
+});
+
 app.addHook('onRequest', async (request, reply) => {
   const origin = request.headers.origin;
   let normalizedOrigin = '';

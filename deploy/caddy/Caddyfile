@@ -8,6 +8,20 @@
 {$APP_DOMAIN} {
   encode zstd gzip
 
+  @temporaryHost host *.sslip.io sslip.io
+  header @temporaryHost X-Robots-Tag "noindex, nofollow, noarchive"
+
+  @privatePath path /cabinet* /admin* /login* /register* /chat* /forum* /accounting* /meetings* /voting* /profile* /private* /auth* /mfa*
+  header @privatePath X-Robots-Tag "noindex, nofollow, noarchive"
+
+  @authenticated header Cookie *spk_session=*
+  header @authenticated X-Robots-Tag "noindex, nofollow, noarchive"
+
+  @seoFiles path /robots.txt /sitemap.xml
+  handle @seoFiles {
+    reverse_proxy api:4000
+  }
+
   header {
     X-Content-Type-Options nosniff
     X-Frame-Options DENY
@@ -43,6 +57,7 @@
   }
 
   @api path /api/*
+  header @api X-Robots-Tag "noindex, nofollow, noarchive"
   handle @api {
     reverse_proxy {
       dynamic a api 4000 {

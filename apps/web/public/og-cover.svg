@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630">
+<defs>
+ <linearGradient id="sky" x2="0" y2="1"><stop stop-color="#EAF5F3"/><stop offset="1" stop-color="#FFFFFF"/></linearGradient>
+ <linearGradient id="gold" x2="1"><stop stop-color="#8A6A12"/><stop offset=".5" stop-color="#E0B84A"/><stop offset="1" stop-color="#8A6A12"/></linearGradient>
+ <linearGradient id="wood" x2="0" y2="1"><stop stop-color="#A8DDD9"/><stop offset="1" stop-color="#0F8A92"/></linearGradient>
+</defs>
+<rect width="1200" height="630" fill="url(#sky)"/>
+<circle cx="1015" cy="115" r="70" fill="#F3E2A8" opacity=".72"/>
+<!-- distant woodland -->
+<path d="M0 285L70 160 130 285 190 175 250 285 315 150 380 285 450 175 520 285 590 155 660 285 730 180 800 285 870 150 940 285 1010 170 1080 285 1140 180 1200 285V430H0Z" fill="#A8DDD9"/>
+<path d="M0 350L45 250 90 350 140 225 190 350 245 245 295 350 350 210 405 350 465 250 525 350 585 225 645 350 705 240 765 350 825 210 885 350 945 245 1005 350 1065 225 1125 350 1170 250 1200 350V470H0Z" fill="#0F8A92" opacity=".72"/>
+<!-- birch trunks and foliage -->
+<g fill="#FFFFFF" stroke="#D5E4E0" stroke-width="3">
+ <path d="M90 210L112 210 125 520 94 520Z"/><path d="M210 230L232 230 244 515 215 515Z"/>
+ <path d="M1000 215L1024 215 1038 520 1007 520Z"/><path d="M1100 240L1122 240 1135 520 1105 520Z"/>
+</g>
+<g stroke="#3D524E" stroke-width="5" stroke-linecap="round"><path d="M98 300l12 8m-8 38 14 8m-17 40 14 8M218 315l12 8m-9 42 14 8M1014 300l12 8m-8 38 14 8m-15 42 14 8M1110 320l12 8m-8 40 14 8"/></g>
+<g fill="#0A5F65"><circle cx="100" cy="185" r="65"/><circle cx="225" cy="205" r="72"/><circle cx="1018" cy="180" r="68"/><circle cx="1110" cy="210" r="64"/></g>
+<!-- foreground pines -->
+<g fill="#0A5F65">
+ <path d="M0 500L62 320 124 500Z"/><path d="M24 450L62 270 100 450Z"/>
+ <path d="M112 520L178 330 244 520Z"/><path d="M955 520L1020 325 1085 520Z"/><path d="M1060 520L1130 290 1200 520Z"/>
+</g>
+<g fill="#0F8A92">
+ <path d="M35 500L80 365 125 500Z"/><path d="M1040 510L1085 365 1130 510Z"/>
+</g>
+<path d="M0 505Q250 455 500 500T1000 485T1200 500V630H0Z" fill="url(#wood)"/>
+<path d="M0 585Q250 540 520 585T1000 570T1200 580V630H0Z" fill="#0A5F65"/>
+<!-- emblem -->
+<g transform="translate(600 160)">
+ <path d="M0 -88 76 -60 68 24 0 86 -68 24 -76 -60Z" fill="#FFFFFF" stroke="url(#gold)" stroke-width="7"/>
+ <path d="M-48 35L0 -48 48 35Z" fill="#0F8A92"/>
+ <path d="M-34 5L0 -48 34 5" fill="none" stroke="#C9A227" stroke-width="7"/>
+ <path d="M-48 38H48" stroke="#C9A227" stroke-width="6"/>
+</g>
+<text x="600" y="330" text-anchor="middle" font-family="Georgia,serif" font-size="64" font-weight="700" fill="#0A5F65">СПК «ХОРОШОВО-1»</text>
+<rect x="170" y="355" width="860" height="3" rx="2" fill="url(#gold)"/>
+<text x="600" y="408" text-anchor="middle" font-family="Arial,sans-serif" font-size="25" letter-spacing="4" font-weight="700" fill="#76570D">СОСНЫ И БЕРЁЗЫ · НИЖНЕЕ ХОРОШОВО</text>
+<text x="600" y="450" text-anchor="middle" font-family="Arial,sans-serif" font-size="21" fill="#3D524E">Коломенский район · Московская область · территория кооператива</text>
+<path d="M0 625H1200" stroke="#C9A227" stroke-width="10"/>
+</svg>
