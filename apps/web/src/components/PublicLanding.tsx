@@ -482,9 +482,9 @@ export default function PublicLanding({ onLogin, apiEnabled = true }: { onLogin:
     <section className="public-facts public-reveal" aria-label="О кооперативе в цифрах">
       <div><strong>{content.territoryStats.arrayAreaHa.toLocaleString('ru-RU')} га</strong><span>территория массива</span></div>
       <div><strong>{content.territoryStats.commonLandSqm.toLocaleString('ru-RU')} м²</strong><span>земли общего пользования</span></div>
-      <div><strong>{plotStats?.total ?? content.territoryStats.plannedPlots}</strong><span>проектируемых участков</span></div>
+      <div><strong>{plotStats?.total ?? content.territoryStats.plannedPlots}</strong><span>участков в массиве</span></div>
       <div><strong>{plotStats?.withRights ?? content.territoryStats.ownedPlots}</strong><span>участков с правообладателями</span></div>
-      <div><strong>{plotStats?.withoutRights ?? content.territoryStats.unownedPlots}</strong><span>участков без правообладателей</span></div>
+      <div><strong>{plotStats?.withoutRights ?? content.territoryStats.unownedPlots}</strong><span>без подтверждённого правообладателя</span></div>
     </section>
 
     <section className="public-section public-reveal public-demo-section" id="cabinet-access">
