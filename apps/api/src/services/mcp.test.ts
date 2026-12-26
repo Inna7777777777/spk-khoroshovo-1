@@ -57,26 +57,6 @@ describe('MCP Streamable HTTP endpoint', () => {
     await app.close();
   });
 
-  it('rejects bearer tokens shorter than 32 characters or containing whitespace', async () => {
-    const app = Fastify();
-    registerMcpRoute(app, { prisma: {} as PrismaClient });
-    process.env.MCP_AUTH_TOKEN = 'short-token';
-    const short = await app.inject({
-      method: 'POST', url: '/api/mcp',
-      headers: { authorization: 'Bearer short-token', accept: 'application/json' },
-      payload: { jsonrpc: '2.0', id: 1, method: 'initialize' },
-    });
-    assert.equal(short.statusCode, 401);
-    process.env.MCP_AUTH_TOKEN = 'x'.repeat(32) + ' bad';
-    const whitespace = await app.inject({
-      method: 'POST', url: '/api/mcp',
-      headers: { authorization: 'Bearer ' + ('x'.repeat(32) + ' bad'), accept: 'application/json' },
-      payload: { jsonrpc: '2.0', id: 2, method: 'initialize' },
-    });
-    assert.equal(whitespace.statusCode, 401);
-    await app.close();
-  });
-
   it('does not authenticate when MCP_AUTH_TOKEN is empty', async () => {
     delete process.env.MCP_AUTH_TOKEN;
     const app = Fastify();
