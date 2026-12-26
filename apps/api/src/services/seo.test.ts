@@ -5,29 +5,29 @@ import { buildRobotsTxt, buildSitemapXml, isIndexableSeoOrigin, isTemporarySeoHo
 test('temporary sslip.io host is never indexable', () => {
   assert.equal(isTemporarySeoHost('153-51-190-90.sslip.io'), true);
   assert.equal(isIndexableSeoOrigin('https://153-51-190-90.sslip.io', '153-51-190-90.sslip.io'), false);
-  assert.equal(buildRobotsTxt('https://153-51-190-90.sslip.io', '153-51-190-90.sslip.io'), 'User-agent: *\\nDisallow: /\\n');
+  assert.equal(buildRobotsTxt('https://153-51-190-90.sslip.io', '153-51-190-90.sslip.io'), 'User-agent: *\nDisallow: /\n');
 });
 
 test('production robots allow only reviewed public routes and declare Yandex cleanup', () => {
   const robots = buildRobotsTxt('https://spk.example.ru', 'spk.example.ru');
-  assert.match(robots, /Allow: \/neighborhood\\$/);
-  assert.match(robots, /Allow: \/documents\\$/);
-  assert.match(robots, /Allow: \/privacy\\$/);
-  assert.match(robots, /Disallow: \/api\\//);
-  assert.match(robots, /Disallow: \/cabinet\\//);
+  assert.match(robots, /Allow: \/neighborhood\$/);
+  assert.match(robots, /Allow: \/documents\$/);
+  assert.match(robots, /Allow: \/privacy\$/);
+  assert.match(robots, /Disallow: \/api\//);
+  assert.match(robots, /Disallow: \/cabinet\//);
   assert.match(robots, /Clean-param: utm_source/);
-  assert.match(robots, /Sitemap: https:\/\/spk\\.example\\.ru\/sitemap\\.xml/);
+  assert.match(robots, /Sitemap: https:\/\/spk\.example\.ru\/sitemap\.xml/);
 });
 
 test('sitemap XML escapes locations and formats lastmod', () => {
   const xml = buildSitemapXml([{ loc: 'https://spk.example.ru/doc?a=1&b=2', lastmod: '2026-12-26T10:00:00Z' }]);
   assert.match(xml, /a=1&amp;b=2/);
-  assert.match(xml, /<lastmod>2026-12-26<\\/lastmod>/);
+  assert.match(xml, /<lastmod>2026-12-26<\/lastmod>/);
 });
 
 test('sitemap omits malformed URLs and invalid dates', () => {
   const xml = buildSitemapXml([{ loc: 'javascript:alert(1)' }, { loc: 'https://spk.example.ru/privacy', lastmod: 'bad-date' }]);
   assert.doesNotMatch(xml, /javascript:/);
-  assert.match(xml, /<loc>https:\/\/spk\\.example\\.ru\/privacy<\\/loc>/);
+  assert.match(xml, /<loc>https:\/\/spk\.example\.ru\/privacy<\/loc>/);
   assert.doesNotMatch(xml, /<lastmod>/);
 });
