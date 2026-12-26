@@ -94,6 +94,26 @@ describe('SPK multi-provider assistant', () => {
     ]);
   });
 
+  it('falls back to DeepSeek when the primary provider times out', async () => {
+    process.env.YANDEX_API_KEY = 'test-yandex-key';
+    process.env.YANDEX_FOLDER_ID = 'folder-test';
+    process.env.DEEPSEEK_API_KEY = 'test-deepseek-key';
+    const calls: string[] = [];
+    globalThis.fetch = (async (input: Parameters<typeof fetch>[0]) => {
+      calls.push(String(input));
+      if (String(input).includes('ai.api.cloud.yandex.net')) throw new DOMException('timed out', 'TimeoutError');
+      return new Response(JSON.stringify({ choices: [{ message: { content: 'Ответ после таймаута' } }] }), { status: 200 });
+    }) as typeof fetch;
+
+    const result = await answerAssistant({ message: 'Как узнать дату собрания?' });
+    assert.equal(result.provider, 'deepseek');
+    assert.equal(result.answer, 'Ответ после таймаута');
+    assert.deepEqual(calls, [
+      'https://ai.api.cloud.yandex.net/v1/chat/completions',
+      'https://api.deepseek.com/chat/completions',
+    ]);
+  });
+
   it('can reverse provider priority and fall back from DeepSeek to Yandex', async () => {
     process.env.AI_PRIMARY_PROVIDER = 'deepseek';
     process.env.DEEPSEEK_API_KEY = 'test-deepseek-key';
