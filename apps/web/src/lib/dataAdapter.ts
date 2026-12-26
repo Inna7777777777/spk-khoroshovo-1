@@ -85,10 +85,13 @@ export function isEsiaOptional(): boolean { return getRuntimeConfig().esiaOption
 export async function initializeRuntimeConfig(): Promise<void> {
   if (typeof window === 'undefined') return;
   let config: RuntimeConfig = window.__SPK_RUNTIME_CONFIG__ ?? {};
+  const controller = new AbortController();
+  const timeout = window.setTimeout(() => controller.abort(), 5_000);
   try {
-    const response = await fetch(`${import.meta.env.BASE_URL}runtime-config.json`, { cache: 'no-store', credentials: 'omit' });
+    const response = await fetch(`${import.meta.env.BASE_URL}runtime-config.json`, { cache: 'no-store', credentials: 'omit', signal: controller.signal });
     if (response.ok) config = { ...config, ...await response.json() as RuntimeConfig };
-  } catch { /* Optional runtime config: build-time defaults remain usable. */ }
+  } catch { /* Optional runtime config: bounded wait, build-time defaults remain usable. */ }
+  finally { window.clearTimeout(timeout); }
   if (config.dataSource === 'api' || config.dataSource === 'static') MODE = config.dataSource;
   if (validApiRoot(config.apiUrl)) API_ROOT = config.apiUrl.replace(/\/$/, '');
   window.__SPK_RUNTIME_CONFIG__ = config;
