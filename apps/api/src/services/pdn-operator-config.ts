@@ -4,17 +4,11 @@ export type PdnOperatorConfig = {
   responsible: string; retention: string; processors: string; dataCategories: string; operations: string;
 };
 
+// Operator identifiers and contact details must come from protected runtime configuration
+// or the administrator-managed consent profile. Never embed real operator data in source.
 const SPK_PDN_DEFAULTS: PdnOperatorConfig = {
-  name: 'Садоводческий потребительский кооператив «Хорошово-1»',
-  inn: '7720352009',
-  ogrn: '1167746829579',
-  address: '115408, г. Москва, ул. Борисовские Пруды, д. 46, к. 2, кв. 295',
-  contact: '+7 (915) 414-61-61',
-  responsible: 'Ответственный за организацию обработки персональных данных не указан',
-  retention: 'В течение срока членства или правообладания земельным участком в СПК «Хорошово-1» и 5 лет после прекращения правоотношений в соответствии с 217-ФЗ и 152-ФЗ',
-  processors: 'Обработка осуществляется оператором СПК «Хорошово-1» с размещением баз данных на территории РФ (ООО «Яндекс.Облако»)',
-  dataCategories: 'ФИО, номер телефона, email, номер и кадастровый номер участка, сведения о членстве и взносах',
-  operations: 'Сбор, запись, систематизация, накопление, хранение, уточнение, использование, передача, обезличивание, блокирование, удаление, уничтожение',
+  name: '', inn: '', ogrn: '', address: '', contact: '',
+  responsible: '', retention: '', processors: '', dataCategories: '', operations: '',
 };
 const SPK_PDN_PURPOSES: PdnConsentPurpose[] = [
   { code: 'spk_members_registry', label: 'Ведение реестра членов СПК и правообладателей участков (217-ФЗ)' },
@@ -83,12 +77,12 @@ const SPK_CONSENT_OPERATOR_DEFAULTS: ConsentOperatorProfileDefaults = {
   address: SPK_PDN_DEFAULTS.address,
   contact: SPK_PDN_DEFAULTS.contact,
   responsible: SPK_PDN_DEFAULTS.responsible,
-  responsibleBasis: 'Реквизиты документа о назначении ответственного требуют документального подтверждения оператором',
+  responsibleBasis: '',
   policyVersion: '2026-12-v1',
   policyUrl: '/privacy',
 };
 
-/** Public legal-entity details have defaults; the responsible appointment is not fabricated. */
+/** Operator profile defaults contain no real-world identifiers; values must be supplied securely. */
 export function pdnConsentOperatorProfileDefaults(env: NodeJS.ProcessEnv = process.env): ConsentOperatorProfileDefaults {
   return {
     legalName: env.PDN_OPERATOR_NAME?.trim() || SPK_CONSENT_OPERATOR_DEFAULTS.legalName,
