@@ -2106,8 +2106,11 @@ app.put('/api/admin/privacy/consents/operator', async (request, reply) => {
     policyUrl: consentText(input.policyUrl, 500) || process.env.PDN_OPERATOR_POLICY_URL?.trim() || existing?.policyUrl || defaults.policyUrl,
   };
   if (!(data.policyUrl.startsWith('https://') || (data.policyUrl.startsWith('/') && !data.policyUrl.startsWith('//'))) || data.policyUrl.includes('..') || data.policyUrl.includes(' ')) return reply.code(422).send({ error: 'CONSENT_OPERATOR_POLICY_URL_INVALID' });
-  if (!/^(?:\d{10}|\d{12})$/.test(data.inn) || !/^(?:\d{13}|\d{15})$/.test(data.ogrn)) return reply.code(422).send({ error: 'CONSENT_OPERATOR_REQUISITES_INVALID' });
+  const validInn = /^(?:\d{10}|\d{12})$/.test(data.inn);
+  const validOgrn = /^(?:\d{13}|\d{15})$/.test(data.ogrn);
+  if ((data.inn && !validInn) || (data.ogrn && !validOgrn) || (input.activate === true && (!validInn || !validOgrn))) return reply.code(422).send({ error: 'CONSENT_OPERATOR_REQUISITES_INVALID' });
   if (input.activate === true && input.legalReviewConfirmed !== true) return reply.code(422).send({ error: 'LEGAL_REVIEW_CONFIRMATION_REQUIRED' });
+  if (input.activate === true && (!data.legalName.trim() || !data.address.trim() || !data.contact.trim() || !data.responsible.trim() || !data.responsibleBasis.trim() || !data.policyVersion.trim())) return reply.code(422).send({ error: 'CONSENT_OPERATOR_FIELDS_REQUIRED' });
   if (input.activate === true && (data.responsible === defaults.responsible || data.responsibleBasis === defaults.responsibleBasis)) return reply.code(409).send({ error: 'CONSENT_OPERATOR_REVIEW_REQUIRED', message: 'Для активации укажи фактического ответственного и документальное основание его назначения.' });
   if (input.activate === true && input.operatorKind === 'SPK' && /требует документального подтверждения|отдельный акт .*не предоставлен/i.test(data.responsibleBasis)) return reply.code(422).send({ error: 'RESPONSIBLE_APPOINTMENT_BASIS_REQUIRED' });
   const row = await prisma.consentOperatorProfile.upsert({
