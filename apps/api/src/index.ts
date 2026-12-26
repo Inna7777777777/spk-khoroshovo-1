@@ -2272,7 +2272,7 @@ app.post('/api/public/ai/assistant', async (request, reply) => {
     return { status: result.provider === 'unavailable' ? 'unavailable' : 'ok', ...result };
   } catch (error) {
     const code = error instanceof Error ? error.message : 'ASSISTANT_ERROR';
-    const status = code === 'ASSISTANT_PERSONAL_DATA_BLOCKED' ? 422 : code === 'ASSISTANT_MESSAGE_INVALID' ? 400 : 503;
+    const status = code === 'ASSISTANT_PERSONAL_DATA_BLOCKED' ? 422 : code === 'ASSISTANT_MESSAGE_INVALID' ? 400 : code === 'ASSISTANT_RATE_LIMITED' ? 429 : 503;
     const message = code === 'ASSISTANT_PERSONAL_DATA_BLOCKED'
       ? 'Не отправляй в ИИ-помощник телефоны, адреса, email, паспортные и другие персональные данные.'
       : code === 'ASSISTANT_MESSAGE_INVALID'
