@@ -9,7 +9,8 @@
     "db:format": "pnpm --filter @spk/db prisma format",
     "db:validate": "pnpm --filter @spk/db prisma validate",
     "db:generate": "pnpm --filter @spk/db prisma generate",
-    "test": "cd apps/api && node --import tsx --test $(find src/services -maxdepth 1 -name '*.test.ts' ! -name 'document-storage.minio.test.ts' -print) $(find src/middleware -maxdepth 1 -name '*.test.ts' -print) && cd ../.. && pnpm --filter @spk/web test:unit"
+    "test": "cd apps/api && node --import tsx --test $(find src/services -maxdepth 1 -name '*.test.ts' ! -name 'document-storage.minio.test.ts' -print) $(find src/middleware -maxdepth 1 -name '*.test.ts' -print) && cd ../.. && pnpm --filter @spk/web test:unit",
+    "typecheck": "turbo run lint"
   },
   "devDependencies": {
     "turbo": "^2.3.0",

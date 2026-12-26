@@ -5,79 +5,52 @@ import { defineConfig, loadEnv } from 'vite';
 import react from '@vitejs/plugin-react';
 
 const root = dirname(fileURLToPath(import.meta.url));
-const githubPagesOrigin = 'https://inna7777777777.github.io/spk-khoroshovo-1';
+const fallbackSiteUrl = 'https://153-51-190-90.sslip.io';
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, root, '');
-  const rawBase = process.env.VITE_BASE_PATH ?? env.VITE_BASE_PATH ?? (mode === 'production' ? './' : '/');
-  const dataSource = process.env.VITE_DATA_SOURCE ?? env.VITE_DATA_SOURCE ?? (mode === 'production' ? 'static' : 'api');
+  const rawBase = process.env.VITE_BASE_PATH ?? env.VITE_BASE_PATH ?? (mode === 'production' ? '/' : '/');
+  const dataSource = process.env.VITE_DATA_SOURCE ?? env.VITE_DATA_SOURCE ?? (mode === 'production' ? 'api' : 'api');
   const base = rawBase === '.' || rawBase === './' ? './' : rawBase.endsWith('/') ? rawBase : rawBase + '/';
-  const fallbackSiteUrl = dataSource === 'api' ? 'https://localhost' : githubPagesOrigin;
-  const configuredSiteUrl = process.env.APP_ORIGIN?.trim() || env.APP_ORIGIN?.trim() ||
-    process.env.VITE_SITE_URL?.trim() || env.VITE_SITE_URL?.trim() || fallbackSiteUrl;
-  const siteUrl = configuredSiteUrl.replace(/\/+$/, '');
+  const siteUrl = (process.env.PUBLIC_SITE_URL?.trim() || env.PUBLIC_SITE_URL?.trim() ||
+    process.env.APP_ORIGIN?.trim() || env.APP_ORIGIN?.trim() || fallbackSiteUrl).replace(/\/+$/, '');
   const parsedSite = new URL(siteUrl);
+  if (parsedSite.protocol !== 'https:' && parsedSite.hostname !== 'localhost') {
+    throw new Error('PUBLIC_SITE_URL must use HTTPS outside local development');
+  }
   const siteOrigin = parsedSite.origin;
-  const siteBase = siteUrl.slice(siteOrigin.length);
-  const temporary = parsedSite.hostname === 'sslip.io' ||
-    parsedSite.hostname.endsWith('.sslip.io') ||
-    parsedSite.hostname === 'localhost' || parsedSite.hostname === '127.0.0.1';
+  const siteBase = parsedSite.pathname.replace(/\/+$/, '');
+  const indexing = (process.env.SEO_INDEXING ?? env.SEO_INDEXING ?? 'false').toLowerCase() === 'true';
+  const robotsMeta = indexing ? 'index, follow, max-image-preview:large' : 'noindex, nofollow';
 
   return {
-    root,
-    base,
-    publicDir: resolve(root, 'public'),
+    root, base, publicDir: resolve(root, 'public'),
     define: { 'import.meta.env.VITE_DATA_SOURCE': JSON.stringify(dataSource) },
     plugins: [
       react(),
       {
-        name: 'spk-site-origin',
+        name: 'spk-safe-seo',
         transformIndexHtml(html) {
-          const robots = temporary ? 'noindex, nofollow' : 'index, follow, max-image-preview:large';
+          const canonical = siteOrigin + siteBase + '/';
           return html
-            .replaceAll(githubPagesOrigin, siteUrl)
-            .replace(/(<meta name="robots" content=")[^"]*(")/, '$1' + robots + '$2');
+            .replaceAll('__PUBLIC_SITE_URL__', siteOrigin + siteBase)
+            .replace(/(<meta name="robots" content=")[^"]*(")/, '$1' + robotsMeta + '$2')
+            .replace(/(<link rel="canonical" href=")[^"]*(")/, '$1' + canonical + '$2')
+            .replace(/(<meta property="og:url" content=")[^"]*(")/, '$1' + canonical + '$2')
+            .replace(/(<meta property="og:image" content=")[^"]*(")/, '$1' + siteOrigin + siteBase + '/og-cover.svg$2')
+            .replace(/(<meta name="twitter:image" content=")[^"]*(")/, '$1' + siteOrigin + siteBase + '/og-cover.svg$2');
         },
         async writeBundle() {
-          const robots = temporary
-            ? 'User-agent: *\nDisallow: /\n'
-            : [
-                'User-agent: *',
-                'Disallow: /',
-                'Allow: /$',
-                'Allow: /neighborhood$',
-                'Allow: /documents$',
-                'Allow: /privacy$',
-                'Allow: /assets/',
-                'Allow: /images/',
-                'Allow: /favicon.svg',
-                'Allow: /manifest.webmanifest',
-                'Allow: /og-cover.svg',
-                'Disallow: /api/',
-                'Disallow: /cabinet',
-                'Disallow: /admin',
-                'Disallow: /login',
-                'Disallow: /register',
-                'Disallow: /chat',
-                'Disallow: /forum',
-                'Disallow: /accounting',
-                'Disallow: /meetings',
-                'Disallow: /voting',
-                'Disallow: /profile',
-                'Disallow: /private',
-                'Disallow: /auth',
-                'Clean-param: utm_source&utm_medium&utm_campaign&utm_term&utm_content&utm_id&yclid&gclid&fbclid&section&refresh /',
-                'Sitemap: ' + siteOrigin + siteBase + '/sitemap.xml',
-                '',
-              ].join('\n');
+          const robots = indexing
+            ? ['User-agent: *','Allow: /','Disallow: /api/','Disallow: /cabinet','Disallow: /app','Disallow: /login','Disallow: /register','Disallow: /chat','Disallow: /forum','Disallow: /accounting','Disallow: /meetings','Disallow: /voting','Disallow: /profile','Disallow: /private','Disallow: /auth','Disallow: /admin','Sitemap: ' + siteOrigin + siteBase + '/sitemap.xml',''].join('\n')
+            : 'User-agent: *\nDisallow: /\n';
           await writeFile(resolve(root, 'dist', 'robots.txt'), robots, 'utf8');
-
-          const sitemap = temporary
-            ? '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"></urlset>\n'
-            : '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' +
-              ['/', '/neighborhood', '/documents', '/privacy']
-                .map(path => '  <url><loc>' + siteOrigin + siteBase + (path === '/' ? '/' : path) + '</loc></url>')
-                .join('\n') + '\n</urlset>\n';
+          const sitemap = indexing
+            ? '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' +
+              ['/', '/neighborhood', '/documents', '/privacy'].map(path =>
+                '  <url><loc>' + siteOrigin + siteBase + (path === '/' ? '/' : path) + '</loc></url>'
+              ).join('\n') + '\n</urlset>\n'
+            : '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"></urlset>\n';
           await writeFile(resolve(root, 'dist', 'sitemap.xml'), sitemap, 'utf8');
         },
       },

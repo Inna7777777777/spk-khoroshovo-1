@@ -1,13 +1,13 @@
 /* Cabinet theme: Turquoise + Ochre. Scoped to authenticated workspace. */
 :root {
-  --spk-cabinet-paper: #FDF6E7;
+  --spk-cabinet-paper: #F3FBFC;
   --spk-cabinet-ink: #0A3D42;
   --spk-cabinet-teal: #1A7A82;
   --spk-cabinet-teal-hover: #2A9AA3;
-  --spk-cabinet-line: #D9CDB8;
-  --spk-cabinet-muted: #355F63;
-  --spk-cabinet-ochre: #94651E;
-  --spk-cabinet-ochre-hover: #7A5118;
+  --spk-cabinet-line: #C5E4E7;
+  --spk-cabinet-muted: #3D5C62;
+  --spk-cabinet-ochre: #D4A03C;
+  --spk-cabinet-ochre-hover: #B8832A;
 }
 body,
 .portal-shell,
@@ -21,7 +21,7 @@ body,
 .portal-shell .ant-layout-sider,
 .portal-shell .ant-menu-dark,
 .portal-shell .ant-menu-dark > .ant-menu {
-  background: #0B3B45 !important;
+  background: linear-gradient(180deg,#E6F7F8 0%,#D5F0F2 100%) !important;
 }
 .portal-mark,
 .portal-brand-mark { border-color: var(--spk-cabinet-teal) !important; color: var(--spk-cabinet-teal) !important; }
@@ -42,7 +42,7 @@ body,
 .portal-shell .portal-header,
 .portal-shell .ant-layout-header {
   color: var(--spk-cabinet-ink);
-  background: #FFFDF7 !important;
+  background: #FFFFFF !important;
   border-bottom: 1px solid var(--spk-cabinet-line);
 }
 .portal-shell .portal-page-title,
@@ -72,7 +72,7 @@ body,
   border-color: var(--spk-cabinet-line) !important;
 }
 .portal-shell .ant-table-thead > tr > th {
-  background: #F8F0DF !important;
+  background: #E6F7F8 !important;
   border-color: var(--spk-cabinet-line) !important;
 }
 .portal-shell .ant-table-tbody > tr > td,
@@ -150,7 +150,7 @@ body,
 .ant-modal-root .ant-modal-content,
 .ant-drawer .ant-drawer-content {
   color: var(--spk-cabinet-ink);
-  background: #FFFDF7 !important;
+  background: #FFFFFF !important;
 }
 .ant-modal-root .ant-modal-title,
 .ant-drawer .ant-drawer-title {
@@ -228,7 +228,7 @@ html[data-contrast="high"] #root .portal-shell .ant-btn-primary:hover,
 html[data-contrast="high"] .ant-modal-root .ant-btn-primary,
 html[data-contrast="high"] .ant-drawer .ant-btn-primary {
   color: #fff !important;
-  background: #0B3B45 !important;
+  background: #E6F7F8 !important;
   border: 2px solid #0B3B45 !important;
 }
 html[data-contrast="high"] .portal-shell .ant-menu-dark .ant-menu-item-selected {
