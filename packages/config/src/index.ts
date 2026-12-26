@@ -29,3 +29,8 @@ export const SECONDARY_AI_PROVIDER_DEFAULTS = {
   MISTRAL_MODEL: 'mistral-small-latest',
   OLLAMA_MODEL: 'qwen2.5:7b',
 } as const;
+
+// Yandex AI Studio model used when no explicit model URI is configured.
+export const YANDEX_AI_DEFAULTS = {
+  MODEL_URI_SUFFIX: 'yandexgpt-lite/latest',
+} as const;
