@@ -1917,7 +1917,7 @@ body{margin:0}
 }
 
 
- :root{
+:root{
  color-scheme:only light;
  --ink:#0A3D42;--ink-muted:#3D5C62;--link:#1A7A82;--link-hover:#2A9AA3;--primary:#3DB8C0;--cta:#D4A03C;--cta-deep:#B8832A;
  --page:#F3FBFC;--page-warm:#F7F4EF;--surface:#FFFFFF;--border:#C5E4E7;--header-bg:rgba(255,255,255,.92);
