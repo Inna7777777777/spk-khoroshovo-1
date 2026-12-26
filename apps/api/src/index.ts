@@ -2088,7 +2088,13 @@ app.get('/api/privacy/consents', async (request, reply) => {
     prisma.consentPurpose.findMany({ where: { operatorKind: kind, status: 'ACTIVE', approvedAt: { not: null } }, orderBy: [{ title: 'asc' }, { version: 'desc' }] }),
     prisma.consentRecord.findMany({ where: { userId: current.userId, operatorKind: kind }, include: { withdrawal: true }, orderBy: { acceptedAt: 'desc' }, take: 100 }),
   ]);
-  return { operatorKind: kind, configured: isCompletePdnOperatorProfile(profile) && purposes.length > 0, operator: profile, purposes, records };
+  const configured = isCompletePdnOperatorProfile(profile) && purposes.length > 0;
+  const operator = configured && profile ? {
+    legalName: profile.legalName, inn: profile.inn, ogrn: profile.ogrn,
+    address: profile.address, contact: profile.contact,
+    policyVersion: profile.policyVersion, policyUrl: profile.policyUrl,
+  } : null;
+  return { operatorKind: kind, configured, operator, purposes, records };
 });
 
 app.get('/api/admin/privacy/consents', async (request, reply) => {
