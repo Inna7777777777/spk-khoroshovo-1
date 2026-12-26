@@ -289,3 +289,28 @@ html #root .portal-shell .ant-btn-primary,
 html #root .public-landing .ant-btn-primary { color:#fff!important; -webkit-text-fill-color:#fff!important; }
 html #root .portal-shell .ant-btn-default,
 html #root .public-landing .ant-btn-default { color:var(--spk-teal-800)!important; -webkit-text-fill-color:currentColor!important; }
+
+
+/* Surface-wide foregrounds for non-card content (hero copy, headers, section copy and cabinet chrome). */
+html #root .public-landing :where(p,span,small,label,.ant-typography,.ant-statistic-title),
+html #root .portal-shell :where(p,span,small,label,.ant-typography,.ant-statistic-title),
+html #root .local-cabinet :where(p,span,small,label,.ant-typography),
+html #root .accounting-cabinet :where(p,span,small,label,.ant-typography),
+html #root .admin-console :where(p,span,small,label,.ant-typography) {
+  color:var(--spk-ink-secondary)!important; -webkit-text-fill-color:currentColor!important;
+}
+html #root .public-topbar :where(.public-brand strong,.public-brand small,a),
+html #root .portal-header :where(.ant-typography,span,button),
+html #root .portal-brand :where(.portal-brand-title,.portal-brand-subtitle) {
+  color:var(--spk-ink)!important; -webkit-text-fill-color:currentColor!important;
+}
+html #root .public-landing .ant-btn-primary :where(span),
+html #root .portal-shell .ant-btn-primary :where(span) {
+  color:#fff!important; -webkit-text-fill-color:#fff!important;
+}
+html #root .public-landing .public-cta-primary :where(span),
+html #root .portal-shell .gold-cta :where(span) {
+  color:var(--spk-ink)!important; -webkit-text-fill-color:var(--spk-ink)!important;
+}
+html #root .public-hero-copy :where(p,.ant-typography) { color:var(--spk-ink-secondary)!important; }
+html #root .public-section-heading :where(.ant-typography-secondary) { color:var(--spk-muted)!important; }
