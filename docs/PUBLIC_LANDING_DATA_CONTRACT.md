@@ -5,8 +5,9 @@ The public homepage uses an explicit hybrid contract. It is not a demo mode.
 ## Source of truth
 
 - `GET /api/public/landing` supplies live database-backed public sections, weather, upcoming meetings, plot statistics and configured public messenger endpoints.
-- `apps/web/public/data/landing.json` supplies stable public organization/legal/territory metadata and the published historical accounting note. It is a static reference layer, not a replacement for live budget or meeting data.
-- Public editable sections (including membership budget, target budget, announcements, access points, infrastructure and documents) are loaded from the API-backed `publicLandingSection` records. Missing budget sections mean empty arrays and the homepage must show the premium “not published” state.
+- `apps/web/public/data/*.json` is the bundled, read-only fallback for curated public organization/legal/territory metadata, historical accounting, infrastructure, access points, public announcements, messenger links and public document paths.
+- `/api/public/landing` merges non-empty published database sections over these defaults. An absent or empty database section falls back to its curated public JSON counterpart; no fallback data is written into PostgreSQL.
+- Membership and target budgets remain governed by the explicit General Assembly approval rules below. No draft budget amounts are exposed by the fallback.
 - Meetings displayed as upcoming meetings must originate from actual future `prisma.meeting` records. An empty query must remain an honest empty-state; seasonal help/calendar information is not a scheduled meeting.
 - Plot baseline is 283 total, 267 with rights and 16 without confirmed rights. The API also reports `registryComplete`; do not imply the full private register is complete while it is false.
 
@@ -20,7 +21,7 @@ The VPS web image uses `deploy/web.Dockerfile` defaults:
 
 The dual-deployment workflow explicitly sets the same values for its same-origin build. GitHub Pages is a separate static preview and must not be treated as the production portal.
 
-In API mode, failure of `/api/public/landing` is surfaced as a page loading error. The frontend must not silently replace failed production API data with stale static JSON. Static JSON fallback is reserved for an explicitly static build.
+In API mode, `/api/public/landing` returns the bundled read-only public baseline if individual database sections are missing or the database read is temporarily unavailable. The frontend also loads the same-origin public JSON baseline with a bounded timeout and displays it when the API is unreachable, with a visible refresh warning. This prevents an indefinite loading screen without silently writing fallback values into the database.
 
 ## Budget semantics
 
@@ -66,3 +67,17 @@ Gate camera stream URLs and camera configuration are private cabinet data. The p
 ## Public API section allowlist
 
 The public landing response is an explicit allowlist, not a copy of every stored cabinet section. Raw organization/legal/location records and territory address metadata are not returned by the public API; the public page uses its curated presentation metadata. Internal `financialNotes`, `revisionNotes`, draft `agendaProjects`, private `radioSettings`, `budgetApproval` metadata, and `gateCameras` must not be returned inside `content` or as top-level public fields. The public contacts projection contains only generic cooperative roles and the official cooperative email; it omits personal names, phone numbers, and non-official email addresses. Public helper contacts are sanitized to remove phone numbers and likely personal-name strings; generic contact routing through the board is retained. The authenticated cabinet continues to read its protected sections through its own permission-checked endpoints.
+
+
+## Registered charter and same-origin publication
+
+- The registered source PDF remains preserved at `docs/legal/ustav-spk-khoroshovo-1.pdf` and is also copied unchanged to `apps/web/public/docs/ustav-spk-khoroshovo-1.pdf` for same-origin delivery.
+- Public document cards must use `/docs/ustav-spk-khoroshovo-1.pdf`; do not link to GitHub or raw.githubusercontent.com.
+- `apps/web/public/data/charter-summary.json` contains a structured, non-authoritative navigation summary. The full registered PDF, later properly adopted General Assembly decisions and applicable law prevail if the summary differs.
+- Deployment smoke tests verify the public landing API, base JSON assets and the local PDF URL without printing private configuration.
+
+## Safe assistant diagnostics
+
+- The VPS deployment workflow reports only whether primary/secondary AI configuration fields are present, the provider status booleans returned by `/api/assistant/status`, and the selected provider/result of one generic non-personal test request.
+- API keys, folder identifiers, authorization headers, provider response bodies and VPS `.env` values must never be printed.
+- AI upstream failures are reported as a diagnostic warning and do not block delivery of an otherwise healthy public portal.
