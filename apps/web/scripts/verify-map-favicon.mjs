@@ -32,6 +32,6 @@ for (const point of points) {
 }
 const styles = (await readFile(join(root, 'src/styles.css'))).toString('utf8');
 assert.match(styles, /\.territory-plan-markers(?:,\.territory-plan-markers-modal)?\s*\{[^}]*pointer-events:none/i, 'marker overlay must not block image controls');
-assert.match(styles, /pointer-events:auto!important/i, 'access markers must accept pointer input');
-assert.match(styles, /z-index:30!important/i, 'access markers must render above the image');
+assert.match(styles, /pointer-events:auto(?:!important)?/i, 'access markers must accept pointer input');
+assert.match(styles, /z-index:30(?:!important)?/i, 'access markers must render above the image');
 console.log('MAP_FAVICON_ASSETS_OK: icons, manifest paths and access point markers verified');

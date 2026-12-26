@@ -193,12 +193,12 @@ export default function LiveKitCallPanel({ mode, kind = 'CHAT', meetingId, enabl
     } catch (cause) { setError(mediaError(cause)); }
   }
 
-  return <Card className="livekit-call-panel" title={mode === 'public' ? 'Бесплатная консультация · аудио и видео' : kind === 'MEETING' ? 'Закрытое видеособрание' : 'Закрытый аудио- и видеозвонок'} style={{ borderColor: '#B58A43', background: 'linear-gradient(145deg, #fffaf0, #f4eee2)' }}>
+  return <Card className="livekit-call-panel" title={mode === 'public' ? 'Бесплатная консультация · аудио и видео' : kind === 'MEETING' ? 'Закрытое видеособрание' : 'Закрытый аудио- и видеозвонок'} style={{ borderColor: 'var(--border)', background: 'var(--surface)' }}>
     <Space direction="vertical" size="middle" style={{ width: '100%' }}>
       {mode === 'public' && <>
         <Text>Подключение доступно без входа в личный кабинет. Для открытой комнаты оставь поле кода пустым; для закрытой по приглашению введи код комнаты.</Text>
         <Input value={roomCode} maxLength={32} placeholder="Код комнаты (необязательно)" onChange={event => setRoomCode(event.target.value.toUpperCase().replace(/[^A-Z0-9_-]/g, ''))} disabled={status !== 'idle'} />
-        <Card size="small" title="Проверка CAPTCHA" style={{ background: '#fff7e8', borderColor: '#d7bd8b' }}>
+        <Card size="small" title="Проверка CAPTCHA" style={{ background: 'var(--page-warm)', borderColor: 'var(--border)' }}>
           {captcha.challenge?.provider === 'hmac'
             ? <><Text>{captcha.challenge.question}</Text><Input inputMode="numeric" value={captcha.answer} onChange={event => setCaptcha(old => ({ ...old, answer: event.target.value }))} placeholder="Ответ" /></>
             : <><div id={captchaMountId} ref={captchaMountRef} /><Text type="secondary">{captcha.challenge?.provider === 'turnstile' ? 'Заверши Cloudflare Turnstile.' : 'Заверши Яндекс SmartCaptcha.'}</Text><Input value={captcha.response} onChange={event => setCaptcha(old => ({ ...old, response: event.target.value }))} placeholder="Токен CAPTCHA" /></>}

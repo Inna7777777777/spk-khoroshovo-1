@@ -33,9 +33,9 @@ export default function PublicAssistantWidget({ compact = false }: { compact?: b
 
   return <Card
     size={compact ? 'small' : 'default'}
-    title={<span style={{ color: '#145e60' }}>ИИ-помощник СПК</span>}
-    style={{ borderColor: '#b58a43', background: 'linear-gradient(145deg, #fffdf7, #f4eee2)' }}
-    extra={<Text style={{ color: '#9a7438' }}>217-ФЗ · открытые сведения</Text>}
+    title={<span style={{ color: 'var(--ink)' }}>ИИ-помощник СПК</span>}
+    style={{ borderColor: 'var(--border)', background: 'var(--surface)' }}
+    extra={<Text style={{ color: 'var(--link)' }}>217-ФЗ · открытые сведения</Text>}
   >
     {!compact && <Paragraph type="secondary">Задай вопрос о кооперативе, опубликованных объявлениях, собраниях и работе портала. Не отправляй персональные данные, пароли и платёжные сведения.</Paragraph>}
     <Space direction="vertical" style={{ width: '100%' }}>
@@ -47,12 +47,12 @@ export default function PublicAssistantWidget({ compact = false }: { compact?: b
         placeholder="Например: когда ближайшее собрание?"
         onPressEnter={event => { if (!event.shiftKey) { event.preventDefault(); void ask(); } }}
       />
-      <Button type="primary" loading={busy} disabled={!question.trim()} onClick={() => void ask()} style={{ background: '#176b6b', borderColor: '#b58a43' }}>
+      <Button type="primary" loading={busy} disabled={!question.trim()} onClick={() => void ask()} style={{ background: 'var(--grad-cta)', borderColor: 'var(--cta-deep)', color: 'var(--ink)' }}>
         Спросить ИИ
       </Button>
       {error && <Alert type="warning" showIcon message={error} />}
-      {answer && <div role="status" style={{ borderLeft: '3px solid #b58a43', padding: '8px 12px', background: '#fffaf0', borderRadius: 6 }}>
-        <Text strong style={{ color: '#145e60' }}>Ответ помощника</Text>
+      {answer && <div role="status" style={{ borderLeft: '3px solid var(--cta)', padding: '8px 12px', background: 'var(--page-warm)', borderRadius: 6 }}>
+        <Text strong style={{ color: 'var(--ink)' }}>Ответ помощника</Text>
         <Paragraph style={{ whiteSpace: 'pre-wrap', margin: '6px 0 0' }}>{answer}</Paragraph>
       </div>}
     </Space>
