@@ -563,7 +563,7 @@ function ContactsPage({session,onEdit}:{session:Session;onEdit:()=>void}){
  const publishedChannels=(channels.data??[]).filter(channel=>safeExternal(channel.url));
  return <><Title level={2}>Контакты СПК «ХОРОШОВО-1»</Title>
  <Row gutter={[16,16]}>
- <Col xs={24} md={12}><Card title="Электронная почта"><Title level={4}><a href="mailto:spk.horoshovo-1@yandex.ru">spk.horoshovo-1@yandex.ru</a></Title><Text type="secondary">Официальный адрес СПК «ХОРОШОВО-1».</Text></Card></Col>
+ <Col xs={24} md={12}><Card title="Обращения"><Text>Для связи с кооперативом используй защищённый раздел обращений на портале.</Text></Card></Col>
  
  <Col xs={24} md={12}><Card title="Местоположение"><a href="https://yandex.ru/maps/?ll=38.8144%2C55.1417&z=14" target="_blank" rel="noopener noreferrer">Открыть карту территории <ArrowRightOutlined/></a></Card></Col>
  </Row>
