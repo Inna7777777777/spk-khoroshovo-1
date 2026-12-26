@@ -42,15 +42,15 @@ export default defineConfig(({ mode }) => {
         },
         async writeBundle() {
           const robots = indexing
-            ? ['User-agent: *','Allow: /','Disallow: /api/','Disallow: /cabinet','Disallow: /app','Disallow: /login','Disallow: /register','Disallow: /chat','Disallow: /forum','Disallow: /accounting','Disallow: /meetings','Disallow: /voting','Disallow: /profile','Disallow: /private','Disallow: /auth','Disallow: /admin','Sitemap: ' + siteOrigin + siteBase + '/sitemap.xml',''].join('\\n')
-            : 'User-agent: *\\nDisallow: /\\n';
+            ? ['User-agent: *','Allow: /','Disallow: /api/','Disallow: /cabinet','Disallow: /app','Disallow: /login','Disallow: /register','Disallow: /chat','Disallow: /forum','Disallow: /accounting','Disallow: /meetings','Disallow: /voting','Disallow: /profile','Disallow: /private','Disallow: /auth','Disallow: /admin','Sitemap: ' + siteOrigin + siteBase + '/sitemap.xml',''].join('\n')
+            : 'User-agent: *\nDisallow: /\n';
           await writeFile(resolve(root, 'dist', 'robots.txt'), robots, 'utf8');
           const sitemap = indexing
-            ? '<?xml version="1.0" encoding="UTF-8"?>\\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\\n' +
+            ? '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' +
               ['/', '/neighborhood', '/documents', '/privacy'].map(path =>
                 '  <url><loc>' + siteOrigin + siteBase + (path === '/' ? '/' : path) + '</loc></url>'
-              ).join('\\n') + '\\n</urlset>\\n'
-            : '<?xml version="1.0" encoding="UTF-8"?>\\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"></urlset>\\n';
+              ).join('\n') + '\n</urlset>\n'
+            : '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"></urlset>\n';
           await writeFile(resolve(root, 'dist', 'sitemap.xml'), sitemap, 'utf8');
         },
       },
