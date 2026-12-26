@@ -156,6 +156,8 @@ type LandingApiPayload = {
   landing: Omit<PublicContent, 'infrastructure' | 'budget' | 'targetBudget' | 'accessPoints' | 'messengerLinks'>;
   content?: Record<string, any>;
   infrastructure?: InfrastructureItem[];
+  documents?: PublicDocument[];
+  localHelpers?: LocalHelper[];
   budgetMembership?: BudgetLine[];
   budgetTarget?: BudgetLine[];
   announcements?: Announcement[];
@@ -195,10 +197,12 @@ async function fetchApiData(force: boolean): Promise<LoadedPublicData> {
   territoryStats: raw.territoryStats && typeof raw.territoryStats === 'object' ? raw.territoryStats : { arrayAreaHa: 94.5, siteAreaHa: 47.96, commonLandSqm: 140022, individualLandSqm: 479600, plotAreaSqm: '', plannedPlots: 283, ownedPlots: 267, unownedPlots: 16 },
   accountingSummaryGirBo: Array.isArray(raw.accountingSummaryGirBo) ? raw.accountingSummaryGirBo : [],
   accountingNote: typeof raw.accountingNote === 'string' ? raw.accountingNote : '',
-  localHelpers: items('localHelpers') as LocalHelper[], infrastructure: items('infrastructure') as InfrastructureItem[],
+  localHelpers: Array.isArray(landing.localHelpers) ? landing.localHelpers : items('localHelpers') as LocalHelper[],
+  infrastructure: Array.isArray(landing.infrastructure) ? landing.infrastructure : items('infrastructure') as InfrastructureItem[],
   budget: Array.isArray(landing.budgetMembership) ? landing.budgetMembership : items('membershipBudget'),
   targetBudget: Array.isArray(landing.budgetTarget) ? landing.budgetTarget : items('targetBudget'), budgetPeriods,
-  accessPoints: items('accessPoints') as AccessPoint[], messengerLinks: items('messengerLinks') as MessengerLink[], documents: items('documents') as PublicDocument[],
+  accessPoints: items('accessPoints') as AccessPoint[], messengerLinks: items('messengerLinks') as MessengerLink[],
+  documents: Array.isArray(landing.documents) ? landing.documents : items('documents') as PublicDocument[],
  };
  return { content, announcements: Array.isArray(landing.announcements) ? landing.announcements : items('announcements'),
   meetings: normaliseMeetings(Array.isArray(landing.meetings) ? landing.meetings : items('meetings')),
@@ -526,8 +530,7 @@ export default function PublicLanding({ onLogin, apiEnabled = true }: { onLogin:
       <div className="public-section-heading"><div><Text className="public-eyebrow">ФИНАНСОВАЯ ОТКРЫТОСТЬ</Text><Title level={2}>Сметы и отчётность</Title></div>{budgetLines.length ? <Tag color="cyan">По опубликованному документу</Tag> : <Tag>Нет опубликованной сметы</Tag>}</div>
       <Card className="public-budget-card">
         {publishedBudgetPeriods.length>0&&<div className="budget-period-switch"><label htmlFor="budget-period">Период утверждённой сметы</label><select id="budget-period" value={activeBudgetPeriodId} onChange={event=>setBudgetPeriodId(event.target.value as typeof budgetPeriodId)}>{publishedBudgetPeriods.map(period=><option key={period.id} value={period.id}>{period.label}</option>)}</select></div>}
-        {budgetLines.length ? <Alert type="success" showIcon message="Показатели рассчитаны по опубликованному документу выбранного периода." /> : <div className="budget-empty-state" role="status"><FileSearchOutlined className="budget-empty-state-icon" /><div><Title level={4}>Смета за этот период пока не опубликована</Title><Text>Проверенные строки появятся здесь после загрузки и публикации документа.</Text></div><Button type="primary" href="#contacts" icon={<ArrowRightOutlined />}>Уточнить у правления</Button></div>}
-        <div className="budget-switch-row">
+         <div className="budget-switch-row">
           <Segmented size="large" block value={budgetMode} onChange={value => setBudgetMode(value as 'membership' | 'target')}
             options={[{ label: 'Смета по членским взносам', value: 'membership' }, { label: 'Смета по целевым взносам', value: 'target' }]} />
         </div>
@@ -578,7 +581,7 @@ export default function PublicLanding({ onLogin, apiEnabled = true }: { onLogin:
           <Space wrap style={{justifyContent:"space-between",width:"100%"}}><strong>Ближайшие собрания</strong><Button size="small" onClick={()=>void refreshData(true)}>Обновить · {lastUpdated?formatUpdatedTime(lastUpdated):"—"}</Button></Space>
           {upcomingMeetings.length ? upcomingMeetings.map(item => <article className="public-meeting" key={item.id}>
             <CalendarOutlined /><div><button type="button" className="public-event-title" onClick={()=>setSelectedPublicEvent({id:item.id,title:item.title,date:item.date,category:"Собрание",description:item.detail??"Информация о собрании доступна в личном кабинете.",target:"meetings"})}>{item.title}</button><span>{item.date}</span></div>
-          </article>) : <p className="public-empty-state">Ближайшие даты собраний пока не опубликованы.</p>}
+          </article>) : <p className="public-empty-state">Ближайших собраний не назначено.</p>}
         </div>
         <div className="public-calendar-featured public-calendar-featured-wide"><div className="public-calendar-featured-label"><CalendarOutlined /> Календарь собраний и событий · месяц целиком</div><PublicCalendarRadio events={publicCalendarItems} onLogin={()=>onLogin()} weather={<Card id="weather" className="public-weather-card public-bento-card" title={<><WifiOutlined /> Погода в Хорошово</>}>
   {weather?.status === 'available' && weather.current ? <>
@@ -590,7 +593,7 @@ export default function PublicLanding({ onLogin, apiEnabled = true }: { onLogin:
   </> : <div className="public-weather-fallback"><strong>{weatherFallbackText || 'Данные погоды временно недоступны'}</strong></div>}
   <p className="public-source-note">Источник: Open-Meteo · обновлено: {weather?.fetchedAt ? new Intl.DateTimeFormat('ru-RU',{timeZone:'Europe/Moscow',dateStyle:'short',timeStyle:'short'}).format(new Date(weather.fetchedAt))+' (МСК)' : 'время обновления недоступно'}</p>
 </Card>} /></div>
-        <div className="public-meetings">{publicCalendarItems.map(item => <article className="public-meeting" key={item.id}><CalendarOutlined /><div><button type="button" className="public-event-title" onClick={()=>setSelectedPublicEvent(item)}>{item.title}</button><span>{item.date}{" · "}{item.category}</span></div></article>)}</div>
+        <div className="public-meetings">{publicCalendarItems.length ? publicCalendarItems.map(item => <article className="public-meeting" key={item.id}><CalendarOutlined /><div><button type="button" className="public-event-title" onClick={()=>setSelectedPublicEvent(item)}>{item.title}</button><span>{item.date}{" · "}{item.category}</span></div></article>) : <p className="public-empty-state">Ближайших собраний и опубликованных событий не назначено.</p>}</div>
         <p className="public-source-note">В списке могут отображаться как опубликованные сведения, так и действующие регламентные положения. Проект протокола не означает, что документ подписан.</p>
         {apiEnabled && <Button type="link" onClick={()=>onLogin()}>Документы и решения в кабинете <ArrowRightOutlined /></Button>}
       </Card>
