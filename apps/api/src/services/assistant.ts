@@ -90,11 +90,6 @@ async function deepseek(messages: ChatMessage[]) {
   return requestChat('https://api.deepseek.com/chat/completions', key, model, messages);
 }
 
-async function alice(messages: ChatMessage[]) {
-  // Backwards-compatible alias for the previous Yandex AI Studio configuration.
-  return yandex(messages);
-}
-
 async function giga(messages: ChatMessage[]) {
   return requestChat('https://api.giga.chat/v1/chat/completions', await getGigaToken(), process.env.GIGACHAT_MODEL || 'GigaChat-2-Pro', messages);
 }
