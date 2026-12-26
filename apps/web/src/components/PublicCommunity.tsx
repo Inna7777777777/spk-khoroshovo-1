@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Room, RoomEvent, Track } from 'livekit-client';
 import { Button, Card, Checkbox, Empty, Input, Select, Space, Tabs, Tag, Typography, message } from 'antd';
-import { api } from '../lib/api';
+import { api } from '../lib/api';\nimport PublicAssistantWidget from './PublicAssistantWidget';
 import { dataAdapter, FORUM_CATEGORIES, type ForumCategory, type LocalForumReply, type LocalForumState, type PrivateChatConversation, type PrivateChatContact, type PrivateChatMessage } from '../lib/dataAdapter';
 
 type ForumReplyView = { id:string; topicId?:string; body:string; createdAt:string; author?:{displayName?:string;role?:string} };
@@ -123,7 +123,7 @@ export default function PublicCommunity({onLogin}:Props){
  </div>;
  const chatContent=<div className="community-chat-mode"><div className="community-chat-mode-tabs"><Button type={!privateMode?'primary':'default'} onClick={()=>setPrivateMode(false)}>Общий чат</Button><Button disabled={local} type={privateMode?'primary':'default'} onClick={()=>setPrivateMode(true)}>Личные и групповые чаты</Button></div>{privateMode?privateContent:sharedChatContent}</div>;
  const guestContent=<div className="community-guest-chat">
-  <div className="community-guest-intro"><strong>Открытая лента соседей</strong><span>Опубликованные сообщения доступны для чтения без входа. Чтобы написать в чат или участвовать в обсуждении, войди в личный кабинет.</span></div>
+  <div className="community-guest-intro"><strong>Открытая лента соседей</strong><span>Опубликованные сообщения доступны для чтения без входа. Чтобы написать в чат или участвовать в обсуждении, войди в личный кабинет.</span></div><PublicAssistantWidget compact />
   <div className="community-chat-feed" aria-live="polite">{guestMessages.length?guestMessages.slice().reverse().map(item=><article key={item.id} className="community-message is-other"><div className="community-message-stack"><div className="community-message-meta"><strong>Участник</strong><time>{dateLabel(item.createdAt)}</time></div><div className="community-message-bubble">{safeText(item.body)}</div></div></article>):<Empty description="Пока нет опубликованных сообщений"/>}</div>
   {guestNotice&&<Text type="secondary">{guestNotice}</Text>}
   <div className="community-auth-panel"><div><strong>Хочешь написать сообщение?</strong><span>Войди в кабинет — общий чат и форум доступны авторизованным участникам.</span></div><Button type="primary" onClick={()=>onLogin('chat')}>Войти для общения</Button></div>
