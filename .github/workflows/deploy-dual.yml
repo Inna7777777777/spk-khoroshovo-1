@@ -209,7 +209,7 @@ jobs:
               -o StrictHostKeyChecking=yes \
               -o UserKnownHostsFile="$HOME/.ssh/known_hosts" \
               -p "${VPS_PORT:-22}" \
-              "$VPS_USER@$VPS_HOST" "API_REPLICAS='$API_REPLICAS' bash -s" <<'REMOTE'
+              "$VPS_USER@$VPS_HOST" "API_REPLICAS='$API_REPLICAS' AI_SECRET_FILE='/tmp/spk-ai-secrets-$GITHUB_RUN_ID.json' bash -s" <<'REMOTE'
           set -euo pipefail
 
           APP_DIR=/opt/spk-khoroshovo-1
@@ -232,7 +232,7 @@ jobs:
           AI_SECRET_FILE="${AI_SECRET_FILE:?AI secret transfer file is required}"
           trap 'rm -f "$AI_SECRET_FILE"' EXIT
           python3 - "$ENV_FILE" "$AI_SECRET_FILE" <<'PY'
-          import json, os, re, sys, tempfile
+          import json, os, sys, tempfile
           env_path, secret_path = sys.argv[1:3]
           with open(secret_path, encoding="utf-8") as f:
               incoming = json.load(f)
@@ -240,14 +240,18 @@ jobs:
           with open(env_path, encoding="utf-8") as f:
               lines = f.readlines()
           if not updates.get("AI_PRIMARY_PROVIDER"):
-              current = next((m.group(1).strip().strip('"').strip("'") for line in lines
-                              if (m := re.match(r"^\\s*AI_PRIMARY_PROVIDER\\s*=\\s*(.*)$", line))), "")
+              current = ""
+              for line in lines:
+                  stripped = line.strip()
+                  if stripped.startswith("AI_PRIMARY_PROVIDER="):
+                      current = stripped.split("=", 1)[1].strip().strip('"').strip("'")
+                      break
               if not current:
                   updates["AI_PRIMARY_PROVIDER"] = "yandex"
           seen, output = set(), []
           for line in lines:
-              match = re.match(r"^\\s*([A-Za-z_][A-Za-z0-9_]*)\\s*=", line)
-              key = match.group(1) if match else None
+              stripped = line.strip()
+              key = stripped.split("=", 1)[0].strip() if "=" in stripped and not stripped.startswith("#") else ""
               if key in updates:
                   output.append(f"{key}={json.dumps(updates[key], ensure_ascii=False)}\\n")
                   seen.add(key)
@@ -266,7 +270,6 @@ jobs:
               if os.path.exists(temp_path):
                   os.unlink(temp_path)
           PY
-
           test -f "$APP_DIR/deploy/caddy/Caddyfile"
 
           # Validate Compose configuration without printing .env values.
