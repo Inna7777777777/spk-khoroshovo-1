@@ -68,7 +68,7 @@ test('saving a landing section writes the section and audit row in one transacti
  assert.deepEqual(calls,['transaction:start','section:read','section:upsert','audit:insert','transaction:commit']);
 });
 
-test('public contacts retain the official cooperative email when no rows are configured',()=>{
+test('public contacts do not embed operator email when protected contact is not configured',()=>{
  const sanitized=sanitizePublicLandingContent({}).content;
  assert.deepEqual(sanitized.contacts,{items:[{id:'chair',role:'Председатель правления'}]});
 });
