@@ -1466,7 +1466,6 @@ html[data-contrast="high"] #root :focus-visible{outline-offset:3px}
 #root .ant-btn:focus-visible,#root .ant-input:focus-visible,#root .ant-select-selector:focus-visible{outline-offset:2px}
 html[data-contrast="high"]{--spk-card:#FFFFFF}
 html[data-contrast="high"] #root :focus-visible{outline-offset:3px}
-html[data-theme="dark"],html[data-mode="dark"]{--grad-cta:linear-gradient(135deg,#B8832A 0%,#D4A03C 100%);--grad-hero:linear-gradient(135deg,#0B3B45 0%,#0B3B45 100%)}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto;transition-duration:.01ms}
 }
 html,body,#root{min-height:100%}
@@ -1505,9 +1504,6 @@ body{min-width:320px;margin:0;font-family:'Manrope',Inter,system-ui,sans-serif;f
 html,body,#root{max-width:100%;overflow-x:clip}
 .portal-header,.portal-content{min-width:0}
 html[data-contrast="high"]{--grad-page:#FFFFFF;--grad-hero:#FFFFFF;--grad-secondary:#FFFFFF;font-size:112.5%}
-html[data-theme="dark"],html[data-mode="dark"]{--grad-page:radial-gradient(ellipse at 8% 0%,rgba(61,184,192,.12),transparent 42%),
-    radial-gradient(ellipse at 94% 8%,rgba(212,160,60,.08),transparent 38%),
-    linear-gradient(180deg,#F3FBFC 0%,#EEF8F9 54%,#F7F4EF 100%);--grad-hero:linear-gradient(135deg,#FFFFFF 0%,#E6F7F8 58%,#FBF3E4 100%)}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto;transition-duration:.01ms;transform:none}
 }
 @media(max-width:768px){.portal-content{padding:14px}
@@ -1922,7 +1918,7 @@ body{margin:0}
 
 
 :root{
- color-scheme:light;
+ color-scheme:only light;
  --ink:#0A3D42;--ink-muted:#3D5C62;--link:#1A7A82;--link-hover:#2A9AA3;--primary:#3DB8C0;--cta:#D4A03C;--cta-deep:#B8832A;
  --page:#F3FBFC;--page-warm:#F7F4EF;--surface:#FFFFFF;--border:#C5E4E7;--header-bg:rgba(255,255,255,.92);
  --grad-page:radial-gradient(ellipse 80% 50% at 10% -10%,rgba(61,184,192,.12),transparent),radial-gradient(ellipse 60% 40% at 90% 0%,rgba(212,160,60,.10),transparent),linear-gradient(180deg,#F3FBFC 0%,#F7F4EF 100%);
@@ -1938,7 +1934,7 @@ body{margin:0}
  --pub-paper:var(--page);--pub-card:var(--surface);--pub-pine:var(--ink);--pub-pine-2:var(--ink);--pub-teal:var(--link);--pub-teal-bright:var(--link-hover);--pub-indigo:var(--ink);--pub-clay:var(--cta-deep);--pub-gold:var(--cta);--pub-sand:#FBF3E4;--pub-ink:var(--ink);--pub-muted:var(--ink-muted);--pub-line:var(--border);
 }
 html,body,#root{min-height:100%;color:var(--ink);background:var(--grad-page)}
-html{color-scheme:light;scroll-padding-top:88px}body{margin:0;color:var(--ink);background:var(--grad-page)}
+html{color-scheme:only light;scroll-padding-top:88px}body{margin:0;color:var(--ink);background:var(--grad-page)}
 #root :where(p,li,.ant-typography,.ant-form-item-label>label,.ant-statistic-title,.ant-statistic-content,.ant-table,.ant-descriptions,.ant-list-item){color:var(--ink)}
 #root :where(.ant-typography-secondary,.portal-muted,.public-source-note,.public-location small,.ant-form-item-extra,.ant-empty-description){color:var(--ink-muted)}
 #root a:not(.ant-btn),#root .ant-typography a{color:var(--link);text-decoration-color:currentColor;text-underline-offset:3px}
@@ -2002,8 +1998,12 @@ html{color-scheme:light;scroll-padding-top:88px}body{margin:0;color:var(--ink);b
 #root .community-chat-layout,#root .community-private-sidebar,#root .community-private-thread,#root .community-call-panel{color:var(--ink);background:#fff;border-color:var(--border)}
 #root .territory-plan-marker{color:#fff;background:var(--link);border:2px solid #fff;box-shadow:0 2px 8px rgba(10,61,66,.28)}
 #root .territory-plan-marker:hover,#root .territory-plan-marker:focus-visible,#root .territory-plan-marker.is-active{color:var(--ink);background:var(--grad-cta);border-color:#fff}
-#root .public-calendar-day.is-selected{color:var(--ink);background:var(--grad-cta)}
+#root .public-calendar-day{color:var(--ink);background:var(--surface);border:1px solid var(--border)}
+#root .public-calendar-day:hover:not(:disabled){color:var(--link);background:#E6F7F8;border-color:var(--primary)}
+#root .public-calendar-day.is-selected{color:var(--ink);background:var(--grad-cta);border-color:var(--cta-deep)}
 #root .public-calendar-day.has-events i{background:var(--primary)}
+#root .public-event-title{color:var(--link);background:transparent;border:0}
+#root .public-event-title:hover{color:var(--link-hover)}
 #root .public-calendar-event{color:var(--ink);background:#E6F7F8;border:1px solid var(--border)}
 #root .public-calendar-event:hover{background:#FBF3E4;border-color:var(--cta)}
 #root .public-mobile-nav{background:var(--header-bg);border-top:1px solid var(--border);backdrop-filter:blur(16px)}
