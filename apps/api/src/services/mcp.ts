@@ -76,10 +76,7 @@ async function meetingsStatus(prisma: PrismaClient) {
 }
 
 function createMcpServer(prisma: PrismaClient) {
-  const server = new McpServer(
-    { name: 'spk-khoroshovo-1-mcp', version: '1.0.0' },
-    { maxToolInputElements: 32 },
-  );
+  const server = new McpServer({ name: 'spk-khoroshovo-1-mcp', version: '1.0.0' });
 
   server.registerTool(
     'get_public_info',
