@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite --host 0.0.0.0",
-    "build": "tsc --noEmit && vite build && node scripts/prerender.mjs",
+    "build": "tsc --noEmit && vite build && node scripts/prerender.mjs && node scripts/verify-map-favicon.mjs",
     "lint": "tsc --noEmit",
     "build:client": "tsc --noEmit && vite build",
     "test:unit": "node --experimental-strip-types --test src/utils/*.test.mjs src/utils/*.test.ts"
