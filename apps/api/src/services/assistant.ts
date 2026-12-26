@@ -5,11 +5,12 @@ type SecondaryProvider = 'deepseek' | 'mistral' | 'groq' | 'ollama';
 
 export function resolveSecondaryAiConfig(env: NodeJS.ProcessEnv = process.env) {
   const key = (env.DEEPSEEK_API_KEY || env.AI_API_KEY || '').trim();
-  const explicitBase = (env.DEEPSEEK_BASE_URL || '').trim();
+  const configuredBase = (env.DEEPSEEK_BASE_URL || '').trim();
+  const explicitBase = configuredBase || 'https://deepseek.com';
   const lowerBase = explicitBase.toLowerCase();
   const isOllama = lowerBase.includes(':11434') || lowerBase.includes('ollama');
   const isMistral = lowerBase.includes('mistral.ai');
-  const isGroq = lowerBase.includes('groq') || (!explicitBase && key.startsWith('gsk_'));
+  const isGroq = lowerBase.includes('groq') || (!configuredBase && key.startsWith('gsk_'));
   let provider: SecondaryProvider;
   let baseUrl: string;
   let defaultModel: string;
@@ -31,7 +32,7 @@ export function resolveSecondaryAiConfig(env: NodeJS.ProcessEnv = process.env) {
     baseUrl = explicitBase ? (lowerBase.includes('deepseek.com') ? 'https://api.deepseek.com' : explicitBase.replace(/\/+$/, '')) : 'https://api.deepseek.com';
     defaultModel = 'deepseek-chat';
   }
-  const model = (env.DEEPSEEK_MODEL || '').trim() || defaultModel;
+  const model = (env.DEEPSEEK_MODEL || env.AI_MODEL || '').trim() || defaultModel;
   return { provider, baseUrl, endpoint: `${baseUrl}/chat/completions`, apiKey: key || (provider === 'ollama' ? 'ollama' : ''), model };
 }
 type ChatMessage = { role: 'user' | 'assistant'; content: string };
