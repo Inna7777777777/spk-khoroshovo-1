@@ -107,7 +107,7 @@ async function publicReply(db: PrismaClient, text: string): Promise<string> {
     const items = Array.isArray(value?.items) ? value!.items.slice(0, 12) : [];
     return items.length ? 'Публичные платёжные реквизиты:\n' + items.map((x: any) => '• ' + String(x.label ?? '').slice(0, 60) + ': ' + String(x.value ?? '').slice(0, 120)).join('\n') : 'Реквизиты опубликованы на официальном сайте. Проверьте актуальный документ: ' + publicSite();
   }
-  if (command === '/contacts') return 'Официальный контакт СПК: spk.horoshovo-1@yandex.ru. Другие контакты проверяйте на официальном сайте: ' + publicSite();
+  if (command === '/contacts') return 'Для связи с кооперативом используйте официальный раздел обращений на сайте: ' + publicSite();
   if (/^(?:bind|привязать)\s+/i.test(text.trim())) return 'Код привязки принимается только после запуска бота по одноразовой ссылке, созданной в личном кабинете. Не публикуйте код в группах.';
   if (text.length > 1000) return 'Вопрос слишком длинный. Сформулируйте его короче и не включайте персональные данные.';
   if (containsSensitiveMessage(text)) return 'Не отправляйте боту ФИО, телефоны, паспортные или кадастровые данные и суммы задолженностей. Задайте общий вопрос без персональных сведений.';
