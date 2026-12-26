@@ -392,6 +392,30 @@ jobs:
           exit 1
           REMOTE
 
+      - name: Verify public VPS homepage, data, charter and assistant
+        if: success()
+        shell: bash
+        env:
+          APP_ORIGIN: ${{ vars.APP_ORIGIN }}
+        run: |
+          set -euo pipefail
+          origin="${APP_ORIGIN:-https://153-51-190-90.sslip.io}"
+          origin="${origin%/}"
+          curl --retry 8 --retry-delay 5 --retry-connrefused -fsS "$origin/" -o "$RUNNER_TEMP/home.html"
+          grep -q 'id="root"' "$RUNNER_TEMP/home.html"
+          curl --retry 5 --retry-delay 3 --retry-connrefused -fsS "$origin/data/landing.json" -o "$RUNNER_TEMP/landing.json"
+          curl --retry 5 --retry-delay 3 --retry-connrefused -fsS "$origin/docs/ustav-spk-khoroshovo-1.pdf" -o "$RUNNER_TEMP/charter.pdf"
+          curl --retry 5 --retry-delay 3 --retry-connrefused -fsS "$origin/api/public/landing" -o "$RUNNER_TEMP/public.json"
+          test "$(wc -c < "$RUNNER_TEMP/charter.pdf")" -gt 10000
+          python3 -c 'import json,sys; landing=json.load(open(sys.argv[1],encoding="utf-8")); public=json.load(open(sys.argv[2],encoding="utf-8")); content=public.get("content") or {}; count=lambda v: len(v) if isinstance(v,list) else len(v.get("items",[])) if isinstance(v,dict) else 0; infrastructure=count(content.get("infrastructure")); access=count(content.get("accessPoints")); docs=public.get("documents") or []; charter=any(isinstance(d,dict) and d.get("path")=="/docs/ustav-spk-khoroshovo-1.pdf" for d in docs); serialized=json.dumps(landing,ensure_ascii=False); assert infrastructure>0 and access==6 and charter and "github.com" not in serialized and "raw.githubusercontent.com" not in serialized; print("PUBLIC_SITE_OK infrastructure="+str(infrastructure)+" access_points="+str(access)+" charter=present")' "$RUNNER_TEMP/landing.json" "$RUNNER_TEMP/public.json"
+          curl --retry 3 --retry-delay 3 --retry-connrefused -fsS "$origin/api/assistant/status" -o "$RUNNER_TEMP/assistant-status.json"
+          python3 -c 'import json,sys; s=json.load(open(sys.argv[1])); p=s.get("providers") or {}; print("ASSISTANT_CONFIG enabled="+str(bool(s.get("enabled"))).lower()+" primary="+str(p.get("primaryProvider","unknown"))+" yandex="+str(bool(p.get("yandex"))).lower()+" secondary="+str(p.get("secondaryProvider","unknown"))+" secondary_key="+str(bool(p.get("deepseek") or p.get("mistral") or p.get("groq"))).lower())' "$RUNNER_TEMP/assistant-status.json"
+          if curl --max-time 45 -fsS -H 'Content-Type: application/json' -d '{"message":"Ответь одним словом: проверка."}' "$origin/api/assistant/chat" -o "$RUNNER_TEMP/assistant-smoke.json"; then
+            python3 -c 'import json,sys; p=json.load(open(sys.argv[1])); provider=str(p.get("provider","unknown")); print("ASSISTANT_SMOKE provider="+provider+" result="+("ok" if provider!="unavailable" else "unavailable"))' "$RUNNER_TEMP/assistant-smoke.json"
+          else
+            echo "ASSISTANT_SMOKE result=unavailable_or_timeout"
+          fi
+
   deploy-yandex:
     name: Deploy Yandex Cloud (Object Storage + Serverless Containers + API Gateway)
     needs: [ci-build, ci-db, migrate]
