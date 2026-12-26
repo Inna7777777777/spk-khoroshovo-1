@@ -9,6 +9,7 @@ type SeoConfig = {
     name?: string;
     region?: string;
     locality?: string;
+    streetAddress?: string;
     latitude?: number;
     longitude?: number;
     publicContact?: string;
@@ -91,7 +92,8 @@ function setStructuredData(config: SeoConfig, page: PageMeta, path: string, orig
     address: {
       '@type': 'PostalAddress',
       addressRegion: organization.region || 'Московская область',
-      addressLocality: organization.locality || 'село Нижнее Хорошово, Коломенский район',
+      addressLocality: organization.locality || 'село Нижнее Хорошово',
+      streetAddress: organization.streetAddress || 'территория СПК «ХОРОШОВО-1»',
       addressCountry: 'RU',
     },
   };
