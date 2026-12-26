@@ -139,7 +139,8 @@ export const app = Fastify({
 // In-memory per-client throttling. This remains process-local, but its storage is
 // strictly bounded so high-cardinality traffic cannot grow the API heap indefinitely.
 const requestRateLimiter = new BoundedRateLimiter(10_000);
-const publicGuestCallRateLimiter = new BoundedRateLimiter(5_000);\nconst publicAssistantRateLimiter = new BoundedRateLimiter(5_000);
+const publicGuestCallRateLimiter = new BoundedRateLimiter(5_000);
+const publicAssistantRateLimiter = new BoundedRateLimiter(5_000);
 const RATE_WINDOWS = {
   auth: { limit: 8, windowMs: 15 * 60 * 1000 },
   authIp: { limit: 40, windowMs: 15 * 60 * 1000 },
