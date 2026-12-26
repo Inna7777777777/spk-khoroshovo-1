@@ -16,30 +16,38 @@ const completeEnv = {
   PDN_CONSENT_PURPOSES_JSON: JSON.stringify([{ code: 'test_staff_purpose', label: 'Тестовая цель, не для production' }]),
 };
 
-test('empty PDN environment blocks consent form configuration', () => {
-  assert.equal(pdnOperatorConfigured({}), false);
-  assert.deepEqual(pdnConsentPurposes({}), []);
-  assert.equal(Object.values(pdnOperatorConfig({})).every(value => value === ''), true);
+test('SPK PDN consent configuration is ready without manual environment variables', () => {
+  assert.equal(pdnOperatorConfigured({}), true);
+  const config = pdnOperatorConfig({});
+  assert.equal(config.name, 'Садоводческий потребительский кооператив «Хорошово-1»');
+  assert.equal(config.inn, '7720352009');
+  assert.equal(config.ogrn, '1167746829579');
+  assert.match(config.address, /^115408,/);
+  assert.equal(config.contact, '+7 (915) 414-61-61');
+  assert.match(config.responsible, /не указан/i);
+  assert.match(config.retention, /5 лет/);
+  assert.match(config.processors, /Яндекс\.Облако/);
+  assert.equal(pdnConsentPurposes({}).length, 3);
 });
 
-test('partial and malformed PDN environment remains blocked', () => {
-  assert.equal(pdnOperatorConfigured({ PDN_OPERATOR_NAME: 'Тест' }), false);
-  assert.equal(pdnOperatorConfigured({ ...completeEnv, PDN_OPERATOR_INN: 'not-an-inn' }), false);
-  assert.equal(pdnOperatorConfigured({ ...completeEnv, PDN_CONSENT_PURPOSES_JSON: '{broken' }), false);
-  assert.equal(pdnOperatorConfigured({ ...completeEnv, PDN_CONSENT_PURPOSES_JSON: JSON.stringify([{ code: 'duplicate', label: 'Первая цель' }, { code: 'duplicate', label: 'Вторая цель' }]) }), false);
-});
-
-test('complete synthetic test configuration passes without embedding real operator data', () => {
+test('explicit PDN environment values override defaults', () => {
   assert.equal(pdnOperatorConfigured(completeEnv), true);
   assert.deepEqual(pdnConsentPurposes(completeEnv), [{ code: 'test_staff_purpose', label: 'Тестовая цель, не для production' }]);
+  assert.equal(pdnOperatorConfig(completeEnv).name, completeEnv.PDN_OPERATOR_NAME);
 });
 
+test('malformed PDN overrides do not silently accept malformed purposes', () => {
+  assert.equal(pdnOperatorConfigured({ ...completeEnv, PDN_OPERATOR_INN: 'not-an-inn' }), false);
+  assert.deepEqual(pdnConsentPurposes({ PDN_CONSENT_PURPOSES_JSON: '{broken' }), []);
+  assert.deepEqual(pdnConsentPurposes({ PDN_CONSENT_PURPOSES_JSON: JSON.stringify([{ code: 'duplicate', label: 'Первая цель' }, { code: 'duplicate', label: 'Вторая цель' }]) }), []);
+});
 
-test('SPK operator profile has safe legal-entity defaults and allows environment overrides', () => {
+test('SPK ConsentOperatorProfile defaults preserve the established responsible value and allow overrides', () => {
   const defaults = pdnConsentOperatorProfileDefaults({});
   assert.equal(defaults.inn, '7720352009');
   assert.equal(defaults.ogrn, '1167746829579');
   assert.match(defaults.address, /^115408,/);
+  assert.equal(defaults.contact, '+7 (915) 414-61-61');
   assert.equal(defaults.policyUrl, '/privacy');
   assert.match(defaults.responsible, /не указан/i);
   const configured = pdnConsentOperatorProfileDefaults({
