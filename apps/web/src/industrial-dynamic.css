@@ -559,3 +559,37 @@ html[data-contrast="high"] #root :focus-visible { outline:3px solid #000!importa
 @media (prefers-reduced-motion:reduce) {
   #root .public-community-section a { animation:none!important; }
 }
+
+
+/* Global text-link shimmer; selected navigation and action buttons keep their own contrast tokens. */
+#root a:not(.ant-btn):not(.public-cta-primary):not(.public-skip-link):not(.ant-menu-item-selected a) {
+  color:var(--ochre-light)!important;
+  background:var(--gradient-ochre-shimmer);
+  background-size:220% auto;
+  -webkit-background-clip:text;
+  background-clip:text;
+  -webkit-text-fill-color:transparent;
+  text-decoration:underline;
+  text-decoration-color:rgba(245,206,122,.58);
+  text-underline-offset:3px;
+  font-weight:700;
+}
+#root a:not(.ant-btn):not(.public-cta-primary):not(.public-skip-link):not(.ant-menu-item-selected a):hover,
+#root a:not(.ant-btn):not(.public-cta-primary):not(.public-skip-link):not(.ant-menu-item-selected a):focus-visible {
+  background-position:100% 50%;
+  text-decoration-color:var(--ochre-light);
+  filter:brightness(1.12);
+}
+@media (prefers-reduced-motion:no-preference) {
+  #root a:not(.ant-btn):not(.public-cta-primary):not(.public-skip-link):not(.ant-menu-item-selected a) {
+    animation:spk-ochre-shimmer 5s ease-in-out infinite;
+  }
+}
+html[data-contrast="high"] #root a:not(.ant-btn) {
+  color:#00545A!important;
+  background:none!important;
+  -webkit-text-fill-color:currentColor!important;
+  text-decoration:underline!important;
+  animation:none!important;
+  filter:none!important;
+}
