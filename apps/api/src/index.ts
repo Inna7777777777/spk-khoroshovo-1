@@ -2172,6 +2172,14 @@ app.post('/api/privacy/consents/:recordId/withdraw', async (request, reply) => {
   }
 });
 
+app.get('/api/public/privacy/operator', async () => {
+  const operator = await prisma.consentOperatorProfile.findFirst({
+    where: { operatorKind: 'SPK', status: 'ACTIVE' },
+    select: { legalName: true, inn: true, ogrn: true, address: true, contact: true, policyVersion: true, policyUrl: true },
+  });
+  return { configured: Boolean(operator), operator };
+});
+
 app.get('/api/public/landing',async()=>{const [stored,weather,meetings,plotsWithRights,plotRecordsCount]=await Promise.all([
  prisma.publicLandingSection.findMany({where:{section:{in:[...LANDING_SECTIONS]}},select:{section:true,content:true,updatedAt:true}}),
  getSpkWeatherSafe(),
