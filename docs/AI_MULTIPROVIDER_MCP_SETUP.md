@@ -7,7 +7,7 @@
 | Провайдер | API base URL | Авторизация | Модель по умолчанию |
 |---|---|---|---|
 | Yandex AI Studio | `https://ai.api.cloud.yandex.net/v1` | `Authorization: Api-Key` + `OpenAI-Project: <folder-id>` | `gpt://<folder-id>/yandexgpt/latest` |
-| DeepSeek | `https://api.deepseek.com` | `Authorization: Bearer` | `deepseek-chat` |
+| DeepSeek | `https://api.deepseek.com` | `Authorization: Bearer` | `deepseek-flash` |
 
 Yandex использует официальный OpenAI-совместимый endpoint AI Studio. Не использовать `https://yandex.net` или `https://deepseek.com` как API base URL.
 
@@ -15,7 +15,7 @@ Yandex использует официальный OpenAI-совместимый
 
 - `AI_PRIMARY_PROVIDER=yandex` — основной провайдер; допустимы `yandex` и `deepseek`.
 - `YANDEX_API_KEY`, `YANDEX_FOLDER_ID`, `YANDEX_MODEL_URI`.
-- `DEEPSEEK_API_KEY`, `DEEPSEEK_MODEL=deepseek-chat`.
+- `DEEPSEEK_API_KEY`, `DEEPSEEK_MODEL=deepseek-flash`.
 - `AI_PROVIDER_TIMEOUT_MS=20000` — таймаут одного upstream-запроса.
 - `AI_API_KEY`, `AI_MODEL`, `YANDEX_AI_API_KEY`, `YANDEX_AI_MODEL` поддерживаются как legacy aliases на время миграции.
 
