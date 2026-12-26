@@ -2263,7 +2263,7 @@ app.post('/api/public/ai/assistant', async (request, reply) => {
     const publicContext = [
       'Реквизиты СПК: Садоводческий потребительский кооператив «Хорошово-1», ИНН 7720352009, ОГРН 1167746829579, адрес 115408, г. Москва, ул. Борисовские Пруды, д. 46, к. 2, кв. 295, контакт +7 (915) 414-61-61.',
       'Объявления (публичные): ' + JSON.stringify(announcements),
-      'Ближайшие опубликованные собрания: ' + JSON.stringify(meetings.map(item => ({ title: sanitizePublicText(item.title), startsAt: item.startsAt.toISOString(), endsAt: item.endsAt.toISOString(), form: item.form }))),
+      'Ближайшие опубликованные собрания: ' + JSON.stringify(meetings.map(item => ({ title: sanitizePublicText(item.title), startsAt: item.startsAt.toISOString(), endsAt: item.endsAt?.toISOString() ?? null, form: item.form }))),
       'Нормативный контекст: Федеральный закон № 217-ФЗ и действующий Устав СПК. Не называй номера статей и сроки, если они не подтверждены конкретным текстом закона или Устава.',
       'Объявления и собрания актуальны на дату ответа; если список пуст, сообщи, что сведения пока не опубликованы.',
     ].join('\n');
