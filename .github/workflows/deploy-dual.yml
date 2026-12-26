@@ -563,11 +563,13 @@ jobs:
   verify-vps-public:
     name: Verify deployed VPS public site and data
     needs: [deploy-vps]
+    environment: vps
     if: ${{ needs.deploy-vps.result == 'success' && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') }}
     runs-on: ubuntu-latest
     timeout-minutes: 8
     env:
       VPS_PUBLIC_ORIGIN: ${{ vars.VPS_PUBLIC_ORIGIN || 'https://153-51-190-90.sslip.io' }}
+      MCP_AUTH_TOKEN: ${{ secrets.MCP_AUTH_TOKEN }}
     steps:
       - name: Check public HTTPS routes, landing data and existing images
         shell: bash
@@ -600,7 +602,37 @@ jobs:
             throw new Error('Public landing content is missing');
           }
           console.log('PUBLIC_API_OK database=connected realtime=connected plots=283/267/16');
+          const chat = await fetch(origin + '/api/assistant/chat', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ provider: 'auto', message: 'Ответь одним коротким словом: готово.' }),
+            signal: AbortSignal.timeout(45000)
+          });
+          if (!chat.ok) throw new Error('AI chat returned HTTP ' + chat.status);
+          const chatData = await chat.json();
+          if (!chatData.answer || !chatData.provider || chatData.provider === 'unavailable') {
+            throw new Error('AI chat did not return a live provider answer');
+          }
+          console.log('AI_CHAT_OK provider=' + chatData.provider);
           NODE
+
+          # MCP must reject anonymous calls; when its token is configured, verify a real initialize handshake.
+          if [ -n "${MCP_AUTH_TOKEN:-}" ]; then
+            [[ "$MCP_AUTH_TOKEN" =~ ^[a-fA-F0-9]{64}$ ]] || { echo "MCP_AUTH_TOKEN must be 64 hexadecimal characters"; exit 1; }
+            mcp_code="$(curl --silent --show-error --output "$RUNNER_TEMP/mcp-response.json" --write-out '%{http_code}' \
+              --max-time 20 "$origin/api/mcp" -X POST \
+              -H "Authorization: Bearer $MCP_AUTH_TOKEN" \
+              -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' \
+              --data '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"spk-deploy-smoke","version":"1.0.0"}}}')"
+            test "$mcp_code" = "200" || { echo "Authenticated /api/mcp initialize returned HTTP $mcp_code"; exit 1; }
+            grep -q '"protocolVersion"' "$RUNNER_TEMP/mcp-response.json" || { echo "MCP initialize response is missing protocolVersion"; exit 1; }
+            echo "MCP_INITIALIZE_OK HTTP 200"
+            rm -f "$RUNNER_TEMP/mcp-response.json"
+          else
+            mcp_code="$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' --max-time 15 "$origin/api/mcp" -X POST -H 'Content-Type: application/json' --data '{}')"
+            test "$mcp_code" = "401" || { echo "Unauthenticated /api/mcp expected HTTP 401, got $mcp_code"; exit 1; }
+            echo "MCP_AUTH_GUARD_OK HTTP 401 (no MCP_AUTH_TOKEN configured in GitHub Secrets)"
+          fi
 
           websocket_code="$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' --max-time 10 --http1.1 \
             "$origin/api/realtime" \
