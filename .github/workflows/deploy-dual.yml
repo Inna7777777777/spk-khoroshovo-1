@@ -165,25 +165,25 @@ jobs:
       - name: Transfer AI and MCP runtime configuration to VPS
         if: steps.check.outputs.ready == 'true'
         env:
-          VPS_HOST: \${{ secrets.VPS_HOST }}
-          VPS_USER: \${{ secrets.VPS_USER }}
-          VPS_PORT: \${{ vars.VPS_PORT }}
-          AI_PRIMARY_PROVIDER: \${{ secrets.AI_PRIMARY_PROVIDER }}
-          YANDEX_API_KEY: \${{ secrets.YANDEX_API_KEY }}
-          YANDEX_FOLDER_ID: \${{ secrets.YANDEX_FOLDER_ID }}
-          YANDEX_MODEL_URI: \${{ secrets.YANDEX_MODEL_URI }}
-          DEEPSEEK_API_KEY: \${{ secrets.DEEPSEEK_API_KEY }}
-          DEEPSEEK_BASE_URL: \${{ secrets.DEEPSEEK_BASE_URL }}
-          DEEPSEEK_MODEL: \${{ secrets.DEEPSEEK_MODEL }}
-          MCP_AUTH_TOKEN: \${{ secrets.MCP_AUTH_TOKEN }}
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+          VPS_PORT: ${{ vars.VPS_PORT }}
+          AI_PRIMARY_PROVIDER: ${{ secrets.AI_PRIMARY_PROVIDER }}
+          YANDEX_API_KEY: ${{ secrets.YANDEX_API_KEY }}
+          YANDEX_FOLDER_ID: ${{ secrets.YANDEX_FOLDER_ID }}
+          YANDEX_MODEL_URI: ${{ secrets.YANDEX_MODEL_URI }}
+          DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
+          DEEPSEEK_BASE_URL: ${{ secrets.DEEPSEEK_BASE_URL }}
+          DEEPSEEK_MODEL: ${{ secrets.DEEPSEEK_MODEL }}
+          MCP_AUTH_TOKEN: ${{ secrets.MCP_AUTH_TOKEN }}
         shell: bash
         run: |
           set -euo pipefail
-          if [[ "\${MCP_AUTH_TOKEN:-}" == *$'\n'* || "\${MCP_AUTH_TOKEN:-}" == *$'\r'* ]]; then
+          if [[ "${MCP_AUTH_TOKEN:-}" == *$'\n'* || "${MCP_AUTH_TOKEN:-}" == *$'\r'* ]]; then
             echo "MCP_AUTH_TOKEN must not contain line breaks"
             exit 1
           fi
-          if [[ -n "\${AI_PRIMARY_PROVIDER:-}" && ! "\${AI_PRIMARY_PROVIDER}" =~ ^(yandex|deepseek)$ ]]; then
+          if [[ -n "${AI_PRIMARY_PROVIDER:-}" && ! "${AI_PRIMARY_PROVIDER}" =~ ^(yandex|deepseek)$ ]]; then
             echo "AI_PRIMARY_PROVIDER must be yandex or deepseek"
             exit 1
           fi
@@ -196,7 +196,7 @@ jobs:
           os.chmod(sys.argv[1], 0o600)
           PY
           scp -q -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$HOME/.ssh/known_hosts" \
-            -P "\${VPS_PORT:-22}" "$payload" "$VPS_USER@$VPS_HOST:/tmp/spk-ai-secrets-$GITHUB_RUN_ID.json"
+            -P "${VPS_PORT:-22}" "$payload" "$VPS_USER@$VPS_HOST:/tmp/spk-ai-secrets-$GITHUB_RUN_ID.json"
           rm -f "$payload"
 
       - name: Fast-forward main and update only api + web
@@ -626,7 +626,7 @@ jobs:
           NODE
 
           # MCP must reject anonymous calls; when its token is configured, verify a real initialize handshake.
-          if [ -n "\${MCP_AUTH_TOKEN:-}" ]; then
+          if [ -n "${MCP_AUTH_TOKEN:-}" ]; then
             mcp_code="$(curl --silent --show-error --output "$RUNNER_TEMP/mcp-response.json" --write-out '%{http_code}' \
               --max-time 20 "$origin/api/mcp" -X POST \
               -H "Authorization: Bearer $MCP_AUTH_TOKEN" \
