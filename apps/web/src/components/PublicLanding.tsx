@@ -6,7 +6,7 @@ import PublicCalendarRadio from './PublicCalendarRadio';
 import SiteContacts from './SiteContacts';
 import MoscowClock from './MoscowClock';
 import PublicCommunity from './PublicCommunity';
-import LiveKitCallPanel from './LiveKitCallPanel';
+import LiveKitCallPanel from './LiveKitCallPanel';\nimport PublicAssistantWidget from './PublicAssistantWidget';
 import {
   ArrowRightOutlined, CalendarOutlined, EnvironmentOutlined,
   EyeOutlined, FileSearchOutlined, SafetyCertificateOutlined, ThunderboltOutlined, WifiOutlined,
@@ -404,6 +404,11 @@ export default function PublicLanding({ onLogin, apiEnabled = true }: { onLogin:
         <div className="public-hero-image-shade" />
         <div className="public-art-caption">Хорошово · НАШЕ МЕСТО</div>
       </div>
+    </section>
+
+    <section className="public-section public-reveal" id="ai-assistant">
+      <div className="public-section-heading"><div><Text className="public-eyebrow">СПРАВОЧНЫЙ ПОМОЩНИК</Text><Title level={2}>ИИ-помощник СПК</Title></div><Text type="secondary">Публичные сведения, объявления и собрания</Text></div>
+      <PublicAssistantWidget />
     </section>
 
     <section className="public-facts public-reveal" aria-label="О кооперативе в цифрах">
