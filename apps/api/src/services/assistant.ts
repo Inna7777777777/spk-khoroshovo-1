@@ -194,7 +194,7 @@ export async function answerAssistant(input: {
     if (selected === 'yandex') return { provider: 'yandex', answer: await yandex(messages) };
     if (selected === 'deepseek' || selected === 'mistral' || selected === 'groq') return { provider: resolveSecondaryAiConfig().provider, answer: await secondaryAi(messages) };
     if (selected === 'gigachat') return { provider: 'gigachat', answer: await giga(messages) };
-    if (selected === 'ollama' && (process.env.DEEPSEEK_BASE_URL || '').trim()) return { provider: 'ollama', answer: await secondaryAi(messages) };
+    if (selected === 'ollama' && resolveSecondaryAiConfig().provider === 'ollama') return { provider: 'ollama', answer: await secondaryAi(messages) };
     try { return { provider: 'ollama', answer: await ollama(messages) }; }
     catch { return { provider: 'unavailable', answer: ASSISTANT_UNAVAILABLE_ANSWER }; }
   }
