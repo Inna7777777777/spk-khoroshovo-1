@@ -248,3 +248,44 @@ body::before {
 @media(prefers-reduced-motion:reduce) {
   #root .public-landing::before,#root .public-hero-title,#root .public-hero h1.ant-typography { animation:none!important; }
 }
+
+
+/* Final contrast pass: defeat legacy selectors that previously forced white text onto light cards. */
+html #root .public-landing a:not(.ant-btn):not(.public-cta-primary):not(.public-skip-link),
+html #root .portal-shell a:not(.ant-btn) {
+  color:var(--spk-teal-700)!important; -webkit-text-fill-color:currentColor!important;
+  background:none!important; background-image:none!important; animation:none!important;
+  text-decoration:underline!important; text-decoration-color:var(--spk-teal-200)!important;
+}
+html #root .public-landing .ant-card :where(p,span,small,strong,li,label,.ant-typography,.ant-statistic-content),
+html #root .portal-shell .ant-card :where(p,span,small,strong,li,label,.ant-typography,.ant-statistic-content),
+html #root .portal-shell .ant-table :where(p,span,small,strong,li,label,.ant-typography) {
+  color:var(--spk-ink-secondary)!important; -webkit-text-fill-color:currentColor!important;
+}
+html #root .public-landing .ant-card :where(h1,h2,h3,h4,.ant-card-head-title),
+html #root .portal-shell .ant-card :where(h1,h2,h3,h4,.ant-card-head-title) {
+  color:var(--spk-teal-800)!important; -webkit-text-fill-color:currentColor!important;
+}
+html #root .public-landing .ant-card .ant-btn-primary,
+html #root .portal-shell .ant-card .ant-btn-primary { color:#fff!important; -webkit-text-fill-color:#fff!important; }
+html #root .public-landing .budget-total-panel :where(p,span,strong,.ant-typography,.public-eyebrow),
+html #root .public-landing .public-dark-teal-panel :where(p,span,strong,.ant-typography) {
+  color:#fff!important; -webkit-text-fill-color:#fff!important;
+}
+html #root .public-landing .budget-total-panel .public-large-icon { color:#fff!important; }
+html #root .portal-shell .ant-table-thead>tr>th { color:var(--spk-teal-800)!important; }
+html #root .portal-shell .ant-table-tbody>tr>td { color:var(--spk-ink)!important; }
+html #root .portal-shell .ant-tag-gold,
+html #root .portal-shell .ant-tag-orange { color:var(--spk-ink)!important; -webkit-text-fill-color:var(--spk-ink)!important; }
+html #root .portal-mobile-nav,
+html #root .portal-mobile-drawer .ant-drawer-content,
+html #root .portal-mobile-drawer .ant-menu { color:var(--spk-ink)!important; background:#fff!important; }
+html #root .portal-mobile-nav button { color:var(--spk-teal-800)!important; background:transparent; border:0; }
+html #root .portal-mobile-nav button.is-active { color:var(--spk-gold-deep)!important; }
+html #root .public-mobile-nav a { color:var(--spk-teal-800)!important; -webkit-text-fill-color:currentColor!important; }
+html #root .portal-shell .ant-layout-sider-trigger { color:var(--spk-teal-800)!important; background:var(--spk-teal-50)!important; }
+html #root .portal-shell .ant-menu-item-selected { color:var(--spk-teal-800)!important; }
+html #root .portal-shell .ant-btn-primary,
+html #root .public-landing .ant-btn-primary { color:#fff!important; -webkit-text-fill-color:#fff!important; }
+html #root .portal-shell .ant-btn-default,
+html #root .public-landing .ant-btn-default { color:var(--spk-teal-800)!important; -webkit-text-fill-color:currentColor!important; }
