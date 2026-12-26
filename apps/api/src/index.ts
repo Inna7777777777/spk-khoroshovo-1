@@ -557,7 +557,7 @@ async function getActiveSpkPdnConfiguration() {
   ]);
   const unique = (values: string[]) => [...new Set(values.map(value => value.trim()).filter(Boolean))].join('; ');
   const completePurposes = purposeRows.filter(item =>
-    item.title.trim() && item.purpose.trim() && item.dataCategories.length > 0 &&
+    item.approvedAt !== null && item.title.trim() && item.purpose.trim() && item.dataCategories.length > 0 &&
     item.operations.length > 0 && item.processingMethods.length > 0 && item.legalBasis.trim() &&
     item.recipients.trim() && item.retention.trim() && item.consentTerm.trim() &&
     item.withdrawalMethod.trim() && item.consentText.trim()
@@ -2072,7 +2072,7 @@ app.get('/api/privacy/consents', async (request, reply) => {
   await ensureDefaultSpkConsentConfiguration();
   const [profile, purposes, records] = await Promise.all([
     prisma.consentOperatorProfile.findFirst({ where: { operatorKind: kind, status: 'ACTIVE' } }),
-    prisma.consentPurpose.findMany({ where: { operatorKind: kind, status: 'ACTIVE' }, orderBy: [{ title: 'asc' }, { version: 'desc' }] }),
+    prisma.consentPurpose.findMany({ where: { operatorKind: kind, status: 'ACTIVE', approvedAt: { not: null } }, orderBy: [{ title: 'asc' }, { version: 'desc' }] }),
     prisma.consentRecord.findMany({ where: { userId: current.userId, operatorKind: kind }, include: { withdrawal: true }, orderBy: { acceptedAt: 'desc' }, take: 100 }),
   ]);
   return { operatorKind: kind, configured: Boolean(profile && purposes.length > 0), operator: profile, purposes, records };
@@ -2164,7 +2164,7 @@ app.post('/api/privacy/consents', async (request, reply) => {
   const current = actor(request);
   const input = body<{ operatorKind?: string; purposeId?: string; confirmed?: boolean }>(request);
   if (!validConsentOperatorKind(input.operatorKind) || typeof input.purposeId !== 'string' || input.confirmed !== true) return reply.code(422).send({ error: 'CONSENT_CONFIRMATION_REQUIRED' });
-  const purpose = await prisma.consentPurpose.findFirst({ where: { id: input.purposeId, operatorKind: input.operatorKind, status: 'ACTIVE', simpleElectronicAllowed: true, operator: { is: { status: 'ACTIVE' } } }, include: { operator: true } });
+  const purpose = await prisma.consentPurpose.findFirst({ where: { id: input.purposeId, operatorKind: input.operatorKind, status: 'ACTIVE', approvedAt: { not: null }, simpleElectronicAllowed: true, operator: { is: { status: 'ACTIVE' } } }, include: { operator: true } });
   if (!purpose) return reply.code(409).send({ error: 'CONSENT_PURPOSE_NOT_AVAILABLE' });
   const subject = await prisma.user.findUnique({ where: { id: current.userId }, select: { id: true, fullName: true } });
   if (!subject) return reply.code(401).send({ error: 'UNAUTHENTICATED' });
