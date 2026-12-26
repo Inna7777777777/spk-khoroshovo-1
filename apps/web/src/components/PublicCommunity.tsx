@@ -51,12 +51,18 @@ export default function PublicCommunity({onLogin}:Props){
   setLoading(true);setNeedsAuth(false);
   try{
    if(local){const [c,f,m]=await Promise.all([dataAdapter.readSnapshot<Entry[]>(CHAT_KEY),dataAdapter.readSnapshot<Entry[]>(FORUM_KEY),dataAdapter.readSnapshot<LocalForumState>(FORUM_LOCAL_KEY)]);setChat(c??[]);setTopics(f??[]);setForumState(m??emptyForumState);}
-   else{const [chatResult,forumResult,m]=await Promise.all([dataAdapter.request<Entry[]>('chat/general/messages?take=50').then(value=>({value})).catch(error=>({error})),dataAdapter.listForumTopics<Entry>().then(value=>({value})).catch(error=>({error})),dataAdapter.readSnapshot<LocalForumState>(FORUM_LOCAL_KEY)]);if('error' in forumResult)throw forumResult.error;const rows=Array.isArray(forumResult.value)?forumResult.value:[];if('error' in chatResult){setChat([]);if(chatResult.error instanceof Error&&['SESSION_EXPIRED','UNAUTHENTICATED','ACCESS_DENIED'].includes(chatResult.error.message))setNeedsAuth(true);}else setChat(Array.isArray(chatResult.value)?chatResult.value:[]);setTopics(rows);setForumState({...emptyForumState,categories:m?.categories??{}});setSelectedTopic(current=>current?rows.find(x=>x.id===current.id)??current:rows[0]??null);}
+   else{
+    // Public pages never probe protected chat, forum, or session endpoints.
+    setNeedsAuth(true);setChat([]);setTopics([]);
+    const m=await dataAdapter.readSnapshot<LocalForumState>(FORUM_LOCAL_KEY);
+    setForumState({...emptyForumState,categories:m?.categories??{}});
+    setSelectedTopic(null);
+   }
   }catch(error){if(error instanceof Error&&['SESSION_EXPIRED','UNAUTHENTICATED','ACCESS_DENIED'].includes(error.message))setNeedsAuth(true);else setGuestNotice('Раздел сообщества временно недоступен. Попробуйте позже или войдите в личный кабинет.');}
   finally{setLoading(false);}
  },[local]);
  useEffect(()=>{void load();},[load]);
- useEffect(()=>{if(local){setCanModerate(false);return;}let active=true;void dataAdapter.request<{assignedRoles?:string[]}>('auth/session').then(session=>{if(active)setCanModerate((session.assignedRoles??[]).some(role=>['ADMIN','CHAIRMAN','BOARD'].includes(role)));}).catch(()=>{if(active)setCanModerate(false);});return()=>{active=false;};},[local]);
+ useEffect(()=>{setCanModerate(false);},[local]);
 
  useEffect(()=>()=>{void callRoomRef.current?.disconnect();},[]);
 
