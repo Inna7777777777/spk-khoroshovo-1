@@ -10,7 +10,7 @@ import LiveKitCallPanel from './LiveKitCallPanel';
 import PublicAssistantWidget from './PublicAssistantWidget';
 import {
   ArrowRightOutlined, CalendarOutlined, CopyOutlined, EnvironmentOutlined, MenuOutlined,
-  EyeOutlined, FileSearchOutlined, SafetyCertificateOutlined, ThunderboltOutlined, WifiOutlined,
+  EyeOutlined, SafetyCertificateOutlined, ThunderboltOutlined, WifiOutlined,
 } from '@ant-design/icons';
 
 const { Title, Text, Paragraph } = Typography;
