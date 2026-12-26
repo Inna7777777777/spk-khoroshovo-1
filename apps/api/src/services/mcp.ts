@@ -77,7 +77,7 @@ async function meetingsStatus(prisma: PrismaClient) {
   return Promise.all(meetings.map(async (meeting) => {
     const [eligibleVoters, ballotsCast] = await Promise.all([
       prisma.meetingEligibilitySnapshot.count({ where: { meetingId: meeting.id, canVote: true } }),
-      prisma.ballot.count({ where: { agendaItem: { meetingId: meeting.id } } }),
+      prisma.ballot.count({ where: { agendaItem: { is: { meetingId: meeting.id } } } }),
     ]);
     return {
       title: sanitizePublicText(meeting.title),
