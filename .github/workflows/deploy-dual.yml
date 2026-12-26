@@ -253,13 +253,13 @@ jobs:
               stripped = line.strip()
               key = stripped.split("=", 1)[0].strip() if "=" in stripped and not stripped.startswith("#") else ""
               if key in updates:
-                  output.append(f"{key}={json.dumps(updates[key], ensure_ascii=False)}\\n")
+                  output.append(f"{key}={json.dumps(updates[key], ensure_ascii=False)}\n")
                   seen.add(key)
               else:
                   output.append(line)
           for key, value in updates.items():
               if key not in seen:
-                  output.append(f"{key}={json.dumps(value, ensure_ascii=False)}\\n")
+                  output.append(f"{key}={json.dumps(value, ensure_ascii=False)}\n")
           fd, temp_path = tempfile.mkstemp(prefix=".env.ai.", dir=os.path.dirname(env_path))
           try:
               with os.fdopen(fd, "w", encoding="utf-8") as f:
