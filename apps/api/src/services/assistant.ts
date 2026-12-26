@@ -164,7 +164,12 @@ export async function answerAssistant(input: {
 
   const primary: 'yandex' | 'deepseek' = process.env.AI_PRIMARY_PROVIDER === 'deepseek' ? 'deepseek' : 'yandex';
   const secondary: 'yandex' | 'deepseek' = primary === 'yandex' ? 'deepseek' : 'yandex';
-  const sequence = [primary, secondary, ...(process.env.OLLAMA_ENABLED === 'true' ? ['ollama'] : []), ...(isConfigured('gigachat') ? ['gigachat'] : [])] as const;
+  const sequence: Array<'yandex' | 'deepseek' | 'ollama' | 'gigachat'> = [
+    primary,
+    secondary,
+    ...(process.env.OLLAMA_ENABLED === 'true' ? ['ollama' as const] : []),
+    ...(isConfigured('gigachat') ? ['gigachat' as const] : []),
+  ];
   for (const provider of sequence) {
     if (provider !== 'ollama' && provider !== 'gigachat' && !isConfigured(provider)) continue;
     if (provider === 'ollama' && !isConfigured('ollama')) continue;
