@@ -85,7 +85,7 @@ import { useEffect, useState } from 'react';
   }, []);
 
   useEffect(() => {
-   const origin = config?.origin || window.location.origin;
+   const basePath = import.meta.env.BASE_URL === '/' ? '' : import.meta.env.BASE_URL.replace(/\\/$/, '');\n   const origin = config?.origin || window.location.origin + basePath;
    const indexable = (config ? config.indexable === true : !isTemporaryHost(window.location.hostname)) && !privateView && Boolean(page);
    if (page) { document.title = page.title; upsertMeta('description', page.description); }
    upsertMeta('robots', indexable ? 'index, follow, max-image-preview:large' : 'noindex, nofollow');
