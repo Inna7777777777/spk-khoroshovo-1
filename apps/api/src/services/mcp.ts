@@ -1,7 +1,7 @@
 import { timingSafeEqual } from 'node:crypto';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { PrismaClient } from '@spk/db';
-import { McpServer, WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/server';
+import { createMcpHandler, McpServer } from '@modelcontextprotocol/server';
 import { getSpkWeatherSafe } from './weather.js';
 import { answerAssistant } from './assistant.js';
 import { sanitizePublicLandingContent, sanitizePublicText } from './public-landing.js';
@@ -146,6 +146,8 @@ function createMcpServer(prisma: PrismaClient) {
  * Bearer authentication is checked before creating an MCP server or touching data.
  */
 export function registerMcpRoute(app: FastifyInstance, dependencies: McpDependencies) {
+  const handler = createMcpHandler(() => createMcpServer(dependencies.prisma), { legacy: 'stateless', responseMode: 'json' });
+  app.addHook('onClose', async () => { await handler.close(); });
   app.route({
     method: ['GET', 'POST', 'DELETE'],
     url: '/api/mcp',
@@ -178,34 +180,15 @@ export function registerMcpRoute(app: FastifyInstance, dependencies: McpDependen
         ...(body === undefined ? {} : { body }),
       });
 
-      const server = createMcpServer(dependencies.prisma);
-      const transport = new WebStandardStreamableHTTPServerTransport({
-        sessionIdGenerator: undefined,
-        enableJsonResponse: true,
-      });
-
       try {
-        await server.connect(transport);
-        const response = await transport.handleRequest(webRequest);
+        const response = await handler.fetch(webRequest);
         reply.code(response.status);
         response.headers.forEach((value, name) => reply.header(name, value));
         reply.header('Cache-Control', 'no-store');
-
-        if (!response.body) {
-          await transport.close();
-          await server.close();
-          return reply.send();
-        }
-
-        // The server uses JSON response mode, so consume the finite JSON body before
-        // closing the stateless transport. This avoids leaving Fastify waiting for a
-        // stream that is itself waiting for transport shutdown.
         const responseBody = await response.text();
-        await Promise.allSettled([transport.close(), server.close()]);
         return reply.send(responseBody);
       } catch (error) {
         request.log.error({ err: error, requestId: request.id }, 'MCP request failed');
-        await Promise.allSettled([transport.close(), server.close()]);
         if (reply.sent) return;
         return reply.code(500).send({ error: 'MCP_INTERNAL_ERROR' });
       }
