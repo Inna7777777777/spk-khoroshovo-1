@@ -31,5 +31,7 @@ for (const point of points) {
   assert.ok(Number.isFinite(point.yPercent) && point.yPercent >= 0 && point.yPercent <= 100, 'valid yPercent');
 }
 const styles = (await readFile(join(root, 'src/styles.css'))).toString('utf8');
-assert.match(styles, /territory-plan-markers \.territory-plan-marker[\s\S]{0,500}pointer-events:auto/i, 'marker layer must expose clickable marker children');
+assert.match(styles, /\\.territory-plan-markers(?:,\\.territory-plan-markers-modal)?\\s*\\{[^}]*pointer-events:none/i, 'marker overlay must not block image controls');
+assert.match(styles, /\\.territory-plan-marker\\s*\\{[^}]*pointer-events:auto/i, 'access markers must accept pointer input');
+assert.match(styles, /\\.territory-plan-marker\\s*\\{[^}]*z-index:\\s*30/i, 'access markers must render above the image');
 console.log('MAP_FAVICON_ASSETS_OK: icons, manifest paths and access point markers verified');
