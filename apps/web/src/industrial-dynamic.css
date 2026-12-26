@@ -472,3 +472,90 @@ html[data-contrast="high"] #root :where(a,.ant-typography a) { color:#00545A!imp
 html[data-contrast="high"] #root :where(.ant-input,.ant-select-selector,.ant-picker,.ant-input-number,.ant-btn-default) { color:#0A0A0A!important;background:#FFFFFF!important;border:2px solid #111!important; }
 html[data-contrast="high"] #root :where(.ant-btn-primary) { color:#FFFFFF!important;background:#0A3834!important;border:2px solid #0A3834!important; }
 html[data-contrast="high"] #root :focus-visible { outline:3px solid #000!important;box-shadow:0 0 0 2px #fff!important; }
+
+
+/* Public «Соседство» / community chat and forum: explicit readable surfaces. */
+#root .public-community-section {
+  color:var(--text-primary)!important;
+  background:var(--gradient-bg-emerald-turquoise)!important;
+  border:1px solid var(--surface-card-border)!important;
+  border-radius:20px;
+  padding:clamp(14px,2vw,28px);
+}
+#root .public-community-section :where(.community-shell,.community-chat-layout,.community-forum-layout,
+  .community-private-layout,.community-topic-list,.community-private-sidebar,.community-private-thread,
+  .community-chat-feed,.community-guest-chat,.community-call-panel,.community-topic-preview) {
+  color:var(--text-primary)!important;
+  background:var(--surface-card-bg)!important;
+  border:1px solid var(--surface-card-border)!important;
+  border-radius:14px;
+  box-shadow:var(--spk-shadow);
+}
+#root .public-community-section :where(.community-message-bubble,.community-message,.community-reply,
+  .community-private-attachment,.community-private-reply-preview,.community-local-note,
+  .community-local-note-inline,.community-pinned-banner,.community-topic-preview-footer) {
+  color:var(--text-primary)!important;
+  background:rgba(6,36,34,.88)!important;
+  border-color:rgba(226,173,72,.3)!important;
+}
+#root .public-community-section :where(.community-message.is-other,.community-private-contact,
+  .community-private-conversation-list,.community-private-conversation-top,.community-private-members,
+  .community-topic-preview-head,.community-topic-topline,.community-topic-author,.community-topic-replies,
+  .community-private-message-meta,.community-message-meta,.community-toolbar,.community-forum-filters) {
+  color:var(--text-primary)!important;
+}
+#root .public-community-section :where(.community-composer,.community-private-composer,.community-replying-to,
+  .community-private-replying,.community-private-file-row,.community-new-topic,.community-auth-panel) {
+  color:var(--text-primary)!important;
+  background:rgba(6,36,34,.92)!important;
+  border:1px solid var(--surface-card-border)!important;
+}
+#root .public-community-section :where(h1,h2,h3,h4,.ant-typography,.ant-tabs-tab-btn,
+  .ant-empty-description,.ant-select-selection-item,.ant-select-selection-placeholder,
+  .ant-checkbox-wrapper,.ant-radio-wrapper,.ant-tag,.ant-alert-message,.ant-alert-description) {
+  color:var(--text-primary)!important;
+}
+#root .public-community-section :where(h1,h2,h3,h4,.public-section-heading h2) {
+  color:var(--ochre-bright)!important;
+}
+#root .public-community-section :where(.ant-input,.ant-input-affix-wrapper,.ant-select-selector,
+  textarea,.ant-input-textarea,.ant-picker) {
+  color:var(--text-primary)!important;
+  background:rgba(6,36,34,.94)!important;
+  border-color:var(--surface-card-border)!important;
+}
+#root .public-community-section :where(.ant-input)::placeholder,
+#root .public-community-section :where(textarea)::placeholder { color:var(--text-secondary)!important;opacity:1; }
+#root .public-community-section a:not(.ant-btn):not(.ant-tabs-tab):not(.ant-dropdown-trigger) {
+  color:var(--ochre-light)!important;
+  background:var(--gradient-ochre-shimmer);
+  background-size:220% auto;
+  -webkit-background-clip:text;
+  background-clip:text;
+  -webkit-text-fill-color:transparent;
+  text-decoration:underline;
+  text-decoration-color:rgba(245,206,122,.55);
+  text-underline-offset:3px;
+  font-weight:700;
+}
+#root .public-community-section a:not(.ant-btn):not(.ant-tabs-tab):not(.ant-dropdown-trigger):hover,
+#root .public-community-section a:not(.ant-btn):not(.ant-tabs-tab):not(.ant-dropdown-trigger):focus-visible {
+  background-position:100% 50%;
+  filter:brightness(1.12);
+  text-decoration-color:var(--ochre-light);
+}
+#root .public-community-section .ant-btn-primary,
+#root .public-community-section .community-composer .ant-btn {
+  color:var(--text-on-ochre)!important;
+  background:var(--gradient-ochre-shimmer)!important;
+  border-color:rgba(255,243,214,.45)!important;
+  font-weight:800;
+}
+@media (prefers-reduced-motion:no-preference) {
+  #root .public-community-section a:not(.ant-btn):not(.ant-tabs-tab) {
+    animation:spk-ochre-shimmer 5s ease-in-out infinite;
+  }
+}
+@media (prefers-reduced-motion:reduce) {
+  #root .public-community-section a { animation:none!important; }
+}
