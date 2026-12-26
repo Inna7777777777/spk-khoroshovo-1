@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Alert, Button, Card, message, Modal, Progress, Segmented, Skeleton, Space, Tag, Typography } from 'antd';
+import { Alert, Button, Card, Drawer, message, Modal, Progress, Segmented, Skeleton, Space, Tag, Typography } from 'antd';
 import { BUDGET_PERIODS, calculateBudgetPeriod, dataAdapter, isValidAccessPointCoordinates, type AccessPoint, type BudgetPeriod, type BudgetPeriodId } from '../lib/dataAdapter';
 import { buildPublicCalendarItems } from '../lib/publicCalendarEvents';
 import PublicCalendarRadio from './PublicCalendarRadio';
@@ -9,7 +9,7 @@ import PublicCommunity from './PublicCommunity';
 import LiveKitCallPanel from './LiveKitCallPanel';
 import PublicAssistantWidget from './PublicAssistantWidget';
 import {
-  ArrowRightOutlined, CalendarOutlined, CopyOutlined, EnvironmentOutlined,
+  ArrowRightOutlined, CalendarOutlined, CopyOutlined, EnvironmentOutlined, MenuOutlined,
   EyeOutlined, FileSearchOutlined, SafetyCertificateOutlined, ThunderboltOutlined, WifiOutlined,
 } from '@ant-design/icons';
 
@@ -184,6 +184,7 @@ async function loadPublicData(force = true): Promise<LoadedPublicData> { return 
 export default function PublicLanding({ onLogin, apiEnabled = true }: { onLogin: (target?: 'chat'|'forum'|'calls'|'calendar'|'meetings'|'billing'|'contacts') => void; apiEnabled?: boolean; initialData?: LoadedPublicData }) {
   const [contrast, setContrast] = useState(false);
   const [isScrolled, setIsScrolled] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [largeText, setLargeText] = useState(false);
   const [content, setContent] = useState<PublicContent | null>(null);
   const [loading, setLoading] = useState(true);
@@ -392,6 +393,7 @@ export default function PublicLanding({ onLogin, apiEnabled = true }: { onLogin:
         <picture><source type="image/webp" srcSet={`${imageBase}logo-khoroshovo-1-256.webp`} /><img className="public-brand-logo" src={`${imageBase}logo-khoroshovo-1.png`} data-fallback-src={`${imageBase}logo-khoroshovo-1.png`} alt="" width="48" height="48" loading="eager" decoding="async" onError={handlePictureImageError} /></picture>
         <span><strong>{content.organization}</strong><small>Официальный портал кооператива</small></span>
       </a>
+      <Button className="public-mobile-menu-trigger" icon={<MenuOutlined />} aria-label="Открыть меню" onClick={() => setMobileMenuOpen(true)} />
       <nav className="public-desktop-nav" aria-label="Основная навигация">
         {navItems.map(([href, label]) => <a href={href} key={href}>{label}</a>)}
       </nav>
@@ -401,6 +403,18 @@ export default function PublicLanding({ onLogin, apiEnabled = true }: { onLogin:
         <Button href="#calls">Звонки <ArrowRightOutlined /></Button><Button type="primary" onClick={()=>onLogin()}>Личный кабинет <ArrowRightOutlined /></Button>
       </Space>
     </header>
+    <Drawer title="Навигация СПК" placement="right" open={mobileMenuOpen} onClose={() => setMobileMenuOpen(false)} width={300}>
+      <nav aria-label="Мобильная навигация" className="public-drawer-nav">
+        {navItems.map(([href, label]) => <a href={href} key={href} onClick={() => setMobileMenuOpen(false)}>{label}</a>)}
+        <Button type="primary" block onClick={() => { setMobileMenuOpen(false); onLogin(); }}>Личный кабинет</Button>
+      </nav>
+    </Drawer>
+    <div className="public-coop-status" role="status" aria-live="polite">
+      <span><strong>Погода:</strong> {weather?.current ? `${Math.round(weather.current.temperatureC)}°C` : 'нет данных'}</span>
+      <span><strong>Ближайшее собрание:</strong> {meetings[0]?.title ?? 'не назначено'}</span>
+      <Button size="small" onClick={() => document.getElementById('ai-assistant')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>Вызвать ИИ</Button>
+    </div>
+    {isScrolled && <Button className="public-back-to-top" onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}>Наверх ↑</Button>}
     {loadError && <div className="public-refresh-error" role="status"><Alert type="warning" showIcon message="Не удалось обновить данные. Показана последняя загруженная версия." description={loadError} /></div>}
 
     <section className="public-hero" id="top">
