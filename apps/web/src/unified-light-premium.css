@@ -114,3 +114,6 @@ body { margin:0; background:var(--grad-page)!important; color:var(--ink)!importa
 #root .community-chat-layout,#root .community-private-sidebar,#root .community-private-thread,#root .community-call-panel { color:var(--ink)!important; background:#fff!important; border-color:var(--border)!important; }
 @media(prefers-reduced-motion:reduce) { #root .public-brand strong,#root .portal-brand-title { animation:none!important; background-position:50% center!important; } }
 @media(max-width:900px) { #root .portal-shell .ant-layout-sider { background:linear-gradient(180deg,#E6F7F8,#D5F0F2)!important; } }
+
+#root .ant-table-cell { word-break:normal!important; overflow-wrap:break-word!important; }
+#root .ant-table-cell-fix-left,#root .ant-table-cell-fix-right { color:var(--ink)!important; background:#FFFFFF!important; z-index:3!important; box-shadow:0 0 10px rgba(10,61,66,.10)!important; }
