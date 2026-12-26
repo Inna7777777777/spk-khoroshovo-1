@@ -7,11 +7,13 @@ const landing = read('../src/components/PublicLanding.tsx');
 const community = read('../src/components/PublicCommunity.tsx');
 const calendar = read('../src/lib/publicCalendarEvents.ts');
 const main = read('../src/main.tsx');
+const dataAdapter = read('../src/lib/dataAdapter.ts');
 const css = read('../src/styles.css');
 
 assert.match(app, /SESSION_HINT_KEY/, 'cookie-session restoration must use a non-secret tab hint');
 assert.match(app, /!hasSessionHint\(\).*requestedSection!=='calls'/, 'anonymous public home must not probe auth/me');
 assert.match(app, /api<Session>\('auth\/me'\)/, 'cabinet session must still be restored through the HttpOnly cookie');
+assert.match(dataAdapter, /setTimeout\(\(\) => controller\.abort\(\), 5_000\)/, 'optional runtime config must not block app startup forever');
 assert.match(landing, /if \(!content && loading\)/, 'landing skeleton is pending-only');
 assert.match(landing, /if \(!content\) \{/, 'landing has a finite error state after failed fetch');
 assert.doesNotMatch(landing, /auth\/(?:me|session|captcha)|chat\/general\/messages|forum\/topics|calendar\/events/, 'public landing must not call protected endpoints');
