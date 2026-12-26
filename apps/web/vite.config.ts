@@ -19,7 +19,7 @@ export default defineConfig(({ mode }) => {
     throw new Error('PUBLIC_SITE_URL must use HTTPS outside local development');
   }
   const siteOrigin = parsedSite.origin;
-  const siteBase = parsedSite.pathname.replace(/\\/+$/, '');
+  const siteBase = parsedSite.pathname.replace(/\/+$/, '');
   const indexing = (process.env.SEO_INDEXING ?? env.SEO_INDEXING ?? 'false').toLowerCase() === 'true';
   const robotsMeta = indexing ? 'index, follow, max-image-preview:large' : 'noindex, nofollow';
 
