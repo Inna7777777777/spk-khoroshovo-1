@@ -316,3 +316,30 @@ html #root .portal-shell .gold-cta :where(span) {
 }
 html #root .public-hero-copy :where(p,.ant-typography) { color:var(--spk-ink-secondary)!important; }
 html #root .public-section-heading :where(.ant-typography-secondary) { color:var(--spk-muted)!important; }
+
+
+/* High-contrast ochre-gold links: dark readable glyphs, luminous gold gradient underline. */
+html #root :where(a:not(.ant-btn):not(.public-skip-link):not([aria-disabled="true"])) {
+  color:#76570D!important;
+  -webkit-text-fill-color:#76570D!important;
+  text-decoration:none!important;
+  text-decoration-color:transparent!important;
+  text-underline-offset:4px;
+  background-image:linear-gradient(90deg,#8A6A12 0%,#C9A227 48%,#8A6A12 100%)!important;
+  background-repeat:no-repeat!important;
+  background-position:0 100%!important;
+  background-size:100% 1.5px!important;
+  transition:color .18s ease,background-size .18s ease,background-position .18s ease;
+}
+html #root :where(a:not(.ant-btn):not(.public-skip-link):not([aria-disabled="true"]):hover) {
+  color:#5D450C!important;
+  -webkit-text-fill-color:#5D450C!important;
+  background-size:100% 2.5px!important;
+  background-image:linear-gradient(90deg,#76570D 0%,#B58B1B 50%,#76570D 100%)!important;
+}
+html #root .public-mobile-nav a,
+html #root .portal-mobile-nav a,
+html #root .portal-shell .ant-menu a {
+  color:#76570D!important;
+  -webkit-text-fill-color:#76570D!important;
+}
