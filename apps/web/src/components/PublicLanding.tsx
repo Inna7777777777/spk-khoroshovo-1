@@ -277,7 +277,7 @@ async function fetchApiData(force: boolean): Promise<LoadedPublicData> {
   budgetPeriods,
   accessPoints: withFallback(getItems('accessPoints'), fallback.content.accessPoints) as AccessPoint[],
   messengerLinks: withFallback(getItems('messengerLinks'), fallback.content.messengerLinks) as MessengerLink[],
-  documents: withFallback(getItems('documents'), fallback.content.documents) as PublicDocument[],
+  documents: withFallback(getItems('documents'), fallback.content.documents ?? []) as PublicDocument[],
   contributionsPolicy: fallback.content.contributionsPolicy,
   charterSummary: (landing.charterSummary && typeof landing.charterSummary === 'object' ? landing.charterSummary : fallback.content.charterSummary) as CharterSummary | undefined,
  };
