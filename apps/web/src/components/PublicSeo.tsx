@@ -26,7 +26,7 @@ import { useEffect, useState } from 'react';
   if (!element) { element = document.createElement('link'); element.rel = 'canonical'; document.head.appendChild(element); }
   element.href = url;
  }
- function normalizePath(pathname: string): string {
+ function isTemporaryHost(host: string): boolean { return /(^|\\.)sslip\\.io$/i.test(host) || host === 'localhost' || host === '127.0.0.1'; }\n function normalizePath(pathname: string): string {
   const base = import.meta.env.BASE_URL;
   const withoutBase = base !== '/' && pathname.startsWith(base) ? '/' + pathname.slice(base.length) : pathname;
   const clean = withoutBase.replace(/\\/+$/, '') || '/';
@@ -86,7 +86,7 @@ import { useEffect, useState } from 'react';
 
   useEffect(() => {
    const origin = config?.origin || window.location.origin;
-   const indexable = config?.indexable === true && !privateView && Boolean(page);
+   const indexable = (config ? config.indexable === true : !isTemporaryHost(window.location.hostname)) && !privateView && Boolean(page);
    if (page) { document.title = page.title; upsertMeta('description', page.description); }
    upsertMeta('robots', indexable ? 'index, follow, max-image-preview:large' : 'noindex, nofollow');
    if (indexable) {
@@ -110,7 +110,7 @@ import { useEffect, useState } from 'react';
    if (indexable && config?.metrikaId && consent === 'granted') loadMetrika(config.metrikaId);
   }, [config, consent, privateView, path, page]);
 
-  const indexable = config?.indexable === true && !privateView && Boolean(page);
+  const indexable = (config ? config.indexable === true : !isTemporaryHost(window.location.hostname)) && !privateView && Boolean(page);
   if (!indexable || !config?.metrikaId) return null;
   const saveConsent = (value: 'granted' | 'denied') => {
    try { localStorage.setItem('spk_analytics_consent', value); } catch { /* Analytics stays disabled if consent cannot be stored. */ }
