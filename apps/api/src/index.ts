@@ -1,5 +1,5 @@
 import Fastify, { type FastifyReply, type FastifyRequest } from 'fastify';
-import { pdnOperatorConfig, pdnConsentPurposes, pdnOperatorConfigured, pdnConsentOperatorProfileDefaults } from './services/pdn-operator-config.js';
+import { pdnOperatorConfig, pdnConsentPurposes, pdnConsentOperatorProfileDefaults } from './services/pdn-operator-config.js';
 import { createHash, createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
 import { buildDocumentStoragePath, createReadPresignedUrl, readStoredDocument, removeStoredDocument, storageDriver, writeStoredDocument } from './services/document-storage.js';
 import { createCaptcha, verifyCaptcha, getCaptchaPublicConfig } from './services/captcha.js';
