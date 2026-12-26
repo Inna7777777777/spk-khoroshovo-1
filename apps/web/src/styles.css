@@ -2022,6 +2022,7 @@ html{color-scheme:only light;scroll-padding-top:88px}body{margin:0;color:var(--i
 #root .public-charter-actions{margin-top:16px}
 #root .public-charter-viewer iframe{display:block;width:100%;height:min(72vh,900px);border:1px solid var(--border);border-radius:12px;background:#fff}
 #root .territory-map-card{width:100%;max-width:none}
+#root .territory-map-note{margin:0 0 16px;padding:12px 16px;color:var(--ink-muted);background:var(--page);border-left:4px solid var(--cta);border-radius:10px;line-height:1.55}
 #root .territory-plan-preview{grid-template-columns:minmax(0,1.7fr) minmax(280px,.75fr);gap:22px}
 #root .territory-plan-image-button img{max-height:78vh;object-fit:contain}
 #root .territory-plan-modal-scroll{max-height:72vh;overflow:auto;border:1px solid var(--border);border-radius:12px;background:var(--page-warm);overscroll-behavior:contain}
