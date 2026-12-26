@@ -11,10 +11,7 @@ type Overview = { operatorKind:OperatorKind; configured:boolean; operator:Profil
 type AdminOverview = { profiles:Profile[]; purposes:Purpose[] };
 const operatorName='СПК «Хорошово-1»';
 const emptyProfile=():Partial<Profile>=>({
- legalName:'Садоводческий потребительский кооператив «Хорошово-1»',
- inn:'7720352009',ogrn:'1167746829579',address:'115408, г. Москва, ул. Борисовские Пруды, д. 46, к. 2, кв. 295',
- contact:'+7 (915) 414-61-61',responsible:'Ответственный за организацию обработки персональных данных не указан',
- responsibleBasis:'Реквизиты документа о назначении ответственного требуют документального подтверждения оператором',
+ legalName:'',inn:'',ogrn:'',address:'',contact:'',responsible:'',responsibleBasis:'',
  policyVersion:'2026-12-v1',policyUrl:'/privacy'
 });
 const comma=(value:string)=>value.split(/[;,\\n]/).map(x=>x.trim()).filter(Boolean);
@@ -110,7 +107,7 @@ export default function ConsentCollectionPanel({isAdmin}:{isAdmin:boolean}){
    </>}
   </Card>
   {isAdmin&&<Card title="Настройка оператора и целей · только администратор">
-   <Alert type="warning" showIcon message="Базовые цели СПК доступны автоматически" description="Базовые реквизиты и цели уже доступны для приёма отдельных согласий. Изменения профиля и дополнительные цели вноси только по подтверждённым документам; не указывай неподтверждённые сведения."/>
+   <Alert type="warning" showIcon message="Профиль и цели требуют отдельной проверки" description="Новые профили создаются как черновики. Заполняй реквизиты по подтверждённым документам, а цели добавляй и активируй только после правовой оценки. Не используй фиктивные реквизиты или цели."/>
    <Title level={5}>Профиль {operatorName}</Title>
    <Space direction="vertical" style={{width:'100%'}}>
     {(['legalName','inn','ogrn','address','contact','responsible','responsibleBasis','policyVersion','policyUrl'] as const).map(field=><Input key={field} value={profile[field]??''} placeholder={{legalName:'Полное наименование',inn:'ИНН',ogrn:'ОГРН',address:'Адрес оператора',contact:'Контакт оператора',responsible:'Ответственный за организацию обработки ПДн',responsibleBasis:'Документальное основание назначения ответственного',policyVersion:'Версия политики',policyUrl:'Публичная ссылка на утверждённую политику'}[field]} onChange={e=>setProfile(v=>({...v,[field]:e.target.value}))}/>)}
@@ -137,8 +134,8 @@ export default function ConsentCollectionPanel({isAdmin}:{isAdmin:boolean}){
    </Space>
    <Divider/>
    <Title level={5}>Сохранённые цели</Title>
-   <List dataSource={adminData?.purposes.filter(p=>p.operatorKind===kind)??[]} locale={{emptyText:'Целей пока нет'}} renderItem={p=><List.Item actions={p.status==='DRAFT'?[<Space key="activate" direction="vertical"><Checkbox checked={simpleElectronicAllowed[p.id]===true} onChange={e=>setSimpleElectronicAllowed(v=>({...v,[p.id]:e.target.checked}))}>Для этой цели допустимо простое электронное подтверждение; письменная форма законом не требуется</Checkbox><Button disabled={!legalReview||simpleElectronicAllowed[p.id]!==true} loading={busy} onClick={()=>void activatePurpose(p.id)}>Активировать после правовой проверки</Button></Space>]:[]}>
-    <Space direction="vertical"><Text strong>{p.title} · {p.code} · {p.version}</Text><Tag color={p.status==='ACTIVE'?'cyan':'default'}>{p.status==='ACTIVE'?'Активна':'Черновик'}</Tag></Space>
+   <List dataSource={adminData?.purposes.filter(p=>p.operatorKind===kind)??[]} locale={{emptyText:'Целей пока нет'}} renderItem={p=><List.Item actions={(p.status==='DRAFT'||!p.approvedAt)?[<Space key="activate" direction="vertical"><Checkbox checked={simpleElectronicAllowed[p.id]===true} onChange={e=>setSimpleElectronicAllowed(v=>({...v,[p.id]:e.target.checked}))}>Для этой цели допустимо простое электронное подтверждение; письменная форма законом не требуется</Checkbox><Button disabled={!legalReview||simpleElectronicAllowed[p.id]!==true} loading={busy} onClick={()=>void activatePurpose(p.id)}>Активировать после правовой проверки</Button></Space>]:[]}>
+    <Space direction="vertical"><Text strong>{p.title} · {p.code} · {p.version}</Text><Tag color={p.status==='ACTIVE'&&p.approvedAt?'cyan':'default'}>{p.status==='ACTIVE'&&!p.approvedAt?'Требует проверки':p.status==='ACTIVE'?'Активна':'Черновик'}</Tag></Space>
    </List.Item>}/>
   </Card>}
  </Space>;
