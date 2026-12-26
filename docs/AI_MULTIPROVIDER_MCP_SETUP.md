@@ -7,7 +7,7 @@
 | Провайдер | API base URL | Авторизация | Модель по умолчанию |
 |---|---|---|---|
 | Yandex AI Studio | `https://ai.api.cloud.yandex.net/v1` | `Authorization: Api-Key` + `OpenAI-Project: <folder-id>` | `gpt://<folder-id>/yandexgpt/latest` |
-| DeepSeek | `https://api.deepseek.com` | `Authorization: Bearer` | `deepseek-flash` |
+| DeepSeek | `https://api.deepseek.com` | `Authorization: Bearer` | `deepseek-chat` (template) |
 
 Yandex использует официальный OpenAI-совместимый endpoint AI Studio. Не использовать `https://yandex.net` или `https://deepseek.com` как API base URL.
 
