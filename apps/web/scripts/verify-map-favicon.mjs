@@ -31,5 +31,5 @@ for (const point of points) {
   assert.ok(Number.isFinite(point.yPercent) && point.yPercent >= 0 && point.yPercent <= 100, 'valid yPercent');
 }
 const styles = (await readFile(join(root, 'src/styles.css'))).toString('utf8');
-assert.match(styles, /territory-plan-markers[\\s\\S]{0,250}pointer-events:auto/i, 'marker layer must expose clickable marker children');
+assert.match(styles, /territory-plan-markers \\.territory-plan-marker[\\s\\S]{0,500}pointer-events:auto/i, 'marker layer must expose clickable marker children');
 console.log('MAP_FAVICON_ASSETS_OK: icons, manifest paths and access point markers verified');
