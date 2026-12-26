@@ -186,7 +186,7 @@ export function sanitizePublicLandingContent(content:Record<string,unknown>){
   const role=roleById[id];
   if(!role)return [];
   const candidate=typeof item.email==='string'?item.email.trim().toLowerCase():'';
-  const email=approvedPublicEmail&&candidate===approvedPublicEmail&&/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(candidate)?candidate:'';
+  const email=approvedPublicEmail&&candidate===approvedPublicEmail&&/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(candidate)?candidate:'';
   return [{id,role,...(email?{email}:{})}];
  }):[];
  const officialChair={id:'chair',role:'Председатель правления'};
