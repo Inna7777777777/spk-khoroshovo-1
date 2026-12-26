@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { YANDEX_AI_DEFAULTS } from '@spk/config';
 
 export type AssistantProvider = 'auto' | 'yandex' | 'deepseek' | 'mistral' | 'groq' | 'alice' | 'gigachat' | 'ollama';
 type SecondaryProvider = 'deepseek' | 'mistral' | 'groq' | 'ollama';
@@ -107,7 +108,10 @@ async function yandex(messages: ChatMessage[]) {
   const key = (process.env.YANDEX_API_KEY || process.env.YANDEX_AI_API_KEY || '').trim();
   const folder = process.env.YANDEX_FOLDER_ID?.trim();
   if (!key || !folder) throw new Error('YANDEX_NOT_CONFIGURED');
-  const model = (process.env.YANDEX_MODEL_URI || process.env.YANDEX_AI_MODEL || `gpt://${folder}/yandexgpt/latest`).trim();
+  const configuredModel = [process.env.YANDEX_MODEL_URI, process.env.YANDEX_AI_MODEL]
+    .map((value) => value?.trim())
+    .find((value): value is string => Boolean(value));
+  const model = configuredModel || `gpt://${folder}/${YANDEX_AI_DEFAULTS.MODEL_URI_SUFFIX}`;
   return requestChat(
     'https://ai.api.cloud.yandex.net/v1/chat/completions',
     key,
