@@ -1,9 +1,43 @@
 import {hasPermission,type RoleCode} from '@spk/permissions';
 import { appendAuditLog } from '@spk/audit';
 import type { PrismaClient } from '@spk/db';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 export const LANDING_SECTIONS=['infrastructure','accessPoints','announcements','messengerLinks','membershipBudget','targetBudget','agendaProjects','budgetApproval','accountingSummary','financialNotes','revisionNotes','meetings','documents','contacts','gateCameras','radioSettings'] as const;
 export type LandingSection=(typeof LANDING_SECTIONS)[number];
 const BUDGET_PERIOD_IDS=['2025-2026','2026-2027'] as const;
+const PUBLIC_DATA_ROOT=fileURLToPath(new URL('../../../../apps/web/public/data/',import.meta.url));
+function readPublicJson<T>(file:string):T|null{
+ try{return JSON.parse(readFileSync(resolve(PUBLIC_DATA_ROOT,file),'utf8')) as T;}catch{return null;}
+}
+export function loadPublicLandingDefaults(){
+ const base=readPublicJson<Record<string,any>>('landing.json')??{};
+ const list=(file:string)=>readPublicJson<Record<string,unknown>[]>(file)??[];
+ const documents=Array.isArray(base.documents)?base.documents.map((document:Record<string,unknown>)=>({
+  ...document,
+  path:document.id==='ustav-current'?'/docs/ustav-spk-khoroshovo-1.pdf':document.path,
+  category:document.id==='ustav-current'?'charter':document.category,
+ })): [{id:'ustav-current',title:'Устав СПК «Хорошово-1» — зарегистрированная редакция (PDF)',fileName:'ustav-spk-khoroshovo-1.pdf',path:'/docs/ustav-spk-khoroshovo-1.pdf',category:'charter',isPublic:true}];
+ return {
+  organization:base.organization??'СПК «ХОРОШОВО-1»',
+  legal:base.legal??{fullName:'Садоводческий потребительский кооператив «ХОРОШОВО-1»'},
+  location:base.location??'Московская область, Коломенский округ, вблизи с. Чанки и с. Нижнее Хорошово',
+  territoryStats:base.territoryStats??{arrayAreaHa:94.5,siteAreaHa:47.96,commonLandSqm:140022,individualLandSqm:339600,plotAreaSqm:'1 200 ± 24 м²',plannedPlots:283,ownedPlots:267,unownedPlots:16},
+  accountingSummaryGirBo:Array.isArray(base.accountingSummaryGirBo)?base.accountingSummaryGirBo:[],
+  accountingNote:typeof base.accountingNote==='string'?base.accountingNote:'',
+  contributionsPolicy:base.contributionsPolicy??null,
+  localHelpers:{items:Array.isArray(base.localHelpers)?base.localHelpers:[]},
+  infrastructure:{items:list('infrastructure.json')},
+  accessPoints:{items:list('access-points.json')},
+  announcements:{items:list('announcements.json')},
+  messengerLinks:{items:list('messengers.json')},
+  documents:{items:documents},
+  contacts:{items:[{id:'chair',role:'Председатель правления'}]},
+  charterSummary:readPublicJson<Record<string,unknown>>('charter-summary.json'),
+ };
+}
+
 const PERM:Record<LandingSection,string>={infrastructure:'landing:edit_infrastructure',accessPoints:'landing:edit_access_points',announcements:'landing:edit_announcements',messengerLinks:'landing:edit_messengers',membershipBudget:'landing:edit_projects',targetBudget:'landing:edit_projects',agendaProjects:'landing:edit_projects',budgetApproval:'landing:edit_budget',accountingSummary:'landing:edit_finance',financialNotes:'landing:edit_finance',revisionNotes:'landing:edit_revision',meetings:'meetings:manage',documents:'docs:write',contacts:'landing:edit_messengers',gateCameras:'landing:edit_messengers',radioSettings:'landing:edit_messengers'};
 export function canEditLandingSection(roles:RoleCode|readonly RoleCode[],section:string):boolean{
  if(!LANDING_SECTIONS.includes(section as LandingSection))return false;
