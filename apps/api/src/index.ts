@@ -2232,12 +2232,17 @@ app.post('/api/privacy/consents/:recordId/withdraw', async (request, reply) => {
 });
 
 app.get('/api/public/privacy/operator', async () => {
-  const operator = await prisma.consentOperatorProfile.findFirst({
+  const profile = await prisma.consentOperatorProfile.findFirst({
     where: { operatorKind: 'SPK', status: 'ACTIVE' },
-    select: { legalName: true, inn: true, ogrn: true, address: true, contact: true, policyVersion: true, policyUrl: true },
+    select: { legalName: true, inn: true, ogrn: true, address: true, contact: true, responsible: true, responsibleBasis: true, policyVersion: true, policyUrl: true },
   });
-  const configured = isCompletePdnOperatorProfile(operator);
-  return { configured, operator: configured ? operator : null };
+  const configured = isCompletePdnOperatorProfile(profile);
+  const operator = configured && profile ? {
+    legalName: profile.legalName, inn: profile.inn, ogrn: profile.ogrn,
+    address: profile.address, contact: profile.contact,
+    policyVersion: profile.policyVersion, policyUrl: profile.policyUrl,
+  } : null;
+  return { configured, operator };
 });
 
 app.get('/api/public/landing',async()=>{const [stored,weather,meetings,plotsWithRights,plotRecordsCount]=await Promise.all([
