@@ -2060,13 +2060,14 @@ async function ensureDefaultSpkConsentConfiguration() {
       consentTerm: 'До отзыва согласия субъектом либо до достижения цели обработки, если иное не предусмотрено законом.',
       withdrawalMethod: 'Через раздел персональных данных личного кабинета либо письменным обращением оператору по указанному контакту.',
       consentText: 'Я добровольно даю отдельное согласие СПК «Хорошово-1» на обработку персональных данных для цели: ' + purposeText + '. Состав данных, операции, получатели и срок хранения указаны выше. Согласие можно отозвать указанным способом; обработка на иных законных основаниях может продолжаться в пределах закона.',
-      status: 'ACTIVE' as const,
-      simpleElectronicAllowed: true,
+      status: 'DRAFT' as const,
+      simpleElectronicAllowed: false,
     };
     await prisma.consentPurpose.upsert({
       where: { operatorKind_code_version: { operatorKind: 'SPK', code: definition.code, version } },
       create: { operatorKind: 'SPK', code: definition.code, version, ...purposeData },
-      update: { status: 'ACTIVE', simpleElectronicAllowed: true },
+      // Never overwrite administrator-edited purpose definitions or activate them implicitly.
+      update: {},
     });
   }
 }
