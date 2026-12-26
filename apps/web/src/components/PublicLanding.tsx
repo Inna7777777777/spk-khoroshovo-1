@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Alert, Button, Card, Drawer, message, Modal, Progress, Segmented, Skeleton, Space, Tag, Typography } from 'antd';
+import { Alert, Button, Card, Drawer, message, Modal, Progress, Segmented, Skeleton, Slider, Space, Tag, Typography } from 'antd';
 import { BUDGET_PERIODS, calculateBudgetPeriod, isValidAccessPointCoordinates, type AccessPoint, type BudgetPeriod, type BudgetPeriodId } from '../lib/dataAdapter';
 import { buildPublicCalendarItems } from '../lib/publicCalendarEvents';
 import PublicCalendarRadio from './PublicCalendarRadio';
@@ -33,6 +33,7 @@ type MessengerLink = { id: string; label: string; url: string | null; note: stri
 type LocalHelper = { id: string; role: string; contact: string; note: string };
 type AccountingYear = { year: number; receivedRub: number; spentRub: number; cashEndRub: number };
 type PublicDocument = { id: string; title: string; fileName: string; path: string; sizeLabel?: string; sha256?: string; category?: string; isPublic?: boolean; showTextPreview?: boolean; extractedText?: string; uploadedAt?: string };
+type CharterSummary = { title: string; subtitle?: string; pdfPath: string; sections: Array<{ id: string; title: string; reference: string; items: string[] }>; notice: string };
 type PublicContent = {
   organization: string;
   legal: { fullName: string; [key: string]: string };
@@ -51,6 +52,8 @@ type PublicContent = {
   accessPoints: AccessPoint[];
   messengerLinks: MessengerLink[];
   documents?: PublicDocument[];
+  contributionsPolicy?: Record<string, unknown> | null;
+  charterSummary?: CharterSummary;
 };
 type LoadedPublicData = {
   content: PublicContent;
@@ -60,6 +63,7 @@ type LoadedPublicData = {
   weather: WeatherData | null;
   weatherFallback: string;
   updatedAt: string;
+  loadError?: string | null;
 };
 const API_BASE_URL = (import.meta.env.VITE_API_URL || '/api').replace(/\/$/, '');
 const formatRub = (value: number | null) => value===null?'—':value.toLocaleString('ru-RU', { style: 'currency', currency: 'RUB', maximumFractionDigits: 2 });
@@ -86,9 +90,9 @@ const navItems = [
 ] as const;
 
 
-async function fetchJson<T>(path: string, force: boolean, timeoutMs = 25_000): Promise<T> {
+async function fetchJson<T>(path: string, force: boolean, timeoutMs = 25_000, maxAttempts = 3): Promise<T> {
   let lastError: unknown;
-  for (let attempt = 0; attempt <= 2; attempt += 1) {
+  for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
     const controller = new AbortController();
     const timeout = window.setTimeout(() => controller.abort(), timeoutMs);
     try {
@@ -103,14 +107,70 @@ async function fetchJson<T>(path: string, force: boolean, timeoutMs = 25_000): P
       return await response.json() as T;
     } catch (error) {
       lastError = error instanceof Error && error.name === 'AbortError'
-        ? new Error('Превышено время ожидания ответа сервера после 25 секунд.')
+        ? new Error('Превышено время ожидания ответа сервера.')
         : error;
-      if (attempt < 2) await new Promise(resolve => window.setTimeout(resolve, 350 * (attempt + 1)));
+      if (attempt + 1 < maxAttempts) await new Promise(resolve => window.setTimeout(resolve, 350 * (attempt + 1)));
     } finally {
       window.clearTimeout(timeout);
     }
   }
   throw lastError instanceof Error ? lastError : new Error('Не удалось получить данные сервера.');
+}
+
+async function fetchStaticJson<T>(file: string): Promise<T | null> {
+  const controller = new AbortController();
+  const timeout = window.setTimeout(() => controller.abort(), 5_000);
+  try {
+    const response = await fetch(publicAssetUrl(`data/${file}`), { cache: 'no-cache', credentials: 'omit', signal: controller.signal });
+    if (!response.ok) return null;
+    return await response.json() as T;
+  } catch {
+    return null;
+  } finally {
+    window.clearTimeout(timeout);
+  }
+}
+
+async function fetchStaticLandingFallback(): Promise<LoadedPublicData> {
+  const [base, infrastructure, accessPoints, announcements, messengers, weatherFallback, charterSummary] = await Promise.all([
+    fetchStaticJson<Record<string, any>>('landing.json'),
+    fetchStaticJson<InfrastructureItem[]>('infrastructure.json'),
+    fetchStaticJson<AccessPoint[]>('access-points.json'),
+    fetchStaticJson<Announcement[]>('announcements.json'),
+    fetchStaticJson<MessengerLink[]>('messengers.json'),
+    fetchStaticJson<{ message?: string }>('weather-fallback.json'),
+    fetchStaticJson<CharterSummary>('charter-summary.json'),
+  ]);
+  const fallback = base ?? {};
+  const documents = (Array.isArray(fallback.documents) ? fallback.documents : []).filter((document: PublicDocument) => document.isPublic !== false).map((document: PublicDocument) => ({
+    ...document,
+    ...(document.id === 'ustav-current' || /ustav/i.test(document.fileName) ? { path: 'docs/ustav-spk-khoroshovo-1.pdf', category: 'charter' } : {}),
+  }));
+  const content: PublicContent = {
+    organization: typeof fallback.organization === 'string' ? fallback.organization : 'СПК «ХОРОШОВО-1»',
+    legal: fallback.legal && typeof fallback.legal === 'object' ? fallback.legal : { fullName: 'Садоводческий потребительский кооператив «ХОРОШОВО-1»' },
+    location: typeof fallback.location === 'string' ? fallback.location : 'Московская область, Коломенский округ, вблизи с. Чанки и с. Нижнее Хорошово',
+    territoryStats: fallback.territoryStats ?? { arrayAreaHa: 94.5, siteAreaHa: 47.96, commonLandSqm: 140022, individualLandSqm: 339600, plotAreaSqm: '1 200 ± 24 м²', plannedPlots: 283, ownedPlots: 267, unownedPlots: 16 },
+    accountingSummaryGirBo: Array.isArray(fallback.accountingSummaryGirBo) ? fallback.accountingSummaryGirBo : [],
+    accountingNote: typeof fallback.accountingNote === 'string' ? fallback.accountingNote : '',
+    localHelpers: Array.isArray(fallback.localHelpers) ? fallback.localHelpers : [],
+    infrastructure: Array.isArray(infrastructure) ? infrastructure : [],
+    budget: [], targetBudget: [],
+    accessPoints: Array.isArray(accessPoints) ? accessPoints : [],
+    messengerLinks: Array.isArray(messengers) ? messengers : [],
+    documents,
+    contributionsPolicy: fallback.contributionsPolicy ?? null,
+    charterSummary: charterSummary ?? { title: 'Ключевые положения зарегистрированного Устава', pdfPath: 'docs/ustav-spk-khoroshovo-1.pdf', sections: [], notice: 'Полный текст Устава доступен в официальном PDF.' },
+  };
+  return {
+    content,
+    announcements: Array.isArray(announcements) ? announcements : [],
+    meetings: [],
+    weather: null,
+    weatherFallback: typeof weatherFallback?.message === 'string' ? weatherFallback.message : 'Онлайн-прогноз временно недоступен. Проверьте местный прогноз перед поездкой.',
+    updatedAt: new Date().toISOString(),
+    plotStats: { total: 283, withRights: 267, withoutRights: 16 },
+  };
 }
 
 function mapWeatherPayload(value: unknown): WeatherData | null {
@@ -170,43 +230,69 @@ type LandingApiPayload = {
 };
 
 async function fetchApiData(force: boolean): Promise<LoadedPublicData> {
- const [landingResult, weatherResult] = await Promise.allSettled([
-  fetchJson<LandingApiPayload>(`${API_BASE_URL}/public/landing`, force),
-  fetchJson<WeatherData | { data?: WeatherData }>(`${API_BASE_URL}/weather`, force),
+ const [fallback, landingResult, weatherResult] = await Promise.all([
+  fetchStaticLandingFallback(),
+  Promise.resolve().then(() => fetchJson<LandingApiPayload>(`${API_BASE_URL}/public/landing`, force, 7_000, 1)).then(value => ({ status: 'fulfilled' as const, value }), reason => ({ status: 'rejected' as const, reason })),
+  Promise.resolve().then(() => fetchJson<WeatherData | { data?: WeatherData }>(`${API_BASE_URL}/weather`, force, 5_000, 1)).then(value => ({ status: 'fulfilled' as const, value }), reason => ({ status: 'rejected' as const, reason })),
  ]);
- if (landingResult.status === 'rejected') throw landingResult.reason;
+ if (landingResult.status === 'rejected') {
+  return { ...fallback, loadError: 'Сервер публичных данных временно недоступен. Показаны проверенные базовые сведения из комплекта сайта; повторите обновление позже.' };
+ }
  const landingResponse = landingResult.value;
  const responseEnvelope = landingResponse && typeof landingResponse === 'object' ? landingResponse : {};
  const envelopeData = (responseEnvelope as any).data && typeof (responseEnvelope as any).data === 'object' ? (responseEnvelope as any).data : responseEnvelope;
  const landing = envelopeData.landing && typeof envelopeData.landing === 'object' ? envelopeData.landing : envelopeData;
- const weatherResponse = weatherResult.status === 'fulfilled' ? weatherResult.value : null;
  const rawCandidate = landing.content && typeof landing.content === 'object' ? landing.content : landing.landing && typeof landing.landing === 'object' ? landing.landing : landing;
  const raw = rawCandidate as Record<string, any>;
- const items = (key: string): any[] => Array.isArray(raw[key]?.items) ? raw[key].items : Array.isArray(raw[key]) ? raw[key] : [];
+ const getItems = (key: string, topLevelKey = key): any[] => {
+  const candidates = [landing[topLevelKey], raw[key]];
+  for (const candidate of candidates) {
+   if (Array.isArray(candidate)) return candidate;
+   if (candidate && typeof candidate === 'object' && Array.isArray(candidate.items)) return candidate.items;
+  }
+  return [];
+ };
+ const withFallback = <T,>(items: T[], fallbackItems: T[]): T[] => items.length ? items : fallbackItems;
  const budgetPeriodsRaw = { membership: raw.membershipBudget?.periods ?? {}, target: raw.targetBudget?.periods ?? {} };
  const budgetPeriods = Object.fromEntries((Object.keys(BUDGET_PERIODS) as BudgetPeriodId[]).map(periodId => {
   const m = budgetPeriodsRaw.membership[periodId], t = budgetPeriodsRaw.target[periodId];
-  return [periodId, { membership: calculateBudgetPeriod(periodId, Array.isArray(m?.lines) ? m.lines : [], 0, 0, BUDGET_PERIODS[periodId].ownerPlots, m?.published === true), target: calculateBudgetPeriod(periodId, Array.isArray(t?.lines) ? t.lines : [], 0, 0, BUDGET_PERIODS[periodId].ownerPlots, t?.published === true) }];
+  return [periodId, {
+   membership: calculateBudgetPeriod(periodId, Array.isArray(m?.lines) ? m.lines : [], 0, 0, BUDGET_PERIODS[periodId].ownerPlots, m?.published === true),
+   target: calculateBudgetPeriod(periodId, Array.isArray(t?.lines) ? t.lines : [], 0, 0, BUDGET_PERIODS[periodId].ownerPlots, t?.published === true),
+  }];
  })) as PublicContent['budgetPeriods'];
+ const weatherResponse = weatherResult.status === 'fulfilled' ? weatherResult.value : null;
  const weatherCandidate = weatherResponse && typeof weatherResponse === 'object' && 'data' in weatherResponse ? weatherResponse.data : weatherResponse;
  const content: PublicContent = {
-  organization: typeof raw.organization === 'string' ? raw.organization : 'СПК «ХОРОШОВО-1»',
-  legal: raw.legal && typeof raw.legal === 'object' ? raw.legal : { fullName: '' },
-  location: typeof raw.location === 'string' && raw.location.trim() ? raw.location : 'Нижнее Хорошово, Коломенский городской округ, Московская область',
-  territoryStats: raw.territoryStats && typeof raw.territoryStats === 'object' ? raw.territoryStats : { arrayAreaHa: 94.5, siteAreaHa: 47.96, commonLandSqm: 140022, individualLandSqm: 479600, plotAreaSqm: '', plannedPlots: 283, ownedPlots: 267, unownedPlots: 16 },
-  accountingSummaryGirBo: Array.isArray(raw.accountingSummaryGirBo) ? raw.accountingSummaryGirBo : [],
-  accountingNote: typeof raw.accountingNote === 'string' ? raw.accountingNote : '',
-  localHelpers: Array.isArray(landing.localHelpers) ? landing.localHelpers : items('localHelpers') as LocalHelper[],
-  infrastructure: Array.isArray(landing.infrastructure) ? landing.infrastructure : items('infrastructure') as InfrastructureItem[],
-  budget: Array.isArray(landing.budgetMembership) ? landing.budgetMembership : items('membershipBudget'),
-  targetBudget: Array.isArray(landing.budgetTarget) ? landing.budgetTarget : items('targetBudget'), budgetPeriods,
-  accessPoints: items('accessPoints') as AccessPoint[], messengerLinks: items('messengerLinks') as MessengerLink[],
-  documents: Array.isArray(landing.documents) ? landing.documents : items('documents') as PublicDocument[],
+  organization: typeof raw.organization === 'string' ? raw.organization : fallback.content.organization,
+  legal: raw.legal && typeof raw.legal === 'object' ? { ...fallback.content.legal, ...raw.legal } : fallback.content.legal,
+  location: typeof raw.location === 'string' && raw.location.trim() ? raw.location : fallback.content.location,
+  territoryStats: raw.territoryStats && typeof raw.territoryStats === 'object' ? raw.territoryStats : fallback.content.territoryStats,
+  accountingSummaryGirBo: Array.isArray(raw.accountingSummaryGirBo) && raw.accountingSummaryGirBo.length ? raw.accountingSummaryGirBo : fallback.content.accountingSummaryGirBo,
+  accountingNote: typeof raw.accountingNote === 'string' && raw.accountingNote.trim() ? raw.accountingNote : fallback.content.accountingNote,
+  localHelpers: withFallback(getItems('localHelpers'), fallback.content.localHelpers),
+  infrastructure: withFallback(getItems('infrastructure'), fallback.content.infrastructure),
+  budget: getItems('membershipBudget'),
+  targetBudget: getItems('targetBudget'),
+  budgetPeriods,
+  accessPoints: withFallback(getItems('accessPoints'), fallback.content.accessPoints) as AccessPoint[],
+  messengerLinks: withFallback(getItems('messengerLinks'), fallback.content.messengerLinks) as MessengerLink[],
+  documents: withFallback(getItems('documents'), fallback.content.documents) as PublicDocument[],
+  contributionsPolicy: fallback.content.contributionsPolicy,
+  charterSummary: (landing.charterSummary && typeof landing.charterSummary === 'object' ? landing.charterSummary : fallback.content.charterSummary) as CharterSummary | undefined,
  };
- return { content, announcements: Array.isArray(landing.announcements) ? landing.announcements : items('announcements'),
-  meetings: normaliseMeetings(Array.isArray(landing.meetings) ? landing.meetings : items('meetings')),
-  weather: mapWeatherPayload(weatherCandidate) ?? mapWeatherPayload(landing.weather), weatherFallback: typeof landing.weatherFallback === 'string' ? landing.weatherFallback : '', updatedAt: new Date().toISOString(),
-  plotStats: landing.plotStats && typeof landing.plotStats === 'object' ? landing.plotStats : { total: 283, withRights: 267, withoutRights: 16 } };
+ const apiAnnouncements = getItems('announcements');
+ const apiMeetings = Array.isArray(landing.meetings) ? landing.meetings : getItems('meetings');
+ const plotStats = landing.plotStats && typeof landing.plotStats === 'object' ? landing.plotStats : fallback.plotStats;
+ return {
+  content,
+  announcements: withFallback(apiAnnouncements, fallback.announcements),
+  meetings: normaliseMeetings(apiMeetings),
+  weather: mapWeatherPayload(weatherCandidate) ?? fallback.weather,
+  weatherFallback: typeof landing.weatherFallback === 'string' ? landing.weatherFallback : fallback.weatherFallback,
+  updatedAt: new Date().toISOString(),
+  plotStats,
+ };
 }
 
 async function loadPublicData(force = true): Promise<LoadedPublicData> { return fetchApiData(force); }
@@ -248,6 +334,8 @@ export default function PublicLanding({ onLogin, apiEnabled = true }: { onLogin:
     } catch { message.error('Не удалось скопировать реквизиты. Выделите и скопируйте их вручную.'); }
   };
   const [territoryPlanOpen, setTerritoryPlanOpen] = useState(false);
+  const [charterOpen, setCharterOpen] = useState(false);
+  const [planZoom, setPlanZoom] = useState(1);
   const copySha256 = async (value: string) => {
     try {
       if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(value);
@@ -321,6 +409,7 @@ export default function PublicLanding({ onLogin, apiEnabled = true }: { onLogin:
 
   const applyLoadedData = useCallback((data: LoadedPublicData) => {
     setContent(data.content);
+    setLoadError(data.loadError ?? null);
     setAnnouncements(withPaymentAnnouncement(data.announcements));
     setMeetings(data.meetings);
     setPlotStats(data.plotStats ?? null);
@@ -564,13 +653,31 @@ export default function PublicLanding({ onLogin, apiEnabled = true }: { onLogin:
     </section>
 
     <section className="public-section public-reveal" id="charter">
-      <div className="public-section-heading"><div><Text className="public-eyebrow">ПРАВИЛА КООПЕРАТИВА</Text><Title level={2}>Что важно знать по Уставу</Title></div><Text type="secondary">Сведения сверяются с действующей редакцией Устава и решениями Общего собрания</Text></div>
-      <Card className="public-info-card" title="Действующий Устав СПК «Хорошово-1»">
-        <Paragraph>Компетенция Общего собрания, Правления, председателя и ревизионного органа, порядок членства, принятия решений и финансовой отчётности определяются действующим Уставом, применимым законодательством и последующими решениями Общего собрания.</Paragraph>
-        <Paragraph>Подробная памятка с точными пунктами будет опубликована после сверки PDF с зарегистрированной редакцией, реквизитами её утверждения и последующими решениями. До завершения сверки сайт не приводит непроверенные номера пунктов, сроки и трактовки полномочий.</Paragraph>
-        <Paragraph><a href="https://github.com/Inna7777777777/spk-khoroshovo-1/blob/main/docs/legal/ustav-spk-khoroshovo-1.pdf" target="_blank" rel="noopener noreferrer">Открыть полный текст действующего Устава (PDF) <ArrowRightOutlined /></a></Paragraph>
+      <div className="public-section-heading"><div><Text className="public-eyebrow">ОСНОВНОЙ ДОКУМЕНТ КООПЕРАТИВА</Text><Title level={2}>Устав СПК «Хорошово-1»</Title></div><Text type="secondary">Зарегистрированная редакция · ключевые положения по разделам</Text></div>
+      <Card className="public-info-card public-charter-card" title={content.charterSummary?.title ?? 'Ключевые положения зарегистрированного Устава'}>
+        <Paragraph>{content.charterSummary?.subtitle ?? 'Официальные сведения о регистрации, территории, взносах, правах членов и органах управления.'}</Paragraph>
+        <div className="public-charter-grid">
+          {(content.charterSummary?.sections ?? []).map(section => <article className="public-charter-section" key={section.id}>
+            <div><Text className="public-charter-reference">{section.reference}</Text><Title level={4}>{section.title}</Title></div>
+            <ul>{section.items.map((item,index)=><li key={index}>{item}</li>)}</ul>
+          </article>)}
+        </div>
+        <Space wrap className="public-charter-actions">
+          <Button type="primary" size="large" onClick={() => setCharterOpen(true)}>Просмотреть полный Устав</Button>
+          <a href={publicAssetUrl(content.charterSummary?.pdfPath ?? 'docs/ustav-spk-khoroshovo-1.pdf')} target="_blank" rel="noopener noreferrer">Открыть PDF на сайте <ArrowRightOutlined /></a>
+          <a href={publicAssetUrl(content.charterSummary?.pdfPath ?? 'docs/ustav-spk-khoroshovo-1.pdf')} download="ustav-spk-khoroshovo-1.pdf">Скачать официальный PDF</a>
+        </Space>
+        <Alert type="info" showIcon message="Юридическая сила документа" description={content.charterSummary?.notice ?? 'Краткая памятка не заменяет полный зарегистрированный Устав и последующие решения Общего собрания.'} style={{marginTop:16}} />
       </Card>
-      <Alert type="info" showIcon message="Важное уточнение" description="Эта страница не заменяет Устав. При расхождении краткой информации и действующего Устава/решений Общего собрания применяются надлежащим образом утверждённые документы и закон." style={{marginTop:16}} />
+      <Modal open={charterOpen} onCancel={() => setCharterOpen(false)} footer={null} title="Зарегистрированный Устав СПК «Хорошово-1»" width="min(1200px, 96vw)">
+        <div className="public-charter-viewer">
+          <iframe title="Полный текст зарегистрированного Устава СПК «Хорошово-1»" src={publicAssetUrl(content.charterSummary?.pdfPath ?? 'docs/ustav-spk-khoroshovo-1.pdf')} />
+        </div>
+        <Space wrap style={{marginTop:12}}>
+          <a href={publicAssetUrl(content.charterSummary?.pdfPath ?? 'docs/ustav-spk-khoroshovo-1.pdf')} target="_blank" rel="noopener noreferrer">Открыть PDF в отдельной вкладке</a>
+          <a href={publicAssetUrl(content.charterSummary?.pdfPath ?? 'docs/ustav-spk-khoroshovo-1.pdf')} download="ustav-spk-khoroshovo-1.pdf">Скачать PDF</a>
+        </Space>
+      </Modal>
     </section>
 
     <section className="public-section public-reveal" id="meetings">
@@ -607,7 +714,7 @@ export default function PublicLanding({ onLogin, apiEnabled = true }: { onLogin:
       <div className="public-section-heading"><div><Text className="public-eyebrow">НАША ТЕРРИТОРИЯ</Text><Title level={2}>Ключевые точки</Title></div><Text type="secondary">План территории и точки доступа</Text></div>
       <Card className="territory-map-card">
         <div className="territory-plan-preview">
-          <button type="button" className="territory-plan-image-button" onClick={() => { setSelectedPlan('territory'); setTerritoryPlanOpen(true); }} aria-label="Увеличить план территории">
+          <button type="button" className="territory-plan-image-button" onClick={() => { setSelectedPlan('territory'); setPlanZoom(1); setTerritoryPlanOpen(true); }} aria-label="Увеличить план территории">
             <picture><source type="image/webp" srcSet={`${publicAssetUrl('images/territory-plan-800.webp')} 800w, ${publicAssetUrl('images/territory-plan.webp')} 1045w`} sizes="(max-width: 800px) 100vw, 70vw" /><img src={publicAssetUrl('images/territory-plan.webp')} data-fallback-src={publicAssetUrl('images/territory-plan.png')} alt="План территории СПК ХОРОШОВО-1" width="1045" height="1280" loading="lazy" decoding="async" onError={handlePictureImageError} /></picture><div className="territory-plan-markers" aria-label="Маркеры точек доступа">{content.accessPoints.map((point, index) => <span key={point.id} role="button" tabIndex={0} onClick={event => { event.stopPropagation(); setSelectedPoint(index); }} onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); event.stopPropagation(); setSelectedPoint(index); } }} className={`territory-plan-marker ${selectedPoint === index ? 'is-active' : ''}`} style={{ left: `${point.xPercent ?? 50}%`, top: `${point.yPercent ?? 50}%` }} aria-label={`Выбрать точку ${index + 1}: ${point.name}`} aria-pressed={selectedPoint === index}>{index + 1}</span>)}</div><span>Открыть крупнее</span>
           </button>
           <div className="territory-map-details">{content.accessPoints.map((point, index) => <button type="button"
@@ -617,7 +724,7 @@ export default function PublicLanding({ onLogin, apiEnabled = true }: { onLogin:
           </button>)}</div>
         </div>
         <details className="topo-plan-details"><summary>Инженерная схема и отметки рельефа</summary>
-          <button type="button" className="territory-plan-image-button" onClick={() => { setSelectedPlan('topo'); setTerritoryPlanOpen(true); }} aria-label="Увеличить инженерную схему"><picture><source type="image/webp" srcSet={`${publicAssetUrl('images/topo-plan-800.webp')} 800w, ${publicAssetUrl('images/topo-plan.webp')} 1600w`} sizes="(max-width: 800px) 100vw, 70vw" /><img src={publicAssetUrl('images/topo-plan.webp')} data-fallback-src={publicAssetUrl('images/topo-plan.png')} alt="Инженерная схема территории и отметки рельефа" width="1600" height="1130" loading="lazy" decoding="async" onError={handlePictureImageError} /></picture><span>Открыть крупнее</span></button></details>
+          <button type="button" className="territory-plan-image-button" onClick={() => { setSelectedPlan('topo'); setPlanZoom(1); setTerritoryPlanOpen(true); }} aria-label="Увеличить инженерную схему"><picture><source type="image/webp" srcSet={`${publicAssetUrl('images/topo-plan-800.webp')} 800w, ${publicAssetUrl('images/topo-plan.webp')} 1600w`} sizes="(max-width: 800px) 100vw, 70vw" /><img src={publicAssetUrl('images/topo-plan.webp')} data-fallback-src={publicAssetUrl('images/topo-plan.png')} alt="Инженерная схема территории и отметки рельефа" width="1600" height="1130" loading="lazy" decoding="async" onError={handlePictureImageError} /></picture><span>Открыть крупнее</span></button></details>
         <div className="public-osm-territory" id="territory-osm-map">
           <iframe title={`Точка доступа: ${activeAccessPoint?.name ?? 'массив СПК ХОРОШОВО-1'}`} loading="lazy" src={osmEmbed} />
           <div className="territory-map-location-pill"><strong>{mapLabel}</strong><span>{mapLat.toFixed(6)}, {mapLon.toFixed(6)}</span>{(activeAccessPoint?.approximate || !activeAccessPoint) && <small>{activeAccessPoint?.coordinateNote ?? 'Координаты центра массива ориентировочные; точный полигон и геодезическая привязка не подтверждены.'}</small>}</div>
@@ -629,9 +736,21 @@ export default function PublicLanding({ onLogin, apiEnabled = true }: { onLogin:
         <picture><source type="image/webp" srcSet={`${publicAssetUrl('images/Cartina-800.webp')} 800w, ${publicAssetUrl('images/Cartina.webp')} 1163w`} sizes="(max-width: 800px) 100vw, 70vw" /><img className="public-nature-image" src={publicAssetUrl('images/Cartina.webp')} data-fallback-src={publicAssetUrl('images/Cartina.png')} alt="Художественный пейзаж: река и деревянный мостик" width="1163" height="729" loading="lazy" decoding="async" onError={handlePictureImageError} /></picture>
         <figcaption>Художественный пейзаж: река и деревянный мостик (художник Екатерина Нуждина)</figcaption>
       </figure>
-      <Modal open={territoryPlanOpen} onCancel={() => setTerritoryPlanOpen(false)} footer={null} title={selectedPlan==='topo'?"Инженерная схема территории":"План территории СПК «ХОРОШОВО-1»"} width="min(1100px, 96vw)">
-        <div className="territory-plan-modal-wrap"><picture><img className="territory-plan-modal-image" src={publicAssetUrl(selectedPlan==='topo'?'images/topo-plan.webp':'images/territory-plan.webp')} data-fallback-src={publicAssetUrl(selectedPlan==='topo'?'images/topo-plan.png':'images/territory-plan.png')} alt={selectedPlan==='topo'?"Увеличенная инженерная схема":"Увеличенный план территории"} width="1600" height="1100" loading="lazy" decoding="async" onError={handlePictureImageError} /></picture>{selectedPlan==='territory' && <div className="territory-plan-markers territory-plan-markers-modal" aria-label="Маркеры точек доступа">{content.accessPoints.map((point,index)=><span key={point.id} role="button" tabIndex={0} onClick={() => setSelectedPoint(index)} onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); setSelectedPoint(index); } }} className={`territory-plan-marker ${selectedPoint===index?'is-active':''}`} style={{left:`${point.xPercent ?? 50}%`,top:`${point.yPercent ?? 50}%`}} aria-label={`Выбрать точку ${index+1}: ${point.name}`} aria-pressed={selectedPoint===index}>{index+1}</span>)}</div>}</div>
-        <p>{activeAccessPoint?.name ?? 'Расположение массива'}: {mapLat.toFixed(6)}, {mapLon.toFixed(6)}. <a href={osmPointUrl} target="_blank" rel="noopener noreferrer">Открыть на OpenStreetMap</a></p>
+      <Modal open={territoryPlanOpen} onCancel={() => setTerritoryPlanOpen(false)} footer={null} title={selectedPlan==='topo'?"Инженерная схема территории":"План территории СПК «ХОРОШОВО-1»"} width="min(1200px, 96vw)">
+        <div className="territory-plan-zoom-controls">
+          <Button size="small" onClick={() => setPlanZoom(value => Math.max(1, Number((value - 0.25).toFixed(2))))} disabled={planZoom<=1}>−</Button>
+          <Slider min={1} max={2.5} step={0.25} value={planZoom} onChange={value => setPlanZoom(value)} />
+          <Button size="small" onClick={() => setPlanZoom(value => Math.min(2.5, Number((value + 0.25).toFixed(2))))} disabled={planZoom>=2.5}>+</Button>
+          <Button size="small" onClick={() => setPlanZoom(1)}>Сбросить масштаб</Button>
+          <Text type="secondary">{Math.round(planZoom*100)}%</Text>
+        </div>
+        <div className="territory-plan-modal-scroll">
+          <div className="territory-plan-modal-wrap" style={{width:`${planZoom*100}%`}}>
+            <picture><img className="territory-plan-modal-image" style={{maxHeight:'none'}} src={publicAssetUrl(selectedPlan==='topo'?'images/topo-plan.webp':'images/territory-plan.webp')} data-fallback-src={publicAssetUrl(selectedPlan==='topo'?'images/topo-plan.png':'images/territory-plan.png')} alt={selectedPlan==='topo'?"Увеличенная инженерная схема":"Увеличенный план территории"} width="1600" height="1100" loading="lazy" decoding="async" onError={handlePictureImageError} /></picture>
+            {selectedPlan==='territory' && <div className="territory-plan-markers territory-plan-markers-modal" aria-label="Маркеры точек доступа">{content.accessPoints.map((point,index)=><span key={point.id} role="button" tabIndex={0} onClick={() => setSelectedPoint(index)} onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); setSelectedPoint(index); } }} className={`territory-plan-marker ${selectedPoint===index?'is-active':''}`} style={{left:`${point.xPercent ?? 50}%`,top:`${point.yPercent ?? 50}%`}} aria-label={`Выбрать точку ${index+1}: ${point.name}`} aria-pressed={selectedPoint===index}>{index+1}</span>)}</div>}
+          </div>
+        </div>
+        <p>{activeAccessPoint?.name ?? 'Расположение массива'}: {mapLat.toFixed(6)}, {mapLon.toFixed(6)}. <a href={osmPointUrl} target="_blank" rel="noopener noreferrer">Открыть на OpenStreetMap</a>. {activeAccessPoint?.coordinateNote ?? 'Точные координаты и геодезическая привязка не подтверждены.'}</p>
       </Modal>
     </section>
 
