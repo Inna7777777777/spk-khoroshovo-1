@@ -74,6 +74,18 @@ describe('SPK multi-provider assistant', () => {
     assert.equal(payload.model, 'deepseek-flash');
   });
 
+  it('defaults DeepSeek to deepseek-chat when no model override is configured', async () => {
+    process.env.DEEPSEEK_API_KEY = 'test-deepseek-key';
+    let payload: any;
+    globalThis.fetch = (async (_input: Parameters<typeof fetch>[0], init?: RequestInit) => {
+      payload = JSON.parse(String(init?.body));
+      return new Response(JSON.stringify({ choices: [{ message: { content: 'Ответ DeepSeek' } }] }), { status: 200 });
+    }) as typeof fetch;
+    const result = await answerAssistant({ provider: 'deepseek', message: 'Проверь публичную информацию.' });
+    assert.equal(result.provider, 'deepseek');
+    assert.equal(payload.model, 'deepseek-chat');
+  });
+
   it('defaults to Yandex and falls back to DeepSeek after an upstream error', async () => {
     process.env.YANDEX_API_KEY = 'test-yandex-key';
     process.env.YANDEX_FOLDER_ID = 'folder-test';
