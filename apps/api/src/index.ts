@@ -237,7 +237,7 @@ app.addHook('onRequest', async (request, reply) => {
     reply.header('Access-Control-Allow-Origin', normalizedOrigin);
     reply.header('Access-Control-Allow-Credentials', 'true');
     reply.header('Access-Control-Allow-Methods', 'GET,POST,PUT,PATCH,DELETE,OPTIONS');
-    reply.header('Access-Control-Allow-Headers', 'Content-Type,Authorization,X-Requested-With,Idempotency-Key');
+    reply.header('Access-Control-Allow-Headers', 'Content-Type,Authorization,X-Requested-With,Idempotency-Key,MCP-Protocol-Version,MCP-Session-Id,Last-Event-ID');
     reply.header('Vary', 'Origin');
   }
   if (request.method === 'OPTIONS') {
