@@ -6,6 +6,7 @@ on:
     paths:
       - "docs/legal/ustav-spk-khoroshovo-1.pdf"
       - "apps/web/public/docs/ustav-spk-khoroshovo-1.pdf"
+      - "apps/web/public/data/charter-summary.json"
       - ".github/workflows/extract-charter-text.yml"
 
 permissions:
