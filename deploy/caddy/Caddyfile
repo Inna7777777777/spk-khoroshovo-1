@@ -29,6 +29,19 @@
     }
   }
 
+  # MCP Streamable HTTP: preserve Authorization and flush streaming responses immediately.
+  @mcp path /api/mcp
+  handle @mcp {
+    reverse_proxy api:4000 {
+      header_up Authorization {http.request.header.Authorization}
+      flush_interval -1
+      transport http {
+        read_timeout 3600s
+        write_timeout 3600s
+      }
+    }
+  }
+
   @api path /api/*
   handle @api {
     reverse_proxy {
