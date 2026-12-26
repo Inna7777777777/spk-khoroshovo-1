@@ -2348,12 +2348,16 @@ app.get('/api/public/privacy/operator', async () => {
 
 app.get('/api/public/landing',async()=>{
  const defaults=loadPublicLandingDefaults();
+ const boundedRead=<T,>(promise:Promise<T>,timeoutMs=5500)=>new Promise<T>((resolve,reject)=>{
+  const timer=setTimeout(()=>reject(new Error('PUBLIC_LANDING_READ_TIMEOUT')),timeoutMs);
+  promise.then(value=>{clearTimeout(timer);resolve(value);},error=>{clearTimeout(timer);reject(error);});
+ });
  const [storedResult,weatherResult,meetingsResult,plotsResult,plotRecordsResult]=await Promise.allSettled([
-  prisma.publicLandingSection.findMany({where:{section:{in:[...LANDING_SECTIONS]}},select:{section:true,content:true,updatedAt:true}}),
-  getSpkWeatherSafe(),
-  prisma.meeting.findMany({where:{startsAt:{gte:new Date()}},orderBy:{startsAt:'asc'},take:10,select:{id:true,title:true,startsAt:true,endsAt:true,form:true}}),
-  prisma.plot.count({where:{OR:[{ownerUserId:{not:null}},{ownerPhone:{not:null}},{ownerFullName:{not:null}},{tenures:{some:{OR:[{validTo:null},{validTo:{gt:new Date()}}]}}}]}}),
-  prisma.plot.count(),
+  boundedRead(prisma.publicLandingSection.findMany({where:{section:{in:[...LANDING_SECTIONS]}},select:{section:true,content:true,updatedAt:true}})),
+  boundedRead(getSpkWeatherSafe(),6500),
+  boundedRead(prisma.meeting.findMany({where:{startsAt:{gte:new Date()}},orderBy:{startsAt:'asc'},take:10,select:{id:true,title:true,startsAt:true,endsAt:true,form:true}})),
+  boundedRead(prisma.plot.count({where:{OR:[{ownerUserId:{not:null}},{ownerPhone:{not:null}},{ownerFullName:{not:null}},{tenures:{some:{OR:[{validTo:null},{validTo:{gt:new Date()}}]}}}]}})),
+  boundedRead(prisma.plot.count()),
  ]);
  const stored=storedResult.status==='fulfilled'?storedResult.value:[];
  const content={...defaults,...Object.fromEntries(stored.map(x=>[x.section,x.content]))} as Record<string,any>;
