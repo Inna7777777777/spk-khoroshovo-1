@@ -48,7 +48,7 @@ jobs:
     steps:
       - name: Check out exact SHA-256 commit
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           GIT_VERSION="$(git --version | awk '{print $3}')"
@@ -458,7 +458,7 @@ jobs:
       - name: Check out exact SHA-256 commit
         if: steps.check.outputs.ready == 'true'
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           git init --object-format=sha256 .
