@@ -1,5 +1,4 @@
 import { timingSafeEqual } from 'node:crypto';
-import { Readable } from 'node:stream';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { PrismaClient } from '@spk/db';
 import { McpServer, WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/server';
@@ -197,14 +196,12 @@ export function registerMcpRoute(app: FastifyInstance, dependencies: McpDependen
           return reply.send();
         }
 
-        const stream = Readable.fromWeb(response.body as import('node:stream/web').ReadableStream);
-        reply.raw.once('finish', () => {
-          void Promise.allSettled([transport.close(), server.close()]);
-        });
-        reply.raw.once('close', () => {
-          void Promise.allSettled([transport.close(), server.close()]);
-        });
-        return reply.send(stream);
+        // The server uses JSON response mode, so consume the finite JSON body before
+        // closing the stateless transport. This avoids leaving Fastify waiting for a
+        // stream that is itself waiting for transport shutdown.
+        const responseBody = await response.text();
+        await Promise.allSettled([transport.close(), server.close()]);
+        return reply.send(responseBody);
       } catch (error) {
         request.log.error({ err: error, requestId: request.id }, 'MCP request failed');
         await Promise.allSettled([transport.close(), server.close()]);
