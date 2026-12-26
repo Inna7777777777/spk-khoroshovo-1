@@ -31,6 +31,7 @@ jobs:
           set -Eeuo pipefail
           # Exact operator identifiers/contact data must never be committed. Exclude
           # this workflow because the denylist itself necessarily contains the patterns.
+          # Every other tracked file, including tests and public assets, is scanned.
           for needle in "7720352009" "1167746829579" "Борисовские Пруды" "Анастасия Михайловна Ляхова" "SPK_HOROSHOVO-1@MAIL.RU" "spk.horoshovo-1@yandex.ru" "+7 (915) 414-61-61"; do
             if git grep -nF -- "$needle" -- . ':(exclude).github/workflows/ci-build-check.yml'; then
               echo "SECURITY_SCAN_FAILED: operator identifiers or personal contact details remain in tracked files." >&2
