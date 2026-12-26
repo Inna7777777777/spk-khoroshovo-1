@@ -20,7 +20,7 @@ function bearerAuthorized(request: FastifyRequest) {
 
 async function publicInfo(prisma: PrismaClient) {
   const sections = await prisma.publicLandingSection.findMany({
-    where: { section: { in: ['announcements', 'infrastructure', 'documents', 'contacts', 'localHelpers', 'messengerLinks'] } },
+    where: { section: { in: ['announcements', 'infrastructure', 'documents', 'budget', 'contacts', 'localHelpers', 'messengerLinks'] } },
     select: { section: true, content: true, updatedAt: true },
   });
   const raw = Object.fromEntries(sections.map((row) => [row.section, row.content])) as Record<string, unknown>;
@@ -119,8 +119,9 @@ function createMcpServer(prisma: PrismaClient) {
     },
     async () => {
       const info = await publicInfo(prisma);
-      const documents = (info.publishedSections as Record<string, any>)?.documents ?? {};
-      const context = JSON.stringify(documents).slice(0, 12000);
+      const sections = info.publishedSections as Record<string, any>;
+      const documentsAndBudgets = { documents: sections?.documents ?? {}, publishedBudgets: sections?.budget ?? {} };
+      const context = JSON.stringify(documentsAndBudgets).slice(0, 12000);
       if (!context || context === '{}' || context === 'null') {
         return { content: [{ type: 'text' as const, text: 'Публичные документы для анализа не опубликованы.' }] };
       }
