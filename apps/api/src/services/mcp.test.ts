@@ -25,7 +25,7 @@ describe('MCP Streamable HTTP endpoint', () => {
     const initialized = await app.inject({
       method: 'POST', url: '/api/mcp',
       headers: { authorization: 'Bearer aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', accept: 'application/json, text/event-stream' },
-      payload: { jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-11-25' } },
+      payload: { jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name: 'mcp-smoke-test', version: '1.0.0' } } },
     });
     assert.equal(initialized.statusCode, 200);
     const payload = initialized.json();
