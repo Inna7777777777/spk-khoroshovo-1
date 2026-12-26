@@ -6,7 +6,6 @@ import PublicCalendarRadio from './PublicCalendarRadio';
 import SiteContacts from './SiteContacts';
 import MoscowClock from './MoscowClock';
 import PublicCommunity from './PublicCommunity';
-import LiveKitCallPanel from './LiveKitCallPanel';
 import PublicAssistantWidget from './PublicAssistantWidget';
 import {
   ArrowRightOutlined, CalendarOutlined, CopyOutlined, EnvironmentOutlined, MenuOutlined,
@@ -658,11 +657,13 @@ export default function PublicLanding({ onLogin, apiEnabled = true }: { onLogin:
 
     <section className="public-section public-reveal" id="calls">
       <div className="public-section-heading">
-        <div><Text className="public-eyebrow">ОТКРЫТАЯ МЕДИАСВЯЗЬ</Text><Title level={2}>Звонки и консультации</Title></div>
-        <Tag color="cyan">Бесплатно · без входа</Tag>
+        <div><Text className="public-eyebrow">АУДИО И ВИДЕОСВЯЗЬ</Text><Title level={2}>Звонки и консультации</Title></div>
+        <Tag color="cyan">После входа в кабинет</Tag>
       </div>
-      <Paragraph>Подключись к открытой комнате для консультации или введи код комнаты, полученный от организатора. Для защиты от автоматических подключений потребуется CAPTCHA.</Paragraph>
-      {apiEnabled ? <LiveKitCallPanel mode="public" /> : <Alert type="info" showIcon message="Публичные звонки доступны на основном портале с подключённым API." />}
+      <Card className="public-info-card public-calls-entry">
+        <Paragraph>Аудио- и видеозвонки доступны авторизованным участникам в личном кабинете. На публичной главной CAPTCHA и защищённые endpoints не загружаются.</Paragraph>
+        <Button type="primary" size="large" onClick={()=>onLogin('calls')}>Войти для звонка <ArrowRightOutlined /></Button>
+      </Card>
     </section>
 
     <nav className="public-mobile-nav" aria-label="Быстрая навигация">
