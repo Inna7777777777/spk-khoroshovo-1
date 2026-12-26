@@ -223,6 +223,9 @@ jobs:
           APP_DIR=/opt/spk-khoroshovo-1
           export API_REPLICAS
           echo "API_REPLICA_TARGET=$API_REPLICAS"
+          AI_SECRET_FILE="${AI_SECRET_FILE:?AI secret transfer file is required}"
+          chmod 600 "$AI_SECRET_FILE"
+          trap 'rm -f "$AI_SECRET_FILE"' EXIT
           ENV_FILE="$APP_DIR/.env"
           COMPOSE_FILE="$APP_DIR/deploy/docker-compose.prod.yml"
 
@@ -237,8 +240,6 @@ jobs:
           # Update the checked-out main branch using fast-forward only.
           git -C "$APP_DIR" pull --ff-only origin main
           # Atomically merge only non-empty GitHub values; never erase configured VPS secrets.
-          AI_SECRET_FILE="${AI_SECRET_FILE:?AI secret transfer file is required}"
-          trap 'rm -f "$AI_SECRET_FILE"' EXIT
           python3 - "$ENV_FILE" "$AI_SECRET_FILE" <<'PY'
           import json, os, sys, tempfile
           env_path, secret_path = sys.argv[1:3]
