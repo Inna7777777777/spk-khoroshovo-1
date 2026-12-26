@@ -35,7 +35,7 @@ describe('MCP Streamable HTTP endpoint', () => {
     assert.equal(payload.result.serverInfo.name, 'spk-khoroshovo-1-mcp');
 
     const listed = await app.inject({
-      method: 'POST', url: '/api/mcp', headers: { authorization: 'Bearer aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', accept: 'application/json', 'mcp-protocol-version': '2025-11-25' },
+      method: 'POST', url: '/api/mcp', headers: { authorization: 'Bearer aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', accept: 'application/json, text/event-stream', 'mcp-protocol-version': '2025-11-25' },
       payload: { jsonrpc: '2.0', id: 2, method: 'tools/list' },
     });
     assert.equal(listed.statusCode, 200);
