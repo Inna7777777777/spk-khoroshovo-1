@@ -8,7 +8,8 @@
     "lint": "turbo run lint",
     "db:format": "pnpm --filter @spk/db prisma format",
     "db:validate": "pnpm --filter @spk/db prisma validate",
-    "db:generate": "pnpm --filter @spk/db prisma generate"
+    "db:generate": "pnpm --filter @spk/db prisma generate",
+    "test": "turbo run test"
   },
   "devDependencies": {
     "turbo": "^2.3.0",
