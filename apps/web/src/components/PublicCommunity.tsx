@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Room, RoomEvent, Track } from 'livekit-client';
 import { Button, Card, Checkbox, Empty, Input, Select, Space, Tabs, Tag, Typography, message } from 'antd';
-import { api } from '../lib/api';\nimport { dataAdapter, FORUM_CATEGORIES, type ForumCategory, type LocalForumReply, type LocalForumState, type PrivateChatConversation, type PrivateChatContact, type PrivateChatMessage } from '../lib/dataAdapter';
+import { api } from '../lib/api';
+import { dataAdapter, FORUM_CATEGORIES, type ForumCategory, type LocalForumReply, type LocalForumState, type PrivateChatConversation, type PrivateChatContact, type PrivateChatMessage } from '../lib/dataAdapter';
 
 type ForumReplyView = { id:string; topicId?:string; body:string; createdAt:string; author?:{displayName?:string;role?:string} };
 type Entry = { id:string; body:string; category?:string; createdAt?:string; author?:{fullName?:string;displayName?:string;role?:string}; repliesCount?:number; replies?:ForumReplyView[]; replyToId?:string|null; likesCount?:number; likedByMe?:boolean; lastReplyAt?:string; lastActivityAt?:string; pinned?:boolean; mine?:boolean };
@@ -31,7 +32,8 @@ function LiveKitTrackView({track,local}:{track:Track;local:boolean}){
 export default function PublicCommunity({onLogin}:Props){
  const [tab,setTab]=useState<'chat'|'forum'|'guest'>('chat'),[chat,setChat]=useState<Entry[]>([]),[topics,setTopics]=useState<Entry[]>([]);
  const [query,setQuery]=useState(''),[draft,setDraft]=useState(''),[topicTitleDraft,setTopicTitleDraft]=useState(''),[replyTo,setReplyTo]=useState<Entry|null>(null);
- const [newTopic,setNewTopic]=useState(false),[selectedTopic,setSelectedTopic]=useState<Entry|null>(null);\n const [assistantAnswer,setAssistantAnswer]=useState(''),[assistantBusy,setAssistantBusy]=useState(false);
+ const [newTopic,setNewTopic]=useState(false),[selectedTopic,setSelectedTopic]=useState<Entry|null>(null);
+ const [assistantAnswer,setAssistantAnswer]=useState(''),[assistantBusy,setAssistantBusy]=useState(false);
  const [category,setCategory]=useState<ForumCategory>(FORUM_CATEGORIES[0]),[categoryFilter,setCategoryFilter]=useState('all');
  const [sort,setSort]=useState<'newest'|'activity'>('newest'),[replyDraft,setReplyDraft]=useState('');
  const [forumState,setForumState]=useState<LocalForumState>(emptyForumState),[loading,setLoading]=useState(false),[needsAuth,setNeedsAuth]=useState(false),[canModerate,setCanModerate]=useState(false);
