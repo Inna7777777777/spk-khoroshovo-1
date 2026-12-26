@@ -627,6 +627,10 @@ jobs:
             echo "PUBLIC_ROUTE_OK $path HTTP $code"
           done
 
+          auth_code="$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' --max-time 20 "$origin/api/auth/me")"
+          test "$auth_code" = "401" || { echo "Anonymous /api/auth/me must return HTTP 401, got $auth_code"; exit 1; }
+          echo "AUTH_GUARD_OK anonymous /api/auth/me HTTP 401"
+
           node --input-type=module <<'NODE'
           const origin = process.env.VPS_PUBLIC_ORIGIN.replace(/\/$/, '');
           const health = await fetch(origin + '/api/health', { signal: AbortSignal.timeout(15000) });
