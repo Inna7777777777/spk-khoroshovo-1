@@ -13,6 +13,9 @@ jobs:
     steps:
       # SHA-256 object format is not handled by the standard checkout action.
       - name: Check out SHA-256 repository
+      - name: Validate GitHub Actions workflow YAML syntax
+        run: ruby -e 'require "yaml"; YAML.load_file(".github/workflows/deploy-dual.yml"); puts "DEPLOY_WORKFLOW_YAML_OK"'
+
         env:
           GH_TOKEN: ${{ github.token }}
           CHECKOUT_REF: ${{ github.event.pull_request.head.sha || github.sha }}
