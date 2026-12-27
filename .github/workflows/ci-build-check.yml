@@ -120,6 +120,13 @@ jobs:
           VITE_DATA_SOURCE: api
           VITE_API_URL: /api
 
+      - name: Build web frontend with static JSON data source
+        run: pnpm --filter @spk/web build
+        env:
+          VITE_BASE_PATH: /spk-khoroshovo-1/
+          VITE_USE_API: 'false'
+          VITE_DATA_SOURCE: static
+
       - name: Verify all required public images are copied byte-for-byte into final dist
         shell: bash
         run: |
