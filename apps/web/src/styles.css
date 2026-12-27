@@ -1948,7 +1948,6 @@ body{margin:0}
   --spk-teal:var(--primary);--spk-teal-deep:var(--ink);--spk-teal-soft:#E6F7F8;
   --spk-ochre-soft:#FBF3E4;--spk-gold-light:#E0B85C;--spk-gold-glow:rgba(212,160,60,.34);
   --spk-gold-line:var(--cta);--spk-gold:var(--cta);--spk-ochre:var(--cta);--spk-line:var(--border);
-  --ink-muted:var(--ink-muted);
   --surface-card:var(--surface);--turquoise-800:var(--ink);--turquoise-200:var(--border);--ochre-100:#FBF3E4;
   --color-paper:var(--page);--color-surface:var(--surface);--color-turquoise-100:#E6F7F8;--color-sun:var(--cta);
   --color-turquoise-deep:var(--ink);--color-turquoise-soft:#E6F7F8;--color-turquoise-bright:var(--primary);
