@@ -292,7 +292,7 @@ async function fetchApiData(force: boolean): Promise<LoadedPublicData> {
   content,
   announcements: withFallback(apiAnnouncements, fallback.announcements),
   meetings: normaliseMeetings(apiMeetings),
-  weather: mapWeatherPayload(weatherCandidate) ?? fallback.weather,
+  weather: mapWeatherPayload(weatherCandidate) ?? landingWeather ?? fallback.weather,
   weatherFallback: typeof landing.weatherFallback === 'string' ? landing.weatherFallback : fallback.weatherFallback,
   updatedAt: new Date().toISOString(),
   plotStats,
