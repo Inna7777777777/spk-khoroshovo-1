@@ -26,19 +26,28 @@ for (const path of sourceFiles) {
 const css = await readFile(join(sourceRoot, 'styles.css'), 'utf8');
 const lockedTokens = {
   '--spk-bg': '#F3F7F6', '--spk-surface': '#FFFFFF', '--spk-ink': '#1B2B28',
-  '--spk-muted': '#5A6F6A', '--spk-teal': '#0F8A92', '--spk-teal-deep': '#0B6E75',
-  '--spk-gold': '#C9A227', '--spk-ochre': '#B8860B', '--spk-line': '#D7E3DF'
+  '--spk-muted': '#5A6F6A', '--spk-teal': '#0F8A92', '--spk-teal-deep': '#0B6E75', '--spk-teal-soft': '#D9F0EF',
+  '--spk-gold': '#C9A227', '--spk-gold-light': '#E8D9A0', '--spk-gold-line': '#D9B85A',
+  '--spk-ochre': '#B8860B', '--spk-ochre-soft': '#F6E7C1', '--spk-ochre-deep-visual': '#8A6508',
+  '--spk-gold-glow': 'rgba(201,162,39,.45)', '--spk-line': '#D7E3DF'
 };
 const root = css.match(/:root\s*\{([\s\S]*?)\}/)?.[1] ?? '';
 for (const [token, value] of Object.entries(lockedTokens)) {
   assert.ok(root.includes(`${token}:${value};`), `Locked palette token ${token} must remain ${value}`);
 }
-for (const selector of ['.spk-brand-name', '.spk-hero-secondary', '.spk-card', '.spk-primary-btn', '.spk-gold-cta']) {
+for (const selector of ['.spk-brand-name', '.spk-hero-secondary', '.spk-card', '.spk-primary-btn', '.spk-gold-cta', '.spk-section-gold', '.spk-section-title', '.spk-text-gold', '.spk-bg-teal', '.spk-bg-ochre', '.spk-stars', '.spk-glow-gold']) {
   assert.ok(css.includes(selector), `Missing locked design selector ${selector}`);
 }
 const landing = await readFile(join(sourceRoot, 'components', 'PublicLanding.tsx'), 'utf8');
 assert.match(landing, /className="[^"]*spk-brand-name/);
 assert.match(landing, /className="[^"]*spk-hero-secondary/);
+assert.match(landing, /spk-bg-teal spk-stars spk-glow-gold/);
+assert.match(landing, /spk-bg-ochre spk-section-gold/);
+assert.match(landing, /public-documents-section spk-section-gold/);
+for (const path of ['LocalCabinet.tsx', 'AccountingCabinet.tsx', 'AdminConsole.tsx']) {
+  const cabinet = await readFile(join(sourceRoot, 'components', path), 'utf8');
+  assert.match(cabinet, /spk-cabinet-premium/);
+}
 const html = await readFile(join(webRoot, 'index.html'), 'utf8');
 assert.match(html, /<title>СПК «ХОРОШОВО-1» — официальный портал кооператива<\/title>/);
 assert.match(html, /favicon-16x16\.png/);
