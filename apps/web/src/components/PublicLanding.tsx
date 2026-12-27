@@ -519,7 +519,7 @@ export default function PublicLanding({ onLogin, apiEnabled = true }: { onLogin:
       <div className="public-hero-copy">
         <Tag className="public-kicker"><span className="public-live-dot" /> МОСКОВСКАЯ ОБЛАСТЬ · КОЛОМЕНСКИЙ ОКРУГ</Tag>
         <img className="spk-hero-logo" src={`${imageBase}logo-khoroshovo-1.png`} alt="" width="112" height="112" loading="eager" decoding="async" />
-        <Title level={1} className="public-hero-title spk-brand-name spk-section-title">СПК «ХОРОШОВО-1»</Title>
+        <div className="spk-brand-title-frame"><Title level={1} className="public-hero-title spk-brand-name">СПК «ХОРОШОВО-1»</Title></div>
         <Paragraph>Место, где важны земля, природа и люди рядом. Открытая информация о жизни СПК «ХОРОШОВО-1» — для каждого садовода.</Paragraph>
         <Space wrap className="public-hero-actions">
           <Button className="public-cta-primary spk-gold-cta" type="primary" size="large" onClick={()=>onLogin()}>Войти в кабинет <ArrowRightOutlined /></Button>
