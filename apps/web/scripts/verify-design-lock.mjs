@@ -31,7 +31,7 @@ const lockedTokens = {
 };
 const root = css.match(/:root\s*\{([\s\S]*?)\}/)?.[1] ?? '';
 for (const [token, value] of Object.entries(lockedTokens)) {
-  assert.match(root, new RegExp(`\\${token}:\\s*${value};`, 'i'), `Locked palette token ${token} must remain ${value}`);
+  assert.ok(root.includes(`${token}:${value};`), `Locked palette token ${token} must remain ${value}`);
 }
 for (const selector of ['.spk-brand-name', '.spk-hero-secondary', '.spk-card', '.spk-primary-btn', '.spk-gold-cta']) {
   assert.ok(css.includes(selector), `Missing locked design selector ${selector}`);
