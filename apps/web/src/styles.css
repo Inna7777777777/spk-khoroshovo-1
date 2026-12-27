@@ -1930,36 +1930,36 @@ body{margin:0}
   --spk-line:#D7E3DF;
   --ink:var(--spk-ink);--ink-muted:var(--spk-muted);
   --link:var(--spk-teal-deep);--link-hover:var(--spk-teal);--primary:var(--spk-teal);
-  --cta:var(--spk-gold);--cta-deep:var(--spk-ochre);
+  --cta:var(--spk-teal);--cta-deep:var(--spk-teal-deep);
   --page:var(--spk-bg);--page-warm:#F8F7F1;--surface:var(--spk-surface);--border:var(--spk-line);
   --header-bg:rgba(255,255,255,.94);
   --grad-page:linear-gradient(180deg,var(--spk-bg) 0%,#F8F7F1 100%);
   --grad-hero:linear-gradient(135deg,#FFFFFF 0%,#E7F1ED 54%,#FBF7E8 100%);
-  --grad-cta:linear-gradient(180deg,#D8B84F 0%,var(--spk-gold) 58%,var(--spk-ochre) 100%);
+  --grad-cta:linear-gradient(180deg,#42A8A5 0%,var(--spk-teal) 58%,var(--spk-teal-deep) 100%);
   --surface-card:var(--spk-surface);--turquoise-800:var(--spk-ink);--turquoise-200:var(--spk-line);--ochre-100:#FBF7E8;
-  --color-paper:var(--spk-bg);--color-surface:var(--spk-surface);--color-turquoise-100:#E7F1ED;--color-sun:var(--spk-gold);
+  --color-paper:var(--spk-bg);--color-surface:var(--spk-surface);--color-turquoise-100:#E7F1ED;--color-sun:var(--spk-teal);
   --color-turquoise-deep:var(--spk-teal-deep);--color-turquoise-soft:var(--spk-teal);--color-turquoise-bright:var(--spk-teal);
   --color-ink:var(--spk-ink);--color-muted:var(--spk-muted);--color-clay:var(--spk-ochre);--color-line:var(--spk-line);
   --spk-ink-muted:var(--spk-muted);--spk-paper:var(--spk-bg);--spk-pearl:var(--spk-bg);--spk-card:var(--spk-surface);
   --spk-link:var(--spk-teal-deep);--spk-link-hover:var(--spk-teal);--spk-turquoise:var(--spk-teal);
   --spk-turquoise-deep:var(--spk-teal-deep);--spk-turquoise-soft:#E7F1ED;
-  --spk-ochre-deep:#8C6500;--spk-gold-deep:#9B7B18;
+  --spk-ochre-deep:#8C6500;--spk-gold-deep:var(--spk-teal-deep);
   --spk-turquoise-950:var(--spk-ink);--spk-turquoise-900:var(--spk-ink);--spk-turquoise-800:var(--spk-ink);
   --spk-turquoise-700:var(--spk-teal-deep);--spk-turquoise-600:var(--spk-teal);--spk-turquoise-500:var(--spk-teal);
   --spk-turquoise-400:#78BDB4;--spk-turquoise-200:var(--spk-line);--spk-turquoise-100:#E7F1ED;--spk-turquoise-50:var(--spk-bg);
   --spk-ochre-900:#5C4B1D;--spk-ochre-800:#745C20;--spk-ochre-700:var(--spk-ochre);--spk-ochre-600:var(--spk-ochre);
-  --spk-ochre-500:var(--spk-gold);--spk-ochre-400:#DFC76F;--spk-ochre-200:#F1E6BD;--spk-ochre-100:#FBF7E8;
+  --spk-ochre-500:var(--spk-ochre);--spk-ochre-400:#DFC76F;--spk-ochre-200:#F1E6BD;--spk-ochre-100:#FBF7E8;
   --spk-cabinet-paper:var(--spk-bg);--spk-cabinet-ink:var(--spk-ink);--spk-cabinet-teal:var(--spk-teal);
   --spk-cabinet-teal-hover:var(--spk-teal-deep);--spk-cabinet-line:var(--spk-line);--spk-cabinet-muted:var(--spk-muted);
-  --spk-cabinet-ochre:var(--spk-gold);--spk-cabinet-ochre-hover:var(--spk-ochre);
+  --spk-cabinet-ochre:var(--spk-teal);--spk-cabinet-ochre-hover:var(--spk-teal-deep);
   --turquoise-950:var(--spk-ink);--turquoise-900:var(--spk-ink);--turquoise-800:var(--spk-ink);
   --turquoise-700:var(--spk-teal-deep);--turquoise-600:var(--spk-teal);--turquoise-500:var(--spk-teal);
   --turquoise-400:#78BDB4;--turquoise-200:var(--spk-line);--turquoise-100:#E7F1ED;--turquoise-50:var(--spk-bg);
   --ochre-900:#5C4B1D;--ochre-800:#745C20;--ochre-700:var(--spk-ochre);--ochre-600:var(--spk-ochre);
-  --ochre-500:var(--spk-gold);--ochre-400:#DFC76F;--ochre-200:#F1E6BD;--ochre-100:#FBF7E8;
+  --ochre-500:var(--spk-ochre);--ochre-400:#DFC76F;--ochre-200:#F1E6BD;--ochre-100:#FBF7E8;
   --pub-paper:var(--spk-bg);--pub-card:var(--spk-surface);--pub-pine:var(--spk-ink);--pub-pine-2:var(--spk-ink);
   --pub-teal:var(--spk-teal-deep);--pub-teal-bright:var(--spk-teal);--pub-indigo:var(--spk-teal-deep);
-  --pub-clay:var(--spk-ochre);--pub-gold:var(--spk-gold);--pub-sand:#FBF7E8;--pub-ink:var(--spk-ink);
+  --pub-clay:var(--spk-ochre);--pub-gold:var(--spk-teal);--pub-sand:#FBF7E8;--pub-ink:var(--spk-ink);
   --pub-muted:var(--spk-muted);--pub-line:var(--spk-line);
 }
 html,body,#root{min-height:100%;color:var(--ink);background:var(--grad-page)}
@@ -1986,7 +1986,7 @@ html{color-scheme:only light;scroll-padding-top:88px}body{margin:0;color:var(--i
 #root .public-house span,#root .public-house i{background:#fff;border-color:var(--ink)}
 #root .public-tree{background:#7A4F14}
 #root .public-tree:before{background:#0F8A92}
-#root .public-hero-image-shade{background:linear-gradient(180deg,rgba(243,251,252,.02),rgba(10,61,66,.12))}
+#root .public-hero-image-shade{background:linear-gradient(180deg,rgba(243,247,246,.02),rgba(10,61,66,.12))}
 #root .public-art-caption{color:#fff;text-shadow:0 2px 10px rgba(10,61,66,.65)}
 #root .public-brand-mark,#root .portal-mark{color:#fff;background:var(--ink);border-color:var(--primary)}
 #root .public-kicker{color:var(--ink);background:#E7F1ED;border:1px solid var(--border)}
