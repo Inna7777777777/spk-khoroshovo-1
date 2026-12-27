@@ -76,6 +76,10 @@ assert.match(community, /Public pages never probe protected chat, forum, or sess
 assert.match(community, /setGuestNotice\('Открытый чат временно недоступен\.'/);
 const main = await readFile(join(sourceRoot, 'main.tsx'), 'utf8');
 assert.match(main, /getComputedStyle\(document\.documentElement\)/);
+const seo = await readFile(join(sourceRoot, 'components', 'PublicSeo.tsx'), 'utf8');
+assert.match(seo, /config\?\.indexable === true/);
+assert.doesNotMatch(seo, /streetAddress: organization\.streetAddress \|\|/);
+
 for (const path of ['LocalCabinet.tsx', 'AccountingCabinet.tsx', 'AdminConsole.tsx']) {
   const cabinet = await readFile(join(sourceRoot, 'components', path), 'utf8');
   assert.match(cabinet, /spk-cabinet-premium/);
