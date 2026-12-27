@@ -7,7 +7,7 @@
 
 ## Visual smoke checklist
 
-- [ ] Home at desktop and mobile widths (360/390/430 px).
+- [ ] Home at 375/390 px and desktop widths 768/1024/1440; no fixed layer covers content.
 - [ ] API 200 renders full content; skeleton appears only while pending.
 - [ ] API offline/5xx renders static fallback and «Офлайн-копия» indicator.
 - [ ] Login and session after refresh.
