@@ -12,7 +12,7 @@ import type { ChargeCategoryContract } from '@spk/contracts';
 import { authenticateSession, clearSessionCookie, issueSessionToken, refreshSessionCookie, revokeCurrentSession, setSessionCookie, tryAuthenticateSession, validateLoginPassword } from './middleware/session.js';
 import { isExpectedSessionRejection } from './middleware/session-errors.js';
 import { isPublicRoute } from './middleware/public-routes.js';
-import { buildRobotsTxt, buildSitemapXml, isIndexableSeoOrigin } from './services/seo.js';
+import { buildRobotsTxt, buildSitemapXml, isIndexableSeoOrigin, isSeoIndexingEnabled } from './services/seo.js';
 import { BoundedRateLimiter } from './middleware/request-rate-limit.js';
 import { canReadAllPlots, isPlatformAdmin, permissionsForRoles, requirePermission } from './services/authorization.js';
 import { generatePeriodCharges, accrueVerifiedElectricity, accrueChargePenalty, listCharges } from './services/billing.js';
@@ -227,6 +227,8 @@ const configuredAppOrigin = (() => {
 })();
 const allowedWebOrigins = new Set(configuredAppOrigin ? [configuredAppOrigin] : []);
 
+const seoIndexingEnabled = () => isSeoIndexingEnabled(process.env.SEO_INDEXING);
+
 function seoRequestOrigin(request: FastifyRequest): string {
   if (configuredAppOrigin) return configuredAppOrigin;
   const host = request.hostname;
@@ -237,12 +239,13 @@ function seoRequestOrigin(request: FastifyRequest): string {
 app.get('/robots.txt', async (request, reply) => {
   const origin = seoRequestOrigin(request);
   reply.header('Cache-Control', 'public, max-age=300');
-  return reply.type('text/plain; charset=utf-8').send(buildRobotsTxt(origin, request.hostname));
+  const robots = seoIndexingEnabled() ? buildRobotsTxt(origin, request.hostname) : buildRobotsTxt('', request.hostname);
+  return reply.type('text/plain; charset=utf-8').send(robots);
 });
 
 app.get('/sitemap.xml', async (request, reply) => {
   const origin = seoRequestOrigin(request);
-  if (!isIndexableSeoOrigin(origin, request.hostname)) {
+  if (!seoIndexingEnabled() || !isIndexableSeoOrigin(origin, request.hostname)) {
     reply.header('Cache-Control', 'public, max-age=300');
     return reply.type('application/xml; charset=utf-8').send(buildSitemapXml([]));
   }
@@ -300,7 +303,7 @@ app.get('/api/public/seo', async (request, reply) => {
   reply.header('Cache-Control', 'public, max-age=300');
   return {
     origin,
-    indexable: isIndexableSeoOrigin(origin, request.hostname),
+    indexable: seoIndexingEnabled() && isIndexableSeoOrigin(origin, request.hostname),
     verificationCode: process.env.YANDEX_VERIFICATION_CODE?.trim() || null,
     metrikaId: process.env.YANDEX_METRIKA_ID?.trim() || null,
     organization: {

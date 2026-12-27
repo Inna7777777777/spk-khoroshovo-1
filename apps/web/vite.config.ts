@@ -20,7 +20,7 @@ export default defineConfig(({ mode }) => {
   const siteOrigin = parsedSite.origin;
   const siteBase = parsedSite.pathname.replace(/\/+$/, '');
   const indexingRequested = (process.env.SEO_INDEXING ?? env.SEO_INDEXING ?? 'false').toLowerCase() === 'true';
-  const temporaryHost = /(^|\\.)sslip\\.io$/i.test(parsedSite.hostname) || ['localhost', '127.0.0.1', '0.0.0.0'].includes(parsedSite.hostname);
+  const temporaryHost = parsedSite.hostname === 'sslip.io' || parsedSite.hostname.endsWith('.sslip.io') || ['localhost', '127.0.0.1', '0.0.0.0', '::1'].includes(parsedSite.hostname);
   const indexing = indexingRequested && !temporaryHost;
   const robotsMeta = indexing ? 'index, follow, max-image-preview:large' : 'noindex, nofollow';
 
@@ -38,8 +38,8 @@ export default defineConfig(({ mode }) => {
             .replace(/(<meta name="robots" content=")[^"]*(")/, '$1' + robotsMeta + '$2')
             .replace(/(<link rel="canonical" href=")[^"]*(")/, '$1' + canonical + '$2')
             .replace(/(<meta property="og:url" content=")[^"]*(")/, '$1' + canonical + '$2')
-            .replace(/(<meta property="og:image" content=")[^"]*(")/, '$1' + siteOrigin + siteBase + '/og-cover.svg$2')
-            .replace(/(<meta name="twitter:image" content=")[^"]*(")/, '$1' + siteOrigin + siteBase + '/og-cover.svg$2');
+            .replace(/(<meta property="og:image" content=")[^"]*(")/, '$1' + siteOrigin + siteBase + '/og-cover.png$2')
+            .replace(/(<meta name="twitter:image" content=")[^"]*(")/, '$1' + siteOrigin + siteBase + '/og-cover.png$2');
         },
         async writeBundle() {
           const robots = indexing
@@ -75,11 +75,19 @@ export default defineConfig(({ mode }) => {
           const baseUrls = ['/', '/neighborhood', '/documents', '/privacy'].map(path =>
             siteOrigin + siteBase + (path === '/' ? '/' : path));
           const xmlEscape = (value: string) => value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-          const sitemap = indexing
-            ? '<?xml version="1.0" encoding="UTF-8"?>\\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\\n' +
-              [...new Set([...baseUrls, ...documentUrls])].map(url => '  <url><loc>' + xmlEscape(url) + '</loc></url>').join('\\n') +
-              '\\n</urlset>\\n'
-            : '<?xml version="1.0" encoding="UTF-8"?>\\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"></urlset>\\n';
+          const sitemapLines = [
+            '<?xml version="1.0" encoding="UTF-8"?>',
+            '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
+            ...[...new Set([...baseUrls, ...documentUrls])].map(url => '  <url><loc>' + xmlEscape(url) + '</loc></url>'),
+            '</urlset>',
+            ''
+          ];
+          const emptySitemapLines = [
+            '<?xml version="1.0" encoding="UTF-8"?>',
+            '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"></urlset>',
+            ''
+          ];
+          const sitemap = (indexing ? sitemapLines : emptySitemapLines).join(String.fromCharCode(10));
           await writeFile(resolve(root, 'dist', 'sitemap.xml'), sitemap, 'utf8');
         },
       },
