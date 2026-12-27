@@ -546,7 +546,8 @@ export default function PublicLanding({ onLogin, apiEnabled = true }: { onLogin:
       <nav className="public-desktop-nav" aria-label="Основная навигация">
         {navItems.map(([href, label]) => <a href={href} key={href}>{label}</a>)}
       </nav>
-      <Space wrap>
+      <Button className="public-mobile-cabinet-trigger spk-gold-cta" type="primary" onClick={()=>onLogin()}>Кабинет</Button>
+      <Space wrap className="public-header-actions">
         <Button icon={<EyeOutlined />} aria-pressed={contrast || largeText} onClick={() => { setContrast(value => !value); setLargeText(value => !value); }}>{contrast ? 'Обычный вид' : 'Крупно и контрастно'}</Button>
         <MoscowClock href="#meetings"/><Button onClick={() => void refreshData(true)} loading={loading}>Обновить данные</Button>
         <Button href="#calls">Звонки <ArrowRightOutlined /></Button><Button className="spk-primary-btn" type="primary" onClick={()=>onLogin()}>Личный кабинет <ArrowRightOutlined /></Button>
