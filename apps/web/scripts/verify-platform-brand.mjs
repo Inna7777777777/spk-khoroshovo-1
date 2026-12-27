@@ -23,7 +23,7 @@ for (const [name, source] of Object.entries(files)) {
 }
 if (!files.theme.includes("colorPrimary: cssToken('--primary', '#3DB8C0')")) errors.push('Ant Design primary token is not the locked teal-400 token');
 if (!files.styles.includes('--primary:var(--teal-400)')) errors.push('Global CSS primary token is not the locked teal-400 token');
-if (!files.favicon.includes('#0A3D42') || !files.favicon.includes('#C9A227')) errors.push('SVG favicon does not use the locked ink/gold mark');
+if (!files.favicon.includes('#0A3D42') || !files.favicon.includes('#D4A03C')) errors.push('SVG favicon does not use the locked ink/gold mark');
 if (!files.manifest.includes('"theme_color": "#3DB8C0"')) errors.push('PWA theme_color is not teal-400');
 if (!files.html.includes('type="image/svg+xml"')) errors.push('HTML does not point to the SVG favicon');
 if (!files.app.includes("const ALLOW_LOCAL_DEMO = !USE_API && typeof window !== 'undefined' && ['localhost','127.0.0.1'].includes(window.location.hostname);")) errors.push('Local demo mode must be restricted to localhost and disabled in API production mode');
