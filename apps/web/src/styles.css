@@ -2212,9 +2212,9 @@ body{background:var(--grad-page);background-attachment:fixed;color:var(--ink)}
     position: sticky;
     top: 0;
     z-index: 1100;
-    min-height: 56px;
+    min-height: calc(56px + env(safe-area-inset-top));
     height: auto;
-    padding: 6px 10px;
+    padding: max(6px, env(safe-area-inset-top)) 10px 6px;
     display: flex;
     flex-wrap: nowrap;
     align-items: center;
@@ -2240,6 +2240,8 @@ body{background:var(--grad-page);background-attachment:fixed;color:var(--ink)}
 
 
 /* Cabinet and payment mobile-first presentation. Keep desktop information architecture intact. */
+.payment-page .payment-charge-item:focus-visible { outline: 3px solid var(--focus-ring); outline-offset: 2px; }
+
 .local-mobile-nav { display: none; }
 .accounting-mobile-cards { display: none; }
 .payment-page { width: 100%; min-width: 0; }
