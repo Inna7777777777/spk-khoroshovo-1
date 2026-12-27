@@ -94,3 +94,12 @@ At widths below 768px, the member cabinet replaces its long row of section butto
 The payment screen is a touch-first sequence: choose a plot, select an outstanding charge, choose an available server-configured method, then create a payment. Charge cards show the outstanding amount and selected state. QR content scales to the viewport and payment actions stack vertically on narrow screens. Mobile presentation must not alter charge amounts, idempotency keys, payment creation, provider capability checks, webhook verification, reconciliation or payment status. A browser-side action must never mark a payment as successful.
 
 Acceptance widths: 375, 390, 768, 1024 and 1440 CSS pixels. Verify navigation, forms, uploads, payment selection, QR rendering and status checks at 375/390px; no page-level horizontal overflow is allowed.
+
+
+## Service-worker and cache invalidation
+
+- The production web bundle registers `/sw.js` (or the configured Vite base path) only in production.
+- The worker calls `skipWaiting()` during install and `clients.claim()` during activation; activation removes legacy Cache Storage entries so already-open clients move to the new worker without requiring private browsing.
+- HTML navigations and `/index.html` are network-only with `cache: no-store`. API GET/HEAD requests are network-only; all API responses carry `Cache-Control: no-store` at the reverse proxy.
+- Nginx serves `/index.html`, SPA navigation responses and `/sw.js` with no-store/revalidation headers. Fingerprinted assets may retain immutable caching.
+- Never cache authentication, payment, personal-data or API responses in the service worker.
