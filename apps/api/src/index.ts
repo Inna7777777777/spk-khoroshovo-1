@@ -197,26 +197,20 @@ app.addContentTypeParser('application/x-www-form-urlencoded', { parseAs: 'string
   done(null, Object.fromEntries(new URLSearchParams(rawBody).entries()));
 });
 
-app.get('/api/health', async (_request, reply) => {
-  try {
-    await prisma.$queryRaw`SELECT 1`;
-    const realtime = realtimeGateway.isBusConnected();
-    if (!realtime) return reply.code(503).send({ status: 'not_ready', api: 'ready', database: 'connected', realtime: 'disconnected' });
-    return { status: 'ok', api: 'ready', database: 'connected', realtime: 'connected' };
-  } catch {
-    return reply.code(503).send({ status: 'not_ready', api: 'ready', database: 'unavailable', realtime: realtimeGateway.isBusConnected() ? 'connected' : 'disconnected' });
-  }
-});
-app.get('/health', async () => ({ status: 'ok' }));
+const healthHandler = async () => ({ status: 'ok', api: 'alive' });
+app.get('/health', healthHandler);
+app.get('/api/health', healthHandler);
+
 const readyHandler = async (_request: FastifyRequest, reply: FastifyReply) => {
   try {
     await prisma.$queryRaw`SELECT 1`;
-    if (!realtimeGateway.isBusConnected()) {
-      return reply.code(503).send({ status: 'not_ready', database: 'connected', realtime: 'disconnected' });
-    }
-    return { status: 'ready', database: 'connected', realtime: 'connected' };
+    return {
+      status: 'ready',
+      database: 'connected',
+      realtime: realtimeGateway.isBusConnected() ? 'connected' : 'disconnected',
+    };
   } catch {
-    return reply.code(503).send({ status: 'not_ready', database: 'unavailable', realtime: realtimeGateway.isBusConnected() ? 'connected' : 'disconnected' });
+    return reply.code(503).send({ status: 'not_ready', database: 'unavailable' });
   }
 };
 app.get('/ready', readyHandler);
