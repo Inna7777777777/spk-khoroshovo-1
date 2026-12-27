@@ -587,7 +587,7 @@ export default function App(){
   api<Session>('auth/me').then(value=>{if(active){setSessionHint();setSession(value);}}).catch(()=>{clearSessionHint();if(active)setSession(null);}).finally(()=>{if(active)setChecking(false);});
   return()=>{active=false;};
  },[]);
- useEffect(()=>{const onSessionExpired=()=>{clearSessionHint();if(!session)return;setSession(null);setChecking(false);setLocalMode(false);setLoginMode(true);setSessionExpired(true);setPage('overview');};window.addEventListener('spk:session-expired',onSessionExpired);return()=>window.removeEventListener('spk:session-expired',onSessionExpired);},[session]);
+ useEffect(()=>{const onSessionExpired=()=>{clearSessionHint();if(!session)return;setSession(null);setChecking(false);setLoginMode(true);setSessionExpired(true);setPage('overview');};window.addEventListener('spk:session-expired',onSessionExpired);return()=>window.removeEventListener('spk:session-expired',onSessionExpired);},[session]);
  useEffect(()=>{const sync=()=>setLoginMode(window.location.hash==='#admin-access');window.addEventListener('hashchange',sync);return()=>window.removeEventListener('hashchange',sync);},[]);
  const visibleNav=useMemo(()=>nav.filter(n=>!n.permission&&!n.anyPermission||(n.permission?hasPermission(session?.assignedRoles??[],n.permission):n.anyPermission?.some(p=>hasPermission(session?.assignedRoles??[],p)))),[session]);
  const menuItems=useMemo<MenuProps['items']>(()=>visibleNav.map(n=>({key:n.key,icon:n.icon,label:n.label})),[visibleNav]);
