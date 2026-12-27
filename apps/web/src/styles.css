@@ -2128,6 +2128,8 @@ html{color-scheme:only light;scroll-padding-top:88px}body{margin:0;color:var(--i
 #root .public-landing .ant-card.spk-bg-teal{border:1px solid rgba(217,184,90,.82);background:radial-gradient(ellipse at 78% 8%,rgba(232,217,160,.24),transparent 42%),linear-gradient(132deg,#0F8A92 0%,#0B6E75 58%,#075A60 100%)}
 #root .spk-bg-ochre{color:var(--spk-ink);background:radial-gradient(ellipse at 88% 0%,rgba(255,255,255,.72),transparent 42%),linear-gradient(132deg,#F6E7C1 0%,#E8D9A0 58%,#D9B85A 100%)}
 #root .spk-bg-ochre :where(h1,h2,h3,h4,p,span,strong,small,label,.ant-typography){color:var(--spk-ink)}
+#root .spk-bg-ochre .spk-bg-teal :where(h1,h2,h3,h4,p,span,strong,small,label,.ant-typography){color:#fff}
+#root .spk-bg-teal .spk-section-title{color:var(--spk-ink)}
 #root .spk-stars{position:relative;isolation:isolate}
 #root .spk-stars::before{content:"";position:absolute;inset:0;z-index:0;pointer-events:none;background-image:radial-gradient(2px 2px at 12% 22%,rgba(255,253,246,.88) 45%,transparent 70%),radial-gradient(1.5px 1.5px at 32% 72%,rgba(232,217,160,.9) 45%,transparent 72%),radial-gradient(2px 2px at 66% 18%,rgba(255,255,255,.78) 45%,transparent 72%),radial-gradient(1.5px 1.5px at 84% 58%,rgba(232,217,160,.9) 45%,transparent 72%),radial-gradient(1px 1px at 52% 42%,rgba(255,255,255,.82) 45%,transparent 72%);opacity:.48;animation:spk-stars-twinkle 6s ease-in-out infinite alternate}
 #root .spk-stars>*{position:relative;z-index:1}
@@ -2135,7 +2137,6 @@ html{color-scheme:only light;scroll-padding-top:88px}body{margin:0;color:var(--i
 #root .spk-glow-gold{box-shadow:0 0 0 1px rgba(201,162,39,.24),0 12px 38px -16px var(--spk-gold-glow),0 0 28px -18px var(--spk-gold)}
 #root .public-hero.spk-bg-teal{border:1px solid rgba(217,184,90,.7)}
 #root .public-hero.spk-bg-teal .public-hero-copy .ant-typography,#root .public-hero.spk-bg-teal .public-location{color:#fff}
-#root .public-hero.spk-bg-teal .public-hero-title.spk-brand-name{background-image:linear-gradient(100deg,#FFFDF6 0%,var(--spk-gold-light) 50%,#FFFDF6 100%)}
 #root .public-section.spk-bg-ochre{margin-block:18px;padding-block:36px;border-radius:20px}
 #root .public-section.spk-section-gold{padding:24px;border-radius:20px}
 #root .public-landing .spk-section-gold .ant-card-head-title{display:flex;align-items:center}
