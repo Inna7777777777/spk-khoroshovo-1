@@ -90,6 +90,8 @@ assert.match(html, /<meta name="robots" content="noindex, nofollow"/);
 assert.match(html, /favicon-16x16\.png/);
 assert.match(html, /favicon-32x32\.png/);
 const socialPreview = (await readFile(join(publicDir, 'og-cover.svg'), 'utf8')).toLowerCase();
+assert.match(socialPreview, /viewbox="0 0 1200 630"/);
+await stat(join(distDir, 'og-cover.svg'));
 for (const color of forbidden) assert.ok(!socialPreview.includes(color), `Forbidden blue in social preview: ${color}`);
 const faviconSvg = (await readFile(join(publicDir, 'favicon.svg'), 'utf8')).toLowerCase();
 for (const color of forbidden) assert.ok(!faviconSvg.includes(color), `Forbidden legacy palette in favicon: ${color}`);
