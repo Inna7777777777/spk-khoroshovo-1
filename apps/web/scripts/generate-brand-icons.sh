@@ -19,7 +19,7 @@ cp "$PUBLIC/android-chrome-512x512.png" "$PUBLIC/favicon.png"
 convert "$PUBLIC/favicon-16x16.png" "$PUBLIC/favicon-32x32.png" "$PUBLIC/favicon-48x48.png" "$PUBLIC/favicon.ico"
 cat > "$PUBLIC/favicon.svg" <<'SVG'
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <circle cx="32" cy="32" r="30" fill="#FFFFFF" stroke="#D4A03C" stroke-width="3"/>
+  <circle cx="32" cy="32" r="30" fill="#0A3D42" stroke="#D4A03C" stroke-width="3"/>
   <image href="images/logo-khoroshovo-1.png" x="5" y="5" width="54" height="54" preserveAspectRatio="xMidYMid meet"/>
 </svg>
 SVG
