@@ -307,7 +307,6 @@ app.get('/api/public/seo', async (request, reply) => {
       name: 'Сельскохозяйственный потребительский кооператив «ХОРОШОВО-1»',
       region: 'Московская область',
       locality: 'село Нижнее Хорошово',
-      streetAddress: 'территория СПК «ХОРОШОВО-1»',
       ...(hasCoordinates ? { latitude, longitude } : {}),
       ...(approvedProfile ? { publicContact: approvedProfile.contact } : {}),
     },
