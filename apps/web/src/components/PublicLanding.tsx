@@ -514,7 +514,8 @@ export default function PublicLanding({ onLogin, apiEnabled = true }: { onLogin:
         <>
           <div className="public-loading-intro">
             <span className="public-loading-kicker">ОФИЦИАЛЬНЫЙ ПОРТАЛ КООПЕРАТИВА</span>
-            <h1>Хорошово — наше общее пространство</h1>
+            <h1>СПК «ХОРОШОВО-1»</h1>
+            <p>Хорошово — наше общее пространство. Загружаем актуальные сведения, документы и сервисы кооператива.</p>
             <p>Загружаем актуальные сведения, документы и сервисы кооператива.</p>
           </div>
           <Skeleton active title={{ width: '42%' }} paragraph={{ rows: 2, width: ['92%', '68%'] }} />

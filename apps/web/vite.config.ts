@@ -1,4 +1,4 @@
-import { writeFile } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
 import { defineConfig, loadEnv } from 'vite';
@@ -19,7 +19,9 @@ export default defineConfig(({ mode }) => {
   }
   const siteOrigin = parsedSite.origin;
   const siteBase = parsedSite.pathname.replace(/\/+$/, '');
-  const indexing = (process.env.SEO_INDEXING ?? env.SEO_INDEXING ?? 'false').toLowerCase() === 'true';
+  const indexingRequested = (process.env.SEO_INDEXING ?? env.SEO_INDEXING ?? 'false').toLowerCase() === 'true';
+  const temporaryHost = /(^|\\.)sslip\\.io$/i.test(parsedSite.hostname) || ['localhost', '127.0.0.1', '0.0.0.0'].includes(parsedSite.hostname);
+  const indexing = indexingRequested && !temporaryHost;
   const robotsMeta = indexing ? 'index, follow, max-image-preview:large' : 'noindex, nofollow';
 
   return {
@@ -44,12 +46,40 @@ export default defineConfig(({ mode }) => {
             ? ['User-agent: *','Allow: /','Disallow: /api/','Disallow: /cabinet','Disallow: /app','Disallow: /login','Disallow: /register','Disallow: /chat','Disallow: /forum','Disallow: /accounting','Disallow: /meetings','Disallow: /voting','Disallow: /profile','Disallow: /private','Disallow: /auth','Disallow: /admin','Sitemap: ' + siteOrigin + siteBase + '/sitemap.xml',''].join('\n')
             : 'User-agent: *\nDisallow: /\n';
           await writeFile(resolve(root, 'dist', 'robots.txt'), robots, 'utf8');
+          let publicDocuments: Array<Record<string, unknown>> = [];
+          try {
+            const snapshot = JSON.parse(await readFile(resolve(root, 'public/data/landing.json'), 'utf8')) as { documents?: unknown };
+            const rawDocuments = Array.isArray(snapshot.documents) ? snapshot.documents : [];
+            publicDocuments = rawDocuments.filter((item): item is Record<string, unknown> =>
+              Boolean(item && typeof item === 'object' && !Array.isArray(item) &&
+                (item as Record<string, unknown>).isPublic === true &&
+                (item as Record<string, unknown>).published !== false &&
+                (item as Record<string, unknown>).status !== 'DRAFT'));
+          } catch { publicDocuments = []; }
+          const documentUrls = publicDocuments.map(document => {
+            const raw = typeof document.path === 'string' ? document.path.trim() : '';
+            if (!raw || raw.startsWith('//') || /[?#]/.test(raw) ||
+                /(?:token|secret|password|signature|credential|api[_-]?key)/i.test(raw)) return null;
+            try {
+              const baseUrl = siteOrigin + (siteBase ? siteBase + '/' : '/');
+              const url = /^https:\\/\\//i.test(raw)
+                ? new URL(raw)
+                : raw.startsWith('/')
+                  ? new URL(siteBase + raw, siteOrigin)
+                  : new URL(raw, baseUrl);
+              if (url.protocol !== 'https:' || url.origin !== siteOrigin || url.username || url.password ||
+                  /(?:^|\\/)(?:api|cabinet|private|profile|auth)(?:\\/|$)/i.test(url.pathname)) return null;
+              return url.toString();
+            } catch { return null; }
+          }).filter((url): url is string => Boolean(url));
+          const baseUrls = ['/', '/neighborhood', '/documents', '/privacy'].map(path =>
+            siteOrigin + siteBase + (path === '/' ? '/' : path));
+          const xmlEscape = (value: string) => value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
           const sitemap = indexing
-            ? '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' +
-              ['/', '/neighborhood', '/documents', '/privacy'].map(path =>
-                '  <url><loc>' + siteOrigin + siteBase + (path === '/' ? '/' : path) + '</loc></url>'
-              ).join('\n') + '\n</urlset>\n'
-            : '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"></urlset>\n';
+            ? '<?xml version="1.0" encoding="UTF-8"?>\\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\\n' +
+              [...new Set([...baseUrls, ...documentUrls])].map(url => '  <url><loc>' + xmlEscape(url) + '</loc></url>').join('\\n') +
+              '\\n</urlset>\\n'
+            : '<?xml version="1.0" encoding="UTF-8"?>\\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"></urlset>\\n';
           await writeFile(resolve(root, 'dist', 'sitemap.xml'), sitemap, 'utf8');
         },
       },

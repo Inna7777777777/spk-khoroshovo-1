@@ -9,7 +9,7 @@ type Payment = { id:string; status:string; amountRub:string|number; fiscalUrl?:s
 const finalStatuses = new Set(['SUCCEEDED','FAILED','REFUNDED','AWAITING_MANUAL_REVIEW']);
 type PaymentCapabilities = { qrAvailable: boolean; acquiringAvailable: boolean };
 const paymentStatusLabels: Record<string,string> = { PENDING:'Обрабатывается', SUCCEEDED:'Зачислен', FAILED:'Ошибка', REFUNDED:'Возвращён', AWAITING_MANUAL_REVIEW:'Ожидает сверки по выписке' };
-const paymentStatusColors: Record<string,string> = { PENDING:'processing', SUCCEEDED:'success', FAILED:'error', REFUNDED:'default', AWAITING_MANUAL_REVIEW:'warning' };
+const paymentStatusColors: Record<string,string> = { PENDING:'gold', SUCCEEDED:'gold', FAILED:'orange', REFUNDED:'default', AWAITING_MANUAL_REVIEW:'gold' };
 export default function PaymentsPage() {
  const [charges,setCharges]=useState<Charge[]>([]);
  const [loading,setLoading]=useState(true);
@@ -46,6 +46,6 @@ export default function PaymentsPage() {
  <Text type="secondary">Получатель: СПК «Хорошово-1». РСХБ. Назначение включает номер участка. Перед оплатой проверь сумму и назначение. Поступление проверяется вручную по выписке банка.</Text>
  <details style={{marginTop:12}}><summary>Показать платёжную строку</summary><pre style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{qr}</pre></details>
  </Card>}
- {paymentId&&<Card title="Проверка оплаты" style={{marginTop:16}}><Text>Платёж: {paymentId}</Text><div style={{marginTop:8}}>{payment?<><Tag color={payment.status==='SUCCEEDED'?'gold':payment.status==='FAILED'?'gold':'gold'}>{payment.status}</Tag><Text> {Number(payment.amountRub).toLocaleString('ru-RU',{minimumFractionDigits:2})} ₽</Text>{payment.fiscalUrl&&<div><a href={payment.fiscalUrl} target="_blank" rel="noreferrer">Фискальный чек</a></div>}</>:<><Spin size="small"/> Проверяем статус у сервера…</>}</div></Card>}
+ {paymentId&&<Card title="Проверка оплаты" style={{marginTop:16}}><Text>Платёж: {paymentId}</Text><div style={{marginTop:8}}>{payment?<><Tag color={paymentStatusColors[payment.status]??'gold'}>{paymentStatusLabels[payment.status]??'Статус уточняется'}</Tag><Text> {Number(payment.amountRub).toLocaleString('ru-RU',{minimumFractionDigits:2})} ₽</Text>{payment.fiscalUrl&&<div><a href={payment.fiscalUrl} target="_blank" rel="noreferrer">Фискальный чек</a></div>}</>:<><Spin size="small"/> Проверяем статус у сервера…</>}</div></Card>}
  </>;
 }
