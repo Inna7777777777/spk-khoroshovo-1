@@ -23,7 +23,7 @@ for (const [name, source] of Object.entries(files)) {
 }
 if (!files.theme.includes("colorPrimary: cssToken('--primary', '#3DB8C0')")) errors.push('Ant Design primary token is not the locked teal-400 token');
 if (!files.styles.includes('--primary:var(--teal-400)')) errors.push('Global CSS primary token is not the locked teal-400 token');
-if (!files.favicon.includes('#0A3D42') || !files.favicon.includes('#C9A227')) errors.push('SVG favicon does not use the locked ink/gold mark');
+if (!files.favicon.includes('#0A3D42') || !files.favicon.includes('#D4A03C')) errors.push('SVG favicon does not use the locked ink/gold mark');
 if (!files.manifest.includes('"theme_color": "#3DB8C0"')) errors.push('PWA theme_color is not teal-400');
 if (!files.html.includes('type="image/svg+xml"')) errors.push('HTML does not point to the SVG favicon');
 if (!files.app.includes("const ALLOW_LOCAL_DEMO = !USE_API && typeof window !== 'undefined' && ['localhost','127.0.0.1'].includes(window.location.hostname);")) errors.push('Local demo mode must be restricted to localhost and disabled in API production mode');
@@ -42,6 +42,9 @@ for (const key of ['LIVEKIT_API_KEY', 'LIVEKIT_API_SECRET', 'LIVEKIT_URL']) {
 }
 if (!files.deploy.includes('WS_PROBE_ERROR=') || !files.deploy.includes('WEBSOCKET_EDGE_FAILED')) errors.push('Caddy WebSocket probe has no failure diagnostics');
 if (!files.compose.includes('CAMERA_FIRE_GATE_RTSP_URL')) errors.push('Fire-gate RTSP alias is not mapped in Compose');
+if (!read('apps/web/public/sw.js').includes('self.skipWaiting()') || !read('apps/web/public/sw.js').includes('self.clients.claim()')) errors.push('Service worker does not activate immediately and claim existing clients');
+if (!read('deploy/nginx.conf').includes('Cache-Control "no-store, max-age=0, must-revalidate" always;')) errors.push('HTML and service-worker responses are not protected from stale caching');
+if (!read('deploy/nginx.conf').includes('location ^~ /api/') || !read('deploy/nginx.conf').includes('Cache-Control "no-store, max-age=0" always;')) errors.push('API responses are not marked no-store');
 
 if (errors.length) {
   for (const error of errors) console.error('PLATFORM_ACCEPTANCE_FAIL: ' + error);

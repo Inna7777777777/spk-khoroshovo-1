@@ -12,6 +12,9 @@ import { dataAdapter, initializeRuntimeConfig } from './lib/dataAdapter';
 
 async function startApplication() {
 await initializeRuntimeConfig();
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  void navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`, { scope: import.meta.env.BASE_URL }).catch(() => undefined);
+}
 const { default: App } = await import('./App');
 const rootElement = document.getElementById('root');
 if (!rootElement) throw new Error('SPK_APP_ROOT_NOT_FOUND');

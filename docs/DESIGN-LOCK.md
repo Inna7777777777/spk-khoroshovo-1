@@ -78,3 +78,28 @@ API 200 означает рендер нормализованного API paylo
 ## Оплата взносов
 
 Кабинет использует `GET /api/payments/capabilities`: QR доступен только при корректных server-side банковских реквизитах, эквайринг — только при валидно настроенном провайдере. Фаза 1 — QR/платёжные реквизиты и сверка выписки РСХБ. Платёж создаётся через `POST /api/payments/receipts` с idempotency key и сверкой точной суммы с непогашенным начислением. Статус `SUCCEEDED` выставляется только после проверенного webhook либо ручной сверки с фискальным подтверждением; интерфейс браузера не может подтвердить оплату. При отсутствии конфигурации методы отключаются с сообщением «Сервис оплаты настраивается».
+
+
+## Mobile shell lock
+
+At widths below 768px, public and cabinet headers must remain compact single-row controls (target 56px; never a 2–3 row sticky navigation block). Public sections remain reachable from the hamburger drawer; the public header exposes only brand, menu and cabinet CTA. Cabinet navigation uses the existing drawer and bottom navigation. Fixed bottom navigation must include safe-area padding, and page content must reserve matching bottom space. Anchor targets use scroll margins so headings are not hidden by sticky headers. Do not add a second mobile theme or duplicate the desktop link catalogue in a sticky row.
+
+Responsive acceptance widths: 375, 390, 768, 1024 and 1440 CSS pixels. Verify the page can scroll naturally at 375px and that no fixed/sticky element overlaps content, forms or payment controls. Tables may scroll only inside their own wrapper.
+
+
+## Mobile cabinets and payment flow
+
+At widths below 768px, the member cabinet replaces its long row of section buttons with one full-width, accessible section selector. The active role selector and logout/home actions remain visible without creating a multi-row sticky header. Accounting data (budget lines, attachments, annual reconciliation and document registry) and administrative user/registration lists use compact, readable cards on mobile; desktop tables remain available at tablet and desktop widths. Any remaining wide tables may scroll only inside their own table wrapper.
+
+The payment screen is a touch-first sequence: choose a plot, select an outstanding charge, choose an available server-configured method, then create a payment. Charge cards show the outstanding amount and selected state. QR content scales to the viewport and payment actions stack vertically on narrow screens. Mobile presentation must not alter charge amounts, idempotency keys, payment creation, provider capability checks, webhook verification, reconciliation or payment status. A browser-side action must never mark a payment as successful.
+
+Acceptance widths: 375, 390, 768, 1024 and 1440 CSS pixels. Verify navigation, forms, uploads, payment selection, QR rendering and status checks at 375/390px; no page-level horizontal overflow is allowed.
+
+
+## Service-worker and cache invalidation
+
+- The production web bundle registers `/sw.js` (or the configured Vite base path) only in production.
+- The worker calls `skipWaiting()` during install and `clients.claim()` during activation; activation removes legacy Cache Storage entries so already-open clients move to the new worker without requiring private browsing.
+- HTML navigations and `/index.html` are network-only with `cache: no-store`. API GET/HEAD requests are network-only; all API responses carry `Cache-Control: no-store` at the reverse proxy.
+- Nginx serves `/index.html`, SPA navigation responses and `/sw.js` with no-store/revalidation headers. Fingerprinted assets may retain immutable caching.
+- Never cache authentication, payment, personal-data or API responses in the service worker.

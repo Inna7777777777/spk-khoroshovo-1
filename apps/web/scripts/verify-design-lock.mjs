@@ -74,6 +74,13 @@ assert.match(landing, /const budgetPublished = savedBudget\?\.published === true
 assert.match(landing, /onError=\{handlePictureImageError\}/);
 assert.match(landing, /Узнать о кооперативе/);
 assert.match(landing, /Войти в кабинет/);
+assert.match(landing, /public-mobile-cabinet-trigger/);
+assert.match(landing, /public-header-actions/);
+assert.ok(css.includes('.public-mobile-cabinet-trigger { display: none; }'));
+assert.ok(css.includes('min-height: calc(56px + env(safe-area-inset-top))'));
+assert.ok(css.includes('.public-header-actions { display: none;'));
+assert.ok(css.includes('scroll-margin-top: calc(68px + env(safe-area-inset-top))'));
+assert.ok(css.includes('.portal-mobile-nav { padding-bottom: max(6px, env(safe-area-inset-bottom))'));
 const community = await readFile(join(sourceRoot, 'components', 'PublicCommunity.tsx'), 'utf8');
 assert.match(community, /Public pages never probe protected chat, forum, or session endpoints/);
 assert.match(community, /setGuestNotice\('Открытый чат временно недоступен\.'/);
@@ -92,6 +99,22 @@ for (const path of ['LocalCabinet.tsx', 'AccountingCabinet.tsx', 'AdminConsole.t
   const cabinet = await readFile(join(sourceRoot, 'components', path), 'utf8');
   assert.match(cabinet, /spk-cabinet-premium/);
 }
+const localCabinet = await readFile(join(sourceRoot, 'components', 'LocalCabinet.tsx'), 'utf8');
+assert.match(localCabinet, /local-mobile-nav/);
+assert.match(localCabinet, /Раздел личного кабинета/);
+const accountingCabinet = await readFile(join(sourceRoot, 'components', 'AccountingCabinet.tsx'), 'utf8');
+assert.match(accountingCabinet, /accounting-mobile-cards/);
+const adminConsole = await readFile(join(sourceRoot, 'components', 'AdminConsole.tsx'), 'utf8');
+assert.match(adminConsole, /admin-mobile-cards/);
+assert.ok(css.includes('.admin-mobile-card-heading'));
+const payments = await readFile(join(sourceRoot, 'components', 'PaymentsPage.tsx'), 'utf8');
+assert.match(payments, /payment-page spk-cabinet-premium/);
+assert.match(payments, /payment-charge-item/);
+assert.match(payments, /payments\/receipts/);
+assert.ok(css.includes('.accounting-mobile-cards, .admin-mobile-cards { display: none; }'));
+assert.ok(css.includes('.payment-page .payment-qr-wrap'));
+assert.ok(css.includes('@media (max-width: 767px)'));
+assert.ok(!css.includes('!important'), 'mobile styles must not bypass the design lock with !important');
 const html = await readFile(join(webRoot, 'index.html'), 'utf8');
 assert.match(html, /<title>СПК «ХОРОШОВО-1» — официальный портал кооператива<\/title>/);
 assert.match(html, /<meta name="robots" content="noindex, nofollow"/);

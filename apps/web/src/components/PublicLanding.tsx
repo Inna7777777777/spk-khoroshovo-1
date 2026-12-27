@@ -546,7 +546,8 @@ export default function PublicLanding({ onLogin, apiEnabled = true }: { onLogin:
       <nav className="public-desktop-nav" aria-label="Основная навигация">
         {navItems.map(([href, label]) => <a href={href} key={href}>{label}</a>)}
       </nav>
-      <Space wrap>
+      <Button className="public-mobile-cabinet-trigger spk-gold-cta" type="primary" onClick={()=>onLogin()}>Кабинет</Button>
+      <Space wrap className="public-header-actions">
         <Button icon={<EyeOutlined />} aria-pressed={contrast || largeText} onClick={() => { setContrast(value => !value); setLargeText(value => !value); }}>{contrast ? 'Обычный вид' : 'Крупно и контрастно'}</Button>
         <MoscowClock href="#meetings"/><Button onClick={() => void refreshData(true)} loading={loading}>Обновить данные</Button>
         <Button href="#calls">Звонки <ArrowRightOutlined /></Button><Button className="spk-primary-btn" type="primary" onClick={()=>onLogin()}>Личный кабинет <ArrowRightOutlined /></Button>
@@ -787,7 +788,7 @@ export default function PublicLanding({ onLogin, apiEnabled = true }: { onLogin:
       </Modal>
     </section>
 
-    <PublicCommunity onLogin={onLogin} />
+    {apiEnabled ? <PublicCommunity onLogin={onLogin} /> : <Card className="public-community-unavailable" title="Общение в личном кабинете"><Text>Чат и форум доступны после входа на рабочий портал. Локальные демонстрационные сообщения здесь не показываются.</Text><Button type="primary" onClick={() => onLogin('chat')}>Перейти в рабочий кабинет</Button></Card>}
 
     <section className="public-help public-reveal spk-bg-ochre spk-glow-gold" id="help">
       <div><Text className="public-eyebrow">СОСЕДСКАЯ ПОМОЩЬ</Text>

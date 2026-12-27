@@ -8,13 +8,13 @@ test('temporary sslip.io host is never indexable', () => {
   assert.equal(buildRobotsTxt('https://153-51-190-90.sslip.io', '153-51-190-90.sslip.io'), 'User-agent: *\nDisallow: /\n');
 });
 
-test('production robots allow only reviewed public routes and declare Yandex cleanup', () => {
+test('production robots allow public pages and disallow private routes', () => {
   const robots = buildRobotsTxt('https://spk.example.ru', 'spk.example.ru');
-  assert.match(robots, /Allow: \/neighborhood\$/);
-  assert.match(robots, /Allow: \/documents\$/);
-  assert.match(robots, /Allow: \/privacy\$/);
-  assert.match(robots, /Disallow: \/api\//);
-  assert.match(robots, /Disallow: \/cabinet/);
+  assert.match(robots, /Allow: \/$/m);
+  assert.doesNotMatch(robots, /Disallow: \/$/m);
+  for (const path of ['/api/', '/cabinet', '/app', '/login', '/register', '/admin', '/private']) {
+    assert.ok(robots.includes('Disallow: ' + path), 'missing private-route rule: ' + path);
+  }
   assert.match(robots, /Clean-param: utm_source/);
   assert.match(robots, /Sitemap: https:\/\/spk\.example\.ru\/sitemap\.xml/);
 });
