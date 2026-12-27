@@ -1,0 +1,46 @@
+import { readFileSync } from 'node:fs';
+
+const read = (path) => readFileSync(path, 'utf8');
+const files = {
+  theme: read('apps/web/src/main.tsx'),
+  styles: read('apps/web/src/styles.css'),
+  favicon: read('apps/web/public/favicon.svg'),
+  manifest: read('apps/web/public/manifest.webmanifest'),
+  social: read('apps/web/public/og-cover.svg'),
+  html: read('apps/web/index.html'),
+  app: read('apps/web/src/App.tsx'),
+  deploy: read('.github/workflows/deploy-dual.yml'),
+  compose: read('deploy/docker-compose.prod.yml'),
+};
+
+const errors = [];
+const legacyColors = ['#0286CC', '#0074B8', '#005F96', '#B9DFF1', '#E5F4FC', '#D3ECFA', '#8DE4F3', '#7BCB37', '#168A45', '#A6E34B'];
+for (const [name, source] of Object.entries(files)) {
+  for (const color of legacyColors) {
+    if (source.toUpperCase().includes(color)) errors.push(name + ' still contains legacy brand color ' + color);
+  }
+}
+if (!files.theme.includes("colorPrimary: '#176B67'")) errors.push('Ant Design primary token is not teal');
+if (!files.styles.includes('--primary:#176B67')) errors.push('Global CSS primary token is not teal');
+if (!files.favicon.includes('#1B4D47') || !files.favicon.includes('#C79A45')) errors.push('SVG favicon does not use the approved teal/ochre mark');
+if (!files.manifest.includes('"theme_color": "#176B67"')) errors.push('PWA theme_color is not teal');
+if (!files.html.includes('type="image/svg+xml"')) errors.push('HTML does not point to the SVG favicon');
+if (files.app.includes('LocalCabinet') || files.app.includes('ALLOW_LOCAL_DEMO')) errors.push('Static portal still exposes the local demo cabinet');
+if (!files.app.includes('VITE_PORTAL_URL')) errors.push('Static portal cabinet action has no live-portal destination');
+const pdnKeys = [
+  'PDN_OPERATOR_NAME', 'PDN_OPERATOR_INN', 'PDN_OPERATOR_OGRN', 'PDN_OPERATOR_ADDRESS',
+  'PDN_OPERATOR_CONTACT', 'PDN_RESPONSIBLE', 'PDN_OPERATOR_RETENTION', 'PDN_PROCESSORS',
+  'PDN_CONSENT_DATA_CATEGORIES', 'PDN_CONSENT_OPERATIONS', 'PDN_CONSENT_PURPOSES_JSON',
+];
+for (const key of pdnKeys) if (!files.deploy.includes(key)) errors.push('Deploy workflow does not transfer ' + key);
+for (const key of ['LIVEKIT_API_KEY', 'LIVEKIT_API_SECRET', 'LIVEKIT_URL']) {
+  if (!files.deploy.includes(key)) errors.push('Deploy workflow does not transfer ' + key);
+}
+if (!files.deploy.includes('WS_PROBE_ERROR=') || !files.deploy.includes('WEBSOCKET_EDGE_FAILED')) errors.push('Caddy WebSocket probe has no failure diagnostics');
+if (!files.compose.includes('CAMERA_FIRE_GATE_RTSP_URL')) errors.push('Fire-gate RTSP alias is not mapped in Compose');
+
+if (errors.length) {
+  for (const error of errors) console.error('PLATFORM_ACCEPTANCE_FAIL: ' + error);
+  process.exit(1);
+}
+console.log('PLATFORM_BRAND_AND_RUNTIME_CONFIG_OK');
