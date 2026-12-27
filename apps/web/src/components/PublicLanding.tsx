@@ -519,7 +519,7 @@ export default function PublicLanding({ onLogin, apiEnabled = true }: { onLogin:
     <header className={`public-topbar ${isScrolled ? 'is-scrolled' : ''}`}>
       <a className="public-brand" href="#top" aria-label="СПК ХОРОШОВО-1 — главная">
         <picture><source type="image/webp" srcSet={`${imageBase}logo-khoroshovo-1-256.webp`} /><img className="public-brand-logo" src={`${imageBase}logo-khoroshovo-1.png`} data-fallback-src={`${imageBase}logo-khoroshovo-1.png`} alt="Логотип СПК «ХОРОШОВО-1»" width="48" height="48" loading="eager" decoding="async" onError={handlePictureImageError} /></picture>
-        <span><strong>{content.organization}</strong><small>Официальный портал кооператива</small></span>
+        <span><strong className="spk-brand-name">{content.organization}</strong><small>Официальный портал кооператива</small></span>
       </a>
       <Button className="public-mobile-menu-trigger" icon={<MenuOutlined />} aria-label="Открыть меню" onClick={() => setMobileMenuOpen(true)} />
       <nav className="public-desktop-nav" aria-label="Основная навигация">
@@ -548,11 +548,12 @@ export default function PublicLanding({ onLogin, apiEnabled = true }: { onLogin:
     <section className="public-hero" id="top">
       <div className="public-hero-copy">
         <Tag className="public-kicker"><span className="public-live-dot" /> МОСКОВСКАЯ ОБЛАСТЬ · КОЛОМЕНСКИЙ ОКРУГ</Tag>
-        <Title level={1} className="public-hero-title">СПК «ХОРОШОВО-1»</Title>
+        <img className="spk-hero-logo" src={`${imageBase}logo-khoroshovo-1.png`} alt="" width="112" height="112" loading="eager" decoding="async" />
+        <Title level={1} className="public-hero-title spk-brand-name">СПК «ХОРОШОВО-1»</Title>
         <Paragraph>Место, где важны земля, природа и люди рядом. Открытая информация о жизни СПК «ХОРОШОВО-1» — для каждого садовода.</Paragraph>
         <Space wrap className="public-hero-actions">
-          <Button className="public-cta-primary" type="primary" size="large" onClick={()=>onLogin()}>Войти в кабинет <ArrowRightOutlined /></Button>
-          <Button className="public-cta-secondary" size="large" href="#open-info">Узнать о кооперативе</Button>
+          <Button className="public-cta-primary spk-gold-cta" type="primary" size="large" onClick={()=>onLogin()}>Войти в кабинет <ArrowRightOutlined /></Button>
+          <Button className="public-cta-secondary spk-hero-secondary" size="large" href="#open-info">Узнать о кооперативе</Button>
         </Space>
         <div className="public-location"><EnvironmentOutlined /> {content.location} <a href={`https://yandex.ru/maps/?text=${encodeURIComponent(content.location)}`} target="_blank" rel="noopener noreferrer">Открыть поиск на карте</a></div>
       </div>
