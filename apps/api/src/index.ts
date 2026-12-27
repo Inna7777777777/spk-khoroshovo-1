@@ -39,7 +39,7 @@ import { PrismaMaxConversationLinkStore } from './services/max-link-store.js';
 import { oneCStatus, parseOneCFile, syncOneC } from './services/oneC.js';
 import { konturStatus, readKonturReports, syncKontur } from './services/kontur.js';
 import { IMPORT_MIME, MAX_IMPORT_BYTES } from './services/document-import.js';
-import {LANDING_SECTIONS,canEditLandingSection,validateLandingSectionPayload,savePublicLandingSection,sanitizePublicLandingContent,sanitizePublicText,portalGateCameraSettings,loadPublicLandingDefaults} from './services/public-landing.js';
+import {LANDING_SECTIONS,canEditLandingSection,validateLandingSectionPayload,savePublicLandingSection,sanitizePublicLandingContent,sanitizePublicText,portalGateCameraSettings,loadPublicLandingDefaults,mergePublicLandingSections} from './services/public-landing.js';
 import { sendExternalNotification } from './services/notifications.js';
 import { registerIdempotencyHooks } from './services/idempotency.js';
 import { accountantDocumentAccessWhere, auditorDocumentUploadError, boardDocumentAccessWhere, documentAccessByIdWhere, rightsholderDocumentVisibilityRole } from './services/document-access.js';
@@ -2354,17 +2354,11 @@ app.get('/api/public/landing',async()=>{
   boundedRead(prisma.plot.count()),
  ]);
  const stored=storedResult.status==='fulfilled'?storedResult.value:[];
- const content={...defaults,...Object.fromEntries(stored.map(x=>[x.section,x.content]))} as Record<string,any>;
- const items=(value:unknown):any[]=>Array.isArray(value)?value:Array.isArray((value as any)?.items)?(value as any).items:[];
- for(const section of ['localHelpers','infrastructure','accessPoints','announcements','messengerLinks','documents']){
-  if(items(content[section]).length===0&&items(defaults[section]).length>0)content[section]=defaults[section];
- }
- if(!content.contacts||items(content.contacts).length===0)content.contacts=defaults.contacts;
+ const content=mergePublicLandingSections(defaults,stored) as Record<string,any>;
  if(!content.organization)content.organization=defaults.organization;
  if(!content.legal)content.legal=defaults.legal;
  if(!content.location)content.location=defaults.location;
  if(!content.territoryStats)content.territoryStats=defaults.territoryStats;
- if(!Array.isArray(content.documents?.items)||content.documents.items.length===0)content.documents=defaults.documents;
  const plotRecordsCount=plotRecordsResult.status==='fulfilled'?plotRecordsResult.value:0;
  const plotsWithRights=plotsResult.status==='fulfilled'?plotsResult.value:267;
  // Until the private register contains all 283 records, show the published baseline
