@@ -284,7 +284,7 @@ export default function PublicSeo({ privateView = false }: { privateView?: boole
           </p>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
             <button type="button" onClick={() => saveConsent('granted')} style={{
-              minHeight: 44, padding: '8px 14px', border: 0, borderRadius: 10,
+              minHeight: 44, padding: '8px 14px', borderRadius: 10,
               background: 'var(--grad-cta)', color: 'var(--ink)', border: '1px solid var(--cta-deep)', cursor: 'pointer',
             }}>Разрешить аналитику</button>
             <button type="button" onClick={() => saveConsent('denied')} style={{
