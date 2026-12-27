@@ -30,24 +30,13 @@ export function buildRobotsTxt(origin: string, requestHost = ''): string {
   const sitemapOrigin = new URL(origin).origin;
   return [
     'User-agent: *',
-    'Disallow: /',
-    'Allow: /$',
-    'Allow: /neighborhood$',
-    'Allow: /documents$',
-    'Allow: /privacy$',
-    'Allow: /assets/',
-    'Allow: /images/',
-    'Allow: /favicon.svg',
-    'Allow: /favicon.ico',
-    'Allow: /apple-touch-icon.png',
-    'Allow: /manifest.webmanifest',
-    'Allow: /og-cover.svg',
-    'Allow: /og-cover.png',
+    'Allow: /',
     'Disallow: /api/',
     'Disallow: /cabinet',
-    'Disallow: /admin',
+    'Disallow: /app',
     'Disallow: /login',
     'Disallow: /register',
+    'Disallow: /admin',
     'Disallow: /chat',
     'Disallow: /forum',
     'Disallow: /accounting',
@@ -59,7 +48,7 @@ export function buildRobotsTxt(origin: string, requestHost = ''): string {
     'Clean-param: utm_source&utm_medium&utm_campaign&utm_term&utm_content&utm_id&yclid&gclid&fbclid&section&refresh /',
     'Sitemap: ' + sitemapOrigin + '/sitemap.xml',
     '',
-  ].join('\n');
+  ].join('\\n');
 }
 
 function xmlEscape(value: string): string {
