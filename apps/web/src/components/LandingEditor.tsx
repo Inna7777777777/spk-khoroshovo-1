@@ -197,7 +197,7 @@ export default function LandingEditor({ roles }: { roles: RoleCode[] }) {
     <div>
       <Title level={2}>Публичная главная СПК</Title>
       <Text type="secondary">Редактируйте разделы, доступные по назначенным ролям. Каждое сохранение фиксируется в неизменяемом журнале аудита.</Text>
-      <div style={{ marginTop: 8 }}><Tag color="cyan">{roles.join(' · ')}</Tag><Tag>{editable.length} доступных разделов</Tag></div>
+      <div style={{ marginTop: 8 }}><Tag color="gold">{roles.join(' · ')}</Tag><Tag>{editable.length} доступных разделов</Tag></div>
     </div>
     {error && <Alert type="error" showIcon message="Не удалось сохранить раздел" description={error} />}
     <Card title="Редактирование раздела">

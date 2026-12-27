@@ -93,7 +93,7 @@ export default function ConsentCollectionPanel({isAdmin}:{isAdmin:boolean}){
        <Text>Категории данных: {p.dataCategories.join('; ')}</Text><Text>Операции: {p.operations.join('; ')}</Text><Text>Способы обработки: {p.processingMethods.join('; ')}</Text>
        <Text>Основание: {p.legalBasis}</Text><Text>Получатели: {p.recipients}</Text><Text>Срок хранения: {p.retention}</Text><Text>Срок действия согласия: {p.consentTerm}</Text><Text>Как отозвать: {p.withdrawalMethod}</Text>
        <Paragraph>{p.consentText}</Paragraph>
-       {existing.has(p.code+'@'+p.version)?<Tag color="blue">Действующее согласие уже зафиксировано</Tag>:<Checkbox checked={selected.includes(p.id)} onChange={e=>setSelected(v=>e.target.checked?[...v,p.id]:v.filter(x=>x!==p.id))}>Я добровольно даю отдельное согласие на эту цель</Checkbox>}
+       {existing.has(p.code+'@'+p.version)?<Tag color="gold">Действующее согласие уже зафиксировано</Tag>:<Checkbox checked={selected.includes(p.id)} onChange={e=>setSelected(v=>e.target.checked?[...v,p.id]:v.filter(x=>x!==p.id))}>Я добровольно даю отдельное согласие на эту цель</Checkbox>}
        {!existing.has(p.code+'@'+p.version)&&<Button disabled={!selected.includes(p.id)} loading={busy} onClick={()=>void accept(p.id)}>Подтвердить только эту цель</Button>}
       </Space>
      </List.Item>}/>
@@ -135,7 +135,7 @@ export default function ConsentCollectionPanel({isAdmin}:{isAdmin:boolean}){
    <Divider/>
    <Title level={5}>Сохранённые цели</Title>
    <List dataSource={adminData?.purposes.filter(p=>p.operatorKind===kind)??[]} locale={{emptyText:'Целей пока нет'}} renderItem={p=><List.Item actions={(p.status==='DRAFT'||!p.approvedAt)?[<Space key="activate" direction="vertical"><Checkbox checked={simpleElectronicAllowed[p.id]===true} onChange={e=>setSimpleElectronicAllowed(v=>({...v,[p.id]:e.target.checked}))}>Для этой цели допустимо простое электронное подтверждение; письменная форма законом не требуется</Checkbox><Button disabled={!legalReview||simpleElectronicAllowed[p.id]!==true} loading={busy} onClick={()=>void activatePurpose(p.id)}>Активировать после правовой проверки</Button></Space>]:[]}>
-    <Space direction="vertical"><Text strong>{p.title} · {p.code} · {p.version}</Text><Tag color={p.status==='ACTIVE'&&p.approvedAt?'cyan':'default'}>{p.status==='ACTIVE'&&!p.approvedAt?'Требует проверки':p.status==='ACTIVE'?'Активна':'Черновик'}</Tag></Space>
+    <Space direction="vertical"><Text strong>{p.title} · {p.code} · {p.version}</Text><Tag color={p.status==='ACTIVE'&&p.approvedAt?'gold':'default'}>{p.status==='ACTIVE'&&!p.approvedAt?'Требует проверки':p.status==='ACTIVE'?'Активна':'Черновик'}</Tag></Space>
    </List.Item>}/>
   </Card>}
  </Space>;

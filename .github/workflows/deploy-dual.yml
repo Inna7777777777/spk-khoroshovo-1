@@ -325,6 +325,17 @@ jobs:
             --env-file "$ENV_FILE" \
             -f "$COMPOSE_FILE" config -q
 
+          # Preserve the currently deployed images as local rollback tags before replacing containers.
+          rollback_stamp="$(date -u +%Y%m%dT%H%M%SZ)"
+          for service in api web; do
+            old_image="$(docker compose -p spk-khoroshovo1 --env-file "$ENV_FILE" -f "$COMPOSE_FILE" images -q "$service" | head -n1)"
+            test -n "$old_image" || { echo "Cannot identify current $service image; refusing deployment without rollback tag"; exit 1; }
+            rollback_tag="spk-khoroshovo1-rollback/$service:$rollback_stamp"
+            docker image tag "$old_image" "$rollback_tag"
+            docker image inspect "$rollback_tag" >/dev/null
+            echo "ROLLBACK_IMAGE_TAG_$service=$rollback_tag"
+          done
+
           # Rebuild and recreate ONLY api and web. --no-deps is essential:
           # PostgreSQL, Caddy, LiveKit and MediaMTX remain untouched.
           docker compose -p spk-khoroshovo1 \
@@ -342,15 +353,15 @@ jobs:
               for api_id in $api_ids; do
                 if ! probe_output="$(docker exec "$api_id" node -e '
           (async () => {
-            for (const path of ["/api/health", "/ready", "/api/ready"]) {
-              const response = await fetch("http://127.0.0.1:4000" + path, {
-                signal: AbortSignal.timeout(8000)
-              });
+            const health = await fetch("http://127.0.0.1:4000/api/health", { signal: AbortSignal.timeout(8000) });
+            if (health.status !== 200 || (await health.json()).api !== "alive") throw new Error("/api/health liveness failed");
+            for (const path of ["/ready", "/api/ready"]) {
+              const response = await fetch("http://127.0.0.1:4000" + path, { signal: AbortSignal.timeout(8000) });
               if (response.status !== 200) throw new Error(path + " returned HTTP " + response.status);
               const payload = await response.json();
-              if (payload.realtime !== "connected") throw new Error(path + " realtime bus " + payload.realtime);
+              if (payload.database !== "connected") throw new Error(path + " database " + payload.database);
             }
-            console.log("API replica healthy; database and realtime bus connected");
+            console.log("API liveness and database readiness OK");
           })().catch(error => { console.error(error.message); process.exit(1); });
           ' 2>&1)"; then
                   probe_ok=false
@@ -408,7 +419,7 @@ jobs:
           curl --retry 5 --retry-delay 3 --retry-connrefused -fsS "$origin/docs/ustav-spk-khoroshovo-1.pdf" -o "$RUNNER_TEMP/charter.pdf"
           curl --retry 5 --retry-delay 3 --retry-connrefused -fsS "$origin/api/public/landing" -o "$RUNNER_TEMP/public.json"
           test "$(wc -c < "$RUNNER_TEMP/charter.pdf")" -gt 10000
-          python3 -c 'import json,sys; landing=json.load(open(sys.argv[1],encoding="utf-8")); public=json.load(open(sys.argv[2],encoding="utf-8")); content=public.get("content") or {}; count=lambda v: len(v) if isinstance(v,list) else len(v.get("items",[])) if isinstance(v,dict) else 0; infrastructure=count(content.get("infrastructure")); access=count(content.get("accessPoints")); docs=public.get("documents") or []; charter=any(isinstance(d,dict) and d.get("path")=="/docs/ustav-spk-khoroshovo-1.pdf" for d in docs); serialized=json.dumps(landing,ensure_ascii=False); assert infrastructure>0 and access==6 and charter and "github.com" not in serialized and "raw.githubusercontent.com" not in serialized; print("PUBLIC_SITE_OK infrastructure="+str(infrastructure)+" access_points="+str(access)+" charter=present")' "$RUNNER_TEMP/landing.json" "$RUNNER_TEMP/public.json"
+          python3 -c 'import json,sys; landing=json.load(open(sys.argv[1],encoding="utf-8")); public=json.load(open(sys.argv[2],encoding="utf-8")); content=public.get("content") or {}; count=lambda v: len(v) if isinstance(v,list) else len(v.get("items",[])) if isinstance(v,dict) else 0; infrastructure=count(content.get("infrastructure")); access=count(content.get("accessPoints")); assert isinstance(content,dict); assert all(content.get(key) is None or isinstance(content.get(key),(list,dict)) for key in ("infrastructure","accessPoints","documents")); serialized=json.dumps(landing,ensure_ascii=False); assert "github.com" not in serialized and "raw.githubusercontent.com" not in serialized; print("PUBLIC_SITE_OK infrastructure="+str(infrastructure)+" access_points="+str(access)+" empty_states_allowed=true")' "$RUNNER_TEMP/landing.json" "$RUNNER_TEMP/public.json"
           curl --retry 3 --retry-delay 3 --retry-connrefused -fsS "$origin/api/assistant/status" -o "$RUNNER_TEMP/assistant-status.json"
           python3 -c 'import json,sys; s=json.load(open(sys.argv[1])); p=s.get("providers") or {}; print("ASSISTANT_CONFIG enabled="+str(bool(s.get("enabled"))).lower()+" primary="+str(p.get("primaryProvider","unknown"))+" yandex="+str(bool(p.get("yandex"))).lower()+" secondary="+str(p.get("secondaryProvider","unknown"))+" secondary_key="+str(bool(p.get("deepseek") or p.get("mistral") or p.get("groq"))).lower()+" ollama="+str(bool(p.get("ollama"))).lower()+" gigachat="+str(bool(p.get("gigachat"))).lower())' "$RUNNER_TEMP/assistant-status.json"
           if curl --max-time 45 -fsS -H 'Content-Type: application/json' -d '{"message":"Ответь одним словом: проверка."}' "$origin/api/assistant/chat" -o "$RUNNER_TEMP/assistant-smoke.json"; then
@@ -621,9 +632,9 @@ jobs:
         run: |
           set -euo pipefail
           for attempt in $(seq 1 30); do
-            if curl -fsS "$APP_ORIGIN/api/health" | grep -q '"database":"connected"'; then
+            if curl -fsS "$APP_ORIGIN/api/ready" | grep -q '"database":"connected"'; then
               curl -fsS "$APP_ORIGIN/" >/dev/null
-              echo "YANDEX_HEALTH_OK=$APP_ORIGIN/api/health"
+              echo "YANDEX_READY_OK=$APP_ORIGIN/api/ready"
               exit 0
             fi
             sleep 10
@@ -664,9 +675,10 @@ jobs:
           const origin = process.env.VPS_PUBLIC_ORIGIN.replace(/\/$/, '');
           const health = await fetch(origin + '/api/health', { signal: AbortSignal.timeout(15000) });
           const healthData = await health.json();
-          if (healthData.database !== 'connected' || healthData.realtime !== 'connected') {
-            throw new Error('/api/health did not report database and realtime bus connected');
-          }
+          if (!health.ok || healthData.api !== 'alive') throw new Error('/api/health liveness check failed');
+          const ready = await fetch(origin + '/api/ready', { signal: AbortSignal.timeout(15000) });
+          const readyData = await ready.json();
+          if (!ready.ok || readyData.database !== 'connected') throw new Error('/api/ready did not report database connected');
 
           const response = await fetch(origin + '/api/public/landing', { signal: AbortSignal.timeout(20000) });
           const landing = await response.json();
@@ -677,7 +689,7 @@ jobs:
           if (!landing.content || typeof landing.content !== 'object') {
             throw new Error('Public landing content is missing');
           }
-          console.log('PUBLIC_API_OK database=connected realtime=connected plots=283/267/16');
+          console.log('PUBLIC_API_OK database=connected realtime=' + (readyData.realtime ?? 'unknown') + ' plots=283/267/16');
           const chat = await fetch(origin + '/api/assistant/chat', {
             method: 'POST',
             headers: { 'content-type': 'application/json' },

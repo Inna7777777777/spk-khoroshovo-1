@@ -102,7 +102,7 @@ export default function RoleAppointmentsPanel() {
     {title:'Полномочие',dataIndex:'role',key:'role',render:(v:Role)=>roleLabels[v]},
     {title:'Основание',dataIndex:'basisDocument',key:'basisDocument'},
     {title:'Период',key:'term',render:(_,r)=>fmt(r.validFrom)+' — '+fmt(r.validTo)},
-    {title:'Статус',dataIndex:'status',key:'status',render:(v:Appointment['status'])=><Tag color={v==='APPROVED'?'success':(v==='PENDING'||v==='AWAITING_CONFIRMATION')?'processing':v==='REVOKED'?'default':'error'}>{statusLabels[v]}</Tag>},
+    {title:'Статус',dataIndex:'status',key:'status',render:(v:Appointment['status'])=><Tag color={v==='APPROVED'?'gold':(v==='PENDING'||v==='AWAITING_CONFIRMATION')?'gold':v==='REVOKED'?'default':'gold'}>{statusLabels[v]}</Tag>},
     {title:'Действия',key:'actions',render:(_,r)=><Space wrap>
       {r.status==='PENDING'&&<><Button size="small" type="primary" onClick={()=>requestApproval(r.id)}>Подтвердить</Button><Button size="small" danger onClick={()=>requestRejection(r.id)}>Отклонить</Button></>}
       {r.status==='APPROVED'&&r.role!=='ADMIN'&&<Button size="small" danger onClick={()=>void decide(r.id,'revoke').catch(e=>message.error(e instanceof Error?e.message:'Не удалось отозвать полномочие'))}>Отозвать</Button>}

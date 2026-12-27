@@ -21,10 +21,20 @@ after(async () => {
   await app.close();
 });
 
-test('Fastify inject is connected to the isolated PostgreSQL service', async () => {
-  const response = await app.inject({ method: 'GET', url: '/api/health' });
+test('health endpoints report liveness independently of database and realtime readiness', async () => {
+  for (const url of ['/health', '/api/health']) {
+    const response = await app.inject({ method: 'GET', url });
+    assert.equal(response.statusCode, 200);
+    assert.deepEqual(response.json(), { status: 'ok', api: 'alive' });
+  }
+});
+
+test('readiness reports database connectivity and keeps realtime as diagnostic state', async () => {
+  const response = await app.inject({ method: 'GET', url: '/api/ready' });
   assert.equal(response.statusCode, 200);
-  assert.deepEqual(response.json(), { status: 'ok', api: 'ready', database: 'connected', realtime: 'connected' });
+  assert.equal(response.json().status, 'ready');
+  assert.equal(response.json().database, 'connected');
+  assert.ok(['connected', 'disconnected'].includes(response.json().realtime));
 });
 
 test('unauthenticated users cannot read protected cabinets or private modules', async () => {
