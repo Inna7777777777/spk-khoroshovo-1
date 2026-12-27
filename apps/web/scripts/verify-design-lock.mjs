@@ -42,7 +42,14 @@ assert.match(css, /#root \.spk-bg-teal\{[^}]*background:#E6F7F8/, 'teal surface 
 assert.match(css, /#root \.spk-bg-ochre\{[^}]*background:#FBF3E4/, 'ochre surface must remain light');
 assert.match(css, /--header-bg:rgba\(255,255,255,\.92\)/, 'header must use the light glass surface');
 assert.ok(!/@import\\s/.test(css), 'styles.css must not stack imported theme files');
-const cssImports = sourceFiles.filter(path => /\\.(?:ts|tsx)$/.test(path)).flatMap(path => []);
+const themeCssImports = [];
+for (const path of sourceFiles.filter(path => /\\.(?:ts|tsx)$/.test(path))) {
+  const source = await readFile(path, 'utf8');
+  for (const match of source.matchAll(/import\\s+(?:[^'"]+\\s+from\\s+)?['"]([^'"]+\\.css)['"]/g)) {
+    if (!match[1].startsWith('@fontsource/')) themeCssImports.push(match[1]);
+  }
+}
+assert.deepEqual(themeCssImports, ['./styles.css'], 'styles.css must be the only theme stylesheet; fontsource imports are allowed');
 for (const selector of ['.spk-brand-name', '.spk-hero-secondary', '.spk-card', '.spk-primary-btn', '.spk-gold-cta', '.spk-section-gold', '.spk-section-title', '.spk-text-gold', '.spk-bg-teal', '.spk-bg-ochre', '.spk-stars', '.spk-glow-gold', '.spk-brand-title-frame']) {
   assert.ok(css.includes(selector), `Missing locked design selector ${selector}`);
 }
