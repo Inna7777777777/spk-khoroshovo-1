@@ -11,6 +11,16 @@ const PUBLIC_DATA_ROOT=fileURLToPath(new URL('../../../../apps/web/public/data/'
 function readPublicJson<T>(file:string):T|null{
  try{return JSON.parse(readFileSync(resolve(PUBLIC_DATA_ROOT,file),'utf8')) as T;}catch{return null;}
 }
+export function mergePublicLandingSections(
+ defaults: Record<string, unknown>,
+ stored: Array<{ section: string; content: unknown }>,
+): Record<string, unknown> {
+ const overrides = Object.fromEntries(stored
+  .filter(row => LANDING_SECTIONS.includes(row.section as LandingSection))
+  .map(row => [row.section, row.content]));
+ return { ...defaults, ...overrides };
+}
+
 export function loadPublicLandingDefaults(){
  const base=readPublicJson<Record<string,any>>('landing.json')??{};
  const list=(file:string)=>readPublicJson<Record<string,unknown>[]>(file)??[];
