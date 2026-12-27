@@ -9,6 +9,7 @@ const files = {
   social: read('apps/web/public/og-cover.svg'),
   html: read('apps/web/index.html'),
   app: read('apps/web/src/App.tsx'),
+  landing: read('apps/web/src/components/PublicLanding.tsx'),
   deploy: read('.github/workflows/deploy-dual.yml'),
   compose: read('deploy/docker-compose.prod.yml'),
 };
@@ -27,6 +28,7 @@ if (!files.manifest.includes('"theme_color": "#176B67"')) errors.push('PWA theme
 if (!files.html.includes('type="image/svg+xml"')) errors.push('HTML does not point to the SVG favicon');
 if (files.app.includes('LocalCabinet') || files.app.includes('ALLOW_LOCAL_DEMO')) errors.push('Static portal still exposes the local demo cabinet');
 if (!files.app.includes('VITE_PORTAL_URL')) errors.push('Static portal cabinet action has no live-portal destination');
+if (!files.landing.includes('apiEnabled ? <PublicCommunity')) errors.push('Static portal still renders local public chat/forum fallback');
 const pdnKeys = [
   'PDN_OPERATOR_NAME', 'PDN_OPERATOR_INN', 'PDN_OPERATOR_OGRN', 'PDN_OPERATOR_ADDRESS',
   'PDN_OPERATOR_CONTACT', 'PDN_RESPONSIBLE', 'PDN_OPERATOR_RETENTION', 'PDN_PROCESSORS',
