@@ -28,8 +28,8 @@ const lockedTokens = {
   '--spk-bg': '#F3F7F6', '--spk-surface': '#FFFFFF', '--spk-ink': '#1B2B28',
   '--spk-muted': '#5A6F6A', '--spk-teal': '#0F8A92', '--spk-teal-deep': '#0B6E75', '--spk-teal-soft': '#D9F0EF',
   '--spk-gold': '#C9A227', '--spk-gold-light': '#E8D9A0', '--spk-gold-line': '#D9B85A',
-  '--spk-ochre': '#B8860B', '--spk-ochre-soft': '#F6E7C1', '--spk-ochre-deep-visual': '#8A6508',
-  '--spk-gold-glow': 'rgba(201,162,39,.45)', '--spk-line': '#D7E3DF'
+  '--spk-ochre': '#B8860B', '--spk-ochre-soft': '#F6E7C1', '--spk-ochre-deep': '#8A6508',
+  '--spk-gold-glow': 'rgba(201,162,39,0.45)', '--spk-line': '#D7E3DF'
 };
 const root = css.match(/:root\s*\{([\s\S]*?)\}/)?.[1] ?? '';
 for (const [token, value] of Object.entries(lockedTokens)) {
