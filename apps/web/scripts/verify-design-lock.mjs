@@ -76,6 +76,11 @@ assert.match(community, /Public pages never probe protected chat, forum, or sess
 assert.match(community, /setGuestNotice\('Открытый чат временно недоступен\.'/);
 const main = await readFile(join(sourceRoot, 'main.tsx'), 'utf8');
 assert.match(main, /getComputedStyle\(document\.documentElement\)/);
+const apiIndex = await readFile(join(repoRoot, 'apps', 'api', 'src', 'index.ts'), 'utf8');
+assert.match(apiIndex, /mergePublicLandingSections\(defaults,stored\)/);
+assert.doesNotMatch(apiIndex, /items\(content\[section\]\)\.length===0/);
+const landingService = await readFile(join(repoRoot, 'apps', 'api', 'src', 'services', 'public-landing.ts'), 'utf8');
+assert.match(landingService, /export function mergePublicLandingSections/);
 const seo = await readFile(join(sourceRoot, 'components', 'PublicSeo.tsx'), 'utf8');
 assert.match(seo, /config\?\.indexable === true/);
 assert.doesNotMatch(seo, /streetAddress: organization\.streetAddress \|\|/);
