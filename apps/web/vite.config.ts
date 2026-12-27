@@ -62,13 +62,13 @@ export default defineConfig(({ mode }) => {
                 /(?:token|secret|password|signature|credential|api[_-]?key)/i.test(raw)) return null;
             try {
               const baseUrl = siteOrigin + (siteBase ? siteBase + '/' : '/');
-              const url = /^https:\\/\\//i.test(raw)
-                ? new URL(raw)
-                : raw.startsWith('/')
-                  ? new URL(siteBase + raw, siteOrigin)
-                  : new URL(raw, baseUrl);
-              if (url.protocol !== 'https:' || url.origin !== siteOrigin || url.username || url.password ||
-                  /(?:^|\\/)(?:api|cabinet|private|profile|auth)(?:\\/|$)/i.test(url.pathname)) return null;
+              let url: URL;
+              if (raw.startsWith('https://')) url = new URL(raw);
+              else if (raw.startsWith('/')) url = new URL(siteBase + raw, siteOrigin);
+              else url = new URL(raw, baseUrl);
+              const privateSegment = url.pathname.split('/').some(segment =>
+                ['api','cabinet','private','profile','auth'].includes(segment.toLowerCase()));
+              if (url.protocol !== 'https:' || url.origin !== siteOrigin || url.username || url.password || privateSegment) return null;
               return url.toString();
             } catch { return null; }
           }).filter((url): url is string => Boolean(url));
