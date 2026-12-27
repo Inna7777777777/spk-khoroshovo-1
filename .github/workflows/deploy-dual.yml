@@ -243,7 +243,7 @@ jobs:
               -o StrictHostKeyChecking=yes \
               -o UserKnownHostsFile="$HOME/.ssh/known_hosts" \
               -p "${VPS_PORT:-22}" \
-              "$VPS_USER@$VPS_HOST" "API_REPLICAS='$API_REPLICAS' AI_SECRET_FILE='/tmp/spk-ai-secrets-$GITHUB_RUN_ID.json' bash -s" <<'REMOTE'
+              "$VPS_USER@$VPS_HOST" "API_REPLICAS='$API_REPLICAS' RUNTIME_CONFIG_FILE='/tmp/spk-runtime-config-$GITHUB_RUN_ID.json' bash -s" <<'REMOTE'
           set -euo pipefail
 
           APP_DIR=/opt/spk-khoroshovo-1
@@ -336,6 +336,22 @@ if updates.get("CAMERA_FIRE_GATE_RTSP_URL") and not updates.get("CAM_FIRE_RTSP_U
           secondary_base = bool(str(values.get("DEEPSEEK_BASE_URL", "")).strip())
           ollama_enabled = str(values.get("OLLAMA_ENABLED", "")).strip().lower() == "true"
           print("AI_ENV_STATUS primary=" + (primary if primary in ("yandex", "deepseek") else "invalid") + " secondary_key=" + ("present" if secondary_key else "absent") + " secondary_base_url=" + ("present" if secondary_base else "absent") + " ollama_enabled=" + ("true" if ollama_enabled else "false"))
+          pdn_keys = ("PDN_OPERATOR_NAME", "PDN_OPERATOR_INN", "PDN_OPERATOR_OGRN", "PDN_OPERATOR_ADDRESS", "PDN_OPERATOR_CONTACT", "PDN_RESPONSIBLE", "PDN_OPERATOR_RETENTION", "PDN_PROCESSORS", "PDN_CONSENT_DATA_CATEGORIES", "PDN_CONSENT_OPERATIONS", "PDN_CONSENT_PURPOSES_JSON")
+          pdn_missing = [key for key in pdn_keys if not str(values.get(key, "")).strip()]
+          print("PDN_RUNTIME_CONFIG_STATUS=" + ("complete" if not pdn_missing else "incomplete") + " present=" + str(len(pdn_keys) - len(pdn_missing)) + "/11")
+          import re
+          if str(values.get("PDN_OPERATOR_INN", "")).strip() and not re.fullmatch(r"\\d{10}", str(values["PDN_OPERATOR_INN"]).strip()):
+              raise SystemExit("PDN_OPERATOR_INN has invalid format")
+          if str(values.get("PDN_OPERATOR_OGRN", "")).strip() and not re.fullmatch(r"\\d{13}", str(values["PDN_OPERATOR_OGRN"]).strip()):
+              raise SystemExit("PDN_OPERATOR_OGRN has invalid format")
+          purposes = str(values.get("PDN_CONSENT_PURPOSES_JSON", "")).strip()
+          if purposes:
+              try:
+                  parsed = json.loads(purposes)
+              except json.JSONDecodeError:
+                  raise SystemExit("PDN_CONSENT_PURPOSES_JSON is invalid JSON")
+              if not isinstance(parsed, list) or not 1 <= len(parsed) <= 10:
+                  raise SystemExit("PDN_CONSENT_PURPOSES_JSON must be an array with 1..10 purposes")
           PY
           test -f "$APP_DIR/deploy/caddy/Caddyfile"
 
