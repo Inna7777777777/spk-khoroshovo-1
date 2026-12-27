@@ -126,7 +126,7 @@ export default function GateCameras({ editable = false }: { editable?: boolean }
     {loading ? <Text type="secondary">Загружаем защищённые адреса потоков…</Text> : <Row gutter={[12, 12]}>
       {items.map(item => <Col xs={24} md={12} key={item.id}>
         <div data-gate-camera={item.id}>
-          <Card className="public-info-card" title={item.label} extra={<Tag color={status[item.id] === 'Онлайн' ? 'cyan' : 'gold'}>{status[item.id] ?? 'Ожидание потока'}</Tag>}>
+          <Card className="public-info-card" title={item.label} extra={<Tag color={status[item.id] === 'Онлайн' ? 'gold' : 'gold'}>{status[item.id] ?? 'Ожидание потока'}</Tag>}>
             {!visible[item.id] ? <div className="gate-camera-placeholder">Плеер запустится при прокрутке к карточке.</div>
               : item.mode === 'webrtc'
                 ? <iframe title={item.label} src={item.url} allow="autoplay; fullscreen; picture-in-picture" referrerPolicy="no-referrer" onLoad={() => setStatus(value => ({ ...value, [item.id]: 'Онлайн' }))} onError={() => setStatus(value => ({ ...value, [item.id]: 'Поток недоступен' }))} style={{ width: '100%', aspectRatio: '16/9', border: 0 }} />
