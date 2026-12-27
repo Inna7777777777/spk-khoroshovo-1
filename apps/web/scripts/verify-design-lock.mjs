@@ -41,6 +41,7 @@ for (const selector of ['.spk-brand-name', '.spk-hero-secondary', '.spk-card', '
 const landing = await readFile(join(sourceRoot, 'components', 'PublicLanding.tsx'), 'utf8');
 assert.match(landing, /className="[^"]*spk-brand-name/);
 assert.match(landing, /className="[^"]*spk-hero-secondary/);
+assert.match(landing, /spk-brand-title-frame/);
 assert.match(landing, /spk-bg-teal spk-stars spk-glow-gold/);
 assert.match(landing, /spk-bg-ochre spk-section-gold/);
 assert.match(landing, /public-documents-section spk-section-gold/);
