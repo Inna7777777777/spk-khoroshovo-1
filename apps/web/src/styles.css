@@ -127,7 +127,7 @@ html[data-contrast="high"]{font-size:112.5%}
 #root .local-cabinet .ant-card,#root .accounting-cabinet .ant-card,#root .admin-console .ant-card{color:var(--ink);background:var(--surface);border:1px solid var(--border);border-radius:18px;box-shadow:0 6px 22px -18px rgba(212,160,60,.24)}
 #root .local-cabinet .ant-card-head-title,#root .accounting-cabinet .ant-card-head-title,#root .admin-console .ant-card-head-title{color:var(--ink);font-weight:800}
 @media(max-width:480px){#root .spk-brand-name{white-space:normal;overflow-wrap:normal}#root .public-hero-title.spk-brand-name{font-size:clamp(30px,9vw,40px)}#root .public-section.spk-section-gold{padding:14px;border-radius:16px}#root .public-section.spk-bg-ochre{padding:24px 16px}#root .spk-section-title{white-space:normal}}
-@media(prefers-reduced-motion:reduce){#root .spk-brand-name,#root .spk-stars::before{animation:none;background-position:50% 50%}#root .spk-stars::before{opacity:.24}}
+@media(prefers-reduced-motion:reduce){#root .spk-brand-name,#root .public-brand strong,#root .portal-brand-title,#root .public-hero-title,#root .spk-stars::before{animation:none;background-position:50% 50%}#root .spk-stars::before{opacity:.24}}
 
 .public-hero-art{min-height:360px;position:relative;overflow:hidden;border-radius:30px}
 .public-sun{position:absolute;width:116px;height:116px;border-radius:50%;top:42px;right:68px}
