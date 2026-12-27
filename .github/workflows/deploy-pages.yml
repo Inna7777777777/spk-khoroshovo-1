@@ -63,8 +63,12 @@ jobs:
       - name: Generate optimized public WebP variants
         run: bash scripts/generate-public-webp.sh
 
-      - name: Build web frontend
+      - name: Build web frontend in static GitHub Pages mode
         run: pnpm --filter @spk/web build
+        env:
+          VITE_BASE_PATH: /spk-khoroshovo-1/
+          VITE_USE_API: 'false'
+          VITE_DATA_SOURCE: static
       - name: Verify required public images are present in the production dist
         shell: bash
         run: |
@@ -74,10 +78,6 @@ jobs:
           for asset in "${originals[@]}" "${generated[@]}"; do
             test -s "apps/web/dist/images/$asset" || { echo "Required public image missing from dist: $asset" >&2; exit 1; }
           done
-        env:
-          VITE_BASE_PATH: ./
-          VITE_USE_API: 'false'
-          VITE_DATA_SOURCE: static
 
       - name: Enforce SPK design lock, SEO title and brand icon assets
         run: node apps/web/scripts/verify-design-lock.mjs
