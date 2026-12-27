@@ -78,3 +78,10 @@ API 200 означает рендер нормализованного API paylo
 ## Оплата взносов
 
 Кабинет использует `GET /api/payments/capabilities`: QR доступен только при корректных server-side банковских реквизитах, эквайринг — только при валидно настроенном провайдере. Фаза 1 — QR/платёжные реквизиты и сверка выписки РСХБ. Платёж создаётся через `POST /api/payments/receipts` с idempotency key и сверкой точной суммы с непогашенным начислением. Статус `SUCCEEDED` выставляется только после проверенного webhook либо ручной сверки с фискальным подтверждением; интерфейс браузера не может подтвердить оплату. При отсутствии конфигурации методы отключаются с сообщением «Сервис оплаты настраивается».
+
+
+## Mobile shell lock
+
+At widths below 768px, public and cabinet headers must remain compact single-row controls (target 56px; never a 2–3 row sticky navigation block). Public sections remain reachable from the hamburger drawer; the public header exposes only brand, menu and cabinet CTA. Cabinet navigation uses the existing drawer and bottom navigation. Fixed bottom navigation must include safe-area padding, and page content must reserve matching bottom space. Anchor targets use scroll margins so headings are not hidden by sticky headers. Do not add a second mobile theme or duplicate the desktop link catalogue in a sticky row.
+
+Responsive acceptance widths: 375, 390, 768, 1024 and 1440 CSS pixels. Verify the page can scroll naturally at 375px and that no fixed/sticky element overlaps content, forms or payment controls. Tables may scroll only inside their own wrapper.
