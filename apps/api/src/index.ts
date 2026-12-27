@@ -217,7 +217,7 @@ app.get('/ready', readyHandler);
 app.get('/api/ready', readyHandler);
 
 const configuredAppOrigin = (() => {
-  const configured = (process.env.APP_ORIGIN ?? '').trim();
+  const configured = (process.env.PUBLIC_SITE_URL ?? process.env.APP_ORIGIN ?? '').trim();
   if (!configured) return '';
   try {
     const parsed = new URL(configured);
