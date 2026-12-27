@@ -602,9 +602,9 @@ export default function PublicLanding({ onLogin, apiEnabled = true }: { onLogin:
                   <tbody>{(item.paymentDetails ?? []).map(row => <tr key={row.label}><th scope="row">{row.label}</th><td>{row.value}</td></tr>)}</tbody>
                 </table>
               </div>
-              <p>{item.paymentNote ?? ''}</p>
-              <ol>{(item.paymentPurposes ?? []).map(purpose => <li key={purpose}>{purpose}</li>)}</ol>
-              <p>{item.paymentFooter ?? ''}</p>
+              {item.paymentNote ? <p>{item.paymentNote}</p> : null}
+              {item.paymentPurposes?.length ? <ol>{item.paymentPurposes.map(purpose => <li key={purpose}>{purpose}</li>)}</ol> : null}
+              {item.paymentFooter ? <p>{item.paymentFooter}</p> : null}
               <Button type="primary" onClick={() => void copyPaymentDetails()}>Скопировать реквизиты</Button>
             </article> : <article className="public-announcement" key={item.id ?? index}><strong>{item.title}</strong><p>{item.body}</p>{item.publishedAt && <small>{item.publishedAt}</small>}</article>) : <p className="public-empty-state">Актуальных объявлений пока нет.</p>}
           </Card>
@@ -653,12 +653,12 @@ export default function PublicLanding({ onLogin, apiEnabled = true }: { onLogin:
       <div className="public-section-heading"><div><Text className="public-eyebrow">ОСНОВНОЙ ДОКУМЕНТ КООПЕРАТИВА</Text><Title level={2} className="spk-section-title">Устав СПК «Хорошово-1»</Title></div><Text type="secondary">Зарегистрированная редакция · ключевые положения по разделам</Text></div>
       <Card className="public-info-card public-charter-card" title={content.charterSummary?.title ?? 'Ключевые положения зарегистрированного Устава'}>
         <Paragraph>{content.charterSummary?.subtitle ?? 'Официальные сведения о регистрации, территории, взносах, правах членов и органах управления.'}</Paragraph>
-        <div className="public-charter-grid">
-          {(content.charterSummary?.sections ?? []).map(section => <article className="public-charter-section" key={section.id}>
+        {content.charterSummary?.sections?.length ? <div className="public-charter-grid">
+          {content.charterSummary.sections.map(section => <article className="public-charter-section" key={section.id}>
             <div><Text className="public-charter-reference">{section.reference}</Text><Title level={4}>{section.title}</Title></div>
-            <ul>{section.items.map((item,index)=><li key={index}>{item}</li>)}</ul>
+            {section.items.length ? <ul>{section.items.map((item,index)=><li key={index}>{item}</li>)}</ul> : <p className="public-empty-state">Краткое описание раздела пока не подготовлено.</p>}
           </article>)}
-        </div>
+        </div> : <div className="public-empty-state" role="status">Краткая навигация по разделам Устава пока не опубликована. Полный зарегистрированный текст доступен в PDF.</div>}
         <Space wrap className="public-charter-actions">
           <Button type="primary" size="large" onClick={() => setCharterOpen(true)}>Просмотреть полный Устав</Button>
           <a href={publicAssetUrl(content.charterSummary?.pdfPath ?? 'docs/ustav-spk-khoroshovo-1.pdf')} target="_blank" rel="noopener noreferrer">Открыть PDF на сайте <ArrowRightOutlined /></a>
@@ -721,11 +721,11 @@ export default function PublicLanding({ onLogin, apiEnabled = true }: { onLogin:
           <button type="button" className="territory-plan-image-button" onClick={() => { setSelectedPlan('territory'); setPlanZoom(1); setTerritoryPlanOpen(true); }} aria-label="Увеличить план территории">
             <picture><source type="image/webp" srcSet={`${publicAssetUrl('images/territory-plan-800.webp')} 800w, ${publicAssetUrl('images/territory-plan.webp')} 1045w`} sizes="(max-width: 800px) 100vw, 70vw" /><img src={publicAssetUrl('images/territory-plan.webp')} data-fallback-src={publicAssetUrl('images/territory-plan.png')} alt="План территории СПК ХОРОШОВО-1" width="1045" height="1280" loading="lazy" decoding="async" onError={handlePictureImageError} /></picture><div className="territory-plan-markers" aria-label="Маркеры точек доступа">{content.accessPoints.map((point, index) => <span key={point.id} role="button" tabIndex={0} onClick={event => { event.stopPropagation(); setSelectedPoint(index); }} onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); event.stopPropagation(); setSelectedPoint(index); } }} className={`territory-plan-marker ${selectedPoint === index ? 'is-active' : ''}`} style={{ left: `${point.xPercent ?? 50}%`, top: `${point.yPercent ?? 50}%` }} aria-label={`Выбрать точку ${index + 1}: ${point.name}`} aria-pressed={selectedPoint === index}>{index + 1}</span>)}</div><span>Открыть крупнее</span>
           </button>
-          <div className="territory-map-details">{content.accessPoints.map((point, index) => <button type="button"
+          <div className="territory-map-details">{content.accessPoints.length ? content.accessPoints.map((point, index) => <button type="button"
             className={`territory-point ${selectedPoint === index ? 'is-active' : ''}`} key={point.id}
             onClick={() => { setSelectedPoint(index); setSelectedPlan('territory'); setTerritoryPlanOpen(true); }} aria-pressed={selectedPoint === index}>
             <span className="territory-point-number">{index + 1}</span><span><strong>{point.name}</strong> — {point.detail}</span>
-          </button>)}</div>
+          </button>) : <p className="public-empty-state">Подтверждённые точки доступа пока не опубликованы.</p>}</div>
         </div>
         <details className="topo-plan-details"><summary>Инженерная схема и отметки рельефа</summary>
           <button type="button" className="territory-plan-image-button" onClick={() => { setSelectedPlan('topo'); setPlanZoom(1); setTerritoryPlanOpen(true); }} aria-label="Увеличить инженерную схему"><picture><source type="image/webp" srcSet={`${publicAssetUrl('images/topo-plan-800.webp')} 800w, ${publicAssetUrl('images/topo-plan.webp')} 1600w`} sizes="(max-width: 800px) 100vw, 70vw" /><img src={publicAssetUrl('images/topo-plan.webp')} data-fallback-src={publicAssetUrl('images/topo-plan.png')} alt="Инженерная схема территории и отметки рельефа" width="1600" height="1130" loading="lazy" decoding="async" onError={handlePictureImageError} /></picture><span>Открыть крупнее</span></button></details>
