@@ -24,10 +24,11 @@ assert.match(landing, /Ближайших собраний не назначен
 assert.match(landing, /Смета пока не опубликована/, 'empty budget state must be explicit');
 assert.equal((css.match(/(^|\n)\s*:root\s*\{/g) ?? []).length, 1, 'one canonical :root token block');
 assert.doesNotMatch(css, /!important/i, 'no important override wars');
-assert.match(css, /--ink:#0A3D42/);
-assert.match(css, /--link:#0074B8/, 'links must use the approved turquoise-blue palette');
-assert.match(css, /--primary:#0286CC/, 'primary controls must use the approved turquoise-blue');
-assert.match(css, /--cta:#D4A03C/);
+assert.match(css, /--spk-ink:#1B2B28/, 'body text must use the locked dark ink token');
+assert.match(css, /--spk-teal-deep:#0B6E75/, 'links must use the locked deep teal token');
+assert.match(css, /--spk-teal:#0F8A92/, 'primary controls must use the locked teal token');
+assert.match(css, /--spk-gold:#C9A227/, 'gold is reserved for the primary CTA token');
+assert.match(main, /colorPrimary:\s*'#0F8A92'/, 'Ant Design primary token must use locked teal');
 assert.match(main, /import '\.\/styles\.css'/);
 assert.doesNotMatch(main, /(?:cabinet-theme|editorial-premium|industrial-dynamic|light-premium|unified-light-premium|globals)\.css/);
 assert.equal(existsSync(new URL('../src/app/globals.css', import.meta.url)), false, 'unused alternate stylesheet must remain removed');
