@@ -1,7 +1,7 @@
 FROM node:22-bookworm-slim AS build
 
 WORKDIR /app
-RUN apt-get update -y && apt-get install -y --no-install-recommends webp \
+RUN apt-get update -y && apt-get install -y --no-install-recommends webp imagemagick librsvg2-bin \
  && rm -rf /var/lib/apt/lists/*
 RUN corepack enable && corepack prepare pnpm@9.15.0 --activate
 
@@ -10,15 +10,18 @@ ARG VITE_BASE_PATH=/
 ARG VITE_USE_API=true
 ARG VITE_DATA_SOURCE=api
 ARG VITE_API_URL=/api
-ARG VITE_SITE_URL
+ARG PUBLIC_SITE_URL=http://localhost:3000
+ARG SEO_INDEXING=false
 ENV VITE_BASE_PATH=${VITE_BASE_PATH}
 ENV VITE_USE_API=${VITE_USE_API}
 ENV VITE_DATA_SOURCE=${VITE_DATA_SOURCE}
 ENV VITE_API_URL=${VITE_API_URL}
-ENV VITE_SITE_URL=${VITE_SITE_URL}
+ENV PUBLIC_SITE_URL=${PUBLIC_SITE_URL}
+ENV SEO_INDEXING=${SEO_INDEXING}
 
 COPY . .
 RUN bash scripts/generate-public-webp.sh \
+ && bash apps/web/scripts/generate-brand-icons.sh \
  && pnpm install --frozen-lockfile \
  && pnpm --filter @spk/web build
 

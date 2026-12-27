@@ -1,4 +1,4 @@
-import test from 'node:test';import assert from 'node:assert/strict';import {canEditLandingSection,validateLandingSectionPayload,savePublicLandingSection,filterPublicBudgetSections,sanitizePublicLandingContent,assertLandingRoleConstraints,loadPublicLandingDefaults} from './public-landing.js';
+import test from 'node:test';import assert from 'node:assert/strict';import {canEditLandingSection,validateLandingSectionPayload,savePublicLandingSection,filterPublicBudgetSections,sanitizePublicLandingContent,assertLandingRoleConstraints,loadPublicLandingDefaults,mergePublicLandingSections} from './public-landing.js';
 test('role matrix preserves technical ADMIN boundary and statutory finance roles',()=>{assert.equal(canEditLandingSection('ADMIN','infrastructure'),true);assert.equal(canEditLandingSection('ADMIN','accessPoints'),true);assert.equal(canEditLandingSection('ADMIN','messengerLinks'),true);assert.equal(canEditLandingSection('ADMIN','documents'),true);assert.equal(canEditLandingSection('ADMIN','revisionNotes'),false);assert.equal(canEditLandingSection('ADMIN','budgetApproval'),false);assert.equal(canEditLandingSection('ADMIN','meetings'),false);assert.equal(canEditLandingSection('CHAIRMAN','infrastructure'),true);assert.equal(canEditLandingSection('CHAIRMAN','financialNotes'),false);assert.equal(canEditLandingSection('CHAIRMAN','budgetApproval'),true);assert.equal(canEditLandingSection('BOARD','agendaProjects'),false);assert.equal(canEditLandingSection('BOARD','budgetApproval'),true);assert.equal(canEditLandingSection('ACCOUNTANT','membershipBudget'),true);assert.equal(canEditLandingSection('ACCOUNTANT','budgetApproval'),false);assert.equal(canEditLandingSection('ACCOUNTANT','financialNotes'),true);assert.equal(canEditLandingSection('AUDITOR','revisionNotes'),true);assert.equal(canEditLandingSection('GARDENER_MEMBER','announcements'),false);});
 test('landing editor authorization uses all assigned roles, not the selected active role',()=>{
  assert.equal(canEditLandingSection(['USER_NON_MEMBER','CHAIRMAN'],'infrastructure'),true);
@@ -206,4 +206,20 @@ test('public landing defaults are loaded from bundled static data and use a same
  assert.ok((summary.sections?.length??0)>=6);
  assert.ok(summary.sections?.some(section=>section.id==='general-assembly'&&section.reference.includes('10.')));
  assert.ok(summary.sections?.some(section=>section.id==='finance-control'&&section.reference.includes('13.')));
+});
+test('explicitly empty saved public sections stay empty instead of restoring bundled defaults',()=>{
+ const defaults=loadPublicLandingDefaults();
+ const merged=mergePublicLandingSections(defaults,[
+  {section:'announcements',content:{items:[]}},
+  {section:'infrastructure',content:{items:[]}},
+  {section:'accessPoints',content:{items:[]}},
+  {section:'messengerLinks',content:{items:[]}},
+  {section:'documents',content:{items:[]}},
+ ]);
+ assert.deepEqual(merged.announcements,{items:[]});
+ assert.deepEqual(merged.infrastructure,{items:[]});
+ assert.deepEqual(merged.accessPoints,{items:[]});
+ assert.deepEqual(merged.messengerLinks,{items:[]});
+ assert.deepEqual(merged.documents,{items:[]});
+ assert.deepEqual(merged.contacts,defaults.contacts);
 });

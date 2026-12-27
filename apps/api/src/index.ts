@@ -12,7 +12,7 @@ import type { ChargeCategoryContract } from '@spk/contracts';
 import { authenticateSession, clearSessionCookie, issueSessionToken, refreshSessionCookie, revokeCurrentSession, setSessionCookie, tryAuthenticateSession, validateLoginPassword } from './middleware/session.js';
 import { isExpectedSessionRejection } from './middleware/session-errors.js';
 import { isPublicRoute } from './middleware/public-routes.js';
-import { buildRobotsTxt, buildSitemapXml, isIndexableSeoOrigin } from './services/seo.js';
+import { buildRobotsTxt, buildSitemapXml, isIndexableSeoOrigin, isSeoIndexingEnabled } from './services/seo.js';
 import { BoundedRateLimiter } from './middleware/request-rate-limit.js';
 import { canReadAllPlots, isPlatformAdmin, permissionsForRoles, requirePermission } from './services/authorization.js';
 import { generatePeriodCharges, accrueVerifiedElectricity, accrueChargePenalty, listCharges } from './services/billing.js';
@@ -26,7 +26,7 @@ import { issueCallAccess, issueGuestCallAccess, startCallRecording, stopCallReco
 import { previewClaimDocument, sendClaimDocument, listClaimHistory } from './services/claims.js';
 import { beginEsiaLogin, completeEsiaLogin, esiaStatus, recordEsiaAttempt } from './services/esia.js';
 import { createAppeal, listMyAppeals, listAppealsInbox, getAppeal, replyToAppeal, setAppealStatus } from './services/appeals.js';
-import { createPaymentReceipt, confirmManualPayment, applyAcquiringWebhook, importRshb1CClientBankExchange, configureAcquiringProvider } from './services/receipts.js';
+import { createPaymentReceipt, confirmManualPayment, applyAcquiringWebhook, importRshb1CClientBankExchange, configureAcquiringProvider, paymentCapabilities } from './services/receipts.js';
 import { createAcquiringProvider } from './services/acquiring/index.js';
 import { createVotingReceipt } from './services/voting-receipts.js';
 import { mfaStatus, beginMfaSetup, confirmMfaSetup, disableMfa, createMfaLoginChallenge, verifyMfaLoginChallenge } from './services/mfa.js';
@@ -39,7 +39,7 @@ import { PrismaMaxConversationLinkStore } from './services/max-link-store.js';
 import { oneCStatus, parseOneCFile, syncOneC } from './services/oneC.js';
 import { konturStatus, readKonturReports, syncKontur } from './services/kontur.js';
 import { IMPORT_MIME, MAX_IMPORT_BYTES } from './services/document-import.js';
-import {LANDING_SECTIONS,canEditLandingSection,validateLandingSectionPayload,savePublicLandingSection,sanitizePublicLandingContent,sanitizePublicText,portalGateCameraSettings,loadPublicLandingDefaults} from './services/public-landing.js';
+import {LANDING_SECTIONS,canEditLandingSection,validateLandingSectionPayload,savePublicLandingSection,sanitizePublicLandingContent,sanitizePublicText,portalGateCameraSettings,loadPublicLandingDefaults,mergePublicLandingSections} from './services/public-landing.js';
 import { sendExternalNotification } from './services/notifications.js';
 import { registerIdempotencyHooks } from './services/idempotency.js';
 import { accountantDocumentAccessWhere, auditorDocumentUploadError, boardDocumentAccessWhere, documentAccessByIdWhere, rightsholderDocumentVisibilityRole } from './services/document-access.js';
@@ -197,33 +197,27 @@ app.addContentTypeParser('application/x-www-form-urlencoded', { parseAs: 'string
   done(null, Object.fromEntries(new URLSearchParams(rawBody).entries()));
 });
 
-app.get('/api/health', async (_request, reply) => {
-  try {
-    await prisma.$queryRaw`SELECT 1`;
-    const realtime = realtimeGateway.isBusConnected();
-    if (!realtime) return reply.code(503).send({ status: 'not_ready', api: 'ready', database: 'connected', realtime: 'disconnected' });
-    return { status: 'ok', api: 'ready', database: 'connected', realtime: 'connected' };
-  } catch {
-    return reply.code(503).send({ status: 'not_ready', api: 'ready', database: 'unavailable', realtime: realtimeGateway.isBusConnected() ? 'connected' : 'disconnected' });
-  }
-});
-app.get('/health', async () => ({ status: 'ok' }));
+const healthHandler = async () => ({ status: 'ok', api: 'alive' });
+app.get('/health', healthHandler);
+app.get('/api/health', healthHandler);
+
 const readyHandler = async (_request: FastifyRequest, reply: FastifyReply) => {
   try {
     await prisma.$queryRaw`SELECT 1`;
-    if (!realtimeGateway.isBusConnected()) {
-      return reply.code(503).send({ status: 'not_ready', database: 'connected', realtime: 'disconnected' });
-    }
-    return { status: 'ready', database: 'connected', realtime: 'connected' };
+    return {
+      status: 'ready',
+      database: 'connected',
+      realtime: realtimeGateway.isBusConnected() ? 'connected' : 'disconnected',
+    };
   } catch {
-    return reply.code(503).send({ status: 'not_ready', database: 'unavailable', realtime: realtimeGateway.isBusConnected() ? 'connected' : 'disconnected' });
+    return reply.code(503).send({ status: 'not_ready', database: 'unavailable' });
   }
 };
 app.get('/ready', readyHandler);
 app.get('/api/ready', readyHandler);
 
 const configuredAppOrigin = (() => {
-  const configured = (process.env.APP_ORIGIN ?? '').trim();
+  const configured = (process.env.PUBLIC_SITE_URL ?? process.env.APP_ORIGIN ?? '').trim();
   if (!configured) return '';
   try {
     const parsed = new URL(configured);
@@ -232,6 +226,8 @@ const configuredAppOrigin = (() => {
   } catch { return ''; }
 })();
 const allowedWebOrigins = new Set(configuredAppOrigin ? [configuredAppOrigin] : []);
+
+const seoIndexingEnabled = () => isSeoIndexingEnabled(process.env.SEO_INDEXING);
 
 function seoRequestOrigin(request: FastifyRequest): string {
   if (configuredAppOrigin) return configuredAppOrigin;
@@ -243,12 +239,13 @@ function seoRequestOrigin(request: FastifyRequest): string {
 app.get('/robots.txt', async (request, reply) => {
   const origin = seoRequestOrigin(request);
   reply.header('Cache-Control', 'public, max-age=300');
-  return reply.type('text/plain; charset=utf-8').send(buildRobotsTxt(origin, request.hostname));
+  const robots = seoIndexingEnabled() ? buildRobotsTxt(origin, request.hostname) : buildRobotsTxt('', request.hostname);
+  return reply.type('text/plain; charset=utf-8').send(robots);
 });
 
 app.get('/sitemap.xml', async (request, reply) => {
   const origin = seoRequestOrigin(request);
-  if (!isIndexableSeoOrigin(origin, request.hostname)) {
+  if (!seoIndexingEnabled() || !isIndexableSeoOrigin(origin, request.hostname)) {
     reply.header('Cache-Control', 'public, max-age=300');
     return reply.type('application/xml; charset=utf-8').send(buildSitemapXml([]));
   }
@@ -306,14 +303,13 @@ app.get('/api/public/seo', async (request, reply) => {
   reply.header('Cache-Control', 'public, max-age=300');
   return {
     origin,
-    indexable: isIndexableSeoOrigin(origin, request.hostname),
+    indexable: seoIndexingEnabled() && isIndexableSeoOrigin(origin, request.hostname),
     verificationCode: process.env.YANDEX_VERIFICATION_CODE?.trim() || null,
     metrikaId: process.env.YANDEX_METRIKA_ID?.trim() || null,
     organization: {
       name: 'Сельскохозяйственный потребительский кооператив «ХОРОШОВО-1»',
       region: 'Московская область',
       locality: 'село Нижнее Хорошово',
-      streetAddress: 'территория СПК «ХОРОШОВО-1»',
       ...(hasCoordinates ? { latitude, longitude } : {}),
       ...(approvedProfile ? { publicContact: approvedProfile.contact } : {}),
     },
@@ -1310,6 +1306,12 @@ app.get('/api/authorization/me', async (request) => {
 });
 
 app.get('/api/billing/charges', async (request) => listCharges(prisma, actor(request)));
+app.get('/api/payments/capabilities', async (request) => {
+  const current = actor(request);
+  const canCreate = hasPermission(current.roles, 'payments:create_own');
+  if (!canCreate && !hasPermission(current.roles, 'billing:read_all')) throw new Error('FORBIDDEN:payments:create_own');
+  return { ...paymentCapabilities(), canCreate };
+});
 app.post('/api/billing/charges/generate', async (request) => {
   const input = body<{ periodYm: string; categories?: ChargeCategoryContract[] }>(request);
   return generatePeriodCharges(prisma, actor(request), input);
@@ -2360,17 +2362,11 @@ app.get('/api/public/landing',async()=>{
   boundedRead(prisma.plot.count()),
  ]);
  const stored=storedResult.status==='fulfilled'?storedResult.value:[];
- const content={...defaults,...Object.fromEntries(stored.map(x=>[x.section,x.content]))} as Record<string,any>;
- const items=(value:unknown):any[]=>Array.isArray(value)?value:Array.isArray((value as any)?.items)?(value as any).items:[];
- for(const section of ['localHelpers','infrastructure','accessPoints','announcements','messengerLinks','documents']){
-  if(items(content[section]).length===0&&items(defaults[section]).length>0)content[section]=defaults[section];
- }
- if(!content.contacts||items(content.contacts).length===0)content.contacts=defaults.contacts;
+ const content=mergePublicLandingSections(defaults,stored) as Record<string,any>;
  if(!content.organization)content.organization=defaults.organization;
  if(!content.legal)content.legal=defaults.legal;
  if(!content.location)content.location=defaults.location;
  if(!content.territoryStats)content.territoryStats=defaults.territoryStats;
- if(!Array.isArray(content.documents?.items)||content.documents.items.length===0)content.documents=defaults.documents;
  const plotRecordsCount=plotRecordsResult.status==='fulfilled'?plotRecordsResult.value:0;
  const plotsWithRights=plotsResult.status==='fulfilled'?plotsResult.value:267;
  // Until the private register contains all 283 records, show the published baseline

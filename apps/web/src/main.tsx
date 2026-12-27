@@ -16,28 +16,48 @@ const { default: App } = await import('./App');
 const rootElement = document.getElementById('root');
 if (!rootElement) throw new Error('SPK_APP_ROOT_NOT_FOUND');
 
+const cssToken = (name: string, fallback: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback;
 const application = (
   <React.StrictMode>
     <ConfigProvider locale={ruRU} theme={{
       algorithm: antdTheme.defaultAlgorithm,
       token: {
-        colorPrimary: '#176B67', colorPrimaryHover: '#0F5753', colorPrimaryActive: '#0B4845', colorInfo: '#176B67', colorSuccess: '#2D746B',
-        colorWarning: '#D4A03C', colorError: '#C23B3B',
-        colorText: '#173F3A', colorTextSecondary: '#60746E', colorTextTertiary: '#60746E',
-        colorBgBase: '#FFFFFF', colorBgLayout: '#F6F5EF', colorBgContainer: '#FFFFFF', colorBgElevated: '#FFFFFF', colorTextLightSolid: '#FFFFFF',
-        colorFill: '#E8F0EC', colorFillSecondary: '#DFEAE5', colorBgTextHover: '#E8F0EC', colorBgTextActive: '#DFEAE5', colorTextDisabled: '#60746E',
-        colorBorder: '#D7DDD3', colorLink: '#0F5753', colorLinkHover: '#0B4845',
-        colorFillAlter: '#EEF2EC', colorPrimaryBg: '#E8F0EC', colorPrimaryBorder: '#C9D8D0',
+        colorPrimary: cssToken('--primary', '#3DB8C0'),
+        colorPrimaryHover: cssToken('--link-hover', '#2A9AA3'),
+        colorPrimaryActive: cssToken('--link', '#1A7A82'),
+        colorInfo: cssToken('--primary', '#3DB8C0'),
+        colorSuccess: cssToken('--link', '#1A7A82'),
+        colorWarning: cssToken('--cta', '#D4A03C'),
+        colorError: cssToken('--cta-deep', '#B8832A'),
+        colorText: cssToken('--ink', '#0A3D42'),
+        colorTextSecondary: cssToken('--ink-muted', '#3D5C62'),
+        colorTextTertiary: cssToken('--ink-muted', '#3D5C62'),
+        colorBgBase: cssToken('--surface', '#FFFFFF'),
+        colorBgLayout: cssToken('--page', '#F3FBFC'),
+        colorBgContainer: cssToken('--surface', '#FFFFFF'),
+        colorBgElevated: cssToken('--surface', '#FFFFFF'),
+        colorTextLightSolid: '#FFFFFF',
+        colorFill: cssToken('--teal-50', '#E6F7F8'),
+        colorFillSecondary: cssToken('--teal-50', '#E6F7F8'),
+        colorBgTextHover: cssToken('--teal-50', '#E6F7F8'),
+        colorBgTextActive: cssToken('--teal-50', '#E6F7F8'),
+        colorTextDisabled: cssToken('--ink-muted', '#3D5C62'),
+        colorBorder: cssToken('--border', '#C5E4E7'),
+        colorLink: cssToken('--link', '#1A7A82'),
+        colorLinkHover: cssToken('--link-hover', '#2A9AA3'),
+        colorFillAlter: '#E6F7F8',
+        colorPrimaryBg: '#E6F7F8',
+        colorPrimaryBorder: cssToken('--border', '#C5E4E7'),
         borderRadius: 16, borderRadiusLG: 22, controlHeight: 44,
         fontSize: 15, fontSizeSM: 13, lineHeight: 1.6,
         fontFamily: "'Manrope', system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif"
       },
       components: {
-        Button: { fontWeight: 700, primaryShadow: '0 8px 20px rgba(184,131,42,.20)', controlHeight: 44, defaultColor: '#173F3A', defaultBorderColor: '#176B67', defaultBg: '#FFFFFF' },
+        Button: { fontWeight: 700, primaryShadow: '0 8px 20px rgba(184,131,42,.20)', controlHeight: 44, defaultColor: cssToken('--ink', '#0A3D42'), defaultBorderColor: cssToken('--primary', '#3DB8C0'), defaultBg: '#FFFFFF' },
         Card: { headerFontSize: 18 },
-        Segmented: { itemSelectedBg: '#E8F0EC', itemSelectedColor: '#0B4845' },
-        Menu: { itemSelectedBg: '#E6F7F8', itemSelectedColor: '#173F3A', itemHoverColor: '#0F5753' },
-        Tabs: { itemSelectedColor: '#1A7A82', itemHoverColor: '#2A9AA3', inkBarColor: '#D4A03C' }
+        Segmented: { itemSelectedBg: '#E6F7F8', itemSelectedColor: cssToken('--link', '#1A7A82') },
+        Menu: { itemSelectedBg: '#E6F7F8', itemSelectedColor: cssToken('--ink', '#0A3D42'), itemHoverColor: cssToken('--link-hover', '#2A9AA3') },
+        Tabs: { itemSelectedColor: cssToken('--link', '#1A7A82'), itemHoverColor: cssToken('--link-hover', '#2A9AA3'), inkBarColor: cssToken('--cta', '#D4A03C') }
       }
     }}><App /></ConfigProvider>
   </React.StrictMode>

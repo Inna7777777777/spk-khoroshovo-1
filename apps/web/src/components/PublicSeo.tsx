@@ -20,23 +20,23 @@ type PageMeta = { title: string; description: string; label: string };
 
 const PAGES: Record<string, PageMeta> = {
   '/': {
-    title: 'СПК „ХОРОШОВО-1“ — официальный портал кооператива, устав, документы и жизнь территории',
-    description: 'Официальный портал сельскохозяйственного потребительского кооператива «ХОРОШОВО-1»: устав, открытые документы, инфраструктура и жизнь территории в селе Нижнее Хорошово Коломенского района Московской области.',
+    title: 'СПК «ХОРОШОВО-1» — официальный портал кооператива',
+    description: 'Официальный портал СПК «ХОРОШОВО-1» в Нижнем Хорошово Коломенского округа Московской области: устав, документы, инфраструктура, новости и жизнь кооператива.',
     label: 'Главная',
   },
   '/neighborhood': {
-    title: 'Соседство и инфраструктура СПК „ХОРОШОВО-1“ — новости, объявления и карта территории',
-    description: 'Соседство и инфраструктура СПК «ХОРОШОВО-1»: территория среди сосен и берёз, новости, объявления и карта в селе Нижнее Хорошово Коломенского района Московской области.',
+    title: 'Соседство и инфраструктура СПК «ХОРОШОВО-1» — новости, объявления и карта территории',
+    description: 'Новости, объявления и инфраструктура СПК «ХОРОШОВО-1» в Нижнем Хорошово Московской области: территория, общие пространства, события и полезная информация для садоводов.',
     label: 'Соседство',
   },
   '/documents': {
-    title: 'Документы СПК „ХОРОШОВО-1“ — устав и открытые документы кооператива',
-    description: 'Публичные документы СПК «ХОРОШОВО-1»: действующий устав, опубликованные решения и материалы кооператива в селе Нижнее Хорошово Московской области.',
+    title: 'Документы СПК «ХОРОШОВО-1» — устав и открытые документы кооператива',
+    description: 'Действующий Устав, опубликованные решения и открытые документы СПК «ХОРОШОВО-1» в Нижнем Хорошово Коломенского округа Московской области, а также материалы кооператива.',
     label: 'Документы',
   },
   '/privacy': {
-    title: 'Политика обработки персональных данных СПК „ХОРОШОВО-1“ (152-ФЗ)',
-    description: 'Политика обработки и защиты персональных данных СПК «ХОРОШОВО-1» в соответствии с Федеральным законом № 152-ФЗ.',
+    title: 'Политика обработки персональных данных СПК «ХОРОШОВО-1» (152-ФЗ)',
+    description: 'Политика обработки и защиты персональных данных СПК «ХОРОШОВО-1» по Федеральному закону № 152-ФЗ: сведения об операторе, цели обработки и права субъектов данных.',
     label: 'Политика обработки персональных данных',
   },
 };
@@ -86,15 +86,17 @@ function setStructuredData(config: SeoConfig, page: PageMeta, path: string, orig
   const org: Record<string, unknown> = {
     '@type': 'Organization',
     '@id': origin + '/#organization',
-    name: organization.name || 'Сельскохозяйственный потребительский кооператив «ХОРОШОВО-1»',
+    name: organization.name || 'СПК «ХОРОШОВО-1»',
     alternateName: 'СПК «ХОРОШОВО-1»',
     url: origin + '/',
     address: {
       '@type': 'PostalAddress',
       addressRegion: organization.region || 'Московская область',
       addressLocality: organization.locality || 'село Нижнее Хорошово',
-      streetAddress: organization.streetAddress || 'территория СПК «ХОРОШОВО-1»',
       addressCountry: 'RU',
+      ...(typeof organization.streetAddress === 'string' && organization.streetAddress.trim()
+        ? { streetAddress: organization.streetAddress.trim() }
+        : {}),
     },
   };
   if (Number.isFinite(organization.latitude) && Number.isFinite(organization.longitude)) {
@@ -118,7 +120,7 @@ function setStructuredData(config: SeoConfig, page: PageMeta, path: string, orig
       '@type': 'WebSite',
       '@id': origin + '/#website',
       url: origin + '/',
-      name: 'СПК «ХОРОШОВО-1» — официальный портал',
+      name: 'СПК «ХОРОШОВО-1» — официальный портал кооператива',
       description: 'Официальный портал кооператива: открытые документы, территория среди сосен и берёз, инфраструктура и добрососедство.',
       inLanguage: 'ru-RU',
       publisher: { '@id': origin + '/#organization' },
@@ -203,9 +205,8 @@ export default function PublicSeo({ privateView = false }: { privateView?: boole
       ? ''
       : import.meta.env.BASE_URL.replace(/\/$/, '');
     const origin = config?.origin || window.location.origin + basePath;
-    const indexable = (config
-      ? config.indexable === true
-      : !isTemporaryHost(window.location.hostname)) && !privateView && Boolean(page);
+    const indexable = config?.indexable === true &&
+      !isTemporaryHost(window.location.hostname) && !privateView && Boolean(page);
 
     if (page) {
       document.title = page.title;
@@ -226,14 +227,14 @@ export default function PublicSeo({ privateView = false }: { privateView?: boole
       upsertMeta('og:title', title, true);
       upsertMeta('og:description', description, true);
       upsertMeta('og:url', canonical, true);
-      upsertMeta('og:image', origin + '/og-cover.svg', true);
+      upsertMeta('og:image', origin + '/og-cover.png', true);
       upsertMeta('og:image:width', '1200', true);
       upsertMeta('og:image:height', '630', true);
       upsertMeta('og:image:alt', 'Сосны и берёзы села Нижнее Хорошово — СПК «ХОРОШОВО-1»', true);
       upsertMeta('twitter:card', 'summary_large_image');
       upsertMeta('twitter:title', title);
       upsertMeta('twitter:description', description);
-      upsertMeta('twitter:image', origin + '/og-cover.svg');
+      upsertMeta('twitter:image', origin + '/og-cover.png');
       if (config) setStructuredData(config, page!, path, origin);
       if (config?.verificationCode) {
         upsertMeta('yandex-verification', config.verificationCode);
@@ -247,9 +248,8 @@ export default function PublicSeo({ privateView = false }: { privateView?: boole
     }
   }, [config, consent, privateView, path, page]);
 
-  const indexable = (config
-    ? config.indexable === true
-    : typeof window !== 'undefined' && !isTemporaryHost(window.location.hostname)) &&
+  const indexable = config?.indexable === true &&
+    typeof window !== 'undefined' && !isTemporaryHost(window.location.hostname) &&
     !privateView && Boolean(page);
 
   if (!indexable || !config?.metrikaId) return null;
@@ -272,22 +272,22 @@ export default function PublicSeo({ privateView = false }: { privateView?: boole
           style={{
             position: 'fixed', zIndex: 1200, right: 16, bottom: 16,
             width: 'min(420px, calc(100vw - 32px))', padding: 18,
-            borderRadius: 16, background: '#fff', color: '#1A2E2B',
-            border: '1px solid #D5E4E0', boxShadow: '0 12px 36px rgba(12,70,72,.18)',
+            borderRadius: 16, background: 'var(--surface)', color: 'var(--ink)',
+            border: '1px solid var(--border)', boxShadow: '0 12px 36px rgba(10,61,66,.14)',
           }}
         >
           <strong>Настройки cookies</strong>
-          <p id="spk-cookie-description" style={{ margin: '8px 0 14px', color: '#3D524E', fontSize: 14 }}>
+          <p id="spk-cookie-description" style={{ margin: '8px 0 14px', color: 'var(--ink-muted)', fontSize: 14 }}>
             Необязательная Яндекс.Метрика включается только после твоего согласия. Без согласия работают только необходимые функции сайта.
           </p>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
             <button type="button" onClick={() => saveConsent('granted')} style={{
-              minHeight: 44, padding: '8px 14px', border: 0, borderRadius: 10,
-              background: '#0F8A92', color: '#fff', cursor: 'pointer',
+              minHeight: 44, padding: '8px 14px', borderRadius: 10,
+              background: 'var(--grad-cta)', color: 'var(--ink)', border: '1px solid var(--cta-deep)', cursor: 'pointer',
             }}>Разрешить аналитику</button>
             <button type="button" onClick={() => saveConsent('denied')} style={{
-              minHeight: 44, padding: '8px 14px', border: '1px solid #A8DDD9',
-              borderRadius: 10, background: '#fff', color: '#0A5F65', cursor: 'pointer',
+              minHeight: 44, padding: '8px 14px', border: '1px solid var(--border)',
+              borderRadius: 10, background: 'var(--surface)', color: 'var(--ink)', cursor: 'pointer',
             }}>Только необходимые</button>
           </div>
         </section>
@@ -299,8 +299,8 @@ export default function PublicSeo({ privateView = false }: { privateView?: boole
           aria-label="Изменить согласие на аналитические cookies"
           style={{
             position: 'fixed', zIndex: 1100, right: 12, bottom: 12,
-            minHeight: 36, padding: '6px 10px', border: '1px solid #D5E4E0',
-            borderRadius: 18, background: '#fff', color: '#0A5F65', cursor: 'pointer',
+            minHeight: 36, padding: '6px 10px', border: '1px solid var(--border)',
+            borderRadius: 18, background: 'var(--surface)', color: 'var(--ink)', cursor: 'pointer',
           }}
         >Настройки cookies</button>
       )}

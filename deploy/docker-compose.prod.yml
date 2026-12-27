@@ -72,7 +72,8 @@ services:
       context: ..
       dockerfile: deploy/web.Dockerfile
       args:
-        VITE_SITE_URL: https://${APP_DOMAIN}
+        PUBLIC_SITE_URL: ${PUBLIC_SITE_URL:-https://${APP_DOMAIN}}
+        SEO_INDEXING: ${SEO_INDEXING:-false}
     restart: unless-stopped
     expose: ["80"]
     healthcheck:

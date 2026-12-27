@@ -1,3 +1,7 @@
+export function isSeoIndexingEnabled(value: string | undefined): boolean {
+  return value?.trim().toLowerCase() === 'true';
+}
+
 export type SitemapEntry = { loc: string; lastmod?: string | Date };
 
 export function isTemporarySeoHost(host: string): boolean {
@@ -38,6 +42,7 @@ export function buildRobotsTxt(origin: string, requestHost = ''): string {
     'Allow: /apple-touch-icon.png',
     'Allow: /manifest.webmanifest',
     'Allow: /og-cover.svg',
+    'Allow: /og-cover.png',
     'Disallow: /api/',
     'Disallow: /cabinet',
     'Disallow: /admin',

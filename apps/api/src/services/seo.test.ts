@@ -31,3 +31,12 @@ test('sitemap omits malformed URLs and invalid dates', () => {
   assert.match(xml, /<loc>https:\/\/spk\.example\.ru\/privacy<\/loc>/);
   assert.doesNotMatch(xml, /<lastmod>/);
 });
+
+
+test('SEO indexing is opt-in and disabled for missing or false environment values', async () => {
+  const { isSeoIndexingEnabled } = await import('./seo.js');
+  assert.equal(isSeoIndexingEnabled(undefined), false);
+  assert.equal(isSeoIndexingEnabled(''), false);
+  assert.equal(isSeoIndexingEnabled('false'), false);
+  assert.equal(isSeoIndexingEnabled('TRUE'), true);
+});
