@@ -2045,3 +2045,9 @@ html{color-scheme:only light;scroll-padding-top:88px}body{margin:0;color:var(--i
  #root .territory-plan-modal-scroll{max-height:65vh}
  #root .public-charter-viewer iframe{height:65vh}
 }
+
+
+/* Seasonal garden notes are marked separately from cooperative events. */
+.public-calendar-day.has-garden-notes i{left:calc(50% - 4px)}
+.public-calendar-day .garden-calendar-mark{position:absolute;left:calc(50% + 2px);bottom:5px;width:5px;height:5px;border-radius:50%;background:#b68a3a}
+.cabinet-calendar-grid>button.has-garden-notes{box-shadow:inset 0 -2px 0 #b68a3a}
