@@ -1,8 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="СПК Хорошово-1">
- <defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#1B4D47"/><stop offset="1" stop-color="#12332F"/></linearGradient><linearGradient id="gold" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#E6C985"/><stop offset="1" stop-color="#C79A45"/></linearGradient></defs>
- <circle cx="32" cy="32" r="30" fill="url(#bg)" stroke="url(#gold)" stroke-width="3"/>
- <path d="M13 29 32 13 51 29" fill="none" stroke="url(#gold)" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
- <path d="M19 28v21h26V28" fill="#F7F5ED" stroke="#D7B66B" stroke-width="2"/>
- <path d="M27 49V35h10v14" fill="#C79A45"/>
- <text x="32" y="60" text-anchor="middle" font-family="Arial,sans-serif" font-size="7" font-weight="700" fill="#FFFFFF">ХОРОШОВО-1</text>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <circle cx="32" cy="32" r="30" fill="#FFFFFF" stroke="#D4A03C" stroke-width="3"/>
+  <image href="images/logo-khoroshovo-1.png" x="5" y="5" width="54" height="54" preserveAspectRatio="xMidYMid meet"/>
 </svg>

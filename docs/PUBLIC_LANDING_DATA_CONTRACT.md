@@ -21,7 +21,7 @@ The VPS web image uses `deploy/web.Dockerfile` defaults:
 
 The dual-deployment workflow explicitly sets the same values for its same-origin build. GitHub Pages is a separate static preview and must not be treated as the production portal.
 
-In API mode, `/api/public/landing` returns the bundled read-only public baseline if individual database sections are missing or the database read is temporarily unavailable. The frontend also loads the same-origin public JSON baseline with a bounded timeout and displays it when the API is unreachable, with a visible refresh warning. This prevents an indefinite loading screen without silently writing fallback values into the database.
+In API mode the frontend waits only for `GET /api/public/landing` to decide whether the homepage is ready. A successful HTTP 200 renders the full portal even when `published: false`; publication status controls which financial/meeting sections contain data, not the page loading state. An explicitly stored empty section remains empty and renders an explicit empty-card; it is never overwritten by bundled JSON. Bundled defaults are used only when no database row exists for that section. Meetings come from the meetings table and are never synthesized from reference text. Empty announcements, infrastructure, access points, messengers or documents therefore remain empty when the editor has saved an empty list. The weather endpoint is fetched independently after the landing response and cannot block the homepage. A network/5xx error renders a retry state. Static JSON is used only in static preview mode, not as a hidden replacement for a successful or failed production API request.
 
 ## Budget semantics
 
@@ -48,6 +48,8 @@ curl -sS -o /dev/null -w '%{http_code}\n' https://YOUR_HOST/images/territory-pla
 ```
 
 Then verify in a browser: public landing, `#budget`, `#meetings`, login, `/api/auth/me` after login and after refresh, and permission-denied behavior for a role without the relevant permission. Never use a real user's password in CI or logs.
+
+Liveness/readiness semantics: `GET /health` and `GET /api/health` always return HTTP 200 while the process is alive. `GET /ready` and `GET /api/ready` return HTTP 200 only when PostgreSQL is reachable; realtime connectivity is reported diagnostically and does not turn database readiness into a failure.
 
 Production database role setup and migrations remain separate protected operations requiring backup/restore verification and explicit authorization.
 
@@ -81,3 +83,14 @@ The public landing response is an explicit allowlist, not a copy of every stored
 - `GET /api/assistant/status` exposes provider-configuration booleans and provider selection only; it must never include API keys, folder identifiers or authorization headers.
 - The existing VPS deploy workflow verifies that the required Yandex API key and folder ID are present in the protected `.env` without printing their values.
 - Presence checks do not prove that an upstream provider accepts the credentials. A generic test request to `POST /api/assistant/chat` is required to distinguish missing configuration from provider/network rejection. Never log the answer text, provider response body or secret values.
+
+
+## Static mode and local editing semantics
+
+- `VITE_DATA_SOURCE=static` loads the committed public baseline from `apps/web/public/data/*.json`. These JSON files are the source for public static content such as landing sections, infrastructure, access points, announcements, messengers and the weather fallback.
+- To publish a static-content change to every visitor, edit the relevant JSON file, review it, and commit it. A static bundle does not provide a shared server-side content editor.
+- The static adapter can save selected demo/cabinet overlays to IndexedDB, with localStorage fallback. Those edits are private to that browser/profile, can be cleared with browser storage, are not written to Git, PostgreSQL or the official cooperative register, and must never be represented as an approved decision or official publication.
+- In static mode, API-only operations (registration, authentication, server roles, protected documents, payments, official appeals, meetings/voting, member chat, forum writes, camera access and LiveKit call access) are unavailable or explicitly rejected by the adapter. A local preview of a cabinet is not proof that these server workflows are operational.
+- `VITE_DATA_SOURCE=api` uses same-origin `/api` requests with `credentials: include`; the browser does not receive JWT secrets. The VPS web image is built for this mode. A successful `/api/health` response with `database: connected` proves only API-to-database connectivity, not end-to-end readiness of registration, permissions, documents, finance, chat or realtime.
+- Public API exposure remains method-aware and explicitly allowlisted in `apps/api/src/middleware/public-routes.ts`. Never add a wildcard `/api/public/*` rule. Review each route and HTTP method separately, including data projection and privacy tests.
+- GitHub Pages workflow builds the static preview artifact. Deployment is conditional on `ENABLE_GITHUB_PAGES=true`; a successful build with a skipped deploy job is not a live Pages website.

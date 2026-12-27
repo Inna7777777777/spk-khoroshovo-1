@@ -18,7 +18,7 @@ export default function AssistantPanel(){
  function stopVoice(){recognition.current?.stop();setListening(false);}
  function speak(text:string){if(!('speechSynthesis'in window)){setErr('Озвучивание не поддерживается этим браузером.');return;}window.speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(text);u.lang='ru-RU';u.onstart=()=>setSpeaking(true);u.onend=()=>setSpeaking(false);u.onerror=()=>setSpeaking(false);window.speechSynthesis.speak(u);}
  function clearHistory(){setTurns([]);window.speechSynthesis?.cancel();setSpeaking(false);}
- return <Card title="СПК-Ассистент" extra={<Tag color="cyan">AI · русский язык</Tag>}>
+ return <Card title="СПК-Ассистент" extra={<Tag color="gold">AI · русский язык</Tag>}>
   <Paragraph>Помощник по общим вопросам и навигации по порталу. Не вводи персональные данные, пароли, платёжные реквизиты или сведения из закрытых документов. История хранится только в этом браузере. Локальная Ollama может работать без отправки запросов внешним AI-провайдерам.</Paragraph>
   {s&&!configured&&<Alert type="info" showIcon message="Ассистент не настроен" description="На сервере не подключён ни один AI-провайдер. Остальные разделы сайта и личного кабинета работают независимо." style={{marginBottom:12}}/>}
   {!s&&<Alert type="info" showIcon message="Не удалось проверить настройки ассистента" description="Попробуй обновить раздел позже. Это не влияет на работу остальных разделов." style={{marginBottom:12}}/>}

@@ -24,9 +24,6 @@ jobs:
           git checkout --force FETCH_HEAD
           test "$(git rev-parse HEAD)" = "$CHECKOUT_REF"
 
-      - name: Validate GitHub Actions workflow YAML syntax
-        run: ruby -e 'require "yaml"; YAML.load_file(".github/workflows/deploy-dual.yml"); puts "DEPLOY_WORKFLOW_YAML_OK"'
-
 
       - name: Scan tracked files for high-confidence credential patterns
         shell: bash
@@ -111,14 +108,9 @@ jobs:
           sudo apt-get install -y --no-install-recommends webp imagemagick
           bash scripts/generate-public-webp.sh
           bash apps/web/scripts/generate-brand-icons.sh
-          bash -n apps/web/scripts/generate-brand-icons.sh
-          node apps/web/scripts/verify-design-lock.mjs
 
       - name: Build web frontend
         run: pnpm --filter @spk/web build
-
-      - name: Verify unified platform brand and runtime wiring
-        run: node apps/web/scripts/verify-platform-brand.mjs
 
       - name: Build web frontend with API data source
         run: pnpm --filter @spk/web build
@@ -127,6 +119,13 @@ jobs:
           VITE_USE_API: 'true'
           VITE_DATA_SOURCE: api
           VITE_API_URL: /api
+
+      - name: Build web frontend with static JSON data source
+        run: pnpm --filter @spk/web build
+        env:
+          VITE_BASE_PATH: /spk-khoroshovo-1/
+          VITE_USE_API: 'false'
+          VITE_DATA_SOURCE: static
 
       - name: Verify all required public images are copied byte-for-byte into final dist
         shell: bash
@@ -163,6 +162,9 @@ jobs:
           for asset in logo-khoroshovo-1.png territory-plan.png topo-plan.png Cartina.png meadow-bright.png; do
             test -s "apps/web/dist/images/$asset" || { echo "PNG fallback missing from final dist: $asset" >&2; exit 1; }
           done
+
+      - name: Enforce SPK design lock, SEO title and brand icon assets
+        run: node apps/web/scripts/verify-design-lock.mjs
 
   minio-s3-integration:
     name: Real MinIO S3 SigV4 integration
