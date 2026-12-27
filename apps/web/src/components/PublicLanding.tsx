@@ -238,8 +238,10 @@ async function fetchApiData(force: boolean): Promise<LoadedPublicData> {
   Promise.resolve().then(() => fetchJson<LandingApiPayload>(`${API_BASE_URL}/public/landing`, force, 7_000, 1)).then(value => ({ status: 'fulfilled' as const, value }), reason => ({ status: 'rejected' as const, reason })),
   Promise.resolve().then(() => fetchJson<WeatherData | { data?: WeatherData }>(`${API_BASE_URL}/weather`, force, 5_000, 1)).then(value => ({ status: 'fulfilled' as const, value }), reason => ({ status: 'rejected' as const, reason })),
  ]);
+ const weatherResponse = weatherResult.status === 'fulfilled' ? weatherResult.value : null;
+ const weatherCandidate = weatherResponse && typeof weatherResponse === 'object' && 'data' in weatherResponse ? weatherResponse.data : weatherResponse;
  if (landingResult.status === 'rejected') {
-  return { ...fallback, loadError: 'Сервер публичных данных временно недоступен. Показаны проверенные базовые сведения из комплекта сайта; повторите обновление позже.' };
+  return { ...fallback, weather: mapWeatherPayload(weatherCandidate) ?? landingWeather ?? fallback.weather, loadError: 'Сервер публичных данных временно недоступен. Показаны проверенные базовые сведения из комплекта сайта; повторите обновление позже.' };
  }
  const landingResponse = landingResult.value;
  const responseEnvelope = landingResponse && typeof landingResponse === 'object' ? landingResponse : {};
@@ -264,8 +266,7 @@ async function fetchApiData(force: boolean): Promise<LoadedPublicData> {
    target: calculateBudgetPeriod(periodId, Array.isArray(t?.lines) ? t.lines : [], 0, 0, BUDGET_PERIODS[periodId].ownerPlots, t?.published === true),
   }];
  })) as PublicContent['budgetPeriods'];
- const weatherResponse = weatherResult.status === 'fulfilled' ? weatherResult.value : null;
- const weatherCandidate = weatherResponse && typeof weatherResponse === 'object' && 'data' in weatherResponse ? weatherResponse.data : weatherResponse;
+ const landingWeather = mapWeatherPayload(landing.weather);
  const content: PublicContent = {
   organization: typeof raw.organization === 'string' ? raw.organization : fallback.content.organization,
   legal: raw.legal && typeof raw.legal === 'object' ? { ...fallback.content.legal, ...raw.legal } : fallback.content.legal,
