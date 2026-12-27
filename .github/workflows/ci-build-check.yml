@@ -251,10 +251,3 @@ jobs:
           S3_FORCE_PATH_STYLE: 'true'
           S3_TIMEOUT_MS: '15000'
         run: pnpm --filter @spk/api exec node --import tsx --test src/services/document-storage.minio.test.ts
-; then
-            if ! printf '%s\\n%s\\n' "$PR_TITLE" "$PR_BODY" | grep -q '\\[design-lock\\]'; then
-              echo "DESIGN_LOCK_MARKER_REQUIRED: include [design-lock] in the PR title or body when changing theme tokens or ConfigProvider." >&2
-              exit 1
-            fi
-          fi
-          echo "DESIGN_LOCK_MARKER_OK"
