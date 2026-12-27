@@ -2148,3 +2148,6 @@ html{color-scheme:only light;scroll-padding-top:88px}body{margin:0;color:var(--i
 #root .local-cabinet .local-cabinet-header>div:first-child>h2,#root .accounting-cabinet>div:first-child>h2,#root .admin-console>div:first-child>h2{color:var(--spk-teal-deep)}
 @media(max-width:480px){#root .public-section.spk-section-gold{padding:14px;border-radius:16px}#root .public-section.spk-bg-ochre{padding:24px 16px}#root .spk-section-title{white-space:normal}}
 @media(prefers-reduced-motion:reduce){#root .spk-stars::before{animation:none;opacity:.35}}
+
+#root .spk-brand-title-frame{display:inline-block;max-width:100%;padding:8px 14px;border:1.5px solid var(--spk-gold);border-radius:18px;background:linear-gradient(120deg,#FFFDF6 0%,var(--spk-ochre-soft) 100%);box-shadow:0 0 18px -8px var(--spk-gold-glow)}
+#root .spk-brand-title-frame .public-hero-title{margin:0}
