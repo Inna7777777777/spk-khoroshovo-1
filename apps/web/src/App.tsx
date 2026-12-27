@@ -9,7 +9,6 @@ import { api, getApiErrorMessage, MEMBER_ACCESS_MESSAGE } from './lib/api';
 import PublicLanding from './components/PublicLanding';
 import PublicSeo from './components/PublicSeo';
 import PrivateChatsPanel from './components/PrivateChatsPanel';
-import LocalCabinet from './components/LocalCabinet';
 import AccountingCabinet from './components/AccountingCabinet';
 import AdminConsole from './components/AdminConsole';
 import RegistrationPanel from './components/RegistrationPanel';
@@ -35,7 +34,6 @@ import type { SessionContextResponse } from '@spk/contracts';
 
 const { Header, Sider, Content } = Layout;
 const USE_API = dataAdapter.mode === 'api';
-const ALLOW_LOCAL_DEMO = !USE_API && typeof window !== 'undefined' && ['localhost','127.0.0.1'].includes(window.location.hostname);
 const { Title, Text, Paragraph } = Typography;
 type Session = SessionContextResponse & { user?: { fullName?: string }; permissions: Permission[] };
 type NavKey = 'private-chat'|'admin'|'role-appointments'|'overview'|'member'|'non-member'|'chair'|'board'|'accounting'|'audit'|'calendar'|'billing'|'plots'|'chat'|'documents'|'meetings'|'appeals'|'landing'|'weather'|'calls'|'forum'|'integrations'|'contacts'|'claims'|'assistant'|'messengers'|'consents';
@@ -582,7 +580,7 @@ function Page({page,session}:{page:NavKey;session:Session}) {
  case 'member':return <PersonalCabinet title="Кабинет садовода — член СПК" path="cabinets/member" member roles={session.assignedRoles}/>;case 'non-member':return <PersonalCabinet title="Кабинет правообладателя без членства" path="cabinets/non-member" member={false} roles={session.assignedRoles}/>;case 'chair':return <ManagementCabinet title="Кабинет председателя" path="cabinets/management/chairman"/>;case 'board':return <ManagementCabinet title="Кабинет Правления" path="cabinets/management/board"/>;case 'accounting':return <AccountingCabinet role={session.activeRole}/>;case 'billing':return <PaymentsPage/>;}
 }
 export default function App(){
- const requestedSection=new URLSearchParams(window.location.search).get('section');const [session,setSession]=useState<Session|null>(null);const [checking,setChecking]=useState(()=>USE_API&&(hasSessionHint()||requestedSection==='calls'));const [page,setPage]=useState<NavKey>(requestedSection==='calls'?'calls':'overview');const [pendingPage,setPendingPage]=useState<NavKey|null>(requestedSection==='calls'?'calls':null);const [collapsed,setCollapsed]=useState(false);const [mobileMenuOpen,setMobileMenuOpen]=useState(false);const [loginMode,setLoginMode]=useState(window.location.hash==='#admin-access'||requestedSection==='calls');const [sessionExpired,setSessionExpired]=useState(false);const [localMode,setLocalMode]=useState(!USE_API&&requestedSection==='calls');
+ const requestedSection=new URLSearchParams(window.location.search).get('section');const [session,setSession]=useState<Session|null>(null);const [checking,setChecking]=useState(()=>USE_API&&(hasSessionHint()||requestedSection==='calls'));const [page,setPage]=useState<NavKey>(requestedSection==='calls'?'calls':'overview');const [pendingPage,setPendingPage]=useState<NavKey|null>(requestedSection==='calls'?'calls':null);const [collapsed,setCollapsed]=useState(false);const [mobileMenuOpen,setMobileMenuOpen]=useState(false);const [loginMode,setLoginMode]=useState(window.location.hash==='#admin-access'||requestedSection==='calls');const [sessionExpired,setSessionExpired]=useState(false);
  useEffect(()=>{
   if(!USE_API||(!hasSessionHint()&&requestedSection!=='calls')){setChecking(false);return;}
   let active=true;
@@ -598,8 +596,7 @@ export default function App(){
 
  useEffect(()=>{if(!visibleNav.some(n=>n.key===page))setPage('overview');},[visibleNav,page]);
  useEffect(()=>{const open=()=>setPage('landing');const navigate=(event:Event)=>{const target=(event as CustomEvent<NavKey>).detail;if(['meetings','documents','appeals','chat','forum','calendar','accounting','landing','contacts','admin','member','non-member','chair','board','audit','integrations','weather' ,'calls','billing','plots','claims','assistant','consents'].includes(target))setPage(target);};window.addEventListener('spk:open-landing-editor',open);window.addEventListener('spk:navigate',navigate);return()=>{window.removeEventListener('spk:open-landing-editor',open);window.removeEventListener('spk:navigate',navigate);};},[]);
- if(!USE_API && !ALLOW_LOCAL_DEMO)return <><PublicSeo privateView={false}/><PublicLanding onLogin={()=>{}} apiEnabled={false}/></>;
- if(!USE_API)return localMode?<><PublicSeo privateView/><LocalCabinet initialTab={pendingPage??'overview'} onExit={()=>{setLocalMode(false);setPendingPage(null);}}/></>:loginMode?<AntApp><PublicSeo privateView/><RegistrationPanel onLogin={()=>{}} onStaticContinue={()=>{setLocalMode(true);setLoginMode(false);}} onExit={()=>setLoginMode(false)}/></AntApp>:<><PublicSeo privateView={false}/><PublicLanding onLogin={target=>{setPendingPage(target??null);setLoginMode(true);}} apiEnabled={false}/></>;
+ if(!USE_API)return <><PublicSeo privateView={false}/><PublicLanding onLogin={()=>{window.location.assign(import.meta.env.VITE_PORTAL_URL||'https://153-51-190-90.sslip.io/');}} apiEnabled={false}/></>;
  if(checking)return <><PublicSeo privateView/><div className="portal-login-wrap"><Spin size="large"/></div></>;if(!session)return loginMode ? <AntApp><PublicSeo privateView/>{sessionExpired&&<Alert type="info" showIcon message="Сессия завершилась, пожалуйста, войдите снова" style={{maxWidth:560,margin:"24px auto 0"}}/>}<RegistrationPanel onLogin={async()=>{try{const authenticated=await api<Session>('auth/me');setSessionHint();setSessionExpired(false);setSession(authenticated);if(pendingPage)setPage(pendingPage);setPendingPage(null);}catch{clearSessionHint();setSession(null);setSessionExpired(true);}}} onStaticContinue={()=>{}} onExit={()=>{setLoginMode(false);setSessionExpired(false);}}/></AntApp> : <><PublicSeo privateView={false}/><PublicLanding onLogin={target=>{setPendingPage(target??null);setLoginMode(true);void api<Session>('auth/me').then(authenticated=>{setSessionHint();setSession(authenticated);if(target)setPage(target);setPendingPage(null);}).catch(()=>{clearSessionHint();});}}/></>;
  async function logout(){try{await api('auth/logout',{method:'POST'});}finally{clearSessionHint();setSession(null);setSessionExpired(false);setLoginMode(true);}}
  return <AntApp><PublicSeo privateView/><Layout className="portal-shell"><Sider collapsible collapsed={collapsed} onCollapse={setCollapsed} breakpoint="lg" theme="light" width={260}>
