@@ -21,7 +21,7 @@ The VPS web image uses `deploy/web.Dockerfile` defaults:
 
 The dual-deployment workflow explicitly sets the same values for its same-origin build. GitHub Pages is a separate static preview and must not be treated as the production portal.
 
-In API mode, `/api/public/landing` returns the bundled read-only public baseline if individual database sections are missing or the database read is temporarily unavailable. The frontend also loads the same-origin public JSON baseline with a bounded timeout and displays it when the API is unreachable, with a visible refresh warning. This prevents an indefinite loading screen without silently writing fallback values into the database.
+In API mode the frontend waits only for `GET /api/public/landing` to decide whether the homepage is ready. A successful HTTP 200 renders the full portal even when `published: false`; publication status controls which financial/meeting sections contain data, not the page loading state. Empty arrays remain empty and render explicit empty-cards; they are never silently replaced by old static announcements, meetings or infrastructure. The weather endpoint is fetched independently after the landing response and cannot block the homepage. A network/5xx error renders a retry state. Static JSON is used only in static preview mode, not as a hidden replacement for a successful or failed production API request.
 
 ## Budget semantics
 
