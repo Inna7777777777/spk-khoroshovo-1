@@ -89,7 +89,7 @@ Responsive acceptance widths: 375, 390, 768, 1024 and 1440 CSS pixels. Verify th
 
 ## Mobile cabinets and payment flow
 
-At widths below 768px, the member cabinet replaces its long row of section buttons with one full-width, accessible section selector. The active role selector and logout/home actions remain visible without creating a multi-row sticky header. Accounting data (budget lines, attachments, annual reconciliation and document registry) uses compact, readable cards on mobile; desktop tables remain available at tablet and desktop widths. Any remaining wide administrative tables may scroll only inside their own table wrapper.
+At widths below 768px, the member cabinet replaces its long row of section buttons with one full-width, accessible section selector. The active role selector and logout/home actions remain visible without creating a multi-row sticky header. Accounting data (budget lines, attachments, annual reconciliation and document registry) and administrative user/registration lists use compact, readable cards on mobile; desktop tables remain available at tablet and desktop widths. Any remaining wide tables may scroll only inside their own table wrapper.
 
 The payment screen is a touch-first sequence: choose a plot, select an outstanding charge, choose an available server-configured method, then create a payment. Charge cards show the outstanding amount and selected state. QR content scales to the viewport and payment actions stack vertically on narrow screens. Mobile presentation must not alter charge amounts, idempotency keys, payment creation, provider capability checks, webhook verification, reconciliation or payment status. A browser-side action must never mark a payment as successful.
 
