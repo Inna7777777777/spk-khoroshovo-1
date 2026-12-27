@@ -24,6 +24,9 @@ jobs:
           git checkout --force FETCH_HEAD
           test "$(git rev-parse HEAD)" = "$CHECKOUT_REF"
 
+      - name: Validate GitHub Actions workflow YAML syntax
+        run: ruby -e 'require "yaml"; YAML.load_file(".github/workflows/deploy-dual.yml"); puts "DEPLOY_WORKFLOW_YAML_OK"'
+
 
       - name: Scan tracked files for high-confidence credential patterns
         shell: bash
@@ -110,6 +113,9 @@ jobs:
 
       - name: Build web frontend
         run: pnpm --filter @spk/web build
+
+      - name: Verify unified platform brand and runtime wiring
+        run: node apps/web/scripts/verify-platform-brand.mjs
 
       - name: Build web frontend with API data source
         run: pnpm --filter @spk/web build

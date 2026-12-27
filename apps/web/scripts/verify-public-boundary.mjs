@@ -24,10 +24,10 @@ assert.match(landing, /Ближайших собраний не назначен
 assert.match(landing, /Смета пока не опубликована/, 'empty budget state must be explicit');
 assert.equal((css.match(/(^|\n)\s*:root\s*\{/g) ?? []).length, 1, 'one canonical :root token block');
 assert.doesNotMatch(css, /!important/i, 'no important override wars');
-assert.match(css, /--ink:#0A3D42/);
-assert.match(css, /--link:#0074B8/, 'links must use the approved turquoise-blue palette');
-assert.match(css, /--primary:#0286CC/, 'primary controls must use the approved turquoise-blue');
-assert.match(css, /--cta:#D4A03C/);
+assert.match(css, /--ink:#173F3A/);
+assert.match(css, /--link:#176B67/, 'links must use the approved teal palette');
+assert.match(css, /--primary:#176B67/, 'primary controls must use the approved teal');
+assert.match(css, /--cta:#C79A45/);
 assert.match(main, /import '\.\/styles\.css'/);
 assert.doesNotMatch(main, /(?:cabinet-theme|editorial-premium|industrial-dynamic|light-premium|unified-light-premium|globals)\.css/);
 assert.equal(existsSync(new URL('../src/app/globals.css', import.meta.url)), false, 'unused alternate stylesheet must remain removed');

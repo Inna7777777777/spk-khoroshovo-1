@@ -105,7 +105,7 @@ services:
     restart: unless-stopped
     environment:
       MTX_PATHS_CENTRAL_SOURCE: ${CAM_CENTRAL_RTSP_URL:-publisher}
-      MTX_PATHS_FIRE_SOURCE: ${CAM_FIRE_RTSP_URL:-publisher}
+      MTX_PATHS_FIRE_SOURCE: ${CAMERA_FIRE_GATE_RTSP_URL:-${CAM_FIRE_RTSP_URL:-publisher}}
       MTX_WEBRTCADDITIONALHOSTS: ${APP_DOMAIN}
     volumes:
       - ./mediamtx.yml:/mediamtx.yml:ro

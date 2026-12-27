@@ -264,7 +264,7 @@ async function fetchApiData(force: boolean): Promise<LoadedPublicData> {
  const weatherResponse = weatherResult.status === 'fulfilled' ? weatherResult.value : null;
  const weatherCandidate = weatherResponse && typeof weatherResponse === 'object' && 'data' in weatherResponse ? weatherResponse.data : weatherResponse;
  const content: PublicContent = {
-  organization: typeof raw.organization === 'string' ? raw.organization : fallback.content.organization,
+  organization: typeof raw.organization === 'string' && /хорошово-1/i.test(raw.organization) ? 'СПК «ХОРОШОВО-1»' : fallback.content.organization,
   legal: raw.legal && typeof raw.legal === 'object' ? { ...fallback.content.legal, ...raw.legal } : fallback.content.legal,
   location: typeof raw.location === 'string' && raw.location.trim() ? raw.location : fallback.content.location,
   territoryStats: raw.territoryStats && typeof raw.territoryStats === 'object' ? raw.territoryStats : fallback.content.territoryStats,
@@ -761,7 +761,7 @@ export default function PublicLanding({ onLogin, apiEnabled = true }: { onLogin:
       </Modal>
     </section>
 
-    <PublicCommunity onLogin={onLogin} />
+    {apiEnabled ? <PublicCommunity onLogin={onLogin} /> : <Card className="public-community-readonly"><p>Общий чат, форум и личные сообщения доступны в динамическом портале после входа. Эта статическая публикация предназначена только для чтения.</p><Button type="primary" onClick={() => onLogin()}>Перейти в рабочий портал <ArrowRightOutlined /></Button></Card>}
 
     <section className="public-help public-reveal" id="help">
       <div><Text className="public-eyebrow">СОСЕДСКАЯ ПОМОЩЬ</Text>

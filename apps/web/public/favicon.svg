@@ -1,11 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
- <defs><linearGradient id="sky" x2="0" y2="1"><stop stop-color="#0286CC"/><stop offset="1" stop-color="#8DE4F3"/></linearGradient><linearGradient id="gold" x2="1" y2="1"><stop stop-color="#FFE58A"/><stop offset="1" stop-color="#C58A20"/></linearGradient></defs>
- <circle cx="32" cy="32" r="30" fill="url(#sky)" stroke="url(#gold)" stroke-width="3"/>
- <circle cx="44" cy="13" r="7" fill="#FFE58A"/>
- <path d="M3 40 Q18 31 31 39 T61 38 V61 H3Z" fill="#7BCB37"/>
- <path d="M3 48 Q20 39 34 47 T61 44 V61 H3Z" fill="#168A45"/>
- <path d="M12 37 24 23 37 37Z" fill="#C76B20" stroke="#FFE58A" stroke-width="2"/>
- <path d="M16 36V48H34V36" fill="#EBA13A" stroke="#9A4D16" stroke-width="2"/>
- <path d="M25 36V48" stroke="#8B4513" stroke-width="2"/>
- <path d="M46 42V27" stroke="#8B572A" stroke-width="3"/><circle cx="46" cy="23" r="9" fill="#6CBF31" stroke="#D9F57A" stroke-width="1.5"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="СПК Хорошово-1">
+ <defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#1B4D47"/><stop offset="1" stop-color="#12332F"/></linearGradient><linearGradient id="gold" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#E6C985"/><stop offset="1" stop-color="#C79A45"/></linearGradient></defs>
+ <circle cx="32" cy="32" r="30" fill="url(#bg)" stroke="url(#gold)" stroke-width="3"/>
+ <path d="M13 29 32 13 51 29" fill="none" stroke="url(#gold)" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+ <path d="M19 28v21h26V28" fill="#F7F5ED" stroke="#D7B66B" stroke-width="2"/>
+ <path d="M27 49V35h10v14" fill="#C79A45"/>
+ <text x="32" y="60" text-anchor="middle" font-family="Arial,sans-serif" font-size="7" font-weight="700" fill="#FFFFFF">ХОРОШОВО-1</text>
 </svg>
