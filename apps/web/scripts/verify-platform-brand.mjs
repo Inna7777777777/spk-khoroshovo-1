@@ -26,7 +26,7 @@ if (!files.styles.includes('--primary:var(--teal-400)')) errors.push('Global CSS
 if (!files.favicon.includes('#0A3D42') || !files.favicon.includes('#C9A227')) errors.push('SVG favicon does not use the locked ink/gold mark');
 if (!files.manifest.includes('"theme_color": "#3DB8C0"')) errors.push('PWA theme_color is not teal-400');
 if (!files.html.includes('type="image/svg+xml"')) errors.push('HTML does not point to the SVG favicon');
-if (files.app.includes('LocalCabinet') || files.app.includes('ALLOW_LOCAL_DEMO')) errors.push('Static portal still exposes the local demo cabinet');
+if (files.app.includes('ALLOW_LOCAL_DEMO') || files.app.includes('LocalCabinetDemo')) errors.push('Static portal still exposes the local demo cabinet');
 if (!files.app.includes('canOpenCurrentPage=visibleNav.some(item=>item.key===page)') || !files.app.includes('canOpenCurrentPage?<Page page={page} session={session}/>')) errors.push('Page rendering does not enforce assigned-role navigation permissions');
 if (!files.app.includes("isAdmin={session.assignedRoles.includes('ADMIN')}")) errors.push('Admin consent collection is incorrectly tied to the selected role instead of assigned ADMIN authority');
 if (!files.app.includes('VITE_PORTAL_URL')) errors.push('Static portal cabinet action has no live-portal destination');

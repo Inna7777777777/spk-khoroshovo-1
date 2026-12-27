@@ -25,9 +25,9 @@ assert.match(landing, /Смета пока не опубликована/, 'empt
 assert.equal((css.match(/(^|\n)\s*:root\s*\{/g) ?? []).length, 1, 'one canonical :root token block');
 assert.doesNotMatch(css, /!important/i, 'no important override wars');
 assert.match(css, /--ink:#0A3D42/, 'body text must use the canonical ink token');
-assert.match(css, /--link:var\\(--teal-600\\)/, 'all links must use the canonical teal link token');
-assert.match(css, /--primary:var\\(--teal-400\\)/, 'primary controls must use the canonical turquoise token');
-assert.match(css, /--cta:var\\(--ochre-500\\)/, 'ochre is reserved for the primary CTA token');
+assert.ok(css.includes('--link:var(--teal-600)'), 'all links must use the canonical teal link token');
+assert.ok(css.includes('--primary:var(--teal-400)'), 'primary controls must use the canonical turquoise token');
+assert.ok(css.includes('--cta:var(--ochre-500)'), 'ochre is reserved for the primary CTA token');
 assert.match(css, /--header-bg:rgba\(255,255,255,\.92\)/, 'header must use the light glass token');
 assert.match(main, /import '\.\/styles\.css'/);
 assert.doesNotMatch(main, /(?:cabinet-theme|editorial-premium|industrial-dynamic|light-premium|unified-light-premium|globals)\.css/);
