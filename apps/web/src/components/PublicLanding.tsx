@@ -208,7 +208,7 @@ async function fetchApiData(force: boolean): Promise<LoadedPublicData> {
  if (!raw || typeof raw !== 'object') throw new Error('Сервер вернул некорректный ответ публичного портала.');
 
  const getItems = (key: string, topLevelKey = key): any[] => {
-  const candidates = [landing[topLevelKey], raw[key]];
+  const candidates = [landing[topLevelKey], landing[key], raw[topLevelKey], raw[key]];
   for (const candidate of candidates) {
    if (Array.isArray(candidate)) return candidate;
    if (candidate && typeof candidate === 'object') {
@@ -219,8 +219,8 @@ async function fetchApiData(force: boolean): Promise<LoadedPublicData> {
   return [];
  };
  const budgetPeriodsRaw = {
-  membership: raw.membershipBudget?.periods ?? raw.budget?.periods ?? {},
-  target: raw.targetBudget?.periods ?? {},
+  membership: raw.membershipBudget?.periods ?? raw.budget?.periods ?? raw.budgetMembership?.periods ?? {},
+  target: raw.targetBudget?.periods ?? raw.budgetTarget?.periods ?? {},
  };
  const budgetPeriods = Object.fromEntries((Object.keys(BUDGET_PERIODS) as BudgetPeriodId[]).map(periodId => {
   const membership = budgetPeriodsRaw.membership[periodId], target = budgetPeriodsRaw.target[periodId];
@@ -243,8 +243,8 @@ async function fetchApiData(force: boolean): Promise<LoadedPublicData> {
   accountingNote: typeof raw.accountingNote === 'string' ? raw.accountingNote : '',
   localHelpers: getItems('localHelpers'),
   infrastructure: getItems('infrastructure'),
-  budget: getItems('budget'),
-  targetBudget: getItems('targetBudget'),
+  budget: getItems('budget', 'budgetMembership'),
+  targetBudget: getItems('targetBudget', 'budgetTarget'),
   budgetPeriods,
   accessPoints: getItems('accessPoints') as AccessPoint[],
   messengerLinks: getItems('messengerLinks', 'messengers') as MessengerLink[],
