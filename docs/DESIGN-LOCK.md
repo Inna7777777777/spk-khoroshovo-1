@@ -60,3 +60,21 @@ Ant Design `colorPrimary` должен оставаться `#0F8A92`. Ссыл�
 `apps/web/scripts/verify-design-lock.mjs` проверяет запрещённые цвета в исходниках web,
 точные значения токенов, обязательные классы, SEO title и наличие favicon/PWA assets
 в `public` и собранном `dist`. Скрипт запускается отдельным шагом CI и в Pages workflow.
+
+
+## Дополнительные золотые рамки и фоновые акценты
+
+Добавляемые классы — `.spk-section-gold`, `.spk-section-title`, `.spk-text-gold`, `.spk-bg-teal`, `.spk-bg-ochre`, `.spk-stars`, `.spk-glow-gold`. Они не переопределяют существующие защищённые бренд-классы и базовые девять токенов; используются только как дополнительные UI-обёртки и поверхности. Бирюзовый фон применяется к hero и карточке инфраструктуры; охровый — к блоку «Что происходит» и CTA; документы, Устав, собрания и контакты получают золотые рамки. Заголовки карточек кабинетов получают общую золотую пилюлю.
+
+## Запрет на изменение динамических контрактов
+
+UI-PR, использующий эти стили, не должен менять поведение и контракты:
+- `apps/api/src/index.ts`, `public-routes.ts`, `middleware/session.ts`, `session-errors.ts`, публичный method-aware allowlist, все API пути/методы, схемы, коды ответов и preHandler;
+- auth/register/login/CAPTCHA/ESIA, JWT-cookie, сессии, `/api/me`, `/api/health`, `/api/ready`, `/api/weather`, public landing, announcements, meetings, infrastructure, access-points, messengers, forum, guest-chat, documents, cameras, admin, ballots, results и audit;
+- Prisma schema, migrations, seeds, PostgreSQL roles, audit triggers;
+- `dataAdapter.ts`, `publicWeather.ts`, static/API mapping, IndexedDB/localStorage overlays, weather validation and refresh lifecycle;
+- `apps/web/public/data/*.json`, утверждённые финансы, Устав и реестр участков;
+- регистрация, согласие ПДн, вход, кабинет, выход, роли/permissions, документы upload/download/SHA-256/лимиты, чат/форум, собрания/голосования;
+- MAX/VK/Telegram/WhatsApp, 1С, Контур, LiveKit, MediaMTX, Ollama, Caddy, Docker Compose и deploy configuration.
+
+Разрешены только CSS, декоративные классы, иконки и обёртки вокруг существующих компонентов. Не менять noindex/nofollow и публичные POST `/api/public/ai/assistant`, `/api/public/calls/guest-access` без отдельного согласования. Не запускать production deployment или миграции БД в рамках визуального PR.
