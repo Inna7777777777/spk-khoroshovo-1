@@ -100,4 +100,12 @@ for (const name of requiredIcons) {
   await stat(join(distDir, name));
 }
 for (const icon of manifest.icons ?? []) await stat(join(distDir, icon.src));
+const requiredImages = ['hero-forest.webp', 'Cartina.png', 'Cartina.webp', 'territory-plan.png', 'territory-plan.webp',
+  'topo-plan.png', 'topo-plan.webp', 'meadow-bright.webp', 'meadow-bright.png',
+  'logo-khoroshovo-1.png', 'logo-khoroshovo-1.webp', 'logo-khoroshovo-1-256.webp'];
+for (const name of requiredImages) {
+  await stat(join(publicDir, 'images', name));
+  await stat(join(distDir, 'images', name));
+}
+
 console.log(`DESIGN_LOCK_OK: ${sourceFiles.length} source files, locked palette, brand classes, SEO title and ${requiredIcons.length} icon assets`);
