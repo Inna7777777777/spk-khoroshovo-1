@@ -26,7 +26,7 @@ Ant Design `colorPrimary` должен оставаться `#0F8A92`. Ссыл�
 Без отдельного согласования запрещено менять:
 - значения девяти базовых CSS-переменных выше;
 - классы `.spk-brand-name`, `.spk-hero-secondary`, `.spk-card`, `.spk-primary-btn`, `.spk-gold-cta`;
-- официальный логотип и производные favicon/PWA icons;
+- официальный логотип, производные favicon/PWA icons и social preview `og-cover.svg`;
 - заголовок страницы `СПК «ХОРОШОВО-1» — официальный портал кооператива`;
 - Ant Design primary token и правила контраста.
 
