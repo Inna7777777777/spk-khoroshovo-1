@@ -379,7 +379,8 @@ if updates.get("CAMERA_FIRE_GATE_RTSP_URL") and not updates.get("CAM_FIRE_RTSP_U
               done
               if [ "$probe_ok" = true ]; then
                 first_api_id="$(printf '%s\n' "$api_ids" | head -n1)"
-                ws_status="$(docker exec "$first_api_id" node -e '
+                set +e
+                ws_output="$(docker exec "$first_api_id" node -e '
           const https = require("node:https");
           const origin = new URL(process.env.APP_ORIGIN || "");
           const request = https.request({
@@ -391,13 +392,22 @@ if updates.get("CAMERA_FIRE_GATE_RTSP_URL") and not updates.get("CAM_FIRE_RTSP_U
             }
           }, response => {
             response.resume();
-            response.on("end", () => { console.log(response.statusCode); process.exit(response.statusCode === 401 ? 0 : 1); });
+            response.on("end", () => { console.log("WS_STATUS=" + response.statusCode); process.exit(response.statusCode === 401 ? 0 : 1); });
           });
+          request.on("upgrade", response => { console.log("WS_STATUS=" + response.statusCode); response.socket.destroy(); process.exit(1); });
           request.on("timeout", () => request.destroy(new Error("WebSocket edge probe timed out")));
-          request.on("error", error => { console.error(error.message); process.exit(1); });
+          request.on("error", error => { console.error("WS_PROBE_ERROR=" + error.message); process.exit(1); });
           request.end();
           ' 2>&1)"
-                test "$ws_status" = "401" || { echo "WebSocket edge handshake expected anonymous HTTP 401, got $ws_status"; exit 1; }
+                ws_rc=$?
+                set -e
+                printf "%s\n" "$ws_output"
+                if [ "$ws_rc" -ne 0 ]; then
+                  echo "WEBSOCKET_EDGE_FAILED exit=$ws_rc"
+                  exit 1
+                fi
+                ws_status="$(printf "%s\n" "$ws_output" | sed -n "s/^WS_STATUS=//p" | tail -n1)"
+                test "$ws_status" = "401" || { echo "WebSocket edge handshake expected anonymous HTTP 401, got ${ws_status:-no-status}"; exit 1; }
                 echo "WEBSOCKET_EDGE_OK: Caddy load-balances API replicas and rejects anonymous upgrades"
                 echo "VPS_DEPLOY_OK"
                 echo "DEPLOYED_SHA=$(git -C "$APP_DIR" rev-parse HEAD)"
