@@ -25,7 +25,8 @@ assert.match(landing, /Смета пока не опубликована/, 'empt
 assert.equal((css.match(/(^|\n)\s*:root\s*\{/g) ?? []).length, 1, 'one canonical :root token block');
 assert.doesNotMatch(css, /!important/i, 'no important override wars');
 assert.match(css, /--ink:#0A3D42/);
-assert.match(css, /--link:#1A7A82/);
+assert.match(css, /--link:#0074B8/, 'links must use the approved turquoise-blue palette');
+assert.match(css, /--primary:#0286CC/, 'primary controls must use the approved turquoise-blue');
 assert.match(css, /--cta:#D4A03C/);
 assert.match(main, /import '\.\/styles\.css'/);
 assert.doesNotMatch(main, /(?:cabinet-theme|editorial-premium|industrial-dynamic|light-premium|unified-light-premium|globals)\.css/);
