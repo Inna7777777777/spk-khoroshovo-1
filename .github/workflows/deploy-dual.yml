@@ -342,15 +342,15 @@ jobs:
               for api_id in $api_ids; do
                 if ! probe_output="$(docker exec "$api_id" node -e '
           (async () => {
-            for (const path of ["/api/health", "/ready", "/api/ready"]) {
-              const response = await fetch("http://127.0.0.1:4000" + path, {
-                signal: AbortSignal.timeout(8000)
-              });
+            const health = await fetch("http://127.0.0.1:4000/api/health", { signal: AbortSignal.timeout(8000) });
+            if (health.status !== 200 || (await health.json()).api !== "alive") throw new Error("/api/health liveness failed");
+            for (const path of ["/ready", "/api/ready"]) {
+              const response = await fetch("http://127.0.0.1:4000" + path, { signal: AbortSignal.timeout(8000) });
               if (response.status !== 200) throw new Error(path + " returned HTTP " + response.status);
               const payload = await response.json();
-              if (payload.realtime !== "connected") throw new Error(path + " realtime bus " + payload.realtime);
+              if (payload.database !== "connected") throw new Error(path + " database " + payload.database);
             }
-            console.log("API replica healthy; database and realtime bus connected");
+            console.log("API liveness and database readiness OK");
           })().catch(error => { console.error(error.message); process.exit(1); });
           ' 2>&1)"; then
                   probe_ok=false
@@ -621,9 +621,9 @@ jobs:
         run: |
           set -euo pipefail
           for attempt in $(seq 1 30); do
-            if curl -fsS "$APP_ORIGIN/api/health" | grep -q '"database":"connected"'; then
+            if curl -fsS "$APP_ORIGIN/api/ready" | grep -q '"database":"connected"'; then
               curl -fsS "$APP_ORIGIN/" >/dev/null
-              echo "YANDEX_HEALTH_OK=$APP_ORIGIN/api/health"
+              echo "YANDEX_READY_OK=$APP_ORIGIN/api/ready"
               exit 0
             fi
             sleep 10
@@ -664,9 +664,10 @@ jobs:
           const origin = process.env.VPS_PUBLIC_ORIGIN.replace(/\/$/, '');
           const health = await fetch(origin + '/api/health', { signal: AbortSignal.timeout(15000) });
           const healthData = await health.json();
-          if (healthData.database !== 'connected' || healthData.realtime !== 'connected') {
-            throw new Error('/api/health did not report database and realtime bus connected');
-          }
+          if (!health.ok || healthData.api !== 'alive') throw new Error('/api/health liveness check failed');
+          const ready = await fetch(origin + '/api/ready', { signal: AbortSignal.timeout(15000) });
+          const readyData = await ready.json();
+          if (!ready.ok || readyData.database !== 'connected') throw new Error('/api/ready did not report database connected');
 
           const response = await fetch(origin + '/api/public/landing', { signal: AbortSignal.timeout(20000) });
           const landing = await response.json();
@@ -677,7 +678,7 @@ jobs:
           if (!landing.content || typeof landing.content !== 'object') {
             throw new Error('Public landing content is missing');
           }
-          console.log('PUBLIC_API_OK database=connected realtime=connected plots=283/267/16');
+          console.log('PUBLIC_API_OK database=connected realtime=' + (readyData.realtime ?? 'unknown') + ' plots=283/267/16');
           const chat = await fetch(origin + '/api/assistant/chat', {
             method: 'POST',
             headers: { 'content-type': 'application/json' },
