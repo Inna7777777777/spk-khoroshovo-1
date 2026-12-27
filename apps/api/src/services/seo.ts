@@ -48,7 +48,7 @@ export function buildRobotsTxt(origin: string, requestHost = ''): string {
     'Clean-param: utm_source&utm_medium&utm_campaign&utm_term&utm_content&utm_id&yclid&gclid&fbclid&section&refresh /',
     'Sitemap: ' + sitemapOrigin + '/sitemap.xml',
     '',
-  ].join('\\n');
+  ].join('\n');
 }
 
 function xmlEscape(value: string): string {
