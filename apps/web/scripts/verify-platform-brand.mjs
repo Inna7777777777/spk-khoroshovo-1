@@ -42,6 +42,9 @@ for (const key of ['LIVEKIT_API_KEY', 'LIVEKIT_API_SECRET', 'LIVEKIT_URL']) {
 }
 if (!files.deploy.includes('WS_PROBE_ERROR=') || !files.deploy.includes('WEBSOCKET_EDGE_FAILED')) errors.push('Caddy WebSocket probe has no failure diagnostics');
 if (!files.compose.includes('CAMERA_FIRE_GATE_RTSP_URL')) errors.push('Fire-gate RTSP alias is not mapped in Compose');
+if (!read('apps/web/public/sw.js').includes('self.skipWaiting()') || !read('apps/web/public/sw.js').includes('self.clients.claim()')) errors.push('Service worker does not activate immediately and claim existing clients');
+if (!read('deploy/nginx.conf').includes('Cache-Control "no-store, max-age=0, must-revalidate" always;')) errors.push('HTML and service-worker responses are not protected from stale caching');
+if (!read('deploy/nginx.conf').includes('location ^~ /api/') || !read('deploy/nginx.conf').includes('Cache-Control "no-store, max-age=0" always;')) errors.push('API responses are not marked no-store');
 
 if (errors.length) {
   for (const error of errors) console.error('PLATFORM_ACCEPTANCE_FAIL: ' + error);
