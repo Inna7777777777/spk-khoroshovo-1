@@ -76,6 +76,7 @@ assert.match(landing, /Узнать о кооперативе/);
 assert.match(landing, /Войти в кабинет/);
 assert.match(landing, /public-mobile-cabinet-trigger/);
 assert.match(landing, /public-header-actions/);
+assert.match(css, /public-mobile-cabinet-trigger \\{ display: none; \\}/);
 assert.ok(css.includes('min-height: calc(56px + env(safe-area-inset-top))'));
 assert.ok(css.includes('.public-header-actions { display: none !important'));
 assert.ok(css.includes('scroll-margin-top: calc(68px + env(safe-area-inset-top))'));
