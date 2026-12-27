@@ -67,12 +67,22 @@ assert.match(landing, /Смета пока не опубликована/);
 assert.match(landing, /Погода — второстепенный ресурс/);
 assert.match(landing, /public-hero-live-facts/);
 assert.doesNotMatch(landing, /withFallback\(apiAnnouncements/);
+assert.match(landing, /const budgetPublished = savedBudget\?\.published === true/);
+assert.match(landing, /onError=\{handlePictureImageError\}/);
+assert.match(landing, /Узнать о кооперативе/);
+assert.match(landing, /Войти в кабинет/);
+const community = await readFile(join(sourceRoot, 'components', 'PublicCommunity.tsx'), 'utf8');
+assert.match(community, /Public pages never probe protected chat, forum, or session endpoints/);
+assert.match(community, /setGuestNotice\('Открытый чат временно недоступен\.'/);
+const main = await readFile(join(sourceRoot, 'main.tsx'), 'utf8');
+assert.match(main, /getComputedStyle\(document\.documentElement\)/);
 for (const path of ['LocalCabinet.tsx', 'AccountingCabinet.tsx', 'AdminConsole.tsx']) {
   const cabinet = await readFile(join(sourceRoot, 'components', path), 'utf8');
   assert.match(cabinet, /spk-cabinet-premium/);
 }
 const html = await readFile(join(webRoot, 'index.html'), 'utf8');
 assert.match(html, /<title>СПК «ХОРОШОВО-1» — официальный портал кооператива<\/title>/);
+assert.match(html, /<meta name="robots" content="noindex, nofollow"/);
 assert.match(html, /favicon-16x16\.png/);
 assert.match(html, /favicon-32x32\.png/);
 const socialPreview = (await readFile(join(publicDir, 'og-cover.svg'), 'utf8')).toLowerCase();
