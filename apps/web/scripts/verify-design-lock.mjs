@@ -23,7 +23,8 @@ async function walk(dir) {
 await walk(sourceRoot);
 for (const path of sourceFiles) {
   const text = (await readFile(path, 'utf8')).toLowerCase();
-  for (const color of forbidden) assert.ok(!text.includes(color), `Forbidden legacy color ${color} in ${relative(repoRoot, path)}`);\n  assert.ok(!forbiddenBlueNames.test(text), `Forbidden blue/cyan named color in ${relative(repoRoot, path)}`);
+  for (const color of forbidden) assert.ok(!text.includes(color), `Forbidden legacy color ${color} in ${relative(repoRoot, path)}`);
+  assert.ok(!forbiddenBlueNames.test(text), `Forbidden blue/cyan named color in ${relative(repoRoot, path)}`);
 }
 const css = await readFile(join(sourceRoot, 'styles.css'), 'utf8');
 const lockedTokens = {
