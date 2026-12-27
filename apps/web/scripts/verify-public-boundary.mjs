@@ -14,7 +14,7 @@ assert.match(app, /SESSION_HINT_KEY/, 'cookie-session restoration must use a non
 assert.match(app, /!hasSessionHint\(\).*requestedSection!=='calls'/, 'anonymous public home must not probe auth/me');
 assert.match(app, /api<Session>\('auth\/me'\)/, 'cabinet session must still be restored through the HttpOnly cookie');
 assert.match(dataAdapter, /setTimeout\(\(\) => controller\.abort\(\), 5_000\)/, 'optional runtime config must not block app startup forever');
-assert.match(landing, /if \(!content && loading\)/, 'landing skeleton is pending-only');
+assert.match(landing, /if \(!content && loading && !loadError\)/, 'landing skeleton is pending-only without error');
 assert.match(landing, /if \(!content\) \{/, 'landing has a finite error state after failed fetch');
 assert.doesNotMatch(landing, /auth\/(?:me|session|captcha)|chat\/general\/messages|forum\/topics|calendar\/events/, 'public landing must not call protected endpoints');
 assert.doesNotMatch(landing, /LiveKitCallPanel/, 'public landing must not load guest call CAPTCHA');
