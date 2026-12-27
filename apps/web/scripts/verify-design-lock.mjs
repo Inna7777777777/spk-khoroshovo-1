@@ -60,7 +60,7 @@ assert.match(landing, /spk-brand-title-frame/);
 assert.match(landing, /spk-bg-teal spk-stars spk-glow-gold/);
 assert.match(landing, /spk-bg-ochre spk-section-gold/);
 assert.match(landing, /public-documents-section spk-section-gold/);
-assert.match(landing, /if \(!content && loading\)/);
+assert.match(landing, /if \(!content && loading && !loadError\)/);
 assert.match(landing, /Актуальных объявлений пока нет/);
 assert.match(landing, /Ближайших собраний не назначено/);
 assert.match(landing, /Смета пока не опубликована/);
