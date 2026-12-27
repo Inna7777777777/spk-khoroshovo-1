@@ -52,7 +52,7 @@ jobs:
         run: |
           set -Eeuo pipefail
           sudo apt-get update -y
-          sudo apt-get install -y --no-install-recommends webp imagemagick
+          sudo apt-get install -y --no-install-recommends webp imagemagick librsvg2-bin
 
       - name: Generate official logo favicon and PWA icon variants
         run: bash apps/web/scripts/generate-brand-icons.sh

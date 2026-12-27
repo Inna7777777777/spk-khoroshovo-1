@@ -24,5 +24,6 @@ cat > "$PUBLIC/favicon.svg" <<'SVG'
 </svg>
 SVG
 test -s "$PUBLIC/og-cover.svg" || { echo "Open Graph source image is missing" >&2; exit 1; }
-convert "$PUBLIC/og-cover.svg" -background white -alpha remove -alpha off -resize 1200x630! -strip "$PUBLIC/og-cover.png"
+command -v rsvg-convert >/dev/null 2>&1 || { echo "librsvg2-bin (rsvg-convert) is required for the Open Graph PNG" >&2; exit 1; }
+rsvg-convert -w 1200 -h 630 -o "$PUBLIC/og-cover.png" "$PUBLIC/og-cover.svg"
 echo "SPK_BRAND_ICONS_GENERATED from $SOURCE"

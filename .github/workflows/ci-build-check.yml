@@ -108,7 +108,7 @@ jobs:
         run: |
           set -Eeuo pipefail
           sudo apt-get update -y
-          sudo apt-get install -y --no-install-recommends webp imagemagick
+          sudo apt-get install -y --no-install-recommends webp imagemagick librsvg2-bin
           bash scripts/generate-public-webp.sh
           bash apps/web/scripts/generate-brand-icons.sh
           bash -n apps/web/scripts/generate-brand-icons.sh

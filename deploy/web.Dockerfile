@@ -1,7 +1,7 @@
 FROM node:22-bookworm-slim AS build
 
 WORKDIR /app
-RUN apt-get update -y && apt-get install -y --no-install-recommends webp imagemagick \
+RUN apt-get update -y && apt-get install -y --no-install-recommends webp imagemagick librsvg2-bin \
  && rm -rf /var/lib/apt/lists/*
 RUN corepack enable && corepack prepare pnpm@9.15.0 --activate
 
