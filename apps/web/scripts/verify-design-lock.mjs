@@ -78,7 +78,7 @@ assert.match(landing, /public-mobile-cabinet-trigger/);
 assert.match(landing, /public-header-actions/);
 assert.ok(css.includes('.public-mobile-cabinet-trigger { display: none; }'));
 assert.ok(css.includes('min-height: calc(56px + env(safe-area-inset-top))'));
-assert.ok(css.includes('.public-header-actions { display: none !important'));
+assert.ok(css.includes('.public-header-actions { display: none;'));
 assert.ok(css.includes('scroll-margin-top: calc(68px + env(safe-area-inset-top))'));
 assert.ok(css.includes('.portal-mobile-nav { padding-bottom: max(6px, env(safe-area-inset-bottom))'));
 const community = await readFile(join(sourceRoot, 'components', 'PublicCommunity.tsx'), 'utf8');
@@ -99,6 +99,19 @@ for (const path of ['LocalCabinet.tsx', 'AccountingCabinet.tsx', 'AdminConsole.t
   const cabinet = await readFile(join(sourceRoot, 'components', path), 'utf8');
   assert.match(cabinet, /spk-cabinet-premium/);
 }
+const localCabinet = await readFile(join(sourceRoot, 'components', 'LocalCabinet.tsx'), 'utf8');
+assert.match(localCabinet, /local-mobile-nav/);
+assert.match(localCabinet, /Раздел личного кабинета/);
+const accountingCabinet = await readFile(join(sourceRoot, 'components', 'AccountingCabinet.tsx'), 'utf8');
+assert.match(accountingCabinet, /accounting-mobile-cards/);
+const payments = await readFile(join(sourceRoot, 'components', 'PaymentsPage.tsx'), 'utf8');
+assert.match(payments, /payment-page spk-cabinet-premium/);
+assert.match(payments, /payment-charge-item/);
+assert.match(payments, /payments\/receipts/);
+assert.ok(css.includes('.accounting-mobile-cards { display: none; }'));
+assert.ok(css.includes('.payment-page .payment-qr-wrap'));
+assert.ok(css.includes('@media (max-width: 767px)'));
+assert.ok(!css.includes('!important'), 'mobile styles must not bypass the design lock with !important');
 const html = await readFile(join(webRoot, 'index.html'), 'utf8');
 assert.match(html, /<title>СПК «ХОРОШОВО-1» — официальный портал кооператива<\/title>/);
 assert.match(html, /<meta name="robots" content="noindex, nofollow"/);
