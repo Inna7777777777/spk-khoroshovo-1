@@ -272,8 +272,8 @@ jobs:
           with open(secret_path, encoding="utf-8") as f:
               incoming = json.load(f)
           updates = {k: str(v) for k, v in incoming.items() if isinstance(v, str) and v.strip()}
-if updates.get("CAMERA_FIRE_GATE_RTSP_URL") and not updates.get("CAM_FIRE_RTSP_URL"):
-    updates["CAM_FIRE_RTSP_URL"] = updates["CAMERA_FIRE_GATE_RTSP_URL"]
+          if updates.get("CAMERA_FIRE_GATE_RTSP_URL") and not updates.get("CAM_FIRE_RTSP_URL"):
+              updates["CAM_FIRE_RTSP_URL"] = updates["CAMERA_FIRE_GATE_RTSP_URL"]
           with open(env_path, encoding="utf-8") as f:
               lines = f.readlines()
           if not updates.get("AI_PRIMARY_PROVIDER"):
@@ -340,9 +340,9 @@ if updates.get("CAMERA_FIRE_GATE_RTSP_URL") and not updates.get("CAM_FIRE_RTSP_U
           pdn_missing = [key for key in pdn_keys if not str(values.get(key, "")).strip()]
           print("PDN_RUNTIME_CONFIG_STATUS=" + ("complete" if not pdn_missing else "incomplete") + " present=" + str(len(pdn_keys) - len(pdn_missing)) + "/11")
           import re
-          if str(values.get("PDN_OPERATOR_INN", "")).strip() and not re.fullmatch(r"\\d{10}", str(values["PDN_OPERATOR_INN"]).strip()):
+          if str(values.get("PDN_OPERATOR_INN", "")).strip() and not re.fullmatch(r"\d{10}", str(values["PDN_OPERATOR_INN"]).strip()):
               raise SystemExit("PDN_OPERATOR_INN has invalid format")
-          if str(values.get("PDN_OPERATOR_OGRN", "")).strip() and not re.fullmatch(r"\\d{13}", str(values["PDN_OPERATOR_OGRN"]).strip()):
+          if str(values.get("PDN_OPERATOR_OGRN", "")).strip() and not re.fullmatch(r"\d{13}", str(values["PDN_OPERATOR_OGRN"]).strip()):
               raise SystemExit("PDN_OPERATOR_OGRN has invalid format")
           purposes = str(values.get("PDN_CONSENT_PURPOSES_JSON", "")).strip()
           if purposes:
