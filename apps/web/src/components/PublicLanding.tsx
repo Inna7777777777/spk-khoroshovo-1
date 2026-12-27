@@ -540,7 +540,7 @@ export default function PublicLanding({ onLogin, apiEnabled = true }: { onLogin:
     <section className="public-hero spk-bg-teal spk-stars spk-glow-gold" id="top">
       <div className="public-hero-copy">
         <Tag className="public-kicker"><span className="public-live-dot" /> МОСКОВСКАЯ ОБЛАСТЬ · КОЛОМЕНСКИЙ ОКРУГ</Tag>
-        <img className="spk-hero-logo" src={`${imageBase}logo-khoroshovo-1.png`} alt="" width="112" height="112" loading="eager" decoding="async" />
+        <picture className="spk-hero-logo-picture"><source type="image/webp" srcSet={`${imageBase}logo-khoroshovo-1-256.webp`} /><img className="spk-hero-logo" src={`${imageBase}logo-khoroshovo-1.png`} data-fallback-src={`${imageBase}logo-khoroshovo-1.png`} alt="Логотип СПК «ХОРОШОВО-1»" width="112" height="112" loading="eager" decoding="async" onError={handlePictureImageError} /></picture>
         <div className="spk-brand-title-frame"><Title level={1} className="public-hero-title spk-brand-name">СПК «ХОРОШОВО-1»</Title></div>
         <Paragraph>Место, где важны земля, природа и люди рядом. Открытая информация о жизни СПК «ХОРОШОВО-1» — для каждого садовода.</Paragraph>
         <Space wrap className="public-hero-actions">
@@ -714,7 +714,7 @@ export default function PublicLanding({ onLogin, apiEnabled = true }: { onLogin:
         <div className="territory-map-legend" aria-label="Условные обозначения схемы">
           <span className="territory-map-legend-access"><i /> Бирюзовые маркеры 1–6 — КПП и пешеходные точки доступа</span>
           <span className="territory-map-legend-road"><i /> Линии и проезды — по исходному плану территории</span>
-          <div className="territory-map-objects"><strong>Инфраструктура по опубликованным материалам:</strong>{content.infrastructure.map(item => <Tag key={item.id}>{item.title}</Tag>)}</div>
+          <div className="territory-map-objects"><strong>Инфраструктура по опубликованным материалам:</strong>{content.infrastructure.length ? content.infrastructure.map(item => <Tag key={item.id}>{item.title}</Tag>) : <span>Сведения об инфраструктуре пока не опубликованы.</span>}</div>
           <small>Отдельные координаты инженерных объектов не добавлены: подтверждённой геопривязки для них в исходных данных нет.</small>
         </div>
         <div className="territory-plan-preview">
