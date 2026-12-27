@@ -35,7 +35,7 @@ const root = css.match(/:root\s*\{([\s\S]*?)\}/)?.[1] ?? '';
 for (const [token, value] of Object.entries(lockedTokens)) {
   assert.ok(root.includes(`${token}:${value};`), `Locked palette token ${token} must remain ${value}`);
 }
-for (const selector of ['.spk-brand-name', '.spk-hero-secondary', '.spk-card', '.spk-primary-btn', '.spk-gold-cta', '.spk-section-gold', '.spk-section-title', '.spk-text-gold', '.spk-bg-teal', '.spk-bg-ochre', '.spk-stars', '.spk-glow-gold']) {
+for (const selector of ['.spk-brand-name', '.spk-hero-secondary', '.spk-card', '.spk-primary-btn', '.spk-gold-cta', '.spk-section-gold', '.spk-section-title', '.spk-text-gold', '.spk-bg-teal', '.spk-bg-ochre', '.spk-stars', '.spk-glow-gold', '.spk-brand-title-frame']) {
   assert.ok(css.includes(selector), `Missing locked design selector ${selector}`);
 }
 const landing = await readFile(join(sourceRoot, 'components', 'PublicLanding.tsx'), 'utf8');
