@@ -39,6 +39,7 @@ assert.equal((css.match(/:root\s*\{/g) ?? []).length, 1, 'styles.css must contai
 assert.ok(!css.includes('!important'), 'styles.css must not use !important overrides');
 assert.match(css, /#root \.spk-bg-teal\{[^}]*background:#E6F7F8/, 'teal surface must remain light');
 assert.match(css, /#root \.spk-bg-ochre\{[^}]*background:#FBF3E4/, 'ochre surface must remain light');
+for (const selector of ['.spk-brand-name', '.spk-hero-secondary', '.spk-card', '.spk-primary-btn', '.spk-gold-cta', '.spk-section-gold', '.spk-section-title', '.spk-text-gold', '.spk-bg-teal', '.spk-bg-ochre', '.spk-stars', '.spk-glow-gold', '.spk-brand-title-frame']) {
   assert.ok(css.includes(selector), `Missing locked design selector ${selector}`);
 }
 const landing = await readFile(join(sourceRoot, 'components', 'PublicLanding.tsx'), 'utf8');
