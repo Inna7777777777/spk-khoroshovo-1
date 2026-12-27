@@ -16,28 +16,48 @@ const { default: App } = await import('./App');
 const rootElement = document.getElementById('root');
 if (!rootElement) throw new Error('SPK_APP_ROOT_NOT_FOUND');
 
+const cssToken = (name: string, fallback: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback;
 const application = (
   <React.StrictMode>
     <ConfigProvider locale={ruRU} theme={{
       algorithm: antdTheme.defaultAlgorithm,
       token: {
-        colorPrimary: '#0F8A92', colorPrimaryHover: '#0B6E75', colorPrimaryActive: '#0B6E75', colorInfo: '#0F8A92', colorSuccess: '#0F8A92',
-        colorWarning: '#B8860B', colorError: '#C23B3B',
-        colorText: '#1B2B28', colorTextSecondary: '#5A6F6A', colorTextTertiary: '#5A6F6A',
-        colorBgBase: '#FFFFFF', colorBgLayout: '#F3F7F6', colorBgContainer: '#FFFFFF', colorBgElevated: '#FFFFFF', colorTextLightSolid: '#FFFFFF',
-        colorFill: '#E7F1ED', colorFillSecondary: '#DCEBE6', colorBgTextHover: '#E7F1ED', colorBgTextActive: '#DCEBE6', colorTextDisabled: '#5A6F6A',
-        colorBorder: '#D7E3DF', colorLink: '#0B6E75', colorLinkHover: '#0F8A92',
-        colorFillAlter: '#E7F1ED', colorPrimaryBg: '#E7F1ED', colorPrimaryBorder: '#B8D5CC',
+        colorPrimary: cssToken('--primary', '#3DB8C0'),
+        colorPrimaryHover: cssToken('--link-hover', '#2A9AA3'),
+        colorPrimaryActive: cssToken('--link', '#1A7A82'),
+        colorInfo: cssToken('--primary', '#3DB8C0'),
+        colorSuccess: cssToken('--link', '#1A7A82'),
+        colorWarning: cssToken('--cta', '#D4A03C'),
+        colorError: '#C23B3B',
+        colorText: cssToken('--ink', '#0A3D42'),
+        colorTextSecondary: cssToken('--ink-muted', '#3D5C62'),
+        colorTextTertiary: cssToken('--ink-muted', '#3D5C62'),
+        colorBgBase: cssToken('--surface', '#FFFFFF'),
+        colorBgLayout: cssToken('--page', '#F3FBFC'),
+        colorBgContainer: cssToken('--surface', '#FFFFFF'),
+        colorBgElevated: cssToken('--surface', '#FFFFFF'),
+        colorTextLightSolid: '#FFFFFF',
+        colorFill: '#E6F7F8',
+        colorFillSecondary: '#D8F0F2',
+        colorBgTextHover: '#E6F7F8',
+        colorBgTextActive: '#D8F0F2',
+        colorTextDisabled: cssToken('--ink-muted', '#3D5C62'),
+        colorBorder: cssToken('--border', '#C5E4E7'),
+        colorLink: cssToken('--link', '#1A7A82'),
+        colorLinkHover: cssToken('--link-hover', '#2A9AA3'),
+        colorFillAlter: '#E6F7F8',
+        colorPrimaryBg: '#E6F7F8',
+        colorPrimaryBorder: cssToken('--border', '#C5E4E7'),
         borderRadius: 16, borderRadiusLG: 22, controlHeight: 44,
         fontSize: 15, fontSizeSM: 13, lineHeight: 1.6,
         fontFamily: "'Manrope', system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif"
       },
       components: {
-        Button: { fontWeight: 700, primaryShadow: '0 8px 20px rgba(184,131,42,.20)', controlHeight: 44, defaultColor: '#1B2B28', defaultBorderColor: '#D7E3DF', defaultBg: '#FFFFFF' },
+        Button: { fontWeight: 700, primaryShadow: '0 8px 20px rgba(184,131,42,.20)', controlHeight: 44, defaultColor: cssToken('--ink', '#0A3D42'), defaultBorderColor: cssToken('--primary', '#3DB8C0'), defaultBg: '#FFFFFF' },
         Card: { headerFontSize: 18 },
-        Segmented: { itemSelectedBg: '#E7F1ED', itemSelectedColor: '#0B6E75' },
-        Menu: { itemSelectedBg: '#E7F1ED', itemSelectedColor: '#1B2B28', itemHoverColor: '#0F8A92' },
-        Tabs: { itemSelectedColor: '#0B6E75', itemHoverColor: '#0F8A92', inkBarColor: '#C9A227' }
+        Segmented: { itemSelectedBg: '#E6F7F8', itemSelectedColor: cssToken('--link', '#1A7A82') },
+        Menu: { itemSelectedBg: '#E6F7F8', itemSelectedColor: cssToken('--ink', '#0A3D42'), itemHoverColor: cssToken('--link-hover', '#2A9AA3') },
+        Tabs: { itemSelectedColor: cssToken('--link', '#1A7A82'), itemHoverColor: cssToken('--link-hover', '#2A9AA3'), inkBarColor: cssToken('--cta', '#D4A03C') }
       }
     }}><App /></ConfigProvider>
   </React.StrictMode>
