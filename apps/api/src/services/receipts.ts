@@ -70,6 +70,12 @@ export interface AcquiringProvider {
 let acquiringProvider: AcquiringProvider | null = null;
 export function configureAcquiringProvider(provider: AcquiringProvider | null) { acquiringProvider = provider; }
 
+export function paymentCapabilities() {
+  let qrAvailable = false;
+  try { bankDetails(); qrAvailable = true; } catch { /* Missing bank details disables QR without exposing configuration. */ }
+  return { qrAvailable, acquiringAvailable: acquiringProvider !== null };
+}
+
 export async function hasDirectMosenergoContract(db: PrismaClient, plotId: string) {
   const plot = await db.plot.findUnique({ where: { id: plotId }, include: { meters: true } });
   if (!plot) throw new Error('PLOT_NOT_FOUND');

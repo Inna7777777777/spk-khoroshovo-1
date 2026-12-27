@@ -26,7 +26,7 @@ import { issueCallAccess, issueGuestCallAccess, startCallRecording, stopCallReco
 import { previewClaimDocument, sendClaimDocument, listClaimHistory } from './services/claims.js';
 import { beginEsiaLogin, completeEsiaLogin, esiaStatus, recordEsiaAttempt } from './services/esia.js';
 import { createAppeal, listMyAppeals, listAppealsInbox, getAppeal, replyToAppeal, setAppealStatus } from './services/appeals.js';
-import { createPaymentReceipt, confirmManualPayment, applyAcquiringWebhook, importRshb1CClientBankExchange, configureAcquiringProvider } from './services/receipts.js';
+import { createPaymentReceipt, confirmManualPayment, applyAcquiringWebhook, importRshb1CClientBankExchange, configureAcquiringProvider, paymentCapabilities } from './services/receipts.js';
 import { createAcquiringProvider } from './services/acquiring/index.js';
 import { createVotingReceipt } from './services/voting-receipts.js';
 import { mfaStatus, beginMfaSetup, confirmMfaSetup, disableMfa, createMfaLoginChallenge, verifyMfaLoginChallenge } from './services/mfa.js';
@@ -1303,6 +1303,11 @@ app.get('/api/authorization/me', async (request) => {
 });
 
 app.get('/api/billing/charges', async (request) => listCharges(prisma, actor(request)));
+app.get('/api/payments/capabilities', async (request) => {
+  const current = actor(request);
+  if (!hasPermission(current.roles, 'payments:create_own')) throw new Error('FORBIDDEN:payments:create_own');
+  return paymentCapabilities();
+});
 app.post('/api/billing/charges/generate', async (request) => {
   const input = body<{ periodYm: string; categories?: ChargeCategoryContract[] }>(request);
   return generatePeriodCharges(prisma, actor(request), input);
