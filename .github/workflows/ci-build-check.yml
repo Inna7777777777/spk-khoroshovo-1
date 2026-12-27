@@ -105,8 +105,9 @@ jobs:
         run: |
           set -Eeuo pipefail
           sudo apt-get update -y
-          sudo apt-get install -y --no-install-recommends webp
+          sudo apt-get install -y --no-install-recommends webp imagemagick
           bash scripts/generate-public-webp.sh
+          bash apps/web/scripts/generate-brand-icons.sh
 
       - name: Build web frontend
         run: pnpm --filter @spk/web build
@@ -154,6 +155,9 @@ jobs:
           for asset in logo-khoroshovo-1.png territory-plan.png topo-plan.png Cartina.png meadow-bright.png; do
             test -s "apps/web/dist/images/$asset" || { echo "PNG fallback missing from final dist: $asset" >&2; exit 1; }
           done
+
+      - name: Enforce SPK design lock, SEO title and brand icon assets
+        run: node apps/web/scripts/verify-design-lock.mjs
 
   minio-s3-integration:
     name: Real MinIO S3 SigV4 integration
