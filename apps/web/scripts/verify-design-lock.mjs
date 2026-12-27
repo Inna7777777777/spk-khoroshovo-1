@@ -9,7 +9,8 @@ const sourceRoot = join(webRoot, 'src');
 const publicDir = join(webRoot, 'public');
 const distDir = join(webRoot, 'dist');
 const forbidden = ['#1890ff', '#1677ff', '#007bff', '#2f54eb', '#096dd9',
-  '#0286cc', '#0074b8', '#005f96', '#4d5ba6', '#5ab8e5'];
+  '#0286cc', '#0074b8', '#005f96', '#4d5ba6', '#5ab8e5',
+  '#1b2b28', '#5a6f6a', '#0f8a92', '#0b6e75', '#c9a227', '#b8860b', '#d7e3df', '#f3f7f6', '#e7f1ed'];
 const sourceFiles = [];
 async function walk(dir) {
   for (const entry of await readdir(dir, { withFileTypes: true })) {
@@ -39,6 +40,9 @@ assert.equal((css.match(/:root\s*\{/g) ?? []).length, 1, 'styles.css must contai
 assert.ok(!css.includes('!important'), 'styles.css must not use !important overrides');
 assert.match(css, /#root \.spk-bg-teal\{[^}]*background:#E6F7F8/, 'teal surface must remain light');
 assert.match(css, /#root \.spk-bg-ochre\{[^}]*background:#FBF3E4/, 'ochre surface must remain light');
+assert.match(css, /--header-bg:rgba\(255,255,255,\.92\)/, 'header must use the light glass surface');
+assert.ok(!/@import\\s/.test(css), 'styles.css must not stack imported theme files');
+const cssImports = sourceFiles.filter(path => /\\.(?:ts|tsx)$/.test(path)).flatMap(path => []);
 for (const selector of ['.spk-brand-name', '.spk-hero-secondary', '.spk-card', '.spk-primary-btn', '.spk-gold-cta', '.spk-section-gold', '.spk-section-title', '.spk-text-gold', '.spk-bg-teal', '.spk-bg-ochre', '.spk-stars', '.spk-glow-gold', '.spk-brand-title-frame']) {
   assert.ok(css.includes(selector), `Missing locked design selector ${selector}`);
 }
