@@ -531,7 +531,7 @@ export default function PublicLanding({ onLogin, apiEnabled = true }: { onLogin:
       <Space wrap>
         <Button icon={<EyeOutlined />} aria-pressed={contrast || largeText} onClick={() => { setContrast(value => !value); setLargeText(value => !value); }}>{contrast ? 'Обычный вид' : 'Крупно и контрастно'}</Button>
         <MoscowClock href="#meetings"/><Button onClick={() => void refreshData(true)} loading={loading}>Обновить данные</Button>
-        <Button href="#calls">Звонки <ArrowRightOutlined /></Button><Button type="primary" onClick={()=>onLogin()}>Личный кабинет <ArrowRightOutlined /></Button>
+        <Button href="#calls">Звонки <ArrowRightOutlined /></Button><Button className="spk-primary-btn" type="primary" onClick={()=>onLogin()}>Личный кабинет <ArrowRightOutlined /></Button>
       </Space>
     </header>
     <Drawer title="Навигация СПК" placement="right" open={mobileMenuOpen} onClose={() => setMobileMenuOpen(false)} width={300}>
@@ -693,7 +693,7 @@ export default function PublicLanding({ onLogin, apiEnabled = true }: { onLogin:
             <CalendarOutlined /><div><button type="button" className="public-event-title" onClick={()=>setSelectedPublicEvent({id:item.id,title:item.title,date:item.date,category:"Собрание",description:item.detail??"Информация о собрании доступна в личном кабинете.",target:"meetings"})}>{item.title}</button><span>{item.date}</span></div>
           </article>) : <p className="public-empty-state">Ближайших собраний не назначено.</p>}
         </div>
-        <div className="public-calendar-featured public-calendar-featured-wide"><div className="public-calendar-featured-label"><CalendarOutlined /> Календарь собраний и событий · месяц целиком</div><PublicCalendarRadio events={publicCalendarItems} onLogin={()=>onLogin()} weather={<Card id="weather" className="public-weather-card public-bento-card" title={<><WifiOutlined /> Погода в Хорошово</>}>
+        <div className="public-calendar-featured public-calendar-featured-wide"><div className="public-calendar-featured-label"><CalendarOutlined /> Календарь собраний и событий · месяц целиком</div><PublicCalendarRadio events={publicCalendarItems} onLogin={()=>onLogin()} weather={<Card id="weather" className="spk-card public-weather-card public-bento-card" title={<><WifiOutlined /> Погода в Хорошово</>}>
   {weather?.status === 'available' && weather.current ? <>
     <div className="public-weather-main"><strong>{weather.current.temperatureC}°</strong><span>Текущая температура</span></div>
     <div className="public-weather-stats"><span>Ветер <b>{weather.current.windSpeedKmh} км/ч</b></span><span>Осадки <b>{weather.current.precipitationMm} мм</b></span></div>
