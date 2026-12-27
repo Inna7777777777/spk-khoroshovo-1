@@ -244,7 +244,7 @@ async function fetchApiData(force: boolean): Promise<LoadedPublicData> {
  };
  const content: PublicContent = {
   organization: typeof raw.organization === 'string' && raw.organization.trim() ? raw.organization : 'СПК «ХОРОШОВО-1»',
-  legal: raw.legal && typeof raw.legal === 'object' ? raw.legal : { fullName: 'СПК «ХОРОШОВО-1»' },
+  legal: raw.legal && typeof raw.legal === 'object' ? { fullName: 'СПК «ХОРОШОВО-1»', ...raw.legal } : { fullName: 'СПК «ХОРОШОВО-1»' },
   location: typeof raw.location === 'string' && raw.location.trim() ? raw.location : 'Нижнее Хорошово, Коломенский округ, Московская область',
   territoryStats,
   accountingSummaryGirBo: Array.isArray(raw.accountingSummaryGirBo) ? raw.accountingSummaryGirBo : [],
@@ -258,11 +258,18 @@ async function fetchApiData(force: boolean): Promise<LoadedPublicData> {
   messengerLinks: getItems('messengerLinks', 'messengers') as MessengerLink[],
   documents: getItems('documents') as PublicDocument[],
   contributionsPolicy: raw.contributionsPolicy ?? null,
-  charterSummary: (landing.charterSummary && typeof landing.charterSummary === 'object'
+  charterSummary: (() => {
+   const source = landing.charterSummary && typeof landing.charterSummary === 'object'
     ? landing.charterSummary
-    : raw.charterSummary && typeof raw.charterSummary === 'object'
-      ? raw.charterSummary
-      : { title: 'Устав СПК «ХОРОШОВО-1»', pdfPath: 'docs/ustav-spk-khoroshovo-1.pdf', sections: [], notice: 'Полный текст зарегистрированного Устава доступен в официальном PDF.' }) as CharterSummary,
+    : raw.charterSummary && typeof raw.charterSummary === 'object' ? raw.charterSummary : {};
+   return {
+    title: typeof source.title === 'string' && source.title.trim() ? source.title : 'Устав СПК «ХОРОШОВО-1»',
+    subtitle: typeof source.subtitle === 'string' ? source.subtitle : undefined,
+    pdfPath: typeof source.pdfPath === 'string' && source.pdfPath.trim() ? source.pdfPath : 'docs/ustav-spk-khoroshovo-1.pdf',
+    sections: Array.isArray(source.sections) ? source.sections : [],
+    notice: typeof source.notice === 'string' && source.notice.trim() ? source.notice : 'Полный текст зарегистрированного Устава доступен в официальном PDF.',
+   };
+  })() as CharterSummary,
  };
  const apiAnnouncements = getItems('announcements');
  const apiMeetings = getItems('meetings');
