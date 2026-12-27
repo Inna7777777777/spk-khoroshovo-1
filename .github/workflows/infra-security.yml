@@ -29,6 +29,22 @@ jobs:
           git checkout --force FETCH_HEAD
           git fetch --depth=1 origin refs/heads/main:refs/remotes/origin/main
 
+      - name: Validate all workflow YAML and unique job identifiers
+        run: |
+          set -Eeuo pipefail
+          ruby <<'RUBY'
+          require 'yaml'
+          Dir.glob('.github/workflows/*.{yml,yaml}').each do |path|
+            source = File.read(path)
+            YAML.parse(source)
+            jobs = source[/^jobs:\s*\n(.*?)(?=^[^\s#]|\z)/m, 1] || ''
+            ids = jobs.scan(/^  ([A-Za-z0-9_-]+):\s*(?:#.*)?$/).flatten
+            duplicates = ids.group_by(&:itself).select { |_id, values| values.length > 1 }.keys
+            abort "#{path}: duplicate job identifiers: #{duplicates.join(', ')}" unless duplicates.empty?
+            puts "WORKFLOW_YAML_OK #{path}"
+          end
+          RUBY
+
       - name: Install validators
         run: |
           sudo apt-get update
