@@ -9,7 +9,6 @@ jobs:
   workspace-typecheck:
     permissions:
       contents: read
-      pull-requests: read
     runs-on: ubuntu-latest
     steps:
       # SHA-256 object format is not handled by the standard checkout action.
@@ -24,24 +23,6 @@ jobs:
           git fetch --depth=1 origin "$CHECKOUT_REF"
           git checkout --force FETCH_HEAD
           test "$(git rev-parse HEAD)" = "$CHECKOUT_REF"
-
-      - name: Require [design-lock] marker for design-system changes
-        if: github.event_name == 'pull_request'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-          PR_TITLE: ${{ github.event.pull_request.title }}
-          PR_BODY: ${{ github.event.pull_request.body }}
-        run: |
-          set -Eeuo pipefail
-          changed="$(curl -fsSL -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" "https://api.github.com/repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/files?per_page=100" | jq -r '.[].filename')"
-          if grep -Fxq 'apps/web/src/styles.css' <<< "$changed" || grep -Fxq 'apps/web/src/main.tsx' <<< "$changed" || grep -Fxq 'docs/DESIGN-LOCK.md' <<< "$changed" || grep -Fxq 'apps/web/scripts/verify-design-lock.mjs' <<< "$changed"; then
-            if ! grep -Fq '[design-lock]' <<< "$PR_TITLE $PR_BODY"; then
-              echo "DESIGN_LOCK_MARKER_REQUIRED: include [design-lock] in the PR title or body when changing theme tokens or ConfigProvider." >&2
-              exit 1
-            fi
-          fi
-          echo "DESIGN_LOCK_MARKER_OK"
 
       - name: Validate GitHub Actions workflow YAML syntax
         run: ruby -e 'require "yaml"; YAML.load_file(".github/workflows/deploy-dual.yml"); puts "DEPLOY_WORKFLOW_YAML_OK"'

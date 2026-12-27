@@ -13,7 +13,6 @@ on:
 
 permissions:
   contents: read
-  pull-requests: read
 
 # One production migration at a time; keep the lock for the complete dual deploy.
 concurrency:
@@ -26,7 +25,6 @@ jobs:
     uses: ./.github/workflows/ci-build-check.yml
     permissions:
       contents: read
-      pull-requests: read
 
   ci-db:
     name: CI database schema and migration checks
