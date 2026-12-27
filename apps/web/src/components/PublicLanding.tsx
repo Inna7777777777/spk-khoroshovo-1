@@ -167,17 +167,19 @@ async function fetchStaticLandingFallback(): Promise<LoadedPublicData> {
 }
 
 function normaliseMeetings(items: MeetingData[]): PublicMeeting[] {
-  return items.map(item => {
-    if (item.startsAt) {
-      const timestamp = Date.parse(item.startsAt);
-      return {
-        id: item.id, title: item.title,
-        date: Number.isFinite(timestamp) ? new Intl.DateTimeFormat('ru-RU', { dateStyle: 'short', timeStyle: 'short', timeZone: 'Europe/Moscow' }).format(new Date(timestamp)) : item.startsAt,
-        startsAt: item.startsAt, detail: item.form,
-      };
-    }
-    return { id: item.id, title: item.title, date: item.date ?? 'Дата не указана', detail: item.quorum };
-  });
+  return items.filter(item => Boolean(item && typeof item.title === 'string' && item.title.trim()))
+    .map((item, index) => {
+      const id = typeof item.id === 'string' && item.id.trim() ? item.id : `meeting-${index + 1}`;
+      if (item.startsAt) {
+        const timestamp = Date.parse(item.startsAt);
+        return {
+          id, title: item.title.trim(),
+          date: Number.isFinite(timestamp) ? new Intl.DateTimeFormat('ru-RU', { dateStyle: 'short', timeStyle: 'short', timeZone: 'Europe/Moscow' }).format(new Date(timestamp)) : item.startsAt,
+          startsAt: item.startsAt, detail: item.form,
+        };
+      }
+      return { id, title: item.title.trim(), date: item.date?.trim() || 'Дата не указана', detail: item.quorum };
+    });
 }
 
 type LandingApiPayload = {
@@ -249,14 +251,14 @@ async function fetchApiData(force: boolean): Promise<LoadedPublicData> {
   territoryStats,
   accountingSummaryGirBo: Array.isArray(raw.accountingSummaryGirBo) ? raw.accountingSummaryGirBo : [],
   accountingNote: typeof raw.accountingNote === 'string' ? raw.accountingNote : '',
-  localHelpers: getItems('localHelpers'),
-  infrastructure: getItems('infrastructure'),
-  budget: getItems('budget', 'budgetMembership'),
-  targetBudget: getItems('targetBudget', 'budgetTarget'),
+  localHelpers: getItems('localHelpers').filter(item => Boolean(item && typeof item.role === 'string' && item.role.trim())),
+  infrastructure: getItems('infrastructure').filter(item => Boolean(item && typeof item.title === 'string' && item.title.trim())),
+  budget: getItems('budget', 'budgetMembership').filter(item => Boolean(item && typeof item.label === 'string' && item.label.trim())),
+  targetBudget: getItems('targetBudget', 'budgetTarget').filter(item => Boolean(item && typeof item.label === 'string' && item.label.trim())),
   budgetPeriods,
-  accessPoints: getItems('accessPoints') as AccessPoint[],
-  messengerLinks: getItems('messengerLinks', 'messengers') as MessengerLink[],
-  documents: getItems('documents') as PublicDocument[],
+  accessPoints: getItems('accessPoints').filter(item => Boolean(item && typeof item.id === 'string' && item.id.trim() && typeof item.name === 'string' && item.name.trim())) as AccessPoint[],
+  messengerLinks: getItems('messengerLinks', 'messengers').filter(item => Boolean(item && typeof item.label === 'string' && item.label.trim())) as MessengerLink[],
+  documents: getItems('documents').filter(item => Boolean(item && item.isPublic !== false && typeof item.title === 'string' && item.title.trim() && typeof item.path === 'string' && item.path.trim())) as PublicDocument[],
   contributionsPolicy: raw.contributionsPolicy ?? null,
   charterSummary: (() => {
    const source = landing.charterSummary && typeof landing.charterSummary === 'object'
@@ -266,12 +268,12 @@ async function fetchApiData(force: boolean): Promise<LoadedPublicData> {
     title: typeof source.title === 'string' && source.title.trim() ? source.title : 'Устав СПК «ХОРОШОВО-1»',
     subtitle: typeof source.subtitle === 'string' ? source.subtitle : undefined,
     pdfPath: typeof source.pdfPath === 'string' && source.pdfPath.trim() ? source.pdfPath : 'docs/ustav-spk-khoroshovo-1.pdf',
-    sections: Array.isArray(source.sections) ? source.sections : [],
+    sections: Array.isArray(source.sections) ? source.sections.filter((section: any) => Boolean(section && typeof section.title === 'string' && section.title.trim())).map((section: any) => ({ ...section, items: Array.isArray(section.items) ? section.items.filter((item: unknown) => typeof item === 'string' && item.trim()) : [] })) : [],
     notice: typeof source.notice === 'string' && source.notice.trim() ? source.notice : 'Полный текст зарегистрированного Устава доступен в официальном PDF.',
    };
   })() as CharterSummary,
  };
- const apiAnnouncements = getItems('announcements');
+ const apiAnnouncements = getItems('announcements').filter(item => Boolean(item && typeof item.title === 'string' && item.title.trim()));
  const apiMeetings = getItems('meetings');
  const plotStatsSource = landing.plotStats && typeof landing.plotStats === 'object'
   ? landing.plotStats
@@ -621,10 +623,10 @@ export default function PublicLanding({ onLogin, apiEnabled = true }: { onLogin:
                 </table>
               </div>
               {item.paymentNote ? <p>{item.paymentNote}</p> : null}
-              {item.paymentPurposes?.length ? <ol>{item.paymentPurposes.map(purpose => <li key={purpose}>{purpose}</li>)}</ol> : null}
+              {item.paymentPurposes?.filter(purpose => typeof purpose === 'string' && purpose.trim()).length ? <ol>{item.paymentPurposes.filter(purpose => typeof purpose === 'string' && purpose.trim()).map(purpose => <li key={purpose}>{purpose}</li>)}</ol> : null}
               {item.paymentFooter ? <p>{item.paymentFooter}</p> : null}
               <Button type="primary" onClick={() => void copyPaymentDetails()}>Скопировать реквизиты</Button>
-            </article> : <article className="public-announcement" key={item.id ?? index}><strong>{item.title}</strong><p>{item.body}</p>{item.publishedAt && <small>{item.publishedAt}</small>}</article>) : <p className="public-empty-state">Актуальных объявлений пока нет.</p>}
+            </article> : <article className="public-announcement" key={item.id ?? index}><strong>{item.title}</strong>{item.body?.trim() ? <p>{item.body}</p> : null}{item.publishedAt && <small>{item.publishedAt}</small>}</article>) : <p className="public-empty-state">Актуальных объявлений пока нет.</p>}
           </Card>
       </div>
     </section>
