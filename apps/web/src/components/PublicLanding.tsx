@@ -629,7 +629,7 @@ export default function PublicLanding({ onLogin, apiEnabled = true }: { onLogin:
     </section>
 
     <section className="public-section public-budget-section public-reveal" id="budget">
-      <div className="public-section-heading"><div><Text className="public-eyebrow">ФИНАНСОВАЯ ОТКРЫТОСТЬ</Text><Title level={2}>Сметы и отчётность</Title></div>{budgetLines.length ? <Tag color="cyan">По опубликованному документу</Tag> : <Tag>Нет опубликованной сметы</Tag>}</div>
+      <div className="public-section-heading"><div><Text className="public-eyebrow">ФИНАНСОВАЯ ОТКРЫТОСТЬ</Text><Title level={2}>Сметы и отчётность</Title></div>{budgetLines.length ? <Tag color="gold">По опубликованному документу</Tag> : <Tag>Нет опубликованной сметы</Tag>}</div>
       <Card className="public-budget-card">
         {publishedBudgetPeriods.length>0&&<div className="budget-period-switch"><label htmlFor="budget-period">Период утверждённой сметы</label><select id="budget-period" value={activeBudgetPeriodId} onChange={event=>setBudgetPeriodId(event.target.value as typeof budgetPeriodId)}>{publishedBudgetPeriods.map(period=><option key={period.id} value={period.id}>{period.label}</option>)}</select></div>}
          <div className="budget-switch-row">
@@ -707,7 +707,7 @@ export default function PublicLanding({ onLogin, apiEnabled = true }: { onLogin:
   {weather?.status === 'available' && weather.current ? <>
     <div className="public-weather-main"><strong>{weather.current.temperatureC}°</strong><span>Текущая температура</span></div>
     <div className="public-weather-stats"><span>Ветер <b>{weather.current.windSpeedKmh} км/ч</b></span><span>Осадки <b>{weather.current.precipitationMm} мм</b></span></div>
-    <Space wrap>{weather.flags?.frost && <Tag color="cyan">Заморозки</Tag>}{weather.flags?.strongWind && <Tag color="gold">Сильный ветер</Tag>}{weather.flags?.snowfall && <Tag color="cyan">Снег</Tag>}{weather.flags?.rain && <Tag color="cyan">Дождь</Tag>}</Space>
+    <Space wrap>{weather.flags?.frost && <Tag color="gold">Заморозки</Tag>}{weather.flags?.strongWind && <Tag color="gold">Сильный ветер</Tag>}{weather.flags?.snowfall && <Tag color="gold">Снег</Tag>}{weather.flags?.rain && <Tag color="gold">Дождь</Tag>}</Space>
     {weather.daily?.length ? <div className="public-weather-forecast" aria-label="Прогноз на ближайшие дни">{weather.daily.slice(0,7).map(day=><div key={day.date}><strong>{new Intl.DateTimeFormat('ru-RU',{weekday:'short',day:'numeric',month:'short'}).format(new Date(day.date+'T12:00:00'))}</strong><span>{Math.round(day.minC)}…{Math.round(day.maxC)}°</span><small>Осадки {day.precipitationMm} мм · ветер {Math.round(day.maxWindKmh)} км/ч</small></div>)}</div> : null}
     {weather.sourceAvailable===false&&<Text type="secondary">Показаны последние доступные данные.</Text>}
   </> : <div className="public-weather-fallback"><strong>{weatherFallbackText || 'Данные погоды временно недоступны'}</strong></div>}
@@ -798,7 +798,7 @@ export default function PublicLanding({ onLogin, apiEnabled = true }: { onLogin:
     <section className="public-section public-reveal" id="calls">
       <div className="public-section-heading">
         <div><Text className="public-eyebrow">АУДИО И ВИДЕОСВЯЗЬ</Text><Title level={2}>Звонки и консультации</Title></div>
-        <Tag color="cyan">После входа в кабинет</Tag>
+        <Tag color="gold">После входа в кабинет</Tag>
       </div>
       <Card className="public-info-card public-calls-entry spk-section-gold">
         <Paragraph>Аудио- и видеозвонки доступны авторизованным участникам в личном кабинете. На публичной главной CAPTCHA и защищённые endpoints не загружаются.</Paragraph>

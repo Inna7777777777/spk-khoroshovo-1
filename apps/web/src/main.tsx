@@ -28,7 +28,7 @@ const application = (
         colorInfo: cssToken('--primary', '#3DB8C0'),
         colorSuccess: cssToken('--link', '#1A7A82'),
         colorWarning: cssToken('--cta', '#D4A03C'),
-        colorError: '#C23B3B',
+        colorError: cssToken('--cta-deep', '#B8832A'),
         colorText: cssToken('--ink', '#0A3D42'),
         colorTextSecondary: cssToken('--ink-muted', '#3D5C62'),
         colorTextTertiary: cssToken('--ink-muted', '#3D5C62'),

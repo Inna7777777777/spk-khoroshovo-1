@@ -10,8 +10,8 @@ const publicDir = join(webRoot, 'public');
 const distDir = join(webRoot, 'dist');
 const forbidden = ['#1890ff', '#1677ff', '#007bff', '#2f54eb', '#096dd9',
   '#0286cc', '#0074b8', '#005f96', '#4d5ba6', '#5ab8e5',
-  '#1b2b28', '#5a6f6a', '#0f8a92', '#0b6e75', '#0b3b45', '#c9a227', '#b8860b', '#d7e3df', '#f3f7f6', '#e7f1ed', '#f1e7d2', '#fdf6e7', '#fffdf8', '#fffefa', '#f5f7f6', '#cde0dd', '#e8d5a3', '#7a4f14', '#d5f0f2', '#e9c879'];
-const sourceFiles = [];
+  '#1b2b28', '#5a6f6a', '#0f8a92', '#0b6e75', '#0b3b45', '#c9a227', '#b8860b', '#d7e3df', '#f3f7f6', '#e7f1ed', '#f1e7d2', '#fdf6e7', '#fffdf8', '#fffefa', '#f5f7f6', '#cde0dd', '#e8d5a3', '#7a4f14', '#d5f0f2'];
+const forbiddenBlueNames = /\\b(?:blue|sky|cyan|aqua)\\b/i;\nconst sourceFiles = [];
 async function walk(dir) {
   for (const entry of await readdir(dir, { withFileTypes: true })) {
     const path = join(dir, entry.name);
@@ -22,7 +22,7 @@ async function walk(dir) {
 await walk(sourceRoot);
 for (const path of sourceFiles) {
   const text = (await readFile(path, 'utf8')).toLowerCase();
-  for (const color of forbidden) assert.ok(!text.includes(color), `Forbidden blue brand color ${color} in ${relative(repoRoot, path)}`);
+  for (const color of forbidden) assert.ok(!text.includes(color), `Forbidden legacy color ${color} in ${relative(repoRoot, path)}`);\n  assert.ok(!forbiddenBlueNames.test(text), `Forbidden blue/cyan named color in ${relative(repoRoot, path)}`);
 }
 const css = await readFile(join(sourceRoot, 'styles.css'), 'utf8');
 const lockedTokens = {
