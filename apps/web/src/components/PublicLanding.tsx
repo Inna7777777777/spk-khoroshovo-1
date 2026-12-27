@@ -557,7 +557,7 @@ export default function PublicLanding({ onLogin, apiEnabled = true }: { onLogin:
         <div className="public-location"><EnvironmentOutlined /> {content.location} <a href={`https://yandex.ru/maps/?text=${encodeURIComponent(content.location)}`} target="_blank" rel="noopener noreferrer">Открыть поиск на карте</a></div>
       </div>
       <div className="public-hero-art">
-        <img className="public-hero-image" src={publicAssetUrl("images/hero-forest.webp")} data-fallback-src={publicAssetUrl("images/meadow-bright.png")} alt="Природный пейзаж территории Хорошово" width="1600" height="1000" loading="eager" decoding="async" onError={handlePictureImageError} />
+        <img className="public-hero-image" src={publicAssetUrl("images/meadow-bright.webp")} data-fallback-src={publicAssetUrl("images/Cartina.png")} alt="Природный пейзаж территории Хорошово" width="1600" height="1000" loading="eager" decoding="async" onError={handlePictureImageError} />
         <div className="public-hero-image-shade" />
         <div className="public-art-caption">Хорошово · НАШЕ МЕСТО</div>
       </div>
