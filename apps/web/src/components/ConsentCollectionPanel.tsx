@@ -93,7 +93,7 @@ export default function ConsentCollectionPanel({isAdmin}:{isAdmin:boolean}){
        <Text>Категории данных: {p.dataCategories.join('; ')}</Text><Text>Операции: {p.operations.join('; ')}</Text><Text>Способы обработки: {p.processingMethods.join('; ')}</Text>
        <Text>Основание: {p.legalBasis}</Text><Text>Получатели: {p.recipients}</Text><Text>Срок хранения: {p.retention}</Text><Text>Срок действия согласия: {p.consentTerm}</Text><Text>Как отозвать: {p.withdrawalMethod}</Text>
        <Paragraph>{p.consentText}</Paragraph>
-       {existing.has(p.code+'@'+p.version)?<Tag color="blue">Действующее согласие уже зафиксировано</Tag>:<Checkbox checked={selected.includes(p.id)} onChange={e=>setSelected(v=>e.target.checked?[...v,p.id]:v.filter(x=>x!==p.id))}>Я добровольно даю отдельное согласие на эту цель</Checkbox>}
+       {existing.has(p.code+'@'+p.version)?<Tag color="gold">Действующее согласие уже зафиксировано</Tag>:<Checkbox checked={selected.includes(p.id)} onChange={e=>setSelected(v=>e.target.checked?[...v,p.id]:v.filter(x=>x!==p.id))}>Я добровольно даю отдельное согласие на эту цель</Checkbox>}
        {!existing.has(p.code+'@'+p.version)&&<Button disabled={!selected.includes(p.id)} loading={busy} onClick={()=>void accept(p.id)}>Подтвердить только эту цель</Button>}
       </Space>
      </List.Item>}/>
