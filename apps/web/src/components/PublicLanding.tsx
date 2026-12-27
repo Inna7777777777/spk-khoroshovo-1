@@ -620,7 +620,7 @@ export default function PublicLanding({ onLogin, apiEnabled = true }: { onLogin:
                 </table>
               </div>
               {item.paymentNote ? <p>{item.paymentNote}</p> : null}
-              {item.paymentPurposes?.filter(purpose => typeof purpose === 'string' && purpose.trim()).length ? <ol>{item.paymentPurposes.filter(purpose => typeof purpose === 'string' && purpose.trim()).map(purpose => <li key={purpose}>{purpose}</li>)}</ol> : null}
+              {(item.paymentPurposes ?? []).filter(purpose => typeof purpose === 'string' && purpose.trim()).length ? <ol>{(item.paymentPurposes ?? []).filter(purpose => typeof purpose === 'string' && purpose.trim()).map(purpose => <li key={purpose}>{purpose}</li>)}</ol> : null}
               {item.paymentFooter ? <p>{item.paymentFooter}</p> : null}
               <Button type="primary" onClick={() => void copyPaymentDetails()}>Скопировать реквизиты</Button>
             </article> : <article className="public-announcement" key={item.id ?? index}><strong>{item.title}</strong>{item.body?.trim() ? <p>{item.body}</p> : null}{item.publishedAt && <small>{item.publishedAt}</small>}</article>) : <p className="public-empty-state">Актуальных объявлений пока нет.</p>}
