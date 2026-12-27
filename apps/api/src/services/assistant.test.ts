@@ -130,8 +130,8 @@ describe('SPK multi-provider assistant', () => {
     const result = await answerAssistant({ message: 'Что опубликовано?' });
     assert.equal(result.provider, 'yandex');
     assert.equal(result.answer, 'Ответ Yandex после fallback');
-    assert.ok(calls[0].includes('api.deepseek.com'));
-    assert.ok(calls[1].includes('ai.api.cloud.yandex.net'));
+    assert.ok(calls[0]?.includes('api.deepseek.com'));
+    assert.ok(calls[1]?.includes('ai.api.cloud.yandex.net'));
   });
 
   it('reports provider availability without exposing credentials', () => {
