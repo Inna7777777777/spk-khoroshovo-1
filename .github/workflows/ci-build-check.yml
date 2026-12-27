@@ -35,8 +35,16 @@ jobs:
         run: |
           set -Eeuo pipefail
           changed="$(curl -fsSL -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" "https://api.github.com/repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/files?per_page=100" | jq -r '.[].filename')"
-          if printf '%s\\n' "$changed" | grep -Eq '^(apps/web/src/styles\\.css|apps/web/src/main\\.tsx|docs/DESIGN-LOCK\\.md|apps/web/scripts/verify-design-lock\\.mjs)        run: ruby -e 'require "yaml"; YAML.load_file(".github/workflows/deploy-dual.yml"); puts "DEPLOY_WORKFLOW_YAML_OK"'
+          if grep -Fxq 'apps/web/src/styles.css' <<< "$changed" || grep -Fxq 'apps/web/src/main.tsx' <<< "$changed" || grep -Fxq 'docs/DESIGN-LOCK.md' <<< "$changed" || grep -Fxq 'apps/web/scripts/verify-design-lock.mjs' <<< "$changed"; then
+            if ! grep -Fq '[design-lock]' <<< "$PR_TITLE $PR_BODY"; then
+              echo "DESIGN_LOCK_MARKER_REQUIRED: include [design-lock] in the PR title or body when changing theme tokens or ConfigProvider." >&2
+              exit 1
+            fi
+          fi
+          echo "DESIGN_LOCK_MARKER_OK"
 
+      - name: Validate GitHub Actions workflow YAML syntax
+        run: ruby -e 'require "yaml"; YAML.load_file(".github/workflows/deploy-dual.yml"); puts "DEPLOY_WORKFLOW_YAML_OK"'
 
       - name: Scan tracked files for high-confidence credential patterns
         shell: bash
