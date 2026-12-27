@@ -205,9 +205,8 @@ export default function PublicSeo({ privateView = false }: { privateView?: boole
       ? ''
       : import.meta.env.BASE_URL.replace(/\/$/, '');
     const origin = config?.origin || window.location.origin + basePath;
-    const indexable = (config
-      ? config.indexable === true
-      : !isTemporaryHost(window.location.hostname)) && !privateView && Boolean(page);
+    const indexable = config?.indexable === true &&
+      !isTemporaryHost(window.location.hostname) && !privateView && Boolean(page);
 
     if (page) {
       document.title = page.title;
@@ -249,9 +248,8 @@ export default function PublicSeo({ privateView = false }: { privateView?: boole
     }
   }, [config, consent, privateView, path, page]);
 
-  const indexable = (config
-    ? config.indexable === true
-    : typeof window !== 'undefined' && !isTemporaryHost(window.location.hostname)) &&
+  const indexable = config?.indexable === true &&
+    typeof window !== 'undefined' && !isTemporaryHost(window.location.hostname) &&
     !privateView && Boolean(page);
 
   if (!indexable || !config?.metrikaId) return null;
