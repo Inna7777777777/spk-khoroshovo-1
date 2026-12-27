@@ -38,7 +38,7 @@ const application = (
         colorBgElevated: cssToken('--surface', '#FFFFFF'),
         colorTextLightSolid: '#FFFFFF',
         colorFill: '#E6F7F8',
-        colorFillSecondary: '#D8F0F2',
+        colorFillSecondary: cssToken('--teal-50', '#E6F7F8'),
         colorBgTextHover: '#E6F7F8',
         colorBgTextActive: '#D8F0F2',
         colorTextDisabled: cssToken('--ink-muted', '#3D5C62'),

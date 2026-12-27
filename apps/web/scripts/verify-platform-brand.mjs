@@ -21,10 +21,10 @@ for (const [name, source] of Object.entries(files)) {
     if (source.toUpperCase().includes(color)) errors.push(name + ' still contains legacy brand color ' + color);
   }
 }
-if (!files.theme.includes("colorPrimary: '#176B67'")) errors.push('Ant Design primary token is not teal');
-if (!files.styles.includes('--primary:#176B67')) errors.push('Global CSS primary token is not teal');
-if (!files.favicon.includes('#1B4D47') || !files.favicon.includes('#C79A45')) errors.push('SVG favicon does not use the approved teal/ochre mark');
-if (!files.manifest.includes('"theme_color": "#176B67"')) errors.push('PWA theme_color is not teal');
+if (!files.theme.includes("colorPrimary: cssToken('--primary', '#3DB8C0')")) errors.push('Ant Design primary token is not the locked teal-400 token');
+if (!files.styles.includes('--primary:var(--teal-400)')) errors.push('Global CSS primary token is not the locked teal-400 token');
+if (!files.favicon.includes('#0A3D42') || !files.favicon.includes('#C9A227')) errors.push('SVG favicon does not use the locked ink/gold mark');
+if (!files.manifest.includes('"theme_color": "#3DB8C0"')) errors.push('PWA theme_color is not teal-400');
 if (!files.html.includes('type="image/svg+xml"')) errors.push('HTML does not point to the SVG favicon');
 if (files.app.includes('LocalCabinet') || files.app.includes('ALLOW_LOCAL_DEMO')) errors.push('Static portal still exposes the local demo cabinet');
 if (!files.app.includes('canOpenCurrentPage=visibleNav.some(item=>item.key===page)') || !files.app.includes('canOpenCurrentPage?<Page page={page} session={session}/>')) errors.push('Page rendering does not enforce assigned-role navigation permissions');
