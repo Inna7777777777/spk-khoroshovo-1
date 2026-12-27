@@ -81,7 +81,7 @@ export default function AdminConsole({onOpen}:{onOpen:(key:string)=>void}){
   {title:'Дата',dataIndex:'createdAt',key:'createdAt',render:(v:string)=>new Date(v).toLocaleString('ru-RU')},
   {title:'Действия',key:'actions',render:(_,item)=><Space><Button size="small" type="primary" disabled={item.approvalStatus!=='pending_approval'||!item.phoneVerifiedAt||!item.emailVerifiedAt} onClick={()=>decide(item,'approve')}>Одобрить</Button><Button size="small" danger disabled={item.approvalStatus!=='pending_approval'} onClick={()=>decide(item,'reject')}>Отклонить</Button></Space>}
  ];
- return <Space className="portal-content admin-console" direction="vertical" size="large" style={{width:'100%'}}>
+ return <Space className="portal-content admin-console spk-cabinet-premium" direction="vertical" size="large" style={{width:'100%'}}>
   <div><Title level={2}>Кабинет администратора</Title><Text type="secondary">Доступ предоставлен сервером по действующей сессии с ролью ADMIN.</Text></div>
   <Card title="Управление учётными записями" extra={<Button onClick={()=>void refreshUsers()} loading={usersLoading}>Обновить</Button>}>
    <Space direction="vertical" style={{width:'100%'}} size="middle">
