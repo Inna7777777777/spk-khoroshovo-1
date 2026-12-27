@@ -500,7 +500,7 @@ export default function PublicLanding({ onLogin, apiEnabled = true }: { onLogin:
     .sort((a, b) => Date.parse(a.startsAt!) - Date.parse(b.startsAt!)), [meetings]);
   const publicCalendarItems = useMemo(() => buildPublicCalendarItems(upcomingMeetings), [upcomingMeetings]);
 
-  if (!content && loading) {
+  if (!content && loading && !loadError) {
     return <main className="public-landing public-loading-page" id="main-content" aria-busy="true">
       <div className="public-loading-shell" aria-live="polite">
         <div className="public-loading-brand"><span className="public-live-dot" /> <span>СПК&nbsp;«ХОРОШОВО-1»</span></div>
