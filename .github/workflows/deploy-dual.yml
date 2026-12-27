@@ -203,6 +203,9 @@ jobs:
           if [[ -n "${MCP_AUTH_TOKEN:-}" && ${#MCP_AUTH_TOKEN} -lt 32 ]]; then
             echo "::warning::MCP_AUTH_TOKEN is shorter than 32 characters; rotate it to a stronger random token when possible."
           fi
+          [[ -n "${LIVEKIT_API_KEY:-}" && -n "${LIVEKIT_API_SECRET:-}" && -n "${LIVEKIT_URL:-}" ]] || { echo "LIVEKIT_API_KEY, LIVEKIT_API_SECRET and LIVEKIT_URL must be configured together"; exit 1; }
+          [[ ${#LIVEKIT_API_SECRET} -ge 32 ]] || { echo "LIVEKIT_API_SECRET must contain at least 32 characters"; exit 1; }
+          [[ "$LIVEKIT_URL" =~ ^wss:// ]] || { echo "LIVEKIT_URL must use wss://"; exit 1; }
           if [[ -n "${AI_PRIMARY_PROVIDER:-}" && ! "${AI_PRIMARY_PROVIDER}" =~ ^(yandex|deepseek)$ ]]; then
             echo "AI_PRIMARY_PROVIDER must be yandex or deepseek"
             exit 1
@@ -336,6 +339,14 @@ jobs:
           secondary_base = bool(str(values.get("DEEPSEEK_BASE_URL", "")).strip())
           ollama_enabled = str(values.get("OLLAMA_ENABLED", "")).strip().lower() == "true"
           print("AI_ENV_STATUS primary=" + (primary if primary in ("yandex", "deepseek") else "invalid") + " secondary_key=" + ("present" if secondary_key else "absent") + " secondary_base_url=" + ("present" if secondary_base else "absent") + " ollama_enabled=" + ("true" if ollama_enabled else "false"))
+          for key in ("LIVEKIT_API_KEY", "LIVEKIT_API_SECRET", "LIVEKIT_URL"):
+              if not str(values.get(key, "")).strip():
+                  raise SystemExit("VPS .env is missing required LiveKit setting: " + key)
+          if len(str(values["LIVEKIT_API_SECRET"]).encode("utf-8")) < 32:
+              raise SystemExit("VPS LIVEKIT_API_SECRET must contain at least 32 bytes")
+          if not str(values["LIVEKIT_URL"]).startswith("wss://"):
+              raise SystemExit("VPS LIVEKIT_URL must use wss://")
+          print("LIVEKIT_RUNTIME_CONFIG_OK api_key=present api_secret=present websocket_url=present")
           pdn_keys = ("PDN_OPERATOR_NAME", "PDN_OPERATOR_INN", "PDN_OPERATOR_OGRN", "PDN_OPERATOR_ADDRESS", "PDN_OPERATOR_CONTACT", "PDN_RESPONSIBLE", "PDN_OPERATOR_RETENTION", "PDN_PROCESSORS", "PDN_CONSENT_DATA_CATEGORIES", "PDN_CONSENT_OPERATIONS", "PDN_CONSENT_PURPOSES_JSON")
           pdn_missing = [key for key in pdn_keys if not str(values.get(key, "")).strip()]
           print("PDN_RUNTIME_CONFIG_STATUS=" + ("complete" if not pdn_missing else "incomplete") + " present=" + str(len(pdn_keys) - len(pdn_missing)) + "/11")
