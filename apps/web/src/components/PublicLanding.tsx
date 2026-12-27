@@ -241,7 +241,7 @@ async function fetchApiData(force: boolean): Promise<LoadedPublicData> {
  const weatherResponse = weatherResult.status === 'fulfilled' ? weatherResult.value : null;
  const weatherCandidate = weatherResponse && typeof weatherResponse === 'object' && 'data' in weatherResponse ? weatherResponse.data : weatherResponse;
  if (landingResult.status === 'rejected') {
-  return { ...fallback, weather: mapWeatherPayload(weatherCandidate) ?? landingWeather ?? fallback.weather, loadError: 'Сервер публичных данных временно недоступен. Показаны проверенные базовые сведения из комплекта сайта; повторите обновление позже.' };
+  return { ...fallback, weather: mapWeatherPayload(weatherCandidate) ?? fallback.weather, loadError: 'Сервер публичных данных временно недоступен. Показаны проверенные базовые сведения из комплекта сайта; повторите обновление позже.' };
  }
  const landingResponse = landingResult.value;
  const responseEnvelope = landingResponse && typeof landingResponse === 'object' ? landingResponse : {};
