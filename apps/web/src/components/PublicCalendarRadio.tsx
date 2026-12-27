@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Alert, Button, Card, Input, Select, Slider, Space, Tag, Typography, message } from 'antd';
 import { dataAdapter } from '../lib/dataAdapter';
+import { buildGardenCalendarNotes } from '../lib/gardenCalendarNotes';
 
 const { Title, Text, Paragraph } = Typography;
 type CalendarEvent = { id:string; title:string; date:string; category:string; description:string; target:'calendar'|'meetings'|'billing'|'contacts' };
@@ -85,9 +86,9 @@ export default function PublicCalendarRadio({events=[],onLogin,weather}:{events?
   const years=Array.from({length:11},(_,i)=>today.getFullYear()-3+i);
   const calendarEvents=useMemo(()=>{
     const result=new Map<string,CalendarEvent[]>();
-    events.forEach(event=>{const d=parseDate(event.date);if(d)result.set(dateKey(d),[...(result.get(dateKey(d))??[]),event]);});
+    [...events,...buildGardenCalendarNotes(view.getFullYear())].forEach(event=>{const d=parseDate(event.date);if(d)result.set(dateKey(d),[...(result.get(dateKey(d))??[]),event]);});
     return result;
-  },[events]);
+  },[events,view]);
   const year=view.getFullYear(),month=view.getMonth();
   const offset=(new Date(year,month,1).getDay()+6)%7;
   const daysInMonth=new Date(year,month+1,0).getDate();
@@ -119,7 +120,7 @@ export default function PublicCalendarRadio({events=[],onLogin,weather}:{events?
   function changeVolume(value:number){setVolume(value);if(audioRef.current)audioRef.current.volume=value/100;}
   return <section className="public-calendar-radio-grid">
     <div className="public-calendar-weather-grid">
-    <Card className="public-calendar-card" title={<Title level={3}>Календарь событий</Title>}>
+    <Card className="public-calendar-card" title={<Title level={3}>Календарь событий и садовых заметок</Title>} extra={<Tag color="gold">Садовые заметки</Tag>}>
       <div className="public-calendar-controls">
         <Button onClick={()=>setView(new Date(year,month-1,1))} aria-label="Предыдущий месяц">‹</Button>
         <Select aria-label="Месяц" value={month} onChange={m=>setView(new Date(year,m,1))} options={monthNames.map((label,value)=>({label,value}))}/>
@@ -129,10 +130,10 @@ export default function PublicCalendarRadio({events=[],onLogin,weather}:{events?
       </div>
       <div className="public-calendar-grid" role="grid" aria-colcount={7} aria-rowcount={Math.ceil(cells.length/7)+1} aria-label={monthNames[month]+' '+year}>
         {['Пн','Вт','Ср','Чт','Пт','Сб','Вс'].map(day=><strong className="public-calendar-weekday" key={day}>{day}</strong>)}
-        {cells.map((day,index)=>{const valid=day>0&&day<=daysInMonth;const key=valid?dateKey(new Date(year,month,day)):'';const has=valid&&(calendarEvents.get(key)?.length??0)>0;return <button key={index} type="button" disabled={!valid} className={`public-calendar-day ${key===selected?'is-selected':''} ${has?'has-events':''} ${valid&&key===dateKey(today)?'is-today':''}`} onClick={()=>{if(valid){setSelected(key);setActiveEvent(null);}}} aria-label={valid?new Date(year,month,day).toLocaleDateString('ru-RU')+(has?', есть события':''):undefined}>{valid?day:''}{has&&<i/>}</button>;})}
+        {cells.map((day,index)=>{const valid=day>0&&day<=daysInMonth;const key=valid?dateKey(new Date(year,month,day)):'';const dayItems=valid?(calendarEvents.get(key)??[]):[];const has=dayItems.length>0;const hasGarden=dayItems.some(item=>item.category==='Садовые заметки');return <button key={index} type="button" disabled={!valid} className={`public-calendar-day ${key===selected?'is-selected':''} ${has?'has-events':''} ${hasGarden?'has-garden-notes':''} ${valid&&key===dateKey(today)?'is-today':''}`} onClick={()=>{if(valid){setSelected(key);setActiveEvent(null);}}} aria-label={valid?new Date(year,month,day).toLocaleDateString('ru-RU')+(has?', есть отметки':''):undefined}>{valid?day:''}{has&&<i/>}{hasGarden&&<b className="garden-calendar-mark" aria-hidden="true"/>}</button>;})}
       </div>
       <div className="public-calendar-event-list"><strong>События на {new Date(selected+'T12:00:00').toLocaleDateString('ru-RU',{dateStyle:'long'})}</strong>
-        {selectedEvents.length?selectedEvents.map(event=><button type="button" key={event.id} className="public-calendar-event" onClick={()=>setActiveEvent(event)}><span>{event.title}</span><Tag color="gold">{event.category}</Tag></button>):<Text type="secondary">На эту дату опубликованных событий нет.</Text>}
+        {selectedEvents.length?selectedEvents.map(event=><button type="button" key={event.id} className="public-calendar-event" onClick={()=>setActiveEvent(event)}><span>{event.title}</span><Tag color="gold">{event.category}</Tag></button>):<Text type="secondary">На эту дату событий и заметок нет.</Text>}
       </div>
       {activeEvent&&<div className="public-calendar-detail"><Title level={4}>{activeEvent.title}</Title><Text strong>{activeEvent.date} · {activeEvent.category}</Text><Paragraph>{activeEvent.description}</Paragraph><a href={activeEvent.target==='billing'?'#budget':activeEvent.target==='contacts'?'#contacts':'#meetings'}>Перейти к разделу <span aria-hidden="true">→</span></a></div>}
     </Card>
