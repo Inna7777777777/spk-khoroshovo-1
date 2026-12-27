@@ -17,7 +17,7 @@ export function mapWeatherPayload(value: unknown): WeatherData | null {
   const temperatureC = current.temperatureC;
   const windSpeedKmh = current.windSpeedKmh;
   const precipitationMm = current.precipitationMm;
-  if (![temperatureC, windSpeedKmh, precipitationMm].every(finite)) return null;
+  if (!finite(temperatureC) || !finite(windSpeedKmh) || !finite(precipitationMm)) return null;
   if (current.snowfallCm !== undefined && !finite(current.snowfallCm)) return null;
   const daily = Array.isArray(raw.daily) ? raw.daily.filter((day): day is Record<string, unknown> =>
     Boolean(day && typeof day === 'object') &&
