@@ -5,7 +5,6 @@ import { defineConfig, loadEnv } from 'vite';
 import react from '@vitejs/plugin-react';
 
 const root = dirname(fileURLToPath(import.meta.url));
-const fallbackSiteUrl = 'https://153-51-190-90.sslip.io';
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, root, '');
@@ -13,7 +12,7 @@ export default defineConfig(({ mode }) => {
   const dataSource = process.env.VITE_DATA_SOURCE ?? env.VITE_DATA_SOURCE ?? (mode === 'production' ? 'api' : 'api');
   const base = rawBase === '.' || rawBase === './' ? './' : rawBase.endsWith('/') ? rawBase : rawBase + '/';
   const siteUrl = (process.env.PUBLIC_SITE_URL?.trim() || env.PUBLIC_SITE_URL?.trim() ||
-    process.env.APP_ORIGIN?.trim() || env.APP_ORIGIN?.trim() || fallbackSiteUrl).replace(/\/+$/, '');
+    process.env.APP_ORIGIN?.trim() || env.APP_ORIGIN?.trim() || 'http://localhost:3000').replace(/\/+$/, '');
   const parsedSite = new URL(siteUrl);
   if (parsedSite.protocol !== 'https:' && parsedSite.hostname !== 'localhost') {
     throw new Error('PUBLIC_SITE_URL must use HTTPS outside local development');

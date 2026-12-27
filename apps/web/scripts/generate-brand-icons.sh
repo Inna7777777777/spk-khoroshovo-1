@@ -23,4 +23,6 @@ cat > "$PUBLIC/favicon.svg" <<'SVG'
   <image href="images/logo-khoroshovo-1.png" x="5" y="5" width="54" height="54" preserveAspectRatio="xMidYMid meet"/>
 </svg>
 SVG
+test -s "$PUBLIC/og-cover.svg" || { echo "Open Graph source image is missing" >&2; exit 1; }
+convert "$PUBLIC/og-cover.svg" -background white -alpha remove -alpha off -resize 1200x630! -strip "$PUBLIC/og-cover.png"
 echo "SPK_BRAND_ICONS_GENERATED from $SOURCE"

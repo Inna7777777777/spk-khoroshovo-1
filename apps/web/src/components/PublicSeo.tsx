@@ -21,22 +21,22 @@ type PageMeta = { title: string; description: string; label: string };
 const PAGES: Record<string, PageMeta> = {
   '/': {
     title: 'СПК «ХОРОШОВО-1» — официальный портал кооператива',
-    description: 'Официальный портал сельскохозяйственного потребительского кооператива «ХОРОШОВО-1»: устав, открытые документы, инфраструктура и жизнь территории в селе Нижнее Хорошово Коломенского округа Московской области.',
+    description: 'Официальный портал СПК «ХОРОШОВО-1» в Нижнем Хорошово Коломенского округа Московской области: устав, документы, инфраструктура, новости и жизнь кооператива.',
     label: 'Главная',
   },
   '/neighborhood': {
     title: 'Соседство и инфраструктура СПК «ХОРОШОВО-1» — новости, объявления и карта территории',
-    description: 'Соседство и инфраструктура СПК «ХОРОШОВО-1»: территория среди сосен и берёз, новости, объявления и карта в селе Нижнее Хорошово Коломенского округа Московской области.',
+    description: 'Новости, объявления и инфраструктура СПК «ХОРОШОВО-1» в Нижнем Хорошово Московской области: территория, общие пространства, события и полезная информация для садоводов.',
     label: 'Соседство',
   },
   '/documents': {
     title: 'Документы СПК «ХОРОШОВО-1» — устав и открытые документы кооператива',
-    description: 'Публичные документы СПК «ХОРОШОВО-1»: действующий устав, опубликованные решения и материалы кооператива в селе Нижнее Хорошово Московской области.',
+    description: 'Действующий Устав, опубликованные решения и открытые документы СПК «ХОРОШОВО-1» в Нижнем Хорошово Коломенского округа Московской области, а также материалы кооператива.',
     label: 'Документы',
   },
   '/privacy': {
     title: 'Политика обработки персональных данных СПК «ХОРОШОВО-1» (152-ФЗ)',
-    description: 'Политика обработки и защиты персональных данных СПК «ХОРОШОВО-1» в соответствии с Федеральным законом № 152-ФЗ.',
+    description: 'Политика обработки и защиты персональных данных СПК «ХОРОШОВО-1» по Федеральному закону № 152-ФЗ: сведения об операторе, цели обработки и права субъектов данных.',
     label: 'Политика обработки персональных данных',
   },
 };
@@ -227,14 +227,14 @@ export default function PublicSeo({ privateView = false }: { privateView?: boole
       upsertMeta('og:title', title, true);
       upsertMeta('og:description', description, true);
       upsertMeta('og:url', canonical, true);
-      upsertMeta('og:image', origin + '/og-cover.svg', true);
+      upsertMeta('og:image', origin + '/og-cover.png', true);
       upsertMeta('og:image:width', '1200', true);
       upsertMeta('og:image:height', '630', true);
       upsertMeta('og:image:alt', 'Сосны и берёзы села Нижнее Хорошово — СПК «ХОРОШОВО-1»', true);
       upsertMeta('twitter:card', 'summary_large_image');
       upsertMeta('twitter:title', title);
       upsertMeta('twitter:description', description);
-      upsertMeta('twitter:image', origin + '/og-cover.svg');
+      upsertMeta('twitter:image', origin + '/og-cover.png');
       if (config) setStructuredData(config, page!, path, origin);
       if (config?.verificationCode) {
         upsertMeta('yandex-verification', config.verificationCode);

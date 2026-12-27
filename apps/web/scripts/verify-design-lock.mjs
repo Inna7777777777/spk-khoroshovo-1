@@ -123,3 +123,6 @@ for (const name of requiredImages) {
 }
 
 console.log(`DESIGN_LOCK_OK: ${sourceFiles.length} source files, locked palette, brand classes, SEO title and ${requiredIcons.length} icon assets`);
+
+assert.ok((await stat(join(publicDir, 'og-cover.png'))).size > 0, 'Raster Open Graph image must exist in public');
+assert.ok((await stat(join(distDir, 'og-cover.png'))).size > 0, 'Raster Open Graph image must exist in dist');
