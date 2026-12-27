@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Alert, Button, Card, Drawer, message, Modal, Progress, Segmented, Skeleton, Slider, Space, Tag, Typography } from 'antd';
 import { BUDGET_PERIODS, calculateBudgetPeriod, isValidAccessPointCoordinates, type AccessPoint, type BudgetPeriod, type BudgetPeriodId } from '../lib/dataAdapter';
 import { buildPublicCalendarItems } from '../lib/publicCalendarEvents';
+import { mapWeatherPayload, type WeatherData } from '../utils/publicWeather';
 import PublicCalendarRadio from './PublicCalendarRadio';
 import SiteContacts from './SiteContacts';
 import MoscowClock from './MoscowClock';
@@ -14,14 +15,6 @@ import {
 
 const { Title, Text, Paragraph } = Typography;
 type NetworkStatus = 'ok' | 'seasonal' | 'warning' | 'pending';
-type WeatherData = {
-  status?: 'available' | 'unavailable';
-  fetchedAt?: string;
-  current: { temperatureC: number; windSpeedKmh: number; precipitationMm: number; snowfallCm?: number } | null;
-  daily?: Array<{date:string;minC:number;maxC:number;precipitationMm:number;rainMm?:number;snowfallCm:number;maxWindKmh:number;weatherCode?:number}>;
-  sourceAvailable?: boolean;
-  flags?: { frost?: boolean; strongWind?: boolean; snowOrRain?: boolean; snowfall?: boolean; rain?: boolean };
-};
 type Announcement = { id?: string; title: string; body: string; publishedAt?: string; pinned?: boolean; kind?: 'payment-details'; intro?: string; paymentDetails?: Array<{label:string;value:string}>; paymentNote?: string; paymentPurposes?: string[]; paymentFooter?: string };
 const withPaymentAnnouncement = (items: Announcement[] | null | undefined): Announcement[] => items ?? [];
 type PublicMeeting = { id: string; title: string; date: string; detail?: string; startsAt?: string };
@@ -170,33 +163,6 @@ async function fetchStaticLandingFallback(): Promise<LoadedPublicData> {
     weatherFallback: typeof weatherFallback?.message === 'string' ? weatherFallback.message : 'Онлайн-прогноз временно недоступен. Проверьте местный прогноз перед поездкой.',
     updatedAt: new Date().toISOString(),
     plotStats: { total: 283, withRights: 267, withoutRights: 16 },
-  };
-}
-
-function mapWeatherPayload(value: unknown): WeatherData | null {
-  if (!value || typeof value !== 'object') return null;
-  const raw = value as Record<string, any>;
-  if (raw.status !== 'available' || !raw.current || typeof raw.current !== 'object') return null;
-  const current = raw.current as Record<string, unknown>;
-  const temperatureC = current.temperatureC;
-  const windSpeedKmh = current.windSpeedKmh;
-  const precipitationMm = current.precipitationMm;
-  if (![temperatureC, windSpeedKmh, precipitationMm].every(item => typeof item === 'number' && Number.isFinite(item))) return null;
-  if (current.snowfallCm !== undefined && (typeof current.snowfallCm !== 'number' || !Number.isFinite(current.snowfallCm))) return null;
-  const daily = Array.isArray(raw.daily) ? raw.daily.filter((day: any) => day && typeof day.date === 'string' &&
-    [day.minC, day.maxC, day.precipitationMm, day.snowfallCm, day.maxWindKmh].every((item: unknown) => typeof item === 'number' && Number.isFinite(item)) &&
-    (day.rainMm === undefined || (typeof day.rainMm === 'number' && Number.isFinite(day.rainMm))) &&
-    (day.weatherCode === undefined || (typeof day.weatherCode === 'number' && Number.isFinite(day.weatherCode)))) : [];
-  return {
-    status: 'available', fetchedAt: typeof raw.fetchedAt === 'string' ? raw.fetchedAt : undefined,
-    sourceAvailable: raw.sourceAvailable === true,
-    current: { temperatureC: temperatureC as number, windSpeedKmh: windSpeedKmh as number, precipitationMm: precipitationMm as number,
-      ...(typeof current.snowfallCm === 'number' ? { snowfallCm: current.snowfallCm } : {}) },
-    daily: daily.map((day: any) => ({ date: day.date, minC: day.minC, maxC: day.maxC, precipitationMm: day.precipitationMm,
-      ...(typeof day.rainMm === 'number' ? { rainMm: day.rainMm } : {}), snowfallCm: day.snowfallCm, maxWindKmh: day.maxWindKmh,
-      ...(typeof day.weatherCode === 'number' ? { weatherCode: day.weatherCode } : {}) })),
-    flags: raw.flags && typeof raw.flags === 'object' ? { frost: Boolean(raw.flags.frost), strongWind: Boolean(raw.flags.strongWind),
-      snowOrRain: Boolean(raw.flags.snowOrRain), snowfall: Boolean(raw.flags.snowfall), rain: Boolean(raw.flags.rain) } : undefined,
   };
 }
 
