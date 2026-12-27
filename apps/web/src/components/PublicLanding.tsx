@@ -230,9 +230,17 @@ async function fetchApiData(force: boolean): Promise<LoadedPublicData> {
   }];
  })) as PublicContent['budgetPeriods'];
 
- const territoryStats = raw.territoryStats && typeof raw.territoryStats === 'object' ? raw.territoryStats : {
-  arrayAreaHa: 94.5, siteAreaHa: 47.96, commonLandSqm: 140022, individualLandSqm: 339600,
-  plotAreaSqm: '1 200 ± 24 м²', plannedPlots: 283, ownedPlots: 267, unownedPlots: 16,
+ const territorySource = raw.territoryStats && typeof raw.territoryStats === 'object' ? raw.territoryStats : {};
+ const finite = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
+ const territoryStats = {
+  arrayAreaHa: finite(territorySource.arrayAreaHa) ? territorySource.arrayAreaHa : 94.5,
+  siteAreaHa: finite(territorySource.siteAreaHa) ? territorySource.siteAreaHa : 47.96,
+  commonLandSqm: finite(territorySource.commonLandSqm) ? territorySource.commonLandSqm : 140022,
+  individualLandSqm: finite(territorySource.individualLandSqm) ? territorySource.individualLandSqm : 339600,
+  plotAreaSqm: typeof territorySource.plotAreaSqm === 'string' ? territorySource.plotAreaSqm : '1 200 ± 24 м²',
+  plannedPlots: finite(territorySource.plannedPlots) ? territorySource.plannedPlots : 283,
+  ownedPlots: finite(territorySource.ownedPlots) ? territorySource.ownedPlots : 267,
+  unownedPlots: finite(territorySource.unownedPlots) ? territorySource.unownedPlots : 16,
  };
  const content: PublicContent = {
   organization: typeof raw.organization === 'string' && raw.organization.trim() ? raw.organization : 'СПК «ХОРОШОВО-1»',
@@ -258,11 +266,14 @@ async function fetchApiData(force: boolean): Promise<LoadedPublicData> {
  };
  const apiAnnouncements = getItems('announcements');
  const apiMeetings = getItems('meetings');
- const plotStats = landing.plotStats && typeof landing.plotStats === 'object'
+ const plotStatsSource = landing.plotStats && typeof landing.plotStats === 'object'
   ? landing.plotStats
-  : raw.plotStats && typeof raw.plotStats === 'object'
-    ? raw.plotStats
-    : { total: 283, withRights: 267, withoutRights: 16 };
+  : raw.plotStats && typeof raw.plotStats === 'object' ? raw.plotStats : {};
+ const plotStats = {
+  total: finite(plotStatsSource.total) ? plotStatsSource.total : 283,
+  withRights: finite(plotStatsSource.withRights) ? plotStatsSource.withRights : 267,
+  withoutRights: finite(plotStatsSource.withoutRights) ? plotStatsSource.withoutRights : 16,
+ };
  const weather = mapWeatherPayload(landing.weather) ?? mapWeatherPayload(raw.weather);
  return {
   content,
@@ -270,7 +281,7 @@ async function fetchApiData(force: boolean): Promise<LoadedPublicData> {
   meetings: normaliseMeetings(apiMeetings),
   weather,
   weatherFallback: typeof landing.weatherFallback === 'string' ? landing.weatherFallback : 'Текущие данные погоды временно недоступны.',
-  updatedAt: typeof landing.updatedAt === 'string' ? landing.updatedAt : new Date().toISOString(),
+  updatedAt: typeof landing.updatedAt === 'string' && landing.updatedAt.trim() ? landing.updatedAt : new Date().toISOString(),
   plotStats,
  };
 }
