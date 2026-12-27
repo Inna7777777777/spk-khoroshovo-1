@@ -21,8 +21,8 @@ const application = (
     <ConfigProvider locale={ruRU} theme={{
       algorithm: antdTheme.defaultAlgorithm,
       token: {
-        colorPrimary: '#0F8A92', colorPrimaryHover: '#0B6E75', colorPrimaryActive: '#0B6E75', colorInfo: '#0F8A92', colorSuccess: '#168A78',
-        colorWarning: '#C9A227', colorError: '#C23B3B',
+        colorPrimary: '#0F8A92', colorPrimaryHover: '#0B6E75', colorPrimaryActive: '#0B6E75', colorInfo: '#0F8A92', colorSuccess: '#0F8A92',
+        colorWarning: '#B8860B', colorError: '#C23B3B',
         colorText: '#1B2B28', colorTextSecondary: '#5A6F6A', colorTextTertiary: '#5A6F6A',
         colorBgBase: '#FFFFFF', colorBgLayout: '#F3F7F6', colorBgContainer: '#FFFFFF', colorBgElevated: '#FFFFFF', colorTextLightSolid: '#FFFFFF',
         colorFill: '#E7F1ED', colorFillSecondary: '#DCEBE6', colorBgTextHover: '#E7F1ED', colorBgTextActive: '#DCEBE6', colorTextDisabled: '#5A6F6A',
@@ -37,7 +37,7 @@ const application = (
         Card: { headerFontSize: 18 },
         Segmented: { itemSelectedBg: '#E7F1ED', itemSelectedColor: '#0B6E75' },
         Menu: { itemSelectedBg: '#E7F1ED', itemSelectedColor: '#1B2B28', itemHoverColor: '#0F8A92' },
-        Tabs: { itemSelectedColor: '#0B6E75', itemHoverColor: '#2A9AA3', inkBarColor: '#C9A227' }
+        Tabs: { itemSelectedColor: '#0B6E75', itemHoverColor: '#0F8A92', inkBarColor: '#C9A227' }
       }
     }}><App /></ConfigProvider>
   </React.StrictMode>
