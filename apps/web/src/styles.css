@@ -2243,7 +2243,7 @@ body{background:var(--grad-page);background-attachment:fixed;color:var(--ink)}
 .payment-page .payment-charge-item:focus-visible { outline: 3px solid var(--focus-ring); outline-offset: 2px; }
 
 .local-mobile-nav { display: none; }
-.accounting-mobile-cards { display: none; }
+.accounting-mobile-cards, .admin-mobile-cards { display: none; }
 .payment-page { width: 100%; min-width: 0; }
 .payment-page .ant-card { min-width: 0; }
 .payment-page .payment-charge-item { border: 1px solid var(--border); border-radius: 14px; margin: 8px 0; padding: 14px; background: var(--surface); }
@@ -2257,7 +2257,12 @@ body{background:var(--grad-page);background-attachment:fixed;color:var(--ink)}
 .payment-page .payment-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .accounting-cabinet .accounting-desktop-table { width: 100%; min-width: 0; }
 .accounting-mobile-cards { gap: 10px; }
-.accounting-mobile-card { border: 1px solid var(--border); border-radius: 14px; padding: 12px; background: var(--surface); }
+.accounting-mobile-card, .admin-mobile-card { border: 1px solid var(--border); border-radius: 14px; padding: 12px; background: var(--surface); }
+.admin-mobile-card { min-width: 0; }
+.admin-mobile-card-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.admin-mobile-card-heading strong { min-width: 0; overflow-wrap: anywhere; }
+.admin-mobile-card-meta { display: grid; gap: 6px; margin-top: 8px; color: var(--ink-muted); font-size: 13px; }
+.admin-mobile-card-roles { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }
 .accounting-mobile-values { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px; margin-top: 10px; }
 .accounting-mobile-values > div { min-width: 0; display: flex; flex-direction: column; gap: 3px; overflow-wrap: anywhere; }
 .accounting-mobile-values strong { font-variant-numeric: tabular-nums; }
@@ -2283,7 +2288,9 @@ body{background:var(--grad-page);background-attachment:fixed;color:var(--ink)}
   #root .local-cabinet .ant-input, #root .local-cabinet .ant-select-selector, #root .local-cabinet .ant-picker { min-height: 42px; }
   #root .local-cabinet .ant-btn { min-height: 40px; }
   #root .accounting-cabinet .accounting-desktop-table { display: none; }
-  #root .accounting-cabinet .accounting-mobile-cards { display: grid; }
+  #root .accounting-cabinet .accounting-mobile-cards,
+  #root .admin-console .admin-mobile-cards { display: grid; gap: 10px; }
+  #root .admin-console .admin-desktop-table { display: none; }
   #root .accounting-cabinet .ant-card-body > .ant-space { display: flex; flex-direction: column; align-items: stretch; }
   #root .accounting-cabinet .ant-card-body > .ant-space .ant-select,
   #root .accounting-cabinet .ant-card-body > .ant-space .ant-btn { width: 100%; }
