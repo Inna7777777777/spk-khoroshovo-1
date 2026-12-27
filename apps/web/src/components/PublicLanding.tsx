@@ -264,7 +264,7 @@ async function fetchApiData(force: boolean): Promise<LoadedPublicData> {
  const weatherResponse = weatherResult.status === 'fulfilled' ? weatherResult.value : null;
  const weatherCandidate = weatherResponse && typeof weatherResponse === 'object' && 'data' in weatherResponse ? weatherResponse.data : weatherResponse;
  const content: PublicContent = {
-  organization: typeof raw.organization === 'string' ? raw.organization : fallback.content.organization,
+  organization: typeof raw.organization === 'string' && /хорошово-1/i.test(raw.organization) ? 'СПК «ХОРОШОВО-1»' : fallback.content.organization,
   legal: raw.legal && typeof raw.legal === 'object' ? { ...fallback.content.legal, ...raw.legal } : fallback.content.legal,
   location: typeof raw.location === 'string' && raw.location.trim() ? raw.location : fallback.content.location,
   territoryStats: raw.territoryStats && typeof raw.territoryStats === 'object' ? raw.territoryStats : fallback.content.territoryStats,
