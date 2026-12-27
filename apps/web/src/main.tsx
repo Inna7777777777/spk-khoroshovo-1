@@ -21,23 +21,23 @@ const application = (
     <ConfigProvider locale={ruRU} theme={{
       algorithm: antdTheme.defaultAlgorithm,
       token: {
-        colorPrimary: '#0286CC', colorPrimaryHover: '#0074B8', colorPrimaryActive: '#005F96', colorInfo: '#0286CC', colorSuccess: '#168A78',
-        colorWarning: '#D4A03C', colorError: '#C23B3B',
-        colorText: '#0A3D42', colorTextSecondary: '#3D5C62', colorTextTertiary: '#3D5C62',
-        colorBgBase: '#FFFFFF', colorBgLayout: '#F3FBFC', colorBgContainer: '#FFFFFF', colorBgElevated: '#FFFFFF', colorTextLightSolid: '#FFFFFF',
-        colorFill: '#E5F4FC', colorFillSecondary: '#D3ECFA', colorBgTextHover: '#E5F4FC', colorBgTextActive: '#D3ECFA', colorTextDisabled: '#3D5C62',
-        colorBorder: '#B9DFF1', colorLink: '#0074B8', colorLinkHover: '#005F96',
-        colorFillAlter: '#EAF6FC', colorPrimaryBg: '#E5F4FC', colorPrimaryBorder: '#A9D8F0',
+        colorPrimary: '#0F8A92', colorPrimaryHover: '#0B6E75', colorPrimaryActive: '#0B6E75', colorInfo: '#0F8A92', colorSuccess: '#168A78',
+        colorWarning: '#C9A227', colorError: '#C23B3B',
+        colorText: '#1B2B28', colorTextSecondary: '#5A6F6A', colorTextTertiary: '#5A6F6A',
+        colorBgBase: '#FFFFFF', colorBgLayout: '#F3F7F6', colorBgContainer: '#FFFFFF', colorBgElevated: '#FFFFFF', colorTextLightSolid: '#FFFFFF',
+        colorFill: '#E7F1ED', colorFillSecondary: '#DCEBE6', colorBgTextHover: '#E7F1ED', colorBgTextActive: '#DCEBE6', colorTextDisabled: '#5A6F6A',
+        colorBorder: '#D7E3DF', colorLink: '#0B6E75', colorLinkHover: '#0F8A92',
+        colorFillAlter: '#E7F1ED', colorPrimaryBg: '#E7F1ED', colorPrimaryBorder: '#B8D5CC',
         borderRadius: 16, borderRadiusLG: 22, controlHeight: 44,
         fontSize: 15, fontSizeSM: 13, lineHeight: 1.6,
         fontFamily: "'Manrope', system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif"
       },
       components: {
-        Button: { fontWeight: 700, primaryShadow: '0 8px 20px rgba(184,131,42,.20)', controlHeight: 44, defaultColor: '#0A3D42', defaultBorderColor: '#0286CC', defaultBg: '#FFFFFF' },
+        Button: { fontWeight: 700, primaryShadow: '0 8px 20px rgba(184,131,42,.20)', controlHeight: 44, defaultColor: '#1B2B28', defaultBorderColor: '#D7E3DF', defaultBg: '#FFFFFF' },
         Card: { headerFontSize: 18 },
-        Segmented: { itemSelectedBg: '#E5F4FC', itemSelectedColor: '#005F96' },
-        Menu: { itemSelectedBg: '#E6F7F8', itemSelectedColor: '#0A3D42', itemHoverColor: '#0074B8' },
-        Tabs: { itemSelectedColor: '#1A7A82', itemHoverColor: '#2A9AA3', inkBarColor: '#D4A03C' }
+        Segmented: { itemSelectedBg: '#E7F1ED', itemSelectedColor: '#0B6E75' },
+        Menu: { itemSelectedBg: '#E7F1ED', itemSelectedColor: '#1B2B28', itemHoverColor: '#0F8A92' },
+        Tabs: { itemSelectedColor: '#0B6E75', itemHoverColor: '#2A9AA3', inkBarColor: '#C9A227' }
       }
     }}><App /></ConfigProvider>
   </React.StrictMode>
