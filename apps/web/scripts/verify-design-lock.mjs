@@ -111,7 +111,7 @@ const payments = await readFile(join(sourceRoot, 'components', 'PaymentsPage.tsx
 assert.match(payments, /payment-page spk-cabinet-premium/);
 assert.match(payments, /payment-charge-item/);
 assert.match(payments, /payments\/receipts/);
-assert.ok(css.includes('.accounting-mobile-cards { display: none; }'));
+assert.ok(css.includes('.accounting-mobile-cards, .admin-mobile-cards { display: none; }'));
 assert.ok(css.includes('.payment-page .payment-qr-wrap'));
 assert.ok(css.includes('@media (max-width: 767px)'));
 assert.ok(!css.includes('!important'), 'mobile styles must not bypass the design lock with !important');
