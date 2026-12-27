@@ -43,6 +43,8 @@ const html = await readFile(join(webRoot, 'index.html'), 'utf8');
 assert.match(html, /<title>СПК «ХОРОШОВО-1» — официальный портал кооператива<\/title>/);
 assert.match(html, /favicon-16x16\.png/);
 assert.match(html, /favicon-32x32\.png/);
+const socialPreview = (await readFile(join(publicDir, 'og-cover.svg'), 'utf8')).toLowerCase();
+for (const color of forbidden) assert.ok(!socialPreview.includes(color), `Forbidden blue in social preview: ${color}`);
 const manifest = JSON.parse(await readFile(join(publicDir, 'manifest.webmanifest'), 'utf8'));
 const requiredIcons = ['favicon.ico', 'favicon.svg', 'favicon.png', 'favicon-16x16.png', 'favicon-32x32.png',
   'favicon-48x48.png', 'logo.png', 'apple-touch-icon.png', 'android-chrome-192x192.png', 'android-chrome-512x512.png'];
