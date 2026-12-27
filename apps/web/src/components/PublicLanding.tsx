@@ -182,8 +182,11 @@ function mapWeatherPayload(value: unknown): WeatherData | null {
   const windSpeedKmh = current.windSpeedKmh;
   const precipitationMm = current.precipitationMm;
   if (![temperatureC, windSpeedKmh, precipitationMm].every(item => typeof item === 'number' && Number.isFinite(item))) return null;
+  if (current.snowfallCm !== undefined && (typeof current.snowfallCm !== 'number' || !Number.isFinite(current.snowfallCm))) return null;
   const daily = Array.isArray(raw.daily) ? raw.daily.filter((day: any) => day && typeof day.date === 'string' &&
-    [day.minC, day.maxC, day.precipitationMm, day.snowfallCm, day.maxWindKmh].every((item: unknown) => typeof item === 'number' && Number.isFinite(item))) : [];
+    [day.minC, day.maxC, day.precipitationMm, day.snowfallCm, day.maxWindKmh].every((item: unknown) => typeof item === 'number' && Number.isFinite(item)) &&
+    (day.rainMm === undefined || (typeof day.rainMm === 'number' && Number.isFinite(day.rainMm))) &&
+    (day.weatherCode === undefined || (typeof day.weatherCode === 'number' && Number.isFinite(day.weatherCode)))) : [];
   return {
     status: 'available', fetchedAt: typeof raw.fetchedAt === 'string' ? raw.fetchedAt : undefined,
     sourceAvailable: raw.sourceAvailable === true,
