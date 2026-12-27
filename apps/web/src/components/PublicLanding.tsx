@@ -788,7 +788,7 @@ export default function PublicLanding({ onLogin, apiEnabled = true }: { onLogin:
       </Modal>
     </section>
 
-    <PublicCommunity onLogin={onLogin} />
+    {apiEnabled ? <PublicCommunity onLogin={onLogin} /> : <Card className="public-community-unavailable" title="Общение в личном кабинете"><Text>Чат и форум доступны после входа на рабочий портал. Локальные демонстрационные сообщения здесь не показываются.</Text><Button type="primary" onClick={() => onLogin('chat')}>Перейти в рабочий кабинет</Button></Card>}
 
     <section className="public-help public-reveal spk-bg-ochre spk-glow-gold" id="help">
       <div><Text className="public-eyebrow">СОСЕДСКАЯ ПОМОЩЬ</Text>
