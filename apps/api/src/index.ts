@@ -1308,8 +1308,9 @@ app.get('/api/authorization/me', async (request) => {
 app.get('/api/billing/charges', async (request) => listCharges(prisma, actor(request)));
 app.get('/api/payments/capabilities', async (request) => {
   const current = actor(request);
-  if (!hasPermission(current.roles, 'payments:create_own')) throw new Error('FORBIDDEN:payments:create_own');
-  return paymentCapabilities();
+  const canCreate = hasPermission(current.roles, 'payments:create_own');
+  if (!canCreate && !hasPermission(current.roles, 'billing:read_all')) throw new Error('FORBIDDEN:payments:create_own');
+  return { ...paymentCapabilities(), canCreate };
 });
 app.post('/api/billing/charges/generate', async (request) => {
   const input = body<{ periodYm: string; categories?: ChargeCategoryContract[] }>(request);
