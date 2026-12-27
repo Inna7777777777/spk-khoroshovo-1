@@ -515,7 +515,7 @@ export default function PublicLanding({ onLogin, apiEnabled = true }: { onLogin:
     {isScrolled && <Button className="public-back-to-top" onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}>Наверх ↑</Button>}
     {loadError && <div className="public-refresh-error" role="status"><Alert type="warning" showIcon message="Показан последний доступный набор публичных сведений." description={loadError} /></div>}
 
-    <section className="public-hero" id="top">
+    <section className="public-hero spk-bg-teal spk-stars spk-glow-gold" id="top">
       <div className="public-hero-copy">
         <Tag className="public-kicker"><span className="public-live-dot" /> МОСКОВСКАЯ ОБЛАСТЬ · КОЛОМЕНСКИЙ ОКРУГ</Tag>
         <img className="spk-hero-logo" src={`${imageBase}logo-khoroshovo-1.png`} alt="" width="112" height="112" loading="eager" decoding="async" />
@@ -552,23 +552,23 @@ export default function PublicLanding({ onLogin, apiEnabled = true }: { onLogin:
       <Card className="public-demo-card"><p className="public-demo-intro">Выбери «Личный кабинет», чтобы открыть рабочие разделы: сметы, документы, календарь, обращения, голосование, форум и чат.</p><Button type="primary" size="large" onClick={()=>onLogin()}>Открыть личный кабинет <ArrowRightOutlined /></Button></Card>
     </section>
 
-    <section className="public-section public-reveal" id="open-info">
-      <div className="public-section-heading"><div><Text className="public-eyebrow">ЖИЗНЬ КООПЕРАТИВА</Text><Title level={2}>Что происходит</Title></div><Text type="secondary">Публичные сведения и полезные обновления</Text></div>
+    <section className="public-section public-reveal spk-bg-ochre spk-section-gold" id="open-info">
+      <div className="public-section-heading"><div><Text className="public-eyebrow">ЖИЗНЬ КООПЕРАТИВА</Text><Title level={2} className="spk-section-title">Что происходит</Title></div><Text type="secondary">Публичные сведения и полезные обновления</Text></div>
       <div className="public-open-info-stack">
         <Card className="public-info-card public-legal-details" title={<><SafetyCertificateOutlined /> Сведения о кооперативе · ЕГРЮЛ</>}>
           <div className="public-status-row"><div><strong>{content.legal.fullName || content.organization}</strong><p>Полное наименование юридического лица</p></div></div>
           {content.legal.inn && <div className="public-status-row"><div><strong>ИНН {content.legal.inn}</strong><p>{content.legal.kpp ? 'КПП ' + content.legal.kpp + ' · ' : ''}{content.legal.ogrn ? 'ОГРН ' + content.legal.ogrn : ''}</p></div></div>}
           <p className="public-source-note">Для проверки актуального статуса и получения электронной выписки используй официальный сервис ФНС России.</p>
           <a href={content.legal.inn ? 'https://egrul.nalog.ru/index.html?inn=' + encodeURIComponent(content.legal.inn) : 'https://egrul.nalog.ru/index.html'} target="_blank" rel="noreferrer">Проверить сведения и получить выписку из ЕГРЮЛ на сайте ФНС</a>
-        </Card>        <Card className="public-info-card public-infrastructure-card" title={<><ThunderboltOutlined /> Инфраструктура</>}>
+        </Card>        <Card className="public-info-card public-infrastructure-card spk-bg-teal spk-stars spk-section-gold" title={<span className="spk-section-title"><ThunderboltOutlined /> Инфраструктура</span>}>
           {content.infrastructure.length ? content.infrastructure.map(item => <div className="public-status-row" key={item.id}>
             <div><strong>{item.title}</strong><p>{item.detail}</p></div>
             <span className="public-evidence-label">По опубликованным материалам: {item.stateLabel}</span>
           </div>) : <div className="public-empty-state" role="status"><strong>Сведения об инфраструктуре пока не опубликованы</strong><p>Раздел будет дополнен после размещения подтверждённых материалов.</p></div>}
-          <p className="public-source-note">Статусы и пояснения приведены по имеющимся документам и обращениям. Это не онлайн-мониторинг оборудования.</p>
+          <p className="public-source-note spk-text-gold">Статусы и пояснения приведены по имеющимся документам и обращениям. Это не онлайн-мониторинг оборудования.</p>
           <p className="public-source-note">Онлайн-видео с ворот доступно авторизованным пользователям в личном кабинете.</p>
         </Card>
-                  <Card className="public-info-card public-announcements-card" title={<><CalendarOutlined /> Объявления</>}>
+                  <Card className="public-info-card public-announcements-card spk-section-gold" title={<span className="spk-section-title"><CalendarOutlined /> Объявления</span>}>
             {announcements.length ? announcements.map((item, index) => item.kind === 'payment-details' ? <article className="public-announcement public-announcement-payment" key={item.id ?? index}>
               <strong className="public-payment-title">{item.title}</strong><p>{item.intro ?? item.body}</p>
               <div className="public-payment-table-wrap" role="region" aria-label="Банковские реквизиты" tabIndex={0}>
@@ -623,8 +623,8 @@ export default function PublicLanding({ onLogin, apiEnabled = true }: { onLogin:
       </Card>
     </section>
 
-    <section className="public-section public-reveal" id="charter">
-      <div className="public-section-heading"><div><Text className="public-eyebrow">ОСНОВНОЙ ДОКУМЕНТ КООПЕРАТИВА</Text><Title level={2}>Устав СПК «Хорошово-1»</Title></div><Text type="secondary">Зарегистрированная редакция · ключевые положения по разделам</Text></div>
+    <section className="public-section public-reveal spk-section-gold" id="charter">
+      <div className="public-section-heading"><div><Text className="public-eyebrow">ОСНОВНОЙ ДОКУМЕНТ КООПЕРАТИВА</Text><Title level={2} className="spk-section-title">Устав СПК «Хорошово-1»</Title></div><Text type="secondary">Зарегистрированная редакция · ключевые положения по разделам</Text></div>
       <Card className="public-info-card public-charter-card" title={content.charterSummary?.title ?? 'Ключевые положения зарегистрированного Устава'}>
         <Paragraph>{content.charterSummary?.subtitle ?? 'Официальные сведения о регистрации, территории, взносах, правах членов и органах управления.'}</Paragraph>
         <div className="public-charter-grid">
@@ -651,8 +651,8 @@ export default function PublicLanding({ onLogin, apiEnabled = true }: { onLogin:
       </Modal>
     </section>
 
-    <section className="public-section public-reveal" id="meetings">
-      <div className="public-section-heading"><div><Text className="public-eyebrow">ОБЩИЕ РЕШЕНИЯ</Text><Title level={2}>Собрания и заседания</Title></div></div>
+    <section className="public-section public-reveal spk-section-gold" id="meetings">
+      <div className="public-section-heading"><div><Text className="public-eyebrow">ОБЩИЕ РЕШЕНИЯ</Text><Title level={2} className="spk-section-title">Собрания и заседания</Title></div></div>
       <Card className="public-info-card">
         <div className="public-upcoming-meetings">
           <Space wrap style={{justifyContent:"space-between",width:"100%"}}><strong>Ближайшие собрания</strong><Button size="small" onClick={()=>void refreshData(true)}>Обновить · {lastUpdated?formatUpdatedTime(lastUpdated):"—"}</Button></Space>
@@ -676,8 +676,8 @@ export default function PublicLanding({ onLogin, apiEnabled = true }: { onLogin:
       </Card>
     </section>
 
-    <section className="public-section public-reveal public-documents-section" id="public-documents">
-      <div className="public-section-heading"><div><Text className="public-eyebrow">ОТКРЫТЫЕ МАТЕРИАЛЫ</Text><Title level={2}>Публичные документы</Title></div></div>
+    <section className="public-section public-reveal public-documents-section spk-section-gold" id="public-documents">
+      <div className="public-section-heading"><div><Text className="public-eyebrow">ОТКРЫТЫЕ МАТЕРИАЛЫ</Text><Title level={2} className="spk-section-title">Публичные документы</Title></div></div>
       <Card className="public-info-card"><Space wrap style={{marginBottom:16}}><Button type={documentCategory==='all'?'primary':'default'} onClick={()=>setDocumentCategory('all')}>Все</Button>{[...new Set(publicDocuments.map(doc=>doc.category??'other'))].map(category=><Button key={category} type={documentCategory===category?'primary':'default'} onClick={()=>setDocumentCategory(category)}>{documentCategoryLabels[category]??category}</Button>)}</Space>{visibleDocuments.length ? visibleDocuments.map(doc => <div className="public-document-row" key={doc.id}><div><strong>{doc.path?<a href={publicAssetUrl(doc.path)} target="_blank" rel="noopener noreferrer">{doc.title}</a>:doc.title}</strong><small>{doc.fileName}{doc.sizeLabel ? ` · ${doc.sizeLabel}` : ''}{doc.uploadedAt ? ` · Загружен ${new Intl.DateTimeFormat('ru-RU',{dateStyle:'short',timeStyle:'short',timeZone:'Europe/Moscow'}).format(new Date(doc.uploadedAt))}` : ''}</small>{doc.showTextPreview && doc.extractedText && <details style={{marginTop:8}}><summary>Читать текст документа</summary><div style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere',padding:12}}>{doc.extractedText}</div></details>}{doc.sha256 && <div style={{marginTop:8}}><Text code>{doc.sha256}</Text> <Button size="small" type="link" icon={<CopyOutlined />} onClick={() => void copySha256(doc.sha256!)}>Копировать SHA-256</Button></div>}</div>{doc.path && <a href={publicAssetUrl(doc.path)} target="_blank" rel="noopener noreferrer">Открыть / скачать <ArrowRightOutlined /></a>}</div>) : <p className="public-empty-state">Публичные документы пока не опубликованы.</p>}</Card>
     </section>
 
@@ -734,7 +734,7 @@ export default function PublicLanding({ onLogin, apiEnabled = true }: { onLogin:
 
     <PublicCommunity onLogin={onLogin} />
 
-    <section className="public-help public-reveal" id="help">
+    <section className="public-help public-reveal spk-bg-ochre spk-glow-gold" id="help">
       <div><Text className="public-eyebrow">СОСЕДСКАЯ ПОМОЩЬ</Text>
         <picture><source type="image/webp" srcSet={`${publicAssetUrl('images/meadow-bright-480.webp')} 480w, ${publicAssetUrl('images/meadow-bright-800.webp')} 800w`} sizes="(max-width: 480px) 100vw, 50vw" /><img className="public-help-meadow-image" src={publicAssetUrl("images/meadow-bright.webp")} data-fallback-src={publicAssetUrl("images/meadow-bright.png")} alt="Зелёный луг и деревья" width="1200" height="525" loading="lazy" decoding="async" onError={handlePictureImageError} /></picture>
         <Title level={2}>Хорошово начинается с участия</Title>
@@ -757,7 +757,7 @@ export default function PublicLanding({ onLogin, apiEnabled = true }: { onLogin:
         <div><Text className="public-eyebrow">АУДИО И ВИДЕОСВЯЗЬ</Text><Title level={2}>Звонки и консультации</Title></div>
         <Tag color="cyan">После входа в кабинет</Tag>
       </div>
-      <Card className="public-info-card public-calls-entry">
+      <Card className="public-info-card public-calls-entry spk-section-gold">
         <Paragraph>Аудио- и видеозвонки доступны авторизованным участникам в личном кабинете. На публичной главной CAPTCHA и защищённые endpoints не загружаются.</Paragraph>
         <Button type="primary" size="large" onClick={()=>onLogin('calls')}>Войти для звонка <ArrowRightOutlined /></Button>
       </Card>
@@ -767,8 +767,8 @@ export default function PublicLanding({ onLogin, apiEnabled = true }: { onLogin:
       <a href="#top"><span>⌂</span>Главная</a><a href="#open-info"><span>◈</span>Новости</a><a href="#budget"><span>₽</span>Сметы</a>
       <a href="#meetings"><span>▦</span>Собрания</a><a href="#calls"><span>◉</span>Звонки</a><a href="#territory"><span>⌖</span>План</a><a href="#contacts"><span>☎</span>Контакты</a>
     </nav>
-    <section className="public-section public-reveal" id="contacts">
-      <div className="public-section-heading"><div><Text className="public-eyebrow">ОФИЦИАЛЬНЫЕ КАНАЛЫ</Text><Title level={2}>Контакты СПК «ХОРОШОВО-1»</Title></div></div>
+    <section className="public-section public-reveal spk-section-gold" id="contacts">
+      <div className="public-section-heading"><div><Text className="public-eyebrow">ОФИЦИАЛЬНЫЕ КАНАЛЫ</Text><Title level={2} className="spk-section-title">Контакты СПК «ХОРОШОВО-1»</Title></div></div>
       <SiteContacts />
     </section>
 
