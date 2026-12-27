@@ -108,8 +108,11 @@ jobs:
         run: |
           set -Eeuo pipefail
           sudo apt-get update -y
-          sudo apt-get install -y --no-install-recommends webp
+          sudo apt-get install -y --no-install-recommends webp imagemagick
           bash scripts/generate-public-webp.sh
+          bash apps/web/scripts/generate-brand-icons.sh
+          bash -n apps/web/scripts/generate-brand-icons.sh
+          node apps/web/scripts/verify-design-lock.mjs
 
       - name: Build web frontend
         run: pnpm --filter @spk/web build
