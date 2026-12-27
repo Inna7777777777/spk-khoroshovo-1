@@ -1,7 +1,7 @@
 FROM node:22-bookworm-slim AS build
 
 WORKDIR /app
-RUN apt-get update -y && apt-get install -y --no-install-recommends webp \
+RUN apt-get update -y && apt-get install -y --no-install-recommends webp imagemagick \
  && rm -rf /var/lib/apt/lists/*
 RUN corepack enable && corepack prepare pnpm@9.15.0 --activate
 
@@ -19,6 +19,7 @@ ENV VITE_SITE_URL=${VITE_SITE_URL}
 
 COPY . .
 RUN bash scripts/generate-public-webp.sh \
+ && bash apps/web/scripts/generate-brand-icons.sh \
  && pnpm install --frozen-lockfile \
  && pnpm --filter @spk/web build
 
