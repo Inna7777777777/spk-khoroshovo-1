@@ -761,7 +761,7 @@ export default function PublicLanding({ onLogin, apiEnabled = true }: { onLogin:
       </Modal>
     </section>
 
-    <PublicCommunity onLogin={onLogin} />
+    {apiEnabled ? <PublicCommunity onLogin={onLogin} /> : <Card className="public-community-readonly"><p>Общий чат, форум и личные сообщения доступны в динамическом портале после входа. Эта статическая публикация предназначена только для чтения.</p><Button type="primary" onClick={() => onLogin()}>Перейти в рабочий портал <ArrowRightOutlined /></Button></Card>}
 
     <section className="public-help public-reveal" id="help">
       <div><Text className="public-eyebrow">СОСЕДСКАЯ ПОМОЩЬ</Text>
