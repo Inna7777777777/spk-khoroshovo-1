@@ -212,7 +212,7 @@ export default function LiveKitCallPanel({ mode, kind = 'CHAT', meetingId, enabl
         <Button danger disabled={status === 'idle'} onClick={() => void disconnect()}>Завершить звонок</Button>
       </Space>
       <Space wrap align="center">
-        <Tag color={status === 'connected' ? 'success' : status === 'connecting' ? 'processing' : 'default'}>{statusText}</Tag>
+        <Tag color={status === 'connected' ? 'gold' : status === 'connecting' ? 'gold' : 'default'}>{statusText}</Tag>
         {status === 'connected' && <>
           <Button size="small" onClick={() => void toggleMic()}>{micOn ? 'Выключить микрофон' : 'Включить микрофон'}</Button>
           <Button size="small" onClick={() => void toggleCamera()}>{cameraOn ? 'Выключить камеру' : 'Включить камеру'}</Button>

@@ -41,6 +41,6 @@ export default function PaymentsPage() {
  <Text type="secondary">Получатель: СПК «Хорошово-1». РСХБ. Назначение включает номер участка. Перед оплатой проверь сумму и назначение. Поступление проверяется вручную по выписке банка.</Text>
  <details style={{marginTop:12}}><summary>Показать платёжную строку</summary><pre style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{qr}</pre></details>
  </Card>}
- {paymentId&&<Card title="Проверка оплаты" style={{marginTop:16}}><Text>Платёж: {paymentId}</Text><div style={{marginTop:8}}>{payment?<><Tag color={payment.status==='SUCCEEDED'?'success':payment.status==='FAILED'?'error':'processing'}>{payment.status}</Tag><Text> {Number(payment.amountRub).toLocaleString('ru-RU',{minimumFractionDigits:2})} ₽</Text>{payment.fiscalUrl&&<div><a href={payment.fiscalUrl} target="_blank" rel="noreferrer">Фискальный чек</a></div>}</>:<><Spin size="small"/> Проверяем статус у сервера…</>}</div></Card>}
+ {paymentId&&<Card title="Проверка оплаты" style={{marginTop:16}}><Text>Платёж: {paymentId}</Text><div style={{marginTop:8}}>{payment?<><Tag color={payment.status==='SUCCEEDED'?'gold':payment.status==='FAILED'?'gold':'gold'}>{payment.status}</Tag><Text> {Number(payment.amountRub).toLocaleString('ru-RU',{minimumFractionDigits:2})} ₽</Text>{payment.fiscalUrl&&<div><a href={payment.fiscalUrl} target="_blank" rel="noreferrer">Фискальный чек</a></div>}</>:<><Spin size="small"/> Проверяем статус у сервера…</>}</div></Card>}
  </>;
 }
