@@ -49,6 +49,8 @@ curl -sS -o /dev/null -w '%{http_code}\n' https://YOUR_HOST/images/territory-pla
 
 Then verify in a browser: public landing, `#budget`, `#meetings`, login, `/api/auth/me` after login and after refresh, and permission-denied behavior for a role without the relevant permission. Never use a real user's password in CI or logs.
 
+Liveness/readiness semantics: `GET /health` and `GET /api/health` always return HTTP 200 while the process is alive. `GET /ready` and `GET /api/ready` return HTTP 200 only when PostgreSQL is reachable; realtime connectivity is reported diagnostically and does not turn database readiness into a failure.
+
 Production database role setup and migrations remain separate protected operations requiring backup/restore verification and explicit authorization.
 
 
