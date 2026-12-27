@@ -199,73 +199,82 @@ type LandingApiPayload = {
 };
 
 async function fetchApiData(force: boolean): Promise<LoadedPublicData> {
- const [fallback, landingResult, weatherResult] = await Promise.all([
-  fetchStaticLandingFallback(),
-  Promise.resolve().then(() => fetchJson<LandingApiPayload>(`${API_BASE_URL}/public/landing`, force, 7_000, 1)).then(value => ({ status: 'fulfilled' as const, value }), reason => ({ status: 'rejected' as const, reason })),
-  Promise.resolve().then(() => fetchJson<WeatherData | { data?: WeatherData }>(`${API_BASE_URL}/weather`, force, 5_000, 1)).then(value => ({ status: 'fulfilled' as const, value }), reason => ({ status: 'rejected' as const, reason })),
- ]);
- const weatherResponse = weatherResult.status === 'fulfilled' ? weatherResult.value : null;
- const weatherCandidate = weatherResponse && typeof weatherResponse === 'object' && 'data' in weatherResponse ? weatherResponse.data : weatherResponse;
- if (landingResult.status === 'rejected') {
-  return { ...fallback, weather: mapWeatherPayload(weatherCandidate) ?? fallback.weather, loadError: 'Сервер публичных данных временно недоступен. Показаны проверенные базовые сведения из комплекта сайта; повторите обновление позже.' };
- }
- const landingResponse = landingResult.value;
- const responseEnvelope = landingResponse && typeof landingResponse === 'object' ? landingResponse : {};
+ const response = await fetchJson<LandingApiPayload>(`${API_BASE_URL}/public/landing`, force, 7_000, 1);
+ const responseEnvelope = response && typeof response === 'object' ? response : {};
  const envelopeData = (responseEnvelope as any).data && typeof (responseEnvelope as any).data === 'object' ? (responseEnvelope as any).data : responseEnvelope;
  const landing = envelopeData.landing && typeof envelopeData.landing === 'object' ? envelopeData.landing : envelopeData;
  const rawCandidate = landing.content && typeof landing.content === 'object' ? landing.content : landing.landing && typeof landing.landing === 'object' ? landing.landing : landing;
  const raw = rawCandidate as Record<string, any>;
+ if (!raw || typeof raw !== 'object') throw new Error('Сервер вернул некорректный ответ публичного портала.');
+
  const getItems = (key: string, topLevelKey = key): any[] => {
   const candidates = [landing[topLevelKey], raw[key]];
   for (const candidate of candidates) {
    if (Array.isArray(candidate)) return candidate;
-   if (candidate && typeof candidate === 'object' && Array.isArray(candidate.items)) return candidate.items;
+   if (candidate && typeof candidate === 'object') {
+    if (Array.isArray(candidate.items)) return candidate.items;
+    if (Array.isArray(candidate.lines)) return candidate.lines;
+   }
   }
   return [];
  };
- const withFallback = <T,>(items: T[], fallbackItems: T[]): T[] => items.length ? items : fallbackItems;
- const budgetPeriodsRaw = { membership: raw.membershipBudget?.periods ?? {}, target: raw.targetBudget?.periods ?? {} };
+ const budgetPeriodsRaw = {
+  membership: raw.membershipBudget?.periods ?? raw.budget?.periods ?? {},
+  target: raw.targetBudget?.periods ?? {},
+ };
  const budgetPeriods = Object.fromEntries((Object.keys(BUDGET_PERIODS) as BudgetPeriodId[]).map(periodId => {
-  const m = budgetPeriodsRaw.membership[periodId], t = budgetPeriodsRaw.target[periodId];
+  const membership = budgetPeriodsRaw.membership[periodId], target = budgetPeriodsRaw.target[periodId];
   return [periodId, {
-   membership: calculateBudgetPeriod(periodId, Array.isArray(m?.lines) ? m.lines : [], 0, 0, BUDGET_PERIODS[periodId].ownerPlots, m?.published === true),
-   target: calculateBudgetPeriod(periodId, Array.isArray(t?.lines) ? t.lines : [], 0, 0, BUDGET_PERIODS[periodId].ownerPlots, t?.published === true),
+   membership: calculateBudgetPeriod(periodId, Array.isArray(membership?.lines) ? membership.lines : [], 0, 0, BUDGET_PERIODS[periodId].ownerPlots, membership?.published === true),
+   target: calculateBudgetPeriod(periodId, Array.isArray(target?.lines) ? target.lines : [], 0, 0, BUDGET_PERIODS[periodId].ownerPlots, target?.published === true),
   }];
  })) as PublicContent['budgetPeriods'];
- const landingWeather = mapWeatherPayload(landing.weather);
+
+ const territoryStats = raw.territoryStats && typeof raw.territoryStats === 'object' ? raw.territoryStats : {
+  arrayAreaHa: 94.5, siteAreaHa: 47.96, commonLandSqm: 140022, individualLandSqm: 339600,
+  plotAreaSqm: '1 200 ± 24 м²', plannedPlots: 283, ownedPlots: 267, unownedPlots: 16,
+ };
  const content: PublicContent = {
-  organization: typeof raw.organization === 'string' ? raw.organization : fallback.content.organization,
-  legal: raw.legal && typeof raw.legal === 'object' ? { ...fallback.content.legal, ...raw.legal } : fallback.content.legal,
-  location: typeof raw.location === 'string' && raw.location.trim() ? raw.location : fallback.content.location,
-  territoryStats: raw.territoryStats && typeof raw.territoryStats === 'object' ? raw.territoryStats : fallback.content.territoryStats,
-  accountingSummaryGirBo: Array.isArray(raw.accountingSummaryGirBo) && raw.accountingSummaryGirBo.length ? raw.accountingSummaryGirBo : fallback.content.accountingSummaryGirBo,
-  accountingNote: typeof raw.accountingNote === 'string' && raw.accountingNote.trim() ? raw.accountingNote : fallback.content.accountingNote,
-  localHelpers: withFallback(getItems('localHelpers'), fallback.content.localHelpers),
-  infrastructure: withFallback(getItems('infrastructure'), fallback.content.infrastructure),
-  budget: getItems('membershipBudget'),
+  organization: typeof raw.organization === 'string' && raw.organization.trim() ? raw.organization : 'СПК «ХОРОШОВО-1»',
+  legal: raw.legal && typeof raw.legal === 'object' ? raw.legal : { fullName: 'СПК «ХОРОШОВО-1»' },
+  location: typeof raw.location === 'string' && raw.location.trim() ? raw.location : 'Нижнее Хорошово, Коломенский округ, Московская область',
+  territoryStats,
+  accountingSummaryGirBo: Array.isArray(raw.accountingSummaryGirBo) ? raw.accountingSummaryGirBo : [],
+  accountingNote: typeof raw.accountingNote === 'string' ? raw.accountingNote : '',
+  localHelpers: getItems('localHelpers'),
+  infrastructure: getItems('infrastructure'),
+  budget: getItems('budget'),
   targetBudget: getItems('targetBudget'),
   budgetPeriods,
-  accessPoints: withFallback(getItems('accessPoints'), fallback.content.accessPoints) as AccessPoint[],
-  messengerLinks: withFallback(getItems('messengerLinks'), fallback.content.messengerLinks) as MessengerLink[],
-  documents: withFallback(getItems('documents'), fallback.content.documents ?? []) as PublicDocument[],
-  contributionsPolicy: fallback.content.contributionsPolicy,
-  charterSummary: (landing.charterSummary && typeof landing.charterSummary === 'object' ? landing.charterSummary : fallback.content.charterSummary) as CharterSummary | undefined,
+  accessPoints: getItems('accessPoints') as AccessPoint[],
+  messengerLinks: getItems('messengerLinks', 'messengers') as MessengerLink[],
+  documents: getItems('documents') as PublicDocument[],
+  contributionsPolicy: raw.contributionsPolicy ?? null,
+  charterSummary: (landing.charterSummary && typeof landing.charterSummary === 'object'
+    ? landing.charterSummary
+    : raw.charterSummary && typeof raw.charterSummary === 'object'
+      ? raw.charterSummary
+      : { title: 'Устав СПК «ХОРОШОВО-1»', pdfPath: 'docs/ustav-spk-khoroshovo-1.pdf', sections: [], notice: 'Полный текст зарегистрированного Устава доступен в официальном PDF.' }) as CharterSummary,
  };
  const apiAnnouncements = getItems('announcements');
- const apiMeetings = Array.isArray(landing.meetings) ? landing.meetings : getItems('meetings');
- const plotStats = landing.plotStats && typeof landing.plotStats === 'object' ? landing.plotStats : fallback.plotStats;
+ const apiMeetings = getItems('meetings');
+ const plotStats = landing.plotStats && typeof landing.plotStats === 'object'
+  ? landing.plotStats
+  : raw.plotStats && typeof raw.plotStats === 'object'
+    ? raw.plotStats
+    : { total: 283, withRights: 267, withoutRights: 16 };
+ const weather = mapWeatherPayload(landing.weather) ?? mapWeatherPayload(raw.weather);
  return {
   content,
-  announcements: withFallback(apiAnnouncements, fallback.announcements),
+  announcements: apiAnnouncements,
   meetings: normaliseMeetings(apiMeetings),
-  weather: mapWeatherPayload(weatherCandidate) ?? landingWeather ?? fallback.weather,
-  weatherFallback: typeof landing.weatherFallback === 'string' ? landing.weatherFallback : fallback.weatherFallback,
-  updatedAt: new Date().toISOString(),
+  weather,
+  weatherFallback: typeof landing.weatherFallback === 'string' ? landing.weatherFallback : 'Текущие данные погоды временно недоступны.',
+  updatedAt: typeof landing.updatedAt === 'string' ? landing.updatedAt : new Date().toISOString(),
   plotStats,
  };
 }
-
-async function loadPublicData(force = true): Promise<LoadedPublicData> { return fetchApiData(force); }
+async function loadPublicData(force = true, apiEnabled = true): Promise<LoadedPublicData> { return apiEnabled ? fetchApiData(force) : fetchStaticLandingFallback(); }
 
 export default function PublicLanding({ onLogin, apiEnabled = true }: { onLogin: (target?: 'chat'|'forum'|'calls'|'calendar'|'meetings'|'billing'|'contacts') => void; apiEnabled?: boolean; initialData?: LoadedPublicData }) {
   const [contrast, setContrast] = useState(false);
@@ -388,18 +397,31 @@ export default function PublicLanding({ onLogin, apiEnabled = true }: { onLogin:
     setLastUpdated(data.updatedAt);
   }, []);
 
+  const refreshWeather = useCallback(async () => {
+    if (!apiEnabled) return;
+    try {
+      const response = await fetchJson<WeatherData | { data?: WeatherData }>(`${API_BASE_URL}/weather`, true, 5_000, 1);
+      const candidate = response && typeof response === 'object' && 'data' in response ? response.data : response;
+      const mapped = mapWeatherPayload(candidate);
+      if (mapped) setWeather(mapped);
+    } catch {
+      // Погода — второстепенный ресурс: её недоступность не блокирует главную страницу.
+    }
+  }, [apiEnabled]);
+
   const refreshData = useCallback(async (force = true) => {
     setLoading(true);
     setLoadError(null);
     try {
-      const data = await loadPublicData(force);
+      const data = await loadPublicData(force, apiEnabled);
       applyLoadedData(data);
+      void refreshWeather();
     } catch (error) {
       setLoadError(error instanceof Error ? error.message : 'Нет связи с сервером. Проверь подключение и попробуй ещё раз.');
     } finally {
       setLoading(false);
     }
-  }, [applyLoadedData]);
+  }, [applyLoadedData, apiEnabled, refreshWeather]);
 
   useEffect(() => {
     void refreshData(true);
@@ -526,6 +548,10 @@ export default function PublicLanding({ onLogin, apiEnabled = true }: { onLogin:
           <Button className="public-cta-secondary spk-hero-secondary" size="large" href="#open-info">Узнать о кооперативе</Button>
         </Space>
         <div className="public-location"><EnvironmentOutlined /> {content.location} <a href={`https://yandex.ru/maps/?text=${encodeURIComponent(content.location)}`} target="_blank" rel="noopener noreferrer">Открыть поиск на карте</a></div>
+        <div className="public-hero-live-facts" aria-label="Актуальные сведения">
+          <div className="public-hero-plot-stats"><strong>{plotStats?.total ?? 283}</strong><span>участков</span><strong>{plotStats?.withRights ?? 267}</strong><span>с правообладателями</span><strong>{plotStats?.withoutRights ?? 16}</strong><span>без подтверждённых прав</span></div>
+          {weather?.current ? <div className="public-hero-weather" aria-label="Текущая погода"><strong>{weather.current.temperatureC}°C</strong><span>Ветер {weather.current.windSpeedKmh} км/ч · осадки {weather.current.precipitationMm} мм</span></div> : null}
+        </div>
       </div>
       <div className="public-hero-art">
         <img className="public-hero-image" src={publicAssetUrl("images/meadow-bright.webp")} data-fallback-src={publicAssetUrl("images/Cartina.png")} alt="Природный пейзаж территории Хорошово" width="1600" height="1000" loading="eager" decoding="async" onError={handlePictureImageError} />
@@ -580,7 +606,7 @@ export default function PublicLanding({ onLogin, apiEnabled = true }: { onLogin:
               <ol>{(item.paymentPurposes ?? []).map(purpose => <li key={purpose}>{purpose}</li>)}</ol>
               <p>{item.paymentFooter ?? ''}</p>
               <Button type="primary" onClick={() => void copyPaymentDetails()}>Скопировать реквизиты</Button>
-            </article> : <article className="public-announcement" key={item.id ?? index}><strong>{item.title}</strong><p>{item.body}</p>{item.publishedAt && <small>{item.publishedAt}</small>}</article>) : <p className="public-empty-state">Здесь будут появляться объявления правления и важные новости кооператива.</p>}
+            </article> : <article className="public-announcement" key={item.id ?? index}><strong>{item.title}</strong><p>{item.body}</p>{item.publishedAt && <small>{item.publishedAt}</small>}</article>) : <p className="public-empty-state">Актуальных объявлений пока нет.</p>}
           </Card>
       </div>
     </section>
