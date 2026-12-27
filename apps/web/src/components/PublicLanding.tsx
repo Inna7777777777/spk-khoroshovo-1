@@ -208,9 +208,10 @@ async function fetchApiData(force: boolean): Promise<LoadedPublicData> {
  const rawCandidate = landing.content && typeof landing.content === 'object' ? landing.content : landing.landing && typeof landing.landing === 'object' ? landing.landing : landing;
  const raw = rawCandidate as Record<string, any>;
  if (!raw || typeof raw !== 'object') throw new Error('Сервер вернул некорректный ответ публичного портала.');
+ const dataSource = { ...envelopeData, ...landing, ...raw } as Record<string, any>;
 
  const getItems = (key: string, topLevelKey = key): any[] => {
-  const candidates = [landing[topLevelKey], landing[key], raw[topLevelKey], raw[key]];
+  const candidates = [dataSource[topLevelKey], dataSource[key]];
   for (const candidate of candidates) {
    if (Array.isArray(candidate)) return candidate;
    if (candidate && typeof candidate === 'object') {
@@ -221,8 +222,8 @@ async function fetchApiData(force: boolean): Promise<LoadedPublicData> {
   return [];
  };
  const budgetPeriodsRaw = {
-  membership: raw.membershipBudget?.periods ?? raw.budget?.periods ?? raw.budgetMembership?.periods ?? {},
-  target: raw.targetBudget?.periods ?? raw.budgetTarget?.periods ?? {},
+  membership: dataSource.membershipBudget?.periods ?? dataSource.budget?.periods ?? dataSource.budgetMembership?.periods ?? {},
+  target: dataSource.targetBudget?.periods ?? dataSource.budgetTarget?.periods ?? {},
  };
  const budgetPeriods = Object.fromEntries((Object.keys(BUDGET_PERIODS) as BudgetPeriodId[]).map(periodId => {
   const membership = budgetPeriodsRaw.membership[periodId], target = budgetPeriodsRaw.target[periodId];
@@ -232,7 +233,7 @@ async function fetchApiData(force: boolean): Promise<LoadedPublicData> {
   }];
  })) as PublicContent['budgetPeriods'];
 
- const territorySource = raw.territoryStats && typeof raw.territoryStats === 'object' ? raw.territoryStats : {};
+ const territorySource = dataSource.territoryStats && typeof dataSource.territoryStats === 'object' ? dataSource.territoryStats : {};
  const finite = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
  const territoryStats = {
   arrayAreaHa: finite(territorySource.arrayAreaHa) ? territorySource.arrayAreaHa : 94.5,
@@ -245,12 +246,12 @@ async function fetchApiData(force: boolean): Promise<LoadedPublicData> {
   unownedPlots: finite(territorySource.unownedPlots) ? territorySource.unownedPlots : 16,
  };
  const content: PublicContent = {
-  organization: typeof raw.organization === 'string' && raw.organization.trim() ? raw.organization : 'СПК «ХОРОШОВО-1»',
-  legal: raw.legal && typeof raw.legal === 'object' ? { fullName: 'СПК «ХОРОШОВО-1»', ...raw.legal } : { fullName: 'СПК «ХОРОШОВО-1»' },
-  location: typeof raw.location === 'string' && raw.location.trim() ? raw.location : 'Нижнее Хорошово, Коломенский округ, Московская область',
+  organization: typeof dataSource.organization === 'string' && dataSource.organization.trim() ? dataSource.organization : 'СПК «ХОРОШОВО-1»',
+  legal: dataSource.legal && typeof dataSource.legal === 'object' ? { fullName: 'СПК «ХОРОШОВО-1»', ...dataSource.legal } : { fullName: 'СПК «ХОРОШОВО-1»' },
+  location: typeof dataSource.location === 'string' && dataSource.location.trim() ? dataSource.location : 'Нижнее Хорошово, Коломенский округ, Московская область',
   territoryStats,
-  accountingSummaryGirBo: Array.isArray(raw.accountingSummaryGirBo) ? raw.accountingSummaryGirBo : [],
-  accountingNote: typeof raw.accountingNote === 'string' ? raw.accountingNote : '',
+  accountingSummaryGirBo: Array.isArray(dataSource.accountingSummaryGirBo) ? dataSource.accountingSummaryGirBo : [],
+  accountingNote: typeof dataSource.accountingNote === 'string' ? dataSource.accountingNote : '',
   localHelpers: getItems('localHelpers').filter(item => Boolean(item && typeof item.role === 'string' && item.role.trim())),
   infrastructure: getItems('infrastructure').filter(item => Boolean(item && typeof item.title === 'string' && item.title.trim())),
   budget: getItems('budget', 'budgetMembership').filter(item => Boolean(item && typeof item.label === 'string' && item.label.trim())),
@@ -259,11 +260,11 @@ async function fetchApiData(force: boolean): Promise<LoadedPublicData> {
   accessPoints: getItems('accessPoints').filter(item => Boolean(item && typeof item.id === 'string' && item.id.trim() && typeof item.name === 'string' && item.name.trim())) as AccessPoint[],
   messengerLinks: getItems('messengerLinks', 'messengers').filter(item => Boolean(item && typeof item.label === 'string' && item.label.trim())) as MessengerLink[],
   documents: getItems('documents').filter(item => Boolean(item && item.isPublic !== false && typeof item.title === 'string' && item.title.trim() && typeof item.path === 'string' && item.path.trim())) as PublicDocument[],
-  contributionsPolicy: raw.contributionsPolicy ?? null,
+  contributionsPolicy: dataSource.contributionsPolicy ?? null,
   charterSummary: (() => {
-   const source = landing.charterSummary && typeof landing.charterSummary === 'object'
-    ? landing.charterSummary
-    : raw.charterSummary && typeof raw.charterSummary === 'object' ? raw.charterSummary : {};
+   const source = dataSource.charterSummary && typeof dataSource.charterSummary === 'object'
+    ? dataSource.charterSummary
+    : dataSource.charterSummary && typeof dataSource.charterSummary === 'object' ? dataSource.charterSummary : {};
    return {
     title: typeof source.title === 'string' && source.title.trim() ? source.title : 'Устав СПК «ХОРОШОВО-1»',
     subtitle: typeof source.subtitle === 'string' ? source.subtitle : undefined,
@@ -275,22 +276,22 @@ async function fetchApiData(force: boolean): Promise<LoadedPublicData> {
  };
  const apiAnnouncements = getItems('announcements').filter(item => Boolean(item && typeof item.title === 'string' && item.title.trim()));
  const apiMeetings = getItems('meetings');
- const plotStatsSource = landing.plotStats && typeof landing.plotStats === 'object'
-  ? landing.plotStats
-  : raw.plotStats && typeof raw.plotStats === 'object' ? raw.plotStats : {};
+ const plotStatsSource = dataSource.plotStats && typeof dataSource.plotStats === 'object'
+  ? dataSource.plotStats
+  : dataSource.plotStats && typeof dataSource.plotStats === 'object' ? dataSource.plotStats : {};
  const plotStats = {
   total: finite(plotStatsSource.total) ? plotStatsSource.total : 283,
   withRights: finite(plotStatsSource.withRights) ? plotStatsSource.withRights : 267,
   withoutRights: finite(plotStatsSource.withoutRights) ? plotStatsSource.withoutRights : 16,
  };
- const weather = mapWeatherPayload(landing.weather) ?? mapWeatherPayload(raw.weather);
+ const weather = mapWeatherPayload(dataSource.weather);
  return {
   content,
   announcements: apiAnnouncements,
   meetings: normaliseMeetings(apiMeetings),
   weather,
-  weatherFallback: typeof landing.weatherFallback === 'string' ? landing.weatherFallback : 'Текущие данные погоды временно недоступны.',
-  updatedAt: typeof landing.updatedAt === 'string' && landing.updatedAt.trim() ? landing.updatedAt : new Date().toISOString(),
+  weatherFallback: typeof dataSource.weatherFallback === 'string' ? dataSource.weatherFallback : 'Текущие данные погоды временно недоступны.',
+  updatedAt: typeof dataSource.updatedAt === 'string' && dataSource.updatedAt.trim() ? dataSource.updatedAt : new Date().toISOString(),
   plotStats,
  };
 }
