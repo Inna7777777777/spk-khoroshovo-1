@@ -52,7 +52,10 @@ jobs:
         run: |
           set -Eeuo pipefail
           sudo apt-get update -y
-          sudo apt-get install -y --no-install-recommends webp
+          sudo apt-get install -y --no-install-recommends webp imagemagick
+
+      - name: Generate official logo favicon and PWA icon variants
+        run: bash apps/web/scripts/generate-brand-icons.sh
 
       - name: Install workspace dependencies
         run: pnpm install --frozen-lockfile
@@ -75,6 +78,9 @@ jobs:
           VITE_BASE_PATH: ./
           VITE_USE_API: 'false'
           VITE_DATA_SOURCE: static
+
+      - name: Enforce SPK design lock, SEO title and brand icon assets
+        run: node apps/web/scripts/verify-design-lock.mjs
 
       - name: Upload GitHub Pages artifact
         uses: actions/upload-pages-artifact@v5
