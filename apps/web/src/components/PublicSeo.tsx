@@ -21,12 +21,12 @@ type PageMeta = { title: string; description: string; label: string };
 const PAGES: Record<string, PageMeta> = {
   '/': {
     title: 'СПК „ХОРОШОВО-1“ — официальный портал кооператива, устав, документы и жизнь территории',
-    description: 'Официальный портал сельскохозяйственного потребительского кооператива «ХОРОШОВО-1»: устав, открытые документы, инфраструктура и жизнь территории в селе Нижнее Хорошово Коломенского района Московской области.',
+    description: 'Официальный портал сельскохозяйственного потребительского кооператива «ХОРОШОВО-1»: устав, открытые документы, инфраструктура и жизнь территории в селе Нижнее Хорошово Коломенского округа Московской области.',
     label: 'Главная',
   },
   '/neighborhood': {
     title: 'Соседство и инфраструктура СПК „ХОРОШОВО-1“ — новости, объявления и карта территории',
-    description: 'Соседство и инфраструктура СПК «ХОРОШОВО-1»: территория среди сосен и берёз, новости, объявления и карта в селе Нижнее Хорошово Коломенского района Московской области.',
+    description: 'Соседство и инфраструктура СПК «ХОРОШОВО-1»: территория среди сосен и берёз, новости, объявления и карта в селе Нижнее Хорошово Коломенского округа Московской области.',
     label: 'Соседство',
   },
   '/documents': {
@@ -86,15 +86,17 @@ function setStructuredData(config: SeoConfig, page: PageMeta, path: string, orig
   const org: Record<string, unknown> = {
     '@type': 'Organization',
     '@id': origin + '/#organization',
-    name: organization.name || 'Сельскохозяйственный потребительский кооператив «ХОРОШОВО-1»',
+    name: organization.name || 'СПК «ХОРОШОВО-1»',
     alternateName: 'СПК «ХОРОШОВО-1»',
     url: origin + '/',
     address: {
       '@type': 'PostalAddress',
       addressRegion: organization.region || 'Московская область',
       addressLocality: organization.locality || 'село Нижнее Хорошово',
-      streetAddress: organization.streetAddress || 'территория СПК «ХОРОШОВО-1»',
       addressCountry: 'RU',
+      ...(typeof organization.streetAddress === 'string' && organization.streetAddress.trim()
+        ? { streetAddress: organization.streetAddress.trim() }
+        : {}),
     },
   };
   if (Number.isFinite(organization.latitude) && Number.isFinite(organization.longitude)) {
@@ -272,22 +274,22 @@ export default function PublicSeo({ privateView = false }: { privateView?: boole
           style={{
             position: 'fixed', zIndex: 1200, right: 16, bottom: 16,
             width: 'min(420px, calc(100vw - 32px))', padding: 18,
-            borderRadius: 16, background: '#fff', color: '#1A2E2B',
-            border: '1px solid #D5E4E0', boxShadow: '0 12px 36px rgba(12,70,72,.18)',
+            borderRadius: 16, background: 'var(--surface)', color: 'var(--ink)',
+            border: '1px solid var(--border)', boxShadow: '0 12px 36px rgba(10,61,66,.14)',
           }}
         >
           <strong>Настройки cookies</strong>
-          <p id="spk-cookie-description" style={{ margin: '8px 0 14px', color: '#3D524E', fontSize: 14 }}>
+          <p id="spk-cookie-description" style={{ margin: '8px 0 14px', color: 'var(--ink-muted)', fontSize: 14 }}>
             Необязательная Яндекс.Метрика включается только после твоего согласия. Без согласия работают только необходимые функции сайта.
           </p>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
             <button type="button" onClick={() => saveConsent('granted')} style={{
               minHeight: 44, padding: '8px 14px', border: 0, borderRadius: 10,
-              background: '#0F8A92', color: '#fff', cursor: 'pointer',
+              background: 'var(--grad-cta)', color: 'var(--ink)', border: '1px solid var(--cta-deep)', cursor: 'pointer',
             }}>Разрешить аналитику</button>
             <button type="button" onClick={() => saveConsent('denied')} style={{
-              minHeight: 44, padding: '8px 14px', border: '1px solid #A8DDD9',
-              borderRadius: 10, background: '#fff', color: '#0A5F65', cursor: 'pointer',
+              minHeight: 44, padding: '8px 14px', border: '1px solid var(--border)',
+              borderRadius: 10, background: 'var(--surface)', color: 'var(--ink)', cursor: 'pointer',
             }}>Только необходимые</button>
           </div>
         </section>
@@ -299,8 +301,8 @@ export default function PublicSeo({ privateView = false }: { privateView?: boole
           aria-label="Изменить согласие на аналитические cookies"
           style={{
             position: 'fixed', zIndex: 1100, right: 12, bottom: 12,
-            minHeight: 36, padding: '6px 10px', border: '1px solid #D5E4E0',
-            borderRadius: 18, background: '#fff', color: '#0A5F65', cursor: 'pointer',
+            minHeight: 36, padding: '6px 10px', border: '1px solid var(--border)',
+            borderRadius: 18, background: 'var(--surface)', color: 'var(--ink)', cursor: 'pointer',
           }}
         >Настройки cookies</button>
       )}
