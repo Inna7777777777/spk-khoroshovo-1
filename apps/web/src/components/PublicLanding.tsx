@@ -477,7 +477,7 @@ export default function PublicLanding({ onLogin, apiEnabled = true }: { onLogin:
   const savedBudgetPeriod = content?.budgetPeriods?.[activeBudgetPeriodId];
   const savedBudget = budgetMode === 'membership' ? savedBudgetPeriod?.membership : savedBudgetPeriod?.target;
   const rawBudgetLines = savedBudget?.lines ?? [];
-  const budgetPublished = savedBudget?.published ?? rawBudgetLines.some(line => typeof line.planRub === 'number' && Number.isFinite(line.planRub));
+  const budgetPublished = savedBudget?.published === true;
   const budgetLines = budgetPublished ? rawBudgetLines : [];
   const displayedBudgetLines = useMemo(() => budgetLines.filter(item => (item.label + ' ' + (item.note ?? '')).toLocaleLowerCase('ru-RU').includes(budgetQuery.trim().toLocaleLowerCase('ru-RU'))).sort((a,b) => budgetSort === 'label' ? a.label.localeCompare(b.label,'ru') : (b.planRub ?? -1) - (a.planRub ?? -1)), [budgetLines,budgetQuery,budgetSort]);
   const hasPublishedPlanAmounts = budgetLines.length>0&&budgetLines.every(line => typeof line.planRub === 'number' && Number.isFinite(line.planRub));
