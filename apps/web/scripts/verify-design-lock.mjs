@@ -41,11 +41,11 @@ assert.ok(!css.includes('!important'), 'styles.css must not use !important overr
 assert.match(css, /#root \.spk-bg-teal\{[^}]*background:#E6F7F8/, 'teal surface must remain light');
 assert.match(css, /#root \.spk-bg-ochre\{[^}]*background:#FBF3E4/, 'ochre surface must remain light');
 assert.match(css, /--header-bg:rgba\(255,255,255,\.92\)/, 'header must use the light glass surface');
-assert.ok(!/@import\\s/.test(css), 'styles.css must not stack imported theme files');
+assert.ok(!/@import\s/.test(css), 'styles.css must not stack imported theme files');
 const themeCssImports = [];
-for (const path of sourceFiles.filter(path => /\\.(?:ts|tsx)$/.test(path))) {
+for (const path of sourceFiles.filter(path => /\.(?:ts|tsx)$/.test(path))) {
   const source = await readFile(path, 'utf8');
-  for (const match of source.matchAll(/import\\s+(?:[^'"]+\\s+from\\s+)?['"]([^'"]+\\.css)['"]/g)) {
+  for (const match of source.matchAll(/import\s+(?:[^'"]+\s+from\s+)?['"]([^'"]+\.css)['"]/g)) {
     if (!match[1].startsWith('@fontsource/')) themeCssImports.push(match[1]);
   }
 }
