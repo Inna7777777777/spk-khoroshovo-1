@@ -2139,6 +2139,7 @@ html{color-scheme:only light;scroll-padding-top:88px}body{margin:0;color:var(--i
 #root .public-hero.spk-bg-teal .public-hero-copy .ant-typography,#root .public-hero.spk-bg-teal .public-location{color:#fff}
 #root .public-section.spk-bg-ochre{margin-block:18px;padding-block:36px;border-radius:20px}
 #root .public-section.spk-section-gold{padding:24px;border-radius:20px}
+#root .public-landing .ant-card.spk-section-gold{border:1.5px solid var(--spk-gold-line);box-shadow:0 0 0 1px rgba(201,162,39,.08),0 8px 26px -18px var(--spk-gold-glow)}
 #root .public-landing .spk-section-gold .ant-card-head-title{display:flex;align-items:center}
 #root .public-landing .spk-section-gold .ant-card-head-title .spk-section-title{font-size:15px}
 #root .local-cabinet .ant-card,#root .accounting-cabinet .ant-card,#root .admin-console .ant-card{border:1px solid var(--spk-gold-line);box-shadow:0 6px 22px -18px var(--spk-gold-glow)}
