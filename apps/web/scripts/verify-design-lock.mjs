@@ -35,7 +35,10 @@ const root = css.match(/:root\s*\{([\s\S]*?)\}/)?.[1] ?? '';
 for (const [token, value] of Object.entries(lockedTokens)) {
   assert.ok(root.includes(`${token}:${value};`), `Locked palette token ${token} must remain ${value}`);
 }
-assert.equal((css.match(/:root\\s*\\{/g) ?? []).length, 1, 'styles.css must contain exactly one root token source');\nassert.ok(!css.includes('!important'), 'styles.css must not use !important overrides');\nassert.match(css, /#root \\.spk-bg-teal\\{[^}]*background:#E6F7F8/, 'teal surface must remain light');\nfor (const selector of ['.spk-brand-name', '.spk-hero-secondary', '.spk-card', '.spk-primary-btn', '.spk-gold-cta', '.spk-section-gold', '.spk-section-title', '.spk-text-gold', '.spk-bg-teal', '.spk-bg-ochre', '.spk-stars', '.spk-glow-gold', '.spk-brand-title-frame']) {
+assert.equal((css.match(/:root\s*\{/g) ?? []).length, 1, 'styles.css must contain exactly one root token source');
+assert.ok(!css.includes('!important'), 'styles.css must not use !important overrides');
+assert.match(css, /#root \.spk-bg-teal\{[^}]*background:#E6F7F8/, 'teal surface must remain light');
+assert.match(css, /#root \.spk-bg-ochre\{[^}]*background:#FBF3E4/, 'ochre surface must remain light');
   assert.ok(css.includes(selector), `Missing locked design selector ${selector}`);
 }
 const landing = await readFile(join(sourceRoot, 'components', 'PublicLanding.tsx'), 'utf8');
@@ -44,7 +47,14 @@ assert.match(landing, /className="[^"]*spk-hero-secondary/);
 assert.match(landing, /spk-brand-title-frame/);
 assert.match(landing, /spk-bg-teal spk-stars spk-glow-gold/);
 assert.match(landing, /spk-bg-ochre spk-section-gold/);
-assert.match(landing, /public-documents-section spk-section-gold/);\nassert.match(landing, /if \\(!content && loading\\)/);\nassert.match(landing, /Актуальных объявлений пока нет/);\nassert.match(landing, /Ближайших собраний не назначено/);\nassert.match(landing, /Смета пока не опубликована/);\nassert.match(landing, /Погода — второстепенный ресурс/);\nassert.match(landing, /public-hero-live-facts/);\nassert.doesNotMatch(landing, /withFallback\\(apiAnnouncements/);
+assert.match(landing, /public-documents-section spk-section-gold/);
+assert.match(landing, /if \(!content && loading\)/);
+assert.match(landing, /Актуальных объявлений пока нет/);
+assert.match(landing, /Ближайших собраний не назначено/);
+assert.match(landing, /Смета пока не опубликована/);
+assert.match(landing, /Погода — второстепенный ресурс/);
+assert.match(landing, /public-hero-live-facts/);
+assert.doesNotMatch(landing, /withFallback\(apiAnnouncements/);
 for (const path of ['LocalCabinet.tsx', 'AccountingCabinet.tsx', 'AdminConsole.tsx']) {
   const cabinet = await readFile(join(sourceRoot, 'components', path), 'utf8');
   assert.match(cabinet, /spk-cabinet-premium/);
