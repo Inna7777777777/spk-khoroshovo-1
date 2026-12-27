@@ -262,9 +262,7 @@ async function fetchApiData(force: boolean): Promise<LoadedPublicData> {
   documents: getItems('documents').filter(item => Boolean(item && item.isPublic !== false && typeof item.title === 'string' && item.title.trim() && typeof item.path === 'string' && item.path.trim())) as PublicDocument[],
   contributionsPolicy: dataSource.contributionsPolicy ?? null,
   charterSummary: (() => {
-   const source = dataSource.charterSummary && typeof dataSource.charterSummary === 'object'
-    ? dataSource.charterSummary
-    : dataSource.charterSummary && typeof dataSource.charterSummary === 'object' ? dataSource.charterSummary : {};
+   const source = dataSource.charterSummary && typeof dataSource.charterSummary === 'object' ? dataSource.charterSummary : {};
    return {
     title: typeof source.title === 'string' && source.title.trim() ? source.title : 'Устав СПК «ХОРОШОВО-1»',
     subtitle: typeof source.subtitle === 'string' ? source.subtitle : undefined,
@@ -276,9 +274,7 @@ async function fetchApiData(force: boolean): Promise<LoadedPublicData> {
  };
  const apiAnnouncements = getItems('announcements').filter(item => Boolean(item && typeof item.title === 'string' && item.title.trim()));
  const apiMeetings = getItems('meetings');
- const plotStatsSource = dataSource.plotStats && typeof dataSource.plotStats === 'object'
-  ? dataSource.plotStats
-  : dataSource.plotStats && typeof dataSource.plotStats === 'object' ? dataSource.plotStats : {};
+ const plotStatsSource = dataSource.plotStats && typeof dataSource.plotStats === 'object' ? dataSource.plotStats : {};
  const plotStats = {
   total: finite(plotStatsSource.total) ? plotStatsSource.total : 283,
   withRights: finite(plotStatsSource.withRights) ? plotStatsSource.withRights : 267,
