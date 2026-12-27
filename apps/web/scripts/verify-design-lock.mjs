@@ -74,6 +74,12 @@ assert.match(landing, /const budgetPublished = savedBudget\?\.published === true
 assert.match(landing, /onError=\{handlePictureImageError\}/);
 assert.match(landing, /Узнать о кооперативе/);
 assert.match(landing, /Войти в кабинет/);
+assert.match(landing, /public-mobile-cabinet-trigger/);
+assert.match(landing, /public-header-actions/);
+assert.match(css, /min-height: calc\\(56px \\+ env\\(safe-area-inset-top\\)\\)/);
+assert.match(css, /public-header-actions \\{ display: none !important/);
+assert.match(css, /scroll-margin-top: calc\\(68px \\+ env\\(safe-area-inset-top\\)\\)/);
+assert.match(css, /portal-mobile-nav \\{ padding-bottom: max\\(6px, env\\(safe-area-inset-bottom\\)\\)/);
 const community = await readFile(join(sourceRoot, 'components', 'PublicCommunity.tsx'), 'utf8');
 assert.match(community, /Public pages never probe protected chat, forum, or session endpoints/);
 assert.match(community, /setGuestNotice\('Открытый чат временно недоступен\.'/);
