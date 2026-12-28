@@ -237,6 +237,26 @@ export function hasPermission(roles: readonly RoleCode[], required: Permission):
   return roles.some((role) => ROLE_PERMISSIONS[role].includes(required));
 }
 
+/**
+ * Category-scoped document creation. ADMIN manages the document system; elected
+ * officers may file meeting records under protocols:write; accounting staff may
+ * upload source documents needed for bookkeeping; auditors may upload only audit acts.
+ * This does not grant permission to edit, approve, archive, or append existing records.
+ */
+export function canUploadDocument(roles: readonly RoleCode[], category: string): boolean {
+  if (hasPermission(roles, 'docs:write')) return true;
+  if (
+    ['MEETING_NOTICE', 'AGENDA', 'BALLOT', 'PROTOCOL'].includes(category) &&
+    hasPermission(roles, 'protocols:write')
+  ) return true;
+  if (
+    ['RECEIPT', 'RECONCILIATION', 'CONTRACT', 'WORK_ACT', 'BUDGET'].includes(category) &&
+    hasPermission(roles, 'billing:write')
+  ) return true;
+  if (category === 'AUDIT_ACT' && hasPermission(roles, 'revision:upload_act')) return true;
+  return false;
+}
+
 export const SELF_SERVICE_REGISTRATION_ROLES = [
   'GARDENER_MEMBER',
   'USER_NON_MEMBER',
