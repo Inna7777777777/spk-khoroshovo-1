@@ -812,8 +812,11 @@ export default function PublicLanding({ onLogin, apiEnabled = true }: { onLogin:
     </section>
 
     <nav className="public-mobile-nav" aria-label="Быстрая навигация">
-      <a href="#top"><span>⌂</span>Главная</a><a href="#open-info"><span>◈</span>Новости</a><a href="#budget"><span>₽</span>Сметы</a>
-      <a href="#meetings"><span>▦</span>Собрания</a><a href="#calls"><span>◉</span>Звонки</a><a href="#territory"><span>⌖</span>План</a><a href="#contacts"><span>☎</span>Контакты</a>
+      <a href="#top"><span>⌂</span>Главная</a>
+      <a href="#open-info"><span>◈</span>Новости</a>
+      <a href="#meetings"><span>▦</span>Собрания</a>
+      <button type="button" onClick={() => onLogin()}><span>♙</span>Кабинет</button>
+      <button type="button" onClick={() => setMobileMenuOpen(true)}><span>☰</span>Ещё</button>
     </nav>
     <section className="public-section public-reveal spk-section-gold" id="contacts">
       <div className="public-section-heading"><div><Text className="public-eyebrow">ОФИЦИАЛЬНЫЕ КАНАЛЫ</Text><Title level={2} className="spk-section-title">Контакты СПК «ХОРОШОВО-1»</Title></div></div>
