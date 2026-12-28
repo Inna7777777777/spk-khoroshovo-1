@@ -68,9 +68,9 @@ test('saving a landing section writes the section and audit row in one transacti
  assert.deepEqual(calls,['transaction:start','section:read','section:upsert','audit:insert','transaction:commit']);
 });
 
-test('public contacts do not embed operator email when protected contact is not configured',()=>{
+test('public contacts expose only the explicitly approved chair identity and cooperative requisites',()=>{
  const sanitized=sanitizePublicLandingContent({}).content;
- assert.deepEqual(sanitized.contacts,{items:[{id:'chair',role:'Председатель правления'}]});
+ assert.deepEqual(sanitized.contacts,{items:[{id:'chair',role:'Председатель правления',fullName:'Ляхова Анастасия Михайловна',email:'spk_horoshovo-1@mail.ru',ogrn:'1167746829579',inn:'7720352009'}]});
 });
 
 test('unapproved budget amounts are removed from the public payload',()=>{
@@ -156,7 +156,7 @@ test('public landing payload never exposes gate camera stream settings',()=>{
  const publicAccountingNote=sanitized.content.accountingNote as string;
  assert.equal(publicAccountingNote.includes('Иван Иванов'),false);
  assert.equal(publicAccountingNote.includes('+7'),false);
- assert.deepEqual(sanitized.content.contacts,{items:[{id:'chair',role:'Председатель правления'},{id:'board',role:'Правление'}]});
+ assert.deepEqual(sanitized.content.contacts,{items:[{id:'chair',role:'Председатель правления',fullName:'Ляхова Анастасия Михайловна',email:'spk_horoshovo-1@mail.ru',ogrn:'1167746829579',inn:'7720352009'},{id:'board',role:'Правление'}]});
  const publicMessengerItems=(sanitized.content.messengerLinks as {items:Array<{id:string}>}).items;
  assert.deepEqual(publicMessengerItems.map(item=>item.id),['telegram','max']);
   const maxLink=(sanitized.content.messengerLinks as {items:Array<Record<string,unknown>>}).items.find(item=>item.id==='max')!;
