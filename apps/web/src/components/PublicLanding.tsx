@@ -515,8 +515,7 @@ export default function PublicLanding({ onLogin, apiEnabled = true }: { onLogin:
           <div className="public-loading-intro">
             <span className="public-loading-kicker">ОФИЦИАЛЬНЫЙ ПОРТАЛ КООПЕРАТИВА</span>
             <h1>СПК «ХОРОШОВО-1»</h1>
-            <p>Хорошово — наше общее пространство. Загружаем актуальные сведения, документы и сервисы кооператива.</p>
-            <p>Загружаем актуальные сведения, документы и сервисы кооператива.</p>
+            <p>Хорошово — наше общее пространство. Загружаем сведения, документы и сервисы кооператива.</p>
           </div>
           <Skeleton active title={{ width: '42%' }} paragraph={{ rows: 2, width: ['92%', '68%'] }} />
           <div className="public-loading-grid">
@@ -536,7 +535,7 @@ export default function PublicLanding({ onLogin, apiEnabled = true }: { onLogin:
   }
 
   return <><a className="public-skip-link" href="#main-content">Перейти к основному содержимому</a><main className="public-landing" id="main-content" tabIndex={-1}>
-    {loadError && <Alert className="public-offline-copy" type="warning" showIcon message="Офлайн-копия" description="Сервер временно недоступен. Показываем статическую публичную версию сайта." action={<Button onClick={() => void refreshData(true)}>Повторить</Button>} />}
+    {loadError && <Alert className="public-offline-copy" type="warning" showIcon message="Офлайн-копия" description={`Сервер временно недоступен. Данные могут быть неактуальны.${lastUpdated ? ` Снимок: ${formatUpdatedTime(lastUpdated)} (МСК).` : " Время создания снимка в файле не указано."}`} action={<Button onClick={() => void refreshData(true)}>Повторить</Button>} />}
     <header className={`public-topbar ${isScrolled ? 'is-scrolled' : ''}`}>
       <a className="public-brand" href="#top" aria-label="СПК ХОРОШОВО-1 — главная">
         <img className="public-brand-logo" src={`${imageBase}logo-khoroshovo-1.png`} alt="Логотип СПК «ХОРОШОВО-1»" width="48" height="48" loading="eager" decoding="async" />
@@ -564,7 +563,6 @@ export default function PublicLanding({ onLogin, apiEnabled = true }: { onLogin:
       <Button size="small" onClick={() => document.getElementById('ai-assistant')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>Вызвать ИИ</Button>
     </div>
     {isScrolled && <Button className="public-back-to-top" onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}>Наверх ↑</Button>}
-    {loadError && <div className="public-refresh-error" role="status"><Alert type="warning" showIcon message="Показан последний доступный набор публичных сведений." description={loadError} /></div>}
 
     <section className="public-hero spk-bg-teal spk-stars spk-glow-gold" id="top">
       <div className="public-hero-copy">
