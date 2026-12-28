@@ -564,7 +564,7 @@ export default function PublicLanding({ onLogin, apiEnabled = true }: { onLogin:
     </div>
     {isScrolled && <Button className="public-back-to-top" onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}>Наверх ↑</Button>}
 
-    <section className="public-hero spk-bg-teal spk-stars spk-glow-gold" id="top">
+    <section className="public-hero spk-bg-teal spk-stars spk-glow-gold spk-section-gold" id="top">
       <div className="public-hero-copy">
         <Tag className="public-kicker"><span className="public-live-dot" /> МОСКОВСКАЯ ОБЛАСТЬ · КОЛОМЕНСКИЙ ОКРУГ</Tag>
         <div className="spk-brand-title-frame"><Title level={1} className="public-hero-title spk-brand-name">СПК «ХОРОШОВО-1»</Title></div>
@@ -582,12 +582,12 @@ export default function PublicLanding({ onLogin, apiEnabled = true }: { onLogin:
       </div>
     </section>
 
-    <section className="public-section public-reveal" id="ai-assistant">
+    <section className="public-section public-reveal spk-section-gold" id="ai-assistant">
       <div className="public-section-heading"><div><Text className="public-eyebrow">СПРАВОЧНЫЙ ПОМОЩНИК</Text><Title level={2}>ИИ-помощник СПК</Title></div><Text type="secondary">Публичные сведения, объявления и собрания</Text></div>
       <PublicAssistantWidget />
     </section>
 
-    <section className="public-facts public-reveal" aria-label="О кооперативе в цифрах">
+    <section className="public-facts public-reveal spk-section-gold" aria-label="О кооперативе в цифрах">
       <div><strong>{content.territoryStats.arrayAreaHa.toLocaleString('ru-RU')} га</strong><span>территория массива</span></div>
       <div><strong>{content.territoryStats.commonLandSqm.toLocaleString('ru-RU')} м²</strong><span>земли общего пользования</span></div>
       <div><strong>{plotStats?.total ?? content.territoryStats.plannedPlots}</strong><span>участков в массиве</span></div>
@@ -595,7 +595,7 @@ export default function PublicLanding({ onLogin, apiEnabled = true }: { onLogin:
       <div><strong>{plotStats?.withoutRights ?? content.territoryStats.unownedPlots}</strong><span>без подтверждённого правообладателя</span></div>
     </section>
 
-    <section className="public-section public-reveal public-demo-section" id="cabinet-access">
+    <section className="public-section public-reveal public-demo-section spk-section-gold" id="cabinet-access">
       <div className="public-section-heading"><div><Text className="public-eyebrow">СЕРВИСЫ КООПЕРАТИВА</Text><Title level={2}>Личные кабинеты</Title></div><Text type="secondary">Рабочие инструменты для органов управления и садоводов</Text></div>
       <Card className="public-demo-card"><p className="public-demo-intro">Выбери «Личный кабинет», чтобы открыть рабочие разделы: сметы, документы, календарь, обращения, голосование, форум и чат.</p><Button type="primary" size="large" onClick={()=>onLogin()}>Открыть личный кабинет <ArrowRightOutlined /></Button></Card>
     </section>
@@ -633,7 +633,7 @@ export default function PublicLanding({ onLogin, apiEnabled = true }: { onLogin:
       </div>
     </section>
 
-    <section className="public-section public-budget-section public-reveal" id="budget">
+    <section className="public-section public-budget-section public-reveal spk-section-gold" id="budget">
       <div className="public-section-heading"><div><Text className="public-eyebrow">ФИНАНСОВАЯ ОТКРЫТОСТЬ</Text><Title level={2}>Сметы и отчётность</Title></div>{budgetLines.length ? <Tag color="gold">По опубликованному документу</Tag> : <Tag>Нет опубликованной сметы</Tag>}</div>
       <Card className="public-budget-card">
         {publishedBudgetPeriods.length>0&&<div className="budget-period-switch"><label htmlFor="budget-period">Период утверждённой сметы</label><select id="budget-period" value={activeBudgetPeriodId} onChange={event=>setBudgetPeriodId(event.target.value as typeof budgetPeriodId)}>{publishedBudgetPeriods.map(period=><option key={period.id} value={period.id}>{period.label}</option>)}</select></div>}
@@ -729,7 +729,7 @@ export default function PublicLanding({ onLogin, apiEnabled = true }: { onLogin:
       <Card className="public-info-card"><Space wrap style={{marginBottom:16}}><Button type={documentCategory==='all'?'primary':'default'} onClick={()=>setDocumentCategory('all')}>Все</Button>{[...new Set(publicDocuments.map(doc=>doc.category??'other'))].map(category=><Button key={category} type={documentCategory===category?'primary':'default'} onClick={()=>setDocumentCategory(category)}>{documentCategoryLabels[category]??category}</Button>)}</Space>{visibleDocuments.length ? visibleDocuments.map(doc => <div className="public-document-row" key={doc.id}><div><strong>{doc.path?<a href={publicAssetUrl(doc.path)} target="_blank" rel="noopener noreferrer">{doc.title}</a>:doc.title}</strong><small>{doc.fileName}{doc.sizeLabel ? ` · ${doc.sizeLabel}` : ''}{doc.uploadedAt ? ` · Загружен ${new Intl.DateTimeFormat('ru-RU',{dateStyle:'short',timeStyle:'short',timeZone:'Europe/Moscow'}).format(new Date(doc.uploadedAt))}` : ''}</small>{doc.showTextPreview && doc.extractedText && <details style={{marginTop:8}}><summary>Читать текст документа</summary><div style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere',padding:12}}>{doc.extractedText}</div></details>}{doc.sha256 && <div style={{marginTop:8}}><Text code>{doc.sha256}</Text> <Button size="small" type="link" icon={<CopyOutlined />} onClick={() => void copySha256(doc.sha256!)}>Копировать SHA-256</Button></div>}</div>{doc.path && <a href={publicAssetUrl(doc.path)} target="_blank" rel="noopener noreferrer">Открыть / скачать <ArrowRightOutlined /></a>}</div>) : <p className="public-empty-state">Публичные документы пока не опубликованы.</p>}</Card>
     </section>
 
-    <section className="public-section public-reveal" id="territory">
+    <section className="public-section public-reveal spk-section-gold" id="territory">
       <div className="public-section-heading"><div><Text className="public-eyebrow">НАША ТЕРРИТОРИЯ</Text><Title level={2}>Ключевые точки</Title></div><Text type="secondary">План территории и точки доступа</Text></div>
       <Card className="territory-map-card">
         <p className="territory-map-note">Схема территории и внутренней дорожной сети для ориентирования. Бирюзовые маркеры обозначают шесть точек доступа; координаты отмечены как ориентировочные там, где нет подтверждённой геодезической привязки.</p>
@@ -782,7 +782,7 @@ export default function PublicLanding({ onLogin, apiEnabled = true }: { onLogin:
 
     {apiEnabled ? <PublicCommunity onLogin={onLogin} /> : <Card className="public-community-unavailable" title="Общение в личном кабинете"><Text>Чат и форум доступны после входа на рабочий портал. Локальные демонстрационные сообщения здесь не показываются.</Text><Button type="primary" onClick={() => onLogin('chat')}>Перейти в рабочий кабинет</Button></Card>}
 
-    <section className="public-help public-reveal spk-bg-ochre spk-glow-gold" id="help">
+    <section className="public-help public-reveal spk-bg-ochre spk-glow-gold spk-section-gold" id="help">
       <div><Text className="public-eyebrow">СОСЕДСКАЯ ПОМОЩЬ</Text>
         <img className="public-help-meadow-image" src={publicAssetUrl("images/meadow-bright.webp")} alt="Зелёный луг и деревья" width="1200" height="525" loading="lazy" decoding="async" />
         <Title level={2}>Хорошово начинается с участия</Title>
@@ -800,7 +800,7 @@ export default function PublicLanding({ onLogin, apiEnabled = true }: { onLogin:
       </div>
     </section>
 
-    <section className="public-section public-reveal" id="calls">
+    <section className="public-section public-reveal spk-section-gold" id="calls">
       <div className="public-section-heading">
         <div><Text className="public-eyebrow">АУДИО И ВИДЕОСВЯЗЬ</Text><Title level={2}>Звонки и консультации</Title></div>
         <Tag color="gold">После входа в кабинет</Tag>
@@ -823,7 +823,7 @@ export default function PublicLanding({ onLogin, apiEnabled = true }: { onLogin:
       <SiteContacts />
     </section>
 
-    <section className="public-section public-reveal public-gate-cameras-section" id="gate-cameras">
+    <section className="public-section public-reveal public-gate-cameras-section spk-section-gold" id="gate-cameras">
       <Card className="public-info-card">
         <div className="public-section-heading">
           <div>
