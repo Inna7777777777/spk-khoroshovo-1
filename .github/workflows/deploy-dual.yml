@@ -218,6 +218,10 @@ jobs:
                   elif value.startswith("'") and value.endswith("'"):
                       value = value[1:-1]
                   values[key.strip()] = value
+          seo_indexing = str(values.get("SEO_INDEXING", "false")).strip().lower()
+          if seo_indexing != "false":
+              raise SystemExit("Production deploy is blocked unless SEO_INDEXING=false")
+          print("SEO_INDEXING=false; indexing remains disabled")
           missing = [key for key in ("YANDEX_API_KEY", "YANDEX_FOLDER_ID") if not str(values.get(key, "")).strip()]
           if missing:
               raise SystemExit("VPS .env is missing required Yandex settings: " + ", ".join(missing))
