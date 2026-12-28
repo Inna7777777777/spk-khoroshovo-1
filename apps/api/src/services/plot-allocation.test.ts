@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { transferUnassignedPlot } from './plot-allocation.js';
+import { confirmExistingPlotOwner, transferUnassignedPlot } from './plot-allocation.js';
 
 function mockDb() {
   const state: any = {
-    plot: { id: 'plot-16', plotNumber: '283', status: 'UNASSIGNED', ownerUserId: null },
+    plot: { id: 'plot-16', plotNumber: '283', status: 'UNASSIGNED', ownerUserId: null, ownerPhone: null, ownerFullName: null },
     user: { id: 'user-existing', fullName: 'Иванов Иван Иванович', consentAcceptedAt: new Date('2026-12-18T10:00:00Z') },
     membership: null,
     tenures: [] as any[], histories: [] as any[], audits: [] as any[], transactionCalls: 0,
@@ -21,6 +21,7 @@ function mockDb() {
       findFirst: async () => state.membership,
     },
     plotTenure: {
+      findFirst: async () => state.tenures.find((item: any) => !item.validTo) ?? null,
       updateMany: async ({ data }: any) => { for (const item of state.tenures) if (!item.validTo) item.validTo = data.validTo; return { count: state.tenures.length }; },
       create: async ({ data }: any) => { state.tenures.push(data); return data; },
     },
@@ -88,5 +89,48 @@ describe('unassigned plot transfer', () => {
     state.user.fullName = 'Другой Человек';
     await assert.rejects(() => transferUnassignedPlot(db, actor, '283', validInput), /PLOT_TRANSFER_NAME_MISMATCH/);
     assert.equal(state.tenures.length, 0);
+  });
+});
+
+const validConfirmation = { decisionDate: '2026-12-19', protocolRef: 'Протокол № 13' };
+
+describe('existing rightsholder confirmation', () => {
+  it('links a self-registered, consenting rightsholder only with a board protocol', async () => {
+    const { db, state } = mockDb();
+    state.plot.status = 'OCCUPIED_NON_MEMBER';
+    state.plot.ownerPhone = '+79990000000';
+    state.plot.ownerFullName = 'Иванов Иван Иванович';
+    const originalConsent = state.user.consentAcceptedAt;
+    const result = await confirmExistingPlotOwner(db, actor, '283', validConfirmation);
+    assert.equal(result.ownerUserId, 'user-existing');
+    assert.equal(state.plot.ownerUserId, 'user-existing');
+    assert.equal(state.tenures.length, 1);
+    assert.equal(state.tenures[0].docRef, 'Протокол № 13');
+    assert.equal(state.user.consentAcceptedAt, originalConsent);
+    assert.equal(state.audits.some((item: any) => item.action === 'PLOT_EXISTING_OWNER_CONFIRMED'), true);
+    assert.equal(state.audits.some((item: any) => item.action === 'PDN_CONSENT_GRANTED'), false);
+  });
+
+  it('does not link a legacy owner without recorded consent', async () => {
+    const { db, state } = mockDb();
+    state.plot.status = 'OCCUPIED_NON_MEMBER';
+    state.plot.ownerPhone = '+79990000000';
+    state.plot.ownerFullName = 'Иванов Иван Иванович';
+    state.user.consentAcceptedAt = null;
+    await assert.rejects(() => confirmExistingPlotOwner(db, actor, '283', validConfirmation), /PDN_CONSENT_REQUIRED/);
+    assert.equal(state.plot.ownerUserId, null);
+    assert.equal(state.tenures.length, 0);
+  });
+
+  it('requires separately confirmed membership before linking an occupied member plot', async () => {
+    const { db, state } = mockDb();
+    state.plot.status = 'OCCUPIED_MEMBER';
+    state.plot.ownerPhone = '+79990000000';
+    state.plot.ownerFullName = 'Иванов Иван Иванович';
+    await assert.rejects(() => confirmExistingPlotOwner(db, actor, '283', validConfirmation), /MEMBERSHIP_CONFIRMATION_REQUIRED/);
+    assert.equal(state.plot.ownerUserId, null);
+    state.membership = { id: 'membership-1' };
+    const result = await confirmExistingPlotOwner(db, actor, '283', validConfirmation);
+    assert.equal(result.ownerUserId, 'user-existing');
   });
 });
