@@ -1712,6 +1712,9 @@ app.patch('/api/documents/:documentId', async (request, reply) => {
       return reply.code(403).send({ error: 'DOCUMENT_WORKFLOW_STAGE_REQUIRES_CHAIRMAN' });
     }
     if (!DOCUMENT_STATUSES.includes(targetStatus)) return reply.code(400).send({ error: 'DOCUMENT_WORKFLOW_TRANSITION_INVALID' });
+    if (targetStatus === 'IN_REVIEW' && !['DRAFT', 'IN_REVIEW'].includes(existing.workflowStatus)) {
+      return reply.code(409).send({ error: 'DOCUMENT_APPROVAL_CANNOT_BE_REVOKED_HERE' });
+    }
     if (targetStatus === 'APPROVED' && existing.workflowStatus !== 'IN_REVIEW' && existing.workflowStatus !== 'APPROVED') {
       return reply.code(409).send({ error: 'DOCUMENT_MUST_BE_IN_REVIEW_BEFORE_APPROVAL' });
     }
@@ -1720,9 +1723,6 @@ app.patch('/api/documents/:documentId', async (request, reply) => {
     }
     if (targetStatus === 'ARCHIVED' && !['APPROVED', 'SIGNED', 'ARCHIVED'].includes(existing.workflowStatus)) {
       return reply.code(409).send({ error: 'DOCUMENT_MUST_BE_APPROVED_BEFORE_ARCHIVING' });
-    }
-    if (existing.workflowStatus === 'APPROVED' && targetStatus === 'IN_REVIEW') {
-      return reply.code(409).send({ error: 'DOCUMENT_APPROVAL_CANNOT_BE_REVOKED_HERE' });
     }
   }
   if (input.workflowStatus && !DOCUMENT_STATUSES.includes(input.workflowStatus)) return reply.code(400).send({ error: 'DOCUMENT_STATUS_INVALID' });
