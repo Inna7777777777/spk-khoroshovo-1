@@ -1,4 +1,7 @@
 logLevel: info
+authMethod: http
+authHTTPAddress: http://api:4000/api/internal/mediamtx-auth
+
 readTimeout: 10s
 writeTimeout: 10s
 hls: yes
