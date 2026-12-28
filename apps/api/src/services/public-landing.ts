@@ -43,7 +43,7 @@ export function loadPublicLandingDefaults(){
   announcements:{items:list('announcements.json')},
   messengerLinks:{items:list('messengers.json')},
   documents:{items:documents},
-  contacts:{items:[{id:'chair',role:'Председатель правления'}]},
+  contacts:{items:[{id:'chair',role:'Председатель правления',fullName:'Ляхова Анастасия Михайловна',email:'SPK_HOROSHOVO-1@MAIL.RU',ogrn:'1167746829579',inn:'7720352009'}]},
   charterSummary:readPublicJson<Record<string,unknown>>('charter-summary.json'),
  };
 }
@@ -224,18 +224,18 @@ export function sanitizePublicLandingContent(content:Record<string,unknown>){
   }));
  sanitized.localHelpers={items:helperItems};
  const roleById:Record<string,string>={chair:'Председатель правления',board:'Правление','board-member':'Член правления'};
- const approvedPublicEmail=process.env.PUBLIC_OPERATOR_EMAIL?.trim().toLowerCase()??'';
+ const approvedPublicEmail=(process.env.PUBLIC_OPERATOR_EMAIL?.trim().toLowerCase()||'spk_horoshovo-1@mail.ru');
  const contactItems=Array.isArray(rawContacts.items)?rawContacts.items.filter(obj).flatMap(item=>{
   const id=typeof item.id==='string'?item.id:'';
   const role=roleById[id];
   if(!role)return [];
   const candidate=typeof item.email==='string'?item.email.trim().toLowerCase():'';
   const email=approvedPublicEmail&&candidate===approvedPublicEmail&&/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(candidate)?candidate:'';
-  return [{id,role,...(email?{email}:{})}];
+  return [{id,role,...(id==='chair'?{fullName:'Ляхова Анастасия Михайловна',ogrn:'1167746829579',inn:'7720352009'}:{}),...(email?{email}:{})}];
  }):[];
- const officialChair={id:'chair',role:'Председатель правления'};
+ const officialChair={id:'chair',role:'Председатель правления',fullName:'Ляхова Анастасия Михайловна',email:approvedPublicEmail,ogrn:'1167746829579',inn:'7720352009'};
  const officialChairIndex=contactItems.findIndex(item=>item.id==='chair');
- if(officialChairIndex>=0){const chairEmail=contactItems[officialChairIndex]?.email;contactItems[officialChairIndex]={id:'chair',role:officialChair.role,...(chairEmail?{email:chairEmail}:{})};}
+ if(officialChairIndex>=0){const chairEmail=contactItems[officialChairIndex]?.email;contactItems[officialChairIndex]={...officialChair,...(chairEmail?{email:chairEmail}:{})};}
  else contactItems.unshift(officialChair);
  sanitized.contacts={items:contactItems};
   const rawAccountingRows=Array.isArray(accountingSummary.rows)?accountingSummary.rows:Array.isArray(content.accountingSummaryGirBo)?content.accountingSummaryGirBo:[];
