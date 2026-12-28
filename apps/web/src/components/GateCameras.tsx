@@ -139,10 +139,10 @@ export default function GateCameras({ editable = false }: { editable?: boolean }
       {items.length === 0 && <Col xs={24}><Card className="public-info-card"><div className="gate-camera-empty"><span className="gate-camera-empty-mark">LIVE</span><strong>Видеопотоки пока не настроены</strong><Text>Сервер не выдал доступные потоки ворот и территории для этой сессии.</Text></div></Card></Col>}
     </Row>}
     {editable && <Card className="public-info-card" title="Настройки потоков MediaMTX" style={{ marginTop: 16 }}>
-      <Text type="secondary">Адреса сохраняются в PostgreSQL через защищённый API. Используй публичный HTTPS URL HLS, WebRTC или снимка; RTSP-адреса и пароли в браузер не вводятся.</Text>
+      <Text type="secondary">Адреса сохраняются в PostgreSQL через защищённый API. Используй URL HLS или WebRTC того же домена: /cameras/hls/fire/index.m3u8 либо /cameras/webrtc/fire. Доступ проверяется по сессии личного кабинета; RTSP-адреса и пароли в браузер не вводятся.</Text>
       {draft.map((item, index) => <Card key={item.id} size="small" title={item.label} style={{ marginTop: 10 }}>
         <Input value={item.label} aria-label="Название камеры" onChange={event => setDraft(rows => rows.map((row, i) => i === index ? { ...row, label: event.target.value } : row))} placeholder="Название камеры"/>
-        <Select value={item.mode} onChange={mode => setDraft(rows => rows.map((row, i) => i === index ? { ...row, mode } : row))} options={[{ value: 'hls', label: 'HLS (.m3u8)' }, { value: 'webrtc', label: 'WebRTC / iframe' }, { value: 'snapshot', label: 'Снимок' }]} style={{ width: '100%', marginTop: 8 }}/>
+        <Select value={item.mode} onChange={mode => setDraft(rows => rows.map((row, i) => i === index ? { ...row, mode } : row))} options={[{ value: 'hls', label: 'HLS (.m3u8)' }, { value: 'webrtc', label: 'WebRTC / iframe' }, ]} style={{ width: '100%', marginTop: 8 }}/>
         <Input value={item.url} placeholder="HTTPS URL потока" onChange={event => setDraft(rows => rows.map((row, i) => i === index ? { ...row, url: event.target.value } : row))} style={{ marginTop: 8 }}/>
       </Card>)}
       {draft.length !== 2 && <Button onClick={addMissingCameras} style={{ marginTop: 12 }}>Добавить поля обеих камер</Button>}
