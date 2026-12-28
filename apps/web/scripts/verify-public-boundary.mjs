@@ -11,7 +11,7 @@ const dataAdapter = read('../src/lib/dataAdapter.ts');
 const css = read('../src/styles.css');
 
 assert.match(app, /SESSION_HINT_KEY/, 'cookie-session restoration must use a non-secret tab hint');
-assert.match(app, /!hasSessionHint\(\).*requestedSection!=='calls'/, 'anonymous public home must not probe auth/me');
+assert.match(app, /!hasSessionHint\(\)\s*&&\s*requestedPage===null/, 'anonymous public home must not probe auth/me unless a protected destination was explicitly requested');
 assert.match(app, /api<Session>\('auth\/me'\)/, 'cabinet session must still be restored through the HttpOnly cookie');
 assert.match(dataAdapter, /setTimeout\(\(\) => controller\.abort\(\), 5_000\)/, 'optional runtime config must not block app startup forever');
 assert.match(landing, /if \(!content && loading && !loadError\)/, 'landing skeleton is pending-only without error');
@@ -22,6 +22,12 @@ assert.doesNotMatch(community, /auth\/session|chat\/general\/messages\?take=50/,
 assert.doesNotMatch(calendar, /dues-|tko-|Срок оплаты членского взноса|Вывоз ТКО/, 'public calendar may show only actual published meetings');
 assert.match(landing, /Ближайших собраний не назначено/, 'empty meetings state must be explicit');
 assert.match(landing, /Смета пока не опубликована/, 'empty budget state must be explicit');
+const mobileNav = landing.match(/<nav className="public-mobile-nav"[\s\S]*?<\/nav>/)?.[0] ?? '';
+assert.equal((mobileNav.match(/<a href=/g) ?? []).length, 5, 'public mobile navigation must contain exactly five primary destinations');
+assert.match(css, /white-space:\s*nowrap;/, 'mobile navigation labels must stay on one line');
+assert.match(css, /bottom:\s*0;/, 'mobile navigation must anchor to the viewport edge and use safe-area padding internally');
+assert.match(css, /padding:\s*8px 6px calc\(8px \+ env\(safe-area-inset-bottom\)\)/, 'mobile navigation must apply the safe-area inset exactly once');
+assert.match(css, /overflow:clip/, 'public page must prevent horizontal overflow');
 assert.equal((css.match(/(^|\n)\s*:root\s*\{/g) ?? []).length, 1, 'one canonical :root token block');
 assert.doesNotMatch(css, /!important/i, 'no important override wars');
 assert.match(css, /--ink:#0A3D42/, 'body text must use the canonical ink token');
