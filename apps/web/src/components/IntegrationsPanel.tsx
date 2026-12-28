@@ -8,6 +8,14 @@ const { Text } = Typography;
 type ImportSection = 'membershipBudget' | 'targetBudget';
 type LogEntry = { id:string; fileName:string; section:string; periodId:string; sha256:string; sizeBytes:number; uploadedAt:string; storage:'browser'|'server' };
 type ModuleStatus = { status:string; enabled?:boolean; missing?:string[]; provider?:string; central?:boolean; fire?:boolean };
+function integrationStatusLabel(status?:string){
+ if(status==='configured')return 'Конфигурация задана';
+ if(status==='not_configured')return 'Не настроено';
+ if(status==='local_only')return 'Только локально';
+ if(status==='unavailable')return 'Недоступно';
+ if(status==='checking')return 'Проверяется';
+ return status??'Не проверено';
+}
 type ChannelDraft = { id:'max'|'whatsapp'|'vk'|'telegram'; label:string; url:string|null; note:string; botUrl?:string|null };
 const CHANNELS:ChannelDraft[]=[
  {id:'max',label:'MAX',url:null,note:'Официальный канал / чат',botUrl:null},
@@ -120,9 +128,9 @@ export default function IntegrationsPanel({role}:{role:string}) {
   return <Space direction="vertical" size="middle" style={{width:'100%'}}>
     <Card title="Интеграции: 1С и Контур.Экстерн" extra={<Button icon={<ReloadOutlined/>} onClick={()=>void refreshStatus()}>Обновить статус</Button>}>
       {local?<Alert type="info" showIcon message="Локальное хранение" description="В режиме static разбор и сохранение выполняются в браузере (IndexedDB с fallback на localStorage). На сервер и во внешние сервисы данные не отправляются."/>:
-        <><Space wrap><Tag color={status?.oneC?.status==='configured'?'gold':'default'}>1С: {status?.oneC?.status??'проверка'}</Tag><Tag color={status?.kontur?.status==='configured'?'gold':'default'}>Контур: {status?.kontur?.status??'проверка'}</Tag><Text type="secondary">Секреты не передаются в браузер.</Text></Space>
+        <><Space wrap><Tag color={status?.oneC?.status==='configured'?'gold':'default'}>1С: {integrationStatusLabel(status?.oneC?.status)}</Tag><Tag color={status?.kontur?.status==='configured'?'gold':'default'}>Контур: {integrationStatusLabel(status?.kontur?.status)}</Tag><Text type="secondary">Статус показывает наличие настроек, а не успешный обмен. Реальное соединение проверяется отдельной синхронизацией; секреты не передаются в браузер.</Text></Space>
         <Typography.Title level={5}>Статус модулей портала</Typography.Title>
-        <List size="small" dataSource={[['LiveKit · звонки','livekit'],['Камера Центральных ворот','camera-central'],['Камера Пожарных ворот','camera-fire'],['Погода','weather'],['Чат','chat'],['Форум','forum'],['MAX','max'],['WhatsApp','whatsapp'],['ВКонтакте','vk'],['Telegram','telegram']]} renderItem={([label,key])=>{const item:ModuleStatus|undefined=key==='camera-central'?{status:status?.modules?.cameras?.central?'configured':'not_configured'}:key==='camera-fire'?{status:status?.modules?.cameras?.fire?'configured':'not_configured'}:status?.modules?.[key];return <List.Item><Space wrap><Text strong>{label}</Text><Tag color={item?.status==='configured'?'gold':'gold'}>{item?.status==='configured'?'Включён / настроен':'Не настроен'}</Tag>{item?.missing?.length? <Text type="secondary">Не заданы в .env: {item.missing.join(', ')}</Text>:null}{item?.provider?<Text type="secondary">{item.provider}</Text>:null}</Space></List.Item>}}/>
+        <List size="small" dataSource={[['LiveKit · звонки','livekit'],['Камера Центральных ворот','camera-central'],['Камера Пожарных ворот','camera-fire'],['Погода','weather'],['Чат','chat'],['Форум','forum'],['MAX','max'],['WhatsApp','whatsapp'],['ВКонтакте','vk'],['Telegram','telegram']]} renderItem={([label,key])=>{const item:ModuleStatus|undefined=key==='camera-central'?{status:status?.modules?.cameras?.central?'configured':'not_configured'}:key==='camera-fire'?{status:status?.modules?.cameras?.fire?'configured':'not_configured'}:status?.modules?.[key];return <List.Item><Space wrap><Text strong>{label}</Text><Tag color={item?.status==='configured'?'gold':'gold'}>{integrationStatusLabel(item?.status)}</Tag>{item?.missing?.length? <Text type="secondary">Не заданы в .env: {item.missing.join(', ')}</Text>:null}{item?.provider?<Text type="secondary">{item.provider}</Text>:null}</Space></List.Item>}}/>
         </>}
       {role==='ADMIN'&&<Card size="small" title="Официальные каналы СПК" extra={<Button type="primary" loading={channelsBusy} onClick={()=>void saveChannels()}>Сохранить ссылки</Button>}>
         <Text type="secondary">Заполни только проверенные публичные HTTPS-ссылки. Пустые поля останутся непубликованными; токены ботов сюда не вводятся.</Text>

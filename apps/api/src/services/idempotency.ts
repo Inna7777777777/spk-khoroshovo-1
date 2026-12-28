@@ -12,7 +12,7 @@ type ActorRequest = FastifyRequest & { actor?: { userId: string } | null };
 export function registerIdempotencyHooks(app: FastifyInstance, prisma: PrismaClient, paths: readonly RegExp[]): void {
   const recordByRequest = new WeakMap<FastifyRequest, string>();
   app.addHook('preHandler', async (request, reply) => {
-    if (request.method !== 'POST') return;
+    if (!['POST', 'PUT', 'PATCH'].includes(request.method)) return;
     const pathname = request.url.split('?')[0] ?? '';
     if (!paths.some(pattern => pattern.test(pathname))) return;
     const key = request.headers['idempotency-key'];
@@ -20,7 +20,7 @@ export function registerIdempotencyHooks(app: FastifyInstance, prisma: PrismaCli
       return reply.code(400).send({ error: 'IDEMPOTENCY_KEY_REQUIRED_OR_INVALID' });
     }
     const current = (request as ActorRequest).actor;
-    if (!current?.userId) return reply.code(401).send({ error: 'UNAUTHENTICATED' });
+    if (!current?.userId) return;
     const scope = request.method + ' ' + pathname;
     // Query parameters can change mutation semantics even when the path and body are identical.
     // Include them in the fingerprint so a reused key cannot replay a different operation.

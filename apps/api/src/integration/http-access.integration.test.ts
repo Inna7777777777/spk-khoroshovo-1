@@ -29,12 +29,17 @@ test('health endpoints report liveness independently of database and realtime re
   }
 });
 
-test('readiness reports database connectivity and keeps realtime as diagnostic state', async () => {
+test('readiness requires both database and realtime connectivity', async () => {
   const response = await app.inject({ method: 'GET', url: '/api/ready' });
-  assert.equal(response.statusCode, 200);
-  assert.equal(response.json().status, 'ready');
+  assert.ok(response.statusCode === 200 || response.statusCode === 503);
   assert.equal(response.json().database, 'connected');
-  assert.ok(['connected', 'disconnected'].includes(response.json().realtime));
+  if (response.statusCode === 200) {
+    assert.equal(response.json().status, 'ready');
+    assert.equal(response.json().realtime, 'connected');
+  } else {
+    assert.equal(response.json().status, 'not_ready');
+    assert.equal(response.json().realtime, 'disconnected');
+  }
 });
 
 test('unauthenticated users cannot read protected cabinets or private modules', async () => {

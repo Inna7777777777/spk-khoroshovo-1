@@ -121,7 +121,7 @@ jobs:
           fi
 
   deploy-vps:
-    name: "Deploy VPS (Docker Compose: api + web)"
+    name: "Deploy VPS (Docker Compose: api + web + caddy + mediamtx)"
     # Include CI jobs directly so their results can be checked even when migrate is skipped.
     needs: [ci-build, ci-db, migrate]
     # always() is required to evaluate the intentional migrate=skipped path.
@@ -206,6 +206,14 @@ jobs:
           [[ -n "${LIVEKIT_API_KEY:-}" && -n "${LIVEKIT_API_SECRET:-}" && -n "${LIVEKIT_URL:-}" ]] || { echo "LIVEKIT_API_KEY, LIVEKIT_API_SECRET and LIVEKIT_URL must be configured together"; exit 1; }
           [[ ${#LIVEKIT_API_SECRET} -ge 32 ]] || { echo "LIVEKIT_API_SECRET must contain at least 32 characters"; exit 1; }
           [[ "$LIVEKIT_URL" =~ ^wss:// ]] || { echo "LIVEKIT_URL must use wss://"; exit 1; }
+          python3 - "$LIVEKIT_URL" <<'PY'
+          import sys
+          from urllib.parse import urlparse
+          value = urlparse(sys.argv[1])
+          if not value.hostname or value.path not in ("", "/") or value.query or value.fragment:
+              raise SystemExit("LIVEKIT_URL must be a base WSS origin without /rtc path, query, or fragment")
+          print("LIVEKIT_URL_STATUS=valid_base_origin")
+          PY
           if [[ -n "${AI_PRIMARY_PROVIDER:-}" && ! "${AI_PRIMARY_PROVIDER}" =~ ^(yandex|deepseek)$ ]]; then
             echo "AI_PRIMARY_PROVIDER must be yandex or deepseek"
             exit 1
@@ -228,7 +236,7 @@ jobs:
             -P "${VPS_PORT:-22}" "$payload" "$VPS_USER@$VPS_HOST:/tmp/spk-runtime-config-$GITHUB_RUN_ID.json"
           rm -f "$payload"
 
-      - name: Fast-forward main and update only api + web
+      - name: Fast-forward main and update api + web + caddy + mediamtx
         if: steps.check.outputs.ready == 'true'
         env:
           VPS_HOST: ${{ secrets.VPS_HOST }}
@@ -254,7 +262,7 @@ jobs:
           echo "API_REPLICA_TARGET=$API_REPLICAS"
           RUNTIME_CONFIG_FILE="${RUNTIME_CONFIG_FILE:?Runtime configuration transfer file is required}"
           chmod 600 "$RUNTIME_CONFIG_FILE"
-          trap 'rm -f "$RUNTIME_CONFIG_FILE"' EXIT
+          trap 'rm -f "$RUNTIME_CONFIG_FILE"; if [ -n "${ROLLBACK_DIR:-}" ]; then rm -rf "$ROLLBACK_DIR"; fi' EXIT
           ENV_FILE="$APP_DIR/.env"
           COMPOSE_FILE="$APP_DIR/deploy/docker-compose.prod.yml"
 
@@ -266,8 +274,14 @@ jobs:
           # be unreadable to the deploy user and must not block a code-only release.
           test -z "$(git -C "$APP_DIR" status --porcelain --untracked-files=no)"
 
+          # Preserve current proxy/media config for an atomic rollback if the rollout fails.
+          ROLLBACK_DIR="$(mktemp -d /tmp/spk-deploy-rollback.XXXXXX)"
+          cp "$APP_DIR/deploy/caddy/Caddyfile" "$ROLLBACK_DIR/Caddyfile.previous"
+          cp "$APP_DIR/deploy/mediamtx.yml" "$ROLLBACK_DIR/mediamtx.yml.previous"
           # Update the checked-out main branch using fast-forward only.
           git -C "$APP_DIR" pull --ff-only origin main
+          cp "$APP_DIR/deploy/caddy/Caddyfile" "$ROLLBACK_DIR/Caddyfile.next"
+          cp "$APP_DIR/deploy/mediamtx.yml" "$ROLLBACK_DIR/mediamtx.yml.next"
           # Atomically merge only non-empty GitHub values; never erase configured VPS secrets.
           python3 - "$ENV_FILE" "$RUNTIME_CONFIG_FILE" <<'PY'
           import json, os, sys, tempfile
@@ -371,13 +385,68 @@ jobs:
             --env-file "$ENV_FILE" \
             -f "$COMPOSE_FILE" config -q
 
-          # Rebuild and recreate ONLY api and web. --no-deps is essential:
-          # PostgreSQL, Caddy, LiveKit and MediaMTX remain untouched.
+          # Preserve current API/web/Caddy/MediaMTX images before replacing them.
+          api_container="$(docker compose -p spk-khoroshovo1 --env-file "$ENV_FILE" -f "$COMPOSE_FILE" ps -q api | head -n1)"
+          web_container="$(docker compose -p spk-khoroshovo1 --env-file "$ENV_FILE" -f "$COMPOSE_FILE" ps -q web | head -n1)"
+          caddy_container="$(docker compose -p spk-khoroshovo1 --env-file "$ENV_FILE" -f "$COMPOSE_FILE" ps -q caddy | head -n1)"
+          mediamtx_container="$(docker compose -p spk-khoroshovo1 --env-file "$ENV_FILE" -f "$COMPOSE_FILE" ps -q mediamtx | head -n1)"
+          test -n "$api_container" && test -n "$web_container" && test -n "$caddy_container" && test -n "$mediamtx_container"
+          api_image_ref="$(docker inspect --format '{{.Config.Image}}' "$api_container")"
+          web_image_ref="$(docker inspect --format '{{.Config.Image}}' "$web_container")"
+          caddy_image_ref="$(docker inspect --format '{{.Config.Image}}' "$caddy_container")"
+          mediamtx_image_ref="$(docker inspect --format '{{.Config.Image}}' "$mediamtx_container")"
+          api_image_id="$(docker image inspect --format '{{.Id}}' "$api_image_ref")"
+          web_image_id="$(docker image inspect --format '{{.Id}}' "$web_image_ref")"
+          caddy_image_id="$(docker image inspect --format '{{.Id}}' "$caddy_image_ref")"
+          mediamtx_image_id="$(docker image inspect --format '{{.Id}}' "$mediamtx_image_ref")"
+          rollback_stamp="$(date -u +%Y%m%d%H%M%S)"
+          api_rollback_ref="${api_image_ref%:*}:rollback-${rollback_stamp}"
+          web_rollback_ref="${web_image_ref%:*}:rollback-${rollback_stamp}"
+          caddy_rollback_ref="${caddy_image_ref%:*}:rollback-${rollback_stamp}"
+          mediamtx_rollback_ref="${mediamtx_image_ref%:*}:rollback-${rollback_stamp}"
+          docker image tag "$api_image_id" "$api_rollback_ref"
+          docker image tag "$web_image_id" "$web_rollback_ref"
+          docker image tag "$caddy_image_id" "$caddy_rollback_ref"
+          docker image tag "$mediamtx_image_id" "$mediamtx_rollback_ref"
+          echo "PRODUCTION_ROLLBACK_TAGS_CREATED api=$api_rollback_ref web=$web_rollback_ref caddy=$caddy_rollback_ref mediamtx=$mediamtx_rollback_ref"
+
+          DEPLOY_STARTED=false
+          rollback_on_failure() {
+            original_status=$?
+            if [ "$original_status" -ne 0 ] && [ "$DEPLOY_STARTED" = "true" ]; then
+              echo "PRODUCTION_DEPLOY_FAILED: restoring previous API, web, Caddy and MediaMTX"
+              set +e
+              docker image tag "$api_rollback_ref" "$api_image_ref"
+              docker image tag "$web_rollback_ref" "$web_image_ref"
+              docker image tag "$caddy_rollback_ref" "$caddy_image_ref"
+              docker image tag "$mediamtx_rollback_ref" "$mediamtx_image_ref"
+              cp "$ROLLBACK_DIR/Caddyfile.previous" "$APP_DIR/deploy/caddy/Caddyfile"
+              cp "$ROLLBACK_DIR/mediamtx.yml.previous" "$APP_DIR/deploy/mediamtx.yml"
+              docker compose -p spk-khoroshovo1 --env-file "$ENV_FILE" -f "$COMPOSE_FILE" \
+                up -d --no-deps --force-recreate --scale "api=$API_REPLICAS" api web caddy mediamtx
+              rollback_status=$?
+              cp "$ROLLBACK_DIR/Caddyfile.next" "$APP_DIR/deploy/caddy/Caddyfile"
+              cp "$ROLLBACK_DIR/mediamtx.yml.next" "$APP_DIR/deploy/mediamtx.yml"
+              if [ "$rollback_status" -eq 0 ]; then
+                echo "PRODUCTION_ROLLBACK_OK"
+              else
+                echo "PRODUCTION_ROLLBACK_FAILED exit=$rollback_status"
+              fi
+            fi
+            rm -rf "$ROLLBACK_DIR"
+            rm -f "$RUNTIME_CONFIG_FILE"
+            return "$original_status"
+          }
+          trap rollback_on_failure EXIT
+
+          # Rebuild API/web and reload Caddy/MediaMTX proxy configuration. --no-deps is essential:
+          # PostgreSQL and LiveKit remain untouched.
+          DEPLOY_STARTED=true
           docker compose -p spk-khoroshovo1 \
             --env-file "$ENV_FILE" \
             -f "$COMPOSE_FILE" \
             up -d --build --no-deps --force-recreate \
-            --scale "api=$API_REPLICAS" api web
+            --scale "api=$API_REPLICAS" api web caddy mediamtx
 
           # Probe both endpoints from inside the newly started API container; no host curl/wget
           # and no dependency on APP_DOMAIN or the public reverse proxy.
@@ -388,21 +457,33 @@ jobs:
               for api_id in $api_ids; do
                 if ! probe_output="$(docker exec "$api_id" node -e '
           (async () => {
-            for (const path of ["/api/health", "/ready", "/api/ready"]) {
-              const response = await fetch("http://127.0.0.1:4000" + path, {
-                signal: AbortSignal.timeout(8000)
-              });
-              if (response.status !== 200) throw new Error(path + " returned HTTP " + response.status);
+            const health = await fetch("http://127.0.0.1:4000/api/health", { signal: AbortSignal.timeout(8000) });
+            const healthPayload = await health.json();
+            if (health.status !== 200 || healthPayload.api !== "alive") throw new Error("/api/health liveness failed");
+            let realtime = "unknown";
+            for (const path of ["/ready", "/api/ready"]) {
+              const response = await fetch("http://127.0.0.1:4000" + path, { signal: AbortSignal.timeout(8000) });
               const payload = await response.json();
-              if (payload.realtime !== "connected") throw new Error(path + " realtime bus " + payload.realtime);
+              if (response.status !== 200) throw new Error(path + " returned HTTP " + response.status + " database=" + (payload.database ?? "unknown"));
+              if (payload.database !== "connected") throw new Error(path + " database " + (payload.database ?? "unknown"));
+              if (payload.realtime !== "connected") throw new Error(path + " realtime " + (payload.realtime ?? "unknown"));
+              realtime = payload.realtime;
             }
-            console.log("API replica healthy; database and realtime bus connected");
+            console.log("API_LIVENESS_AND_DATABASE_READY realtime=" + realtime);
           })().catch(error => { console.error(error.message); process.exit(1); });
           ' 2>&1)"; then
                   probe_ok=false
+                  printf 'API_REPLICA_PROBE_FAILED id=%s\n%s\n' "$api_id" "$probe_output" >&2
                   break
                 fi
                 printf '%s\n' "$probe_output"
+              done
+              for service in caddy mediamtx; do
+                service_id="$(docker compose -p spk-khoroshovo1 --env-file "$ENV_FILE" -f "$COMPOSE_FILE" ps -q "$service" | head -n1)"
+                if [ -z "$service_id" ] || [ "$(docker inspect --format '{{.State.Running}}' "$service_id")" != "true" ]; then
+                  echo "SERVICE_NOT_RUNNING name=$service"
+                  probe_ok=false
+                fi
               done
               if [ "$probe_ok" = true ]; then
                 first_api_id="$(printf '%s\n' "$api_ids" | head -n1)"
@@ -436,6 +517,42 @@ jobs:
                 ws_status="$(printf "%s\n" "$ws_output" | sed -n "s/^WS_STATUS=//p" | tail -n1)"
                 test "$ws_status" = "401" || { echo "WebSocket edge handshake expected anonymous HTTP 401, got ${ws_status:-no-status}"; exit 1; }
                 echo "WEBSOCKET_EDGE_OK: Caddy load-balances API replicas and rejects anonymous upgrades"
+                docker exec "$first_api_id" node --input-type=module -e '
+          import { RoomServiceClient } from "livekit-server-sdk";
+          const client = new RoomServiceClient(process.env.LIVEKIT_INTERNAL_URL, process.env.LIVEKIT_API_KEY, process.env.LIVEKIT_API_SECRET);
+          await client.listRooms([]);
+          console.log("LIVEKIT_INTERNAL_API_OK");
+          '
+                docker exec "$first_api_id" node -e '
+          const https = require("node:https");
+          const origin = new URL(process.env.APP_ORIGIN || "");
+          const request = path => new Promise((resolve, reject) => {
+            const req = https.request({
+              hostname: "caddy", port: 443, path, method: "GET", servername: origin.hostname,
+              rejectUnauthorized: false, timeout: 8000, headers: { Host: origin.host }
+            }, response => {
+              response.resume();
+              response.on("end", () => resolve(response.statusCode));
+            });
+            req.on("timeout", () => req.destroy(new Error("Caddy route probe timed out")));
+            req.on("error", reject);
+            req.end();
+          });
+          (async () => {
+            const cameraStatus = await request("/cameras/hls/fire/index.m3u8");
+            if (![401, 403].includes(cameraStatus)) throw new Error("CAMERA_AUTH expected 401/403, got " + cameraStatus);
+            const livekitStatus = await request("/rtc/validate");
+            if ([404, 502, 503].includes(livekitStatus)) throw new Error("LIVEKIT_SIGNALING route failed HTTP " + livekitStatus);
+            const auth = await fetch("http://127.0.0.1:4000/api/internal/mediamtx-auth", {
+              method: "POST", headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ token: "invalid", action: "read", path: "fire", protocol: "hls" })
+            });
+            if (auth.status !== 401) throw new Error("MEDIAMTX_AUTH expected 401 for invalid token, got " + auth.status);
+            console.log("CAMERA_AUTH_OK anonymous_access=denied");
+            console.log("MEDIAMTX_AUTH_OK invalid_token=denied");
+            console.log("LIVEKIT_SIGNALING_OK http=" + livekitStatus);
+          })().catch(error => { console.error(error.message); process.exit(1); });
+          '
                 echo "VPS_DEPLOY_OK"
                 echo "DEPLOYED_SHA=$(git -C "$APP_DIR" rev-parse HEAD)"
                 echo "API_REPLICA_COUNT=$(printf '%s\n' "$api_ids" | wc -l)"
@@ -465,10 +582,26 @@ jobs:
           curl --retry 5 --retry-delay 3 --retry-connrefused -fsS "$origin/api/public/landing" -o "$RUNNER_TEMP/public.json"
           test "$(wc -c < "$RUNNER_TEMP/charter.pdf")" -gt 10000
           python3 -c 'import json,sys; landing=json.load(open(sys.argv[1],encoding="utf-8")); public=json.load(open(sys.argv[2],encoding="utf-8")); content=public.get("content") or {}; count=lambda v: len(v) if isinstance(v,list) else len(v.get("items",[])) if isinstance(v,dict) else 0; infrastructure=count(content.get("infrastructure")); access=count(content.get("accessPoints")); document_section=content.get("documents") or {}; docs=document_section.get("items",[]) if isinstance(document_section,dict) else document_section if isinstance(document_section,list) else public.get("documents") or []; charter=any(isinstance(d,dict) and str(d.get("path","")).lstrip("/")== "docs/ustav-spk-khoroshovo-1.pdf" and d.get("isPublic") is True and d.get("category")=="charter" for d in docs); plots=public.get("plotStats") or {}; contacts=public.get("contacts") or []; contacts=contacts if isinstance(contacts,list) else (contacts.get("items",[]) if isinstance(contacts,dict) else []); weather=public.get("weather"); serialized=json.dumps(landing,ensure_ascii=False); print("PUBLIC_SITE_DIAGNOSTICS infrastructure="+str(infrastructure)+" access_points="+str(access)+" plots="+str(plots.get("total"))+"/"+str(plots.get("withRights"))+"/"+str(plots.get("withoutRights"))+" contacts="+str(len(contacts))+" weather="+("available" if isinstance(weather,dict) else "fallback")+" charter="+str(charter).lower()+" github_refs="+str(("github.com" in serialized) or ("raw.githubusercontent.com" in serialized)).lower()); assert infrastructure>0 and access>0 and plots.get("total")==283 and plots.get("withRights")==267 and plots.get("withoutRights")==16 and len(contacts)>0 and charter and "github.com" not in serialized and "raw.githubusercontent.com" not in serialized, "Public landing data is incomplete; see PUBLIC_SITE_DIAGNOSTICS above"; print("PUBLIC_SITE_OK infrastructure="+str(infrastructure)+" access_points="+str(access)+" plots=283/267/16 contacts="+str(len(contacts))+" charter=present")' "$RUNNER_TEMP/landing.json" "$RUNNER_TEMP/public.json"
-          curl --retry 3 --retry-delay 3 --retry-connrefused -fsS "$origin/api/assistant/status" -o "$RUNNER_TEMP/assistant-status.json"
-          python3 -c 'import json,sys; s=json.load(open(sys.argv[1])); p=s.get("providers") or {}; print("ASSISTANT_CONFIG enabled="+str(bool(s.get("enabled"))).lower()+" primary="+str(p.get("primaryProvider","unknown"))+" yandex="+str(bool(p.get("yandex"))).lower()+" secondary="+str(p.get("secondaryProvider","unknown"))+" secondary_key="+str(bool(p.get("deepseek") or p.get("mistral") or p.get("groq"))).lower()+" ollama="+str(bool(p.get("ollama"))).lower()+" gigachat="+str(bool(p.get("gigachat"))).lower())' "$RUNNER_TEMP/assistant-status.json"
-          if curl --max-time 45 -fsS -H 'Content-Type: application/json' -d '{"message":"Ответь одним словом: проверка."}' "$origin/api/assistant/chat" -o "$RUNNER_TEMP/assistant-smoke.json"; then
-            python3 -c 'import json,sys; p=json.load(open(sys.argv[1])); provider=str(p.get("provider","unknown")); print("ASSISTANT_SMOKE provider="+provider+" result="+("ok" if provider!="unavailable" else "unavailable"))' "$RUNNER_TEMP/assistant-smoke.json"
+          camera_status="$(curl -sS -o /dev/null -w '%{http_code}' "$origin/cameras/hls/fire/index.m3u8")"
+          if [[ "$camera_status" != "401" && "$camera_status" != "403" ]]; then
+            echo "CAMERA_AUTH_SMOKE expected 401/403 without a portal session, got HTTP $camera_status"
+            exit 1
+          fi
+          echo "CAMERA_AUTH_SMOKE anonymous_access=denied"
+          media_auth_status="$(curl -sS -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' -d '{"token":"invalid","action":"read","path":"fire","protocol":"hls"}' "$origin/api/internal/mediamtx-auth")"
+          if [[ "$media_auth_status" != "401" ]]; then
+            echo "MEDIAMTX_AUTH_SMOKE expected 401 for an invalid token, got HTTP $media_auth_status"
+            exit 1
+          fi
+          echo "MEDIAMTX_AUTH_SMOKE invalid_token=denied"
+          livekit_signal_status="$(curl -sS -o /dev/null -w '%{http_code}' "$origin/rtc/validate")"
+          if [[ "$livekit_signal_status" == "404" || "$livekit_signal_status" == "502" || "$livekit_signal_status" == "503" ]]; then
+            echo "LIVEKIT_SIGNALING_SMOKE route failed with HTTP $livekit_signal_status"
+            exit 1
+          fi
+          echo "LIVEKIT_SIGNALING_SMOKE route=reachable http=$livekit_signal_status"
+          if curl --max-time 45 -fsS -H 'Content-Type: application/json' -d '{"message":"Ответь одним словом: проверка."}' "$origin/api/public/ai/assistant" -o "$RUNNER_TEMP/assistant-smoke.json"; then
+            python3 -c 'import json,sys; p=json.load(open(sys.argv[1])); provider=str(p.get("provider","unknown")); status=str(p.get("status","unknown")); print("ASSISTANT_SMOKE status="+status+" provider="+provider)'
           else
             echo "ASSISTANT_SMOKE result=unavailable_or_timeout"
           fi
@@ -677,9 +810,9 @@ jobs:
         run: |
           set -euo pipefail
           for attempt in $(seq 1 30); do
-            if curl -fsS "$APP_ORIGIN/api/health" | grep -q '"database":"connected"'; then
+            if curl -fsS "$APP_ORIGIN/api/ready" | grep -q '"database":"connected"' && curl -fsS "$APP_ORIGIN/api/ready" | grep -q '"realtime":"connected"'; then
               curl -fsS "$APP_ORIGIN/" >/dev/null
-              echo "YANDEX_HEALTH_OK=$APP_ORIGIN/api/health"
+              echo "YANDEX_READY_OK=$APP_ORIGIN/api/ready"
               exit 0
             fi
             sleep 10
@@ -706,7 +839,7 @@ jobs:
           origin="${VPS_PUBLIC_ORIGIN%/}"
           [[ "$origin" =~ ^https://[^/]+$ ]] || { echo "VPS_PUBLIC_ORIGIN must be an HTTPS origin without a path"; exit 1; }
 
-          for path in / /api/health /ready /api/public/landing; do
+          for path in / /api/health /ready /api/ready /api/public/landing; do
             code="$(curl --silent --show-error --location --retry 12 --retry-delay 5 --retry-all-errors --output /dev/null --write-out '%{http_code}' "$origin$path")"
             test "$code" = "200" || { echo "$path returned HTTP $code"; exit 1; }
             echo "PUBLIC_ROUTE_OK $path HTTP $code"
@@ -720,8 +853,11 @@ jobs:
           const origin = process.env.VPS_PUBLIC_ORIGIN.replace(/\/$/, '');
           const health = await fetch(origin + '/api/health', { signal: AbortSignal.timeout(15000) });
           const healthData = await health.json();
-          if (healthData.database !== 'connected' || healthData.realtime !== 'connected') {
-            throw new Error('/api/health did not report database and realtime bus connected');
+          if (healthData.api !== 'alive') throw new Error('/api/health liveness failed');
+          const ready = await fetch(origin + '/api/ready', { signal: AbortSignal.timeout(15000) });
+          const readyData = await ready.json();
+          if (ready.status !== 200 || readyData.database !== 'connected' || readyData.realtime !== 'connected') {
+            throw new Error('/api/ready did not report database and realtime bus connected');
           }
 
           const response = await fetch(origin + '/api/public/landing', { signal: AbortSignal.timeout(20000) });

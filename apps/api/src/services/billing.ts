@@ -78,11 +78,17 @@ export function calculateTariffAmount(amountRub: Prisma.Decimal, areaSotka: Pris
   return amountRub.mul(areaSotka).div(baseSotka).toDecimalPlaces(KOPECKS, Prisma.Decimal.ROUND_HALF_UP);
 }
 
+export function automaticChargeCategories(categories?: ChargeCategory[]): ChargeCategory[] {
+  const selected = categories ?? ['RESERVE_FUND', 'MEMBERSHIP_FEE'];
+  if (selected.includes('INFRASTRUCTURE_USE')) throw new Error('INFRASTRUCTURE_USE_REQUIRES_INDIVIDUAL_CONTRACT');
+  if (selected.some(category => !(['RESERVE_FUND', 'MEMBERSHIP_FEE'] as ChargeCategory[]).includes(category))) throw new Error('UNSUPPORTED_AUTOMATIC_CHARGE_CATEGORY');
+  return selected;
+}
+
 export async function generatePeriodCharges(db: PrismaClient, actor: AuthenticatedActor, input: { periodYm: string; categories?: ChargeCategory[] }) {
   requirePermission(actor, 'billing:write');
   if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(input.periodYm)) throw new RangeError('periodYm must use YYYY-MM');
-  const categories = input.categories ?? ['RESERVE_FUND', 'MEMBERSHIP_FEE', 'INFRASTRUCTURE_USE'];
-  if (categories.some((category) => !(['RESERVE_FUND', 'MEMBERSHIP_FEE', 'INFRASTRUCTURE_USE'] as ChargeCategory[]).includes(category))) throw new Error('UNSUPPORTED_AUTOMATIC_CHARGE_CATEGORY');
+  const categories = automaticChargeCategories(input.categories);
   return db.$transaction(async (tx) => {
     const created: Array<{ id: string; category: ChargeCategory; plotId: string }> = [];
     const tariffs = await tx.tariffVersion.findMany({
@@ -103,7 +109,6 @@ export async function generatePeriodCharges(db: PrismaClient, actor: Authenticat
       if (!plot.tenures.length || plot.tenures.some((t) => t.rightKind === 'UNKNOWN')) continue;
       const activeMembership = plot.tenures.some((tenure) => activeMemberIds.has(tenure.userId));
       for (const category of categories) {
-        if (category === 'INFRASTRUCTURE_USE' && activeMembership) continue;
         if (category === 'MEMBERSHIP_FEE' && !activeMembership) continue;
         if (category === 'ELECTRICITY') continue; // Electricity is accrued only from verified meter readings.
         const tariff = tariffByCategory.get(category);

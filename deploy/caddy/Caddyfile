@@ -11,7 +11,7 @@
   @temporaryHost host *.sslip.io sslip.io
   header @temporaryHost X-Robots-Tag "noindex, nofollow, noarchive"
 
-  @privatePath path /cabinet* /admin* /login* /register* /chat* /forum* /accounting* /meetings* /voting* /profile* /private* /auth* /mfa*
+  @privatePath path /cabinet* /admin* /login* /register* /chat* /forum* /accounting* /meetings* /voting* /profile* /private* /auth* /mfa* /cameras* /rtc* /twirp*
   header @privatePath X-Robots-Tag "noindex, nofollow, noarchive"
 
   @authenticated header Cookie *spk_session=*
@@ -24,7 +24,7 @@
 
   header {
     X-Content-Type-Options nosniff
-    X-Frame-Options DENY
+    X-Frame-Options SAMEORIGIN
     Referrer-Policy strict-origin-when-cross-origin
     Strict-Transport-Security "max-age=31536000; includeSubDomains"
     -Server
@@ -71,12 +71,40 @@
     }
   }
 
-  handle_path /cameras/hls/* {
-    reverse_proxy mediamtx:8888
+  handle /cameras/hls/* {
+    route {
+      forward_auth api:4000 {
+        uri /api/internal/mediamtx-gateway-auth
+        copy_headers X-Media-Token
+      }
+      uri strip_prefix /cameras/hls
+      reverse_proxy mediamtx:8888 {
+        header_up Authorization "Bearer {http.request.header.X-Media-Token}"
+      }
+    }
   }
 
-  handle_path /cameras/webrtc/* {
-    reverse_proxy mediamtx:8889
+  handle /cameras/webrtc/* {
+    route {
+      forward_auth api:4000 {
+        uri /api/internal/mediamtx-gateway-auth
+        copy_headers X-Media-Token
+      }
+      uri strip_prefix /cameras/webrtc
+      reverse_proxy mediamtx:8889 {
+        header_up Authorization "Bearer {http.request.header.X-Media-Token}"
+      }
+    }
+  }
+
+  # LiveKit signaling and HTTP API share the public app origin.
+  # The SDK appends /rtc itself; LIVEKIT_URL must be the origin, not /rtc.
+  handle /rtc* {
+    reverse_proxy livekit:7880
+  }
+
+  handle /twirp/* {
+    reverse_proxy livekit:7880
   }
 
   handle_path /livekit/* {

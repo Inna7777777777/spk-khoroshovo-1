@@ -30,12 +30,12 @@ function harness(options: { failFirstResponseSave?: boolean } = {}) {
   const app = Fastify();
   app.addHook('preHandler', async request => { (request as any).actor = { userId: 'user-1' }; });
   registerIdempotencyHooks(app, prisma, [/^\/mutate$/]);
-  app.post('/mutate', async request => {
+  app.route({ method: ['POST', 'PUT', 'PATCH'], url: '/mutate', handler: async request => {
     state.mutations += 1;
     state.audit += 1;
     await new Promise(resolve => setTimeout(resolve, 90));
     return { result: 'created', body: request.body, mutation: state.mutations };
-  });
+  } });
   return { app, records, state };
 }
 
@@ -110,4 +110,26 @@ test('HTTP idempotency fails closed when response persistence fails before a rep
     assert.equal(state.mutations, 1);
     assert.equal(state.audit, 1);
   } finally { await app.close(); }
+});
+
+
+test('PUT and PATCH mutations use the same idempotent replay boundary as POST', async () => {
+  const { app, state } = harness();
+  try {
+    for (const method of ['PUT', 'PATCH'] as const) {
+      const missingKey = await app.inject({ method, url: '/mutate', payload: { value: method } });
+      assert.equal(missingKey.statusCode, 400);
+      assert.equal(missingKey.json().error, 'IDEMPOTENCY_KEY_REQUIRED_OR_INVALID');
+      const key = method.toLowerCase() + '-key-123';
+      const first = await app.inject({ method, url: '/mutate', headers: headers(key), payload: { value: method } });
+      const replay = await app.inject({ method, url: '/mutate', headers: headers(key), payload: { value: method } });
+      assert.equal(first.statusCode, 200);
+      assert.equal(replay.statusCode, 200);
+      assert.deepEqual(replay.json(), first.json());
+    }
+    assert.equal(state.mutations, 2);
+    assert.equal(state.audit, 2);
+  } finally {
+    await app.close();
+  }
 });

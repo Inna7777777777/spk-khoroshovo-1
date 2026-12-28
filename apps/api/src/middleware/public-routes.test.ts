@@ -26,6 +26,9 @@ test('public endpoints do not make unlisted methods public', () => {
   assert.equal(isPublicRoute('POST', '/api/public/ai/assistant'), true);
   assert.equal(isPublicRoute('GET', '/api/public/ai/assistant'), false);
   assert.equal(isPublicRoute('GET', '/api/public/calls/guest-access'), false);
+  assert.equal(isPublicRoute('POST', '/api/internal/mediamtx-auth'), true);
+  assert.equal(isPublicRoute('GET', '/api/internal/mediamtx-auth'), false);
+  assert.equal(isPublicRoute('GET', '/api/internal/mediamtx-gateway-auth'), false);
 });
 
 test('protected resources and unreviewed public-prefix routes remain protected', () => {

@@ -6,10 +6,15 @@ import { dataAdapter } from '../lib/dataAdapter';
 const { Text } = Typography;
 type Camera = { id: 'central' | 'fire'; label: string; mode: 'hls' | 'webrtc' | 'snapshot'; url: string };
 const cameraIds = ['central', 'fire'] as const;
-function safeHttps(value: string) {
-  if (!value) return true;
-  try { const url = new URL(value); return url.protocol === 'https:' && !url.username && !url.password; }
-  catch { return false; }
+function safeCameraUrl(item: Camera) {
+  if (!item.url) return true;
+  try {
+    const url = new URL(item.url);
+    if (url.protocol !== 'https:' || url.origin !== window.location.origin || url.username || url.password) return false;
+    if (item.mode === 'hls') return new RegExp('^/cameras/hls/' + item.id + '/').test(url.pathname);
+    if (item.mode === 'webrtc') return new RegExp('^/cameras/webrtc/' + item.id + '(?:/|$)').test(url.pathname);
+    return false;
+  } catch { return false; }
 }
 export default function GateCameras({ editable = false }: { editable?: boolean }) {
   const [items, setItems] = useState<Camera[]>([]);
@@ -26,7 +31,7 @@ export default function GateCameras({ editable = false }: { editable?: boolean }
     setError('');
     try {
       const response = await dataAdapter.getGateCameras();
-      const safeItems = response.items.filter(item => safeHttps(item.url));
+      const safeItems = response.items.filter(item => safeCameraUrl(item));
       setItems(safeItems);
       setDraft(safeItems);
     } catch (cause) {
@@ -106,8 +111,8 @@ export default function GateCameras({ editable = false }: { editable?: boolean }
       message.error('Нужно настроить оба источника камер.');
       return;
     }
-    if (draft.some(item => !safeHttps(item.url))) {
-      message.error('Разрешены только HTTPS URL без логина и пароля.');
+    if (draft.some(item => !safeCameraUrl(item))) {
+      message.error('Разрешены только HLS/WebRTC URL того же домена без логина и пароля.');
       return;
     }
     setSaving(true);
@@ -139,10 +144,10 @@ export default function GateCameras({ editable = false }: { editable?: boolean }
       {items.length === 0 && <Col xs={24}><Card className="public-info-card"><div className="gate-camera-empty"><span className="gate-camera-empty-mark">LIVE</span><strong>Видеопотоки пока не настроены</strong><Text>Сервер не выдал доступные потоки ворот и территории для этой сессии.</Text></div></Card></Col>}
     </Row>}
     {editable && <Card className="public-info-card" title="Настройки потоков MediaMTX" style={{ marginTop: 16 }}>
-      <Text type="secondary">Адреса сохраняются в PostgreSQL через защищённый API. Используй публичный HTTPS URL HLS, WebRTC или снимка; RTSP-адреса и пароли в браузер не вводятся.</Text>
+      <Text type="secondary">Адреса сохраняются в PostgreSQL через защищённый API. Используй полный HTTPS URL этого же домена: https://домен/cameras/hls/fire/index.m3u8 либо https://домен/cameras/webrtc/fire. Доступ проверяется по сессии личного кабинета; RTSP-адреса и пароли в браузер не вводятся.</Text>
       {draft.map((item, index) => <Card key={item.id} size="small" title={item.label} style={{ marginTop: 10 }}>
         <Input value={item.label} aria-label="Название камеры" onChange={event => setDraft(rows => rows.map((row, i) => i === index ? { ...row, label: event.target.value } : row))} placeholder="Название камеры"/>
-        <Select value={item.mode} onChange={mode => setDraft(rows => rows.map((row, i) => i === index ? { ...row, mode } : row))} options={[{ value: 'hls', label: 'HLS (.m3u8)' }, { value: 'webrtc', label: 'WebRTC / iframe' }, { value: 'snapshot', label: 'Снимок' }]} style={{ width: '100%', marginTop: 8 }}/>
+        <Select value={item.mode} onChange={mode => setDraft(rows => rows.map((row, i) => i === index ? { ...row, mode } : row))} options={[{ value: 'hls', label: 'HLS (.m3u8)' }, { value: 'webrtc', label: 'WebRTC / iframe' }, ]} style={{ width: '100%', marginTop: 8 }}/>
         <Input value={item.url} placeholder="HTTPS URL потока" onChange={event => setDraft(rows => rows.map((row, i) => i === index ? { ...row, url: event.target.value } : row))} style={{ marginTop: 8 }}/>
       </Card>)}
       {draft.length !== 2 && <Button onClick={addMissingCameras} style={{ marginTop: 12 }}>Добавить поля обеих камер</Button>}

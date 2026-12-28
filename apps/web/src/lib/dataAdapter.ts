@@ -6,9 +6,17 @@
 import { createCrossTabChange, isCrossTabChange, publishCrossTabChange, CROSS_TAB_CHANGE_KEY } from '../utils/crossTabSync';
 import { createLiveSyncHub } from '../utils/liveSync';
 import { createRealtimePushClient } from '../utils/realtimePush';
+import { apiErrorMessage } from './apiErrors';
 
 export type DataMode = 'static' | 'api';
 type JsonRecord = Record<string, unknown>;
+function createRequestIdempotencyKey(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') return crypto.randomUUID();
+  const bytes = new Uint8Array(24);
+  crypto.getRandomValues(bytes);
+  return Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
+}
+
 export type BudgetPeriodId = '2025-2026' | '2026-2027';
 export const FORUM_CATEGORIES = ['Общие вопросы СПК','Объявления и решения правления','Документы и собрания','Взносы, сметы и платежи','Дороги, сети и инфраструктура','Электроснабжение и счётчики','Вода, отходы и экология','Земля, границы и кадастр','Безопасность и охрана','Благоустройство и общие работы','Садоводство: посадки и уход','Почва, удобрения и компост','Болезни растений и вредители','Урожай, хранение и переработка','Теплицы, полив и инструменты','Соседская помощь и обмен','Предложения и инициативы'] as const;
 export type ForumCategory = typeof FORUM_CATEGORIES[number];
@@ -210,21 +218,30 @@ export class DataAdapter {
     const apiOnlyPath = relative.startsWith('auth/') || relative.startsWith('public/landing') || relative.startsWith('public/guest-chat/messages') || relative.startsWith('weather') || relative.startsWith('appeals') || relative.startsWith('chat/') || relative.startsWith('forum/topics') || relative === 'calls/access' || relative === 'meetings' || relative.startsWith('calendar/events') || relative.startsWith('documents') || relative.startsWith('admin/landing/') || relative === 'portal/gate-cameras' || /^meetings\/[^/]+\/agenda\/[^/]+\/ballots(?:\?|$)/.test(relative);
     if (this.isStatic && !apiOnlyPath) throw new Error('API_OPERATION_UNAVAILABLE_IN_STATIC_MODE');
     const headers = new Headers(init.headers);
+    const method = (init.method ?? 'GET').toUpperCase();
+    if (['POST', 'PUT', 'PATCH'].includes(method) && !headers.has('Idempotency-Key')) {
+      headers.set('Idempotency-Key', createRequestIdempotencyKey());
+    }
     if (init.body && !(init.body instanceof FormData) && !headers.has('Content-Type')) headers.set('Content-Type','application/json');
     let response: Response;
     try { response = await fetch(`${API_ROOT}/${relative}`, { ...init, headers, credentials: 'include' }); }
-    catch { throw new Error('NETWORK_UNAVAILABLE'); }
+    catch { const error = new Error(apiErrorMessage('NETWORK_UNAVAILABLE')) as Error & { code: string }; error.code = 'NETWORK_UNAVAILABLE'; throw error; }
     if (!response.ok) {
       const payload = await response.json().catch(() => null) as { error?: string; message?: string } | null;
       if (response.status === 401) {
-        if (relative === 'auth/login' || relative === 'auth/mfa/verify') throw new Error(payload?.error ?? payload?.message ?? 'INVALID_CREDENTIALS');
+        if (relative === 'auth/login' || relative === 'auth/mfa/verify') {
+          const code = payload?.error ?? payload?.message ?? 'INVALID_CREDENTIALS';
+          const error = new Error(apiErrorMessage(code)) as Error & { code: string; status: number };
+          error.code = code; error.status = response.status; throw error;
+        }
         stopRealtimePush();
-        if (payload?.error === 'UNAUTHENTICATED') throw new Error('UNAUTHENTICATED');
+        if (payload?.error === 'UNAUTHENTICATED') { const error = new Error(apiErrorMessage('UNAUTHENTICATED')) as Error & { code: string; status: number }; error.code = 'UNAUTHENTICATED'; error.status = response.status; throw error; }
         if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('spk:session-expired'));
-        throw new Error('SESSION_EXPIRED');
+        { const error = new Error(apiErrorMessage('SESSION_EXPIRED')) as Error & { code: string; status: number }; error.code = 'SESSION_EXPIRED'; error.status = response.status; throw error; }
       }
-      if (response.status === 403) throw new Error('ACCESS_DENIED');
-      throw new Error(payload?.message ?? payload?.error ?? `HTTP_${response.status}`);
+      const code = payload?.error ?? payload?.message ?? `HTTP_${response.status}`;
+      const error = new Error(payload?.message ?? apiErrorMessage(code)) as Error & { code: string; status: number };
+      error.code = code; error.status = response.status; throw error;
     }
     if (response.status === 204) {
       if (relative === 'auth/logout') stopRealtimePush();

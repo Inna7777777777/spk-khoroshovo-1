@@ -14,9 +14,29 @@ function livekitConfig() {
   const serverUrl = process.env.LIVEKIT_URL;
   if (!apiKey || !apiSecret || !serverUrl) throw new Error('LIVEKIT_CONFIGURATION_MISSING');
   if (Buffer.byteLength(apiSecret, 'utf8') < 32) throw new Error('LIVEKIT_API_SECRET_TOO_SHORT');
-  const httpUrl = serverUrl.replace(/^ws(s?):\/\//, 'http$1://').replace(/\/$/, '');
-  if (!/^https?:\/\//.test(httpUrl)) throw new Error('LIVEKIT_URL_INVALID');
+  let parsedUrl: URL;
+  try { parsedUrl = new URL(serverUrl); } catch { throw new Error('LIVEKIT_URL_INVALID'); }
+  if (!['wss:', 'ws:'].includes(parsedUrl.protocol) || !parsedUrl.hostname || (parsedUrl.pathname !== '/' && parsedUrl.pathname !== '') || parsedUrl.search || parsedUrl.hash) {
+    throw new Error('LIVEKIT_URL_INVALID');
+  }
+  const publicHttpUrl = (parsedUrl.protocol === 'wss:' ? 'https://' : 'http://') + parsedUrl.host;
+  const internalUrl = process.env.LIVEKIT_INTERNAL_URL?.trim();
+  let httpUrl = publicHttpUrl;
+  if (internalUrl) {
+    let internal: URL;
+    try { internal = new URL(internalUrl); } catch { throw new Error('LIVEKIT_INTERNAL_URL_INVALID'); }
+    if (!['http:', 'https:'].includes(internal.protocol) || !internal.hostname || internal.pathname !== '/' || internal.search || internal.hash) {
+      throw new Error('LIVEKIT_INTERNAL_URL_INVALID');
+    }
+    httpUrl = internal.origin;
+  }
   return { apiKey, apiSecret, serverUrl, httpUrl };
+}
+
+export async function checkLiveKitConnection(): Promise<void> {
+  const config = livekitConfig();
+  const rooms = new RoomServiceClient(config.httpUrl, config.apiKey, config.apiSecret);
+  await rooms.listRooms([]);
 }
 
 function roomNameSafe(value: string) {

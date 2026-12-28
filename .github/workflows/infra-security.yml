@@ -73,6 +73,22 @@ jobs:
         run: |
           set -euo pipefail
           docker compose --env-file /dev/null -f deploy/docker-compose.prod.yml config --quiet
+          docker run --rm \
+            -e APP_DOMAIN=spk.example.invalid \
+            -e ACME_EMAIL=ci@example.invalid \
+            -v "$PWD/deploy/caddy/Caddyfile:/etc/caddy/Caddyfile:ro" \
+            caddy:2-alpine caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
+          docker run -d --name mediamtx-config-check \
+            -v "$PWD/deploy/mediamtx.yml:/mediamtx.yml:ro" \
+            bluenviron/mediamtx:1.11.3 >/dev/null
+          sleep 3
+          if [ "$(docker inspect --format '{{.State.Running}}' mediamtx-config-check)" != "true" ]; then
+            docker logs mediamtx-config-check
+            docker rm -f mediamtx-config-check >/dev/null
+            exit 1
+          fi
+          echo "MEDIAMTX_CONFIG_OK external HTTP auth is accepted by the pinned production image"
+          docker rm -f mediamtx-config-check >/dev/null
           sudo env APP_DOMAIN="$APP_DOMAIN" ALERT_WEBHOOK_URL=https://hooks.example.invalid/test bash deploy/monitoring/render-config.sh
           test -f deploy/monitoring/generated/prometheus.yml
           test -f deploy/monitoring/generated/alertmanager.yml
