@@ -199,7 +199,7 @@ jobs:
 
           # Update the checked-out main branch using fast-forward only.
           git -C "$APP_DIR" pull --ff-only origin main
-          # Verify the Yandex credentials reached the protected VPS .env without printing values.
+          # Verify the existing Yandex credentials in the protected VPS .env without printing values.
           python3 - "$ENV_FILE" <<'PY'
           import json, sys
           values = {}
