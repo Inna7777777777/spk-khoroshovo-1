@@ -117,6 +117,9 @@ test('PUT and PATCH mutations use the same idempotent replay boundary as POST', 
   const { app, state } = harness();
   try {
     for (const method of ['PUT', 'PATCH'] as const) {
+      const missingKey = await app.inject({ method, url: '/mutate', payload: { value: method } });
+      assert.equal(missingKey.statusCode, 400);
+      assert.equal(missingKey.json().error, 'IDEMPOTENCY_KEY_REQUIRED_OR_INVALID');
       const key = method.toLowerCase() + '-key-123';
       const first = await app.inject({ method, url: '/mutate', headers: headers(key), payload: { value: method } });
       const replay = await app.inject({ method, url: '/mutate', headers: headers(key), payload: { value: method } });
