@@ -223,7 +223,7 @@ export class DataAdapter {
         if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('spk:session-expired'));
         throw new Error('SESSION_EXPIRED');
       }
-      if (response.status === 403) throw new Error('ACCESS_DENIED');
+      if (response.status === 403) throw new Error(payload?.error ?? payload?.message ?? 'ACCESS_DENIED');
       throw new Error(payload?.message ?? payload?.error ?? `HTTP_${response.status}`);
     }
     if (response.status === 204) {
