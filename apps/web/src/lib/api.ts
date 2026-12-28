@@ -1,11 +1,11 @@
 import { dataAdapter } from './dataAdapter';
+import { apiErrorCode, apiErrorMessage, apiErrorStatus } from './apiErrors';
 
 export class ApiError extends Error {
   constructor(public readonly status: number, message: string) { super(message); }
 }
 
 export { MEMBER_ACCESS_MESSAGE } from './apiErrors';
-import { apiErrorCode, apiErrorMessage, apiErrorStatus } from './apiErrors';
 
 export function getApiErrorMessage(error: unknown, fallback = 'Не удалось выполнить запрос'): string {
   return apiErrorMessage(apiErrorCode(error), fallback);
