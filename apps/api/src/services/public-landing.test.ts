@@ -223,3 +223,13 @@ test('explicitly empty saved public sections stay empty instead of restoring bun
  assert.deepEqual(merged.documents,{items:[]});
  assert.deepEqual(merged.contacts,defaults.contacts);
 });
+
+test('public landing keeps verified payment requisites when stored announcements are empty or incomplete',()=>{
+ const defaults={announcements:[{id:'payment-details',kind:'payment-details',paymentDetails:[{label:'Р/с',value:'40703810663070000020'},{label:'Банк',value:'Московский РФ АО «Россельхозбанк» г. Москва'},{label:'К/с',value:'30101810045250000430'},{label:'БИК',value:'044525430'}]}]};
+ const empty=mergePublicLandingSections(defaults,[{section:'announcements',content:{items:[]}}]);
+ assert.deepEqual((empty.announcements as {items:Array<{id:string}>}).items.map(item=>item.id),['payment-details']);
+ const incomplete=mergePublicLandingSections(defaults,[{section:'announcements',content:{items:[{id:'notice-1',title:'Объявление'}]}}]);
+ assert.deepEqual((incomplete.announcements as {items:Array<{id:string}>}).items.map(item=>item.id),['notice-1','payment-details']);
+ const complete=mergePublicLandingSections(defaults,[{section:'announcements',content:{items:[{id:'payment-details',kind:'payment-details',paymentDetails:[{label:'Р/с',value:'new1'},{label:'Банк',value:'new2'},{label:'К/с',value:'new3'},{label:'БИК',value:'new4'}]}]}}]);
+ assert.equal((complete.announcements as {items:Array<{paymentDetails?:Array<{value:string}>}>}).items[0]!.paymentDetails![0]!.value,'new1');
+});
