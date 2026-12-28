@@ -1705,11 +1705,22 @@ app.patch('/api/documents/:documentId', async (request, reply) => {
   }
   if (hasWorkflowChange) {
     if (!canApproveDocuments(current)) return reply.code(403).send({ error: 'DOCUMENT_APPROVAL_REQUIRES_BOARD_AUTHORITY' });
-    if (!['IN_REVIEW', 'APPROVED'].includes(String(input.workflowStatus))) return reply.code(400).send({ error: 'DOCUMENT_WORKFLOW_TRANSITION_INVALID' });
-    if (input.workflowStatus === 'APPROVED' && existing.workflowStatus !== 'IN_REVIEW' && existing.workflowStatus !== 'APPROVED') {
+    const targetStatus = String(input.workflowStatus ?? '');
+    const isChairman = current.roles.includes('CHAIRMAN');
+    if (!isChairman && !['IN_REVIEW', 'APPROVED'].includes(targetStatus)) {
+      return reply.code(403).send({ error: 'DOCUMENT_WORKFLOW_STAGE_REQUIRES_CHAIRMAN' });
+    }
+    if (!DOCUMENT_STATUSES.includes(targetStatus)) return reply.code(400).send({ error: 'DOCUMENT_WORKFLOW_TRANSITION_INVALID' });
+    if (targetStatus === 'APPROVED' && existing.workflowStatus !== 'IN_REVIEW' && existing.workflowStatus !== 'APPROVED') {
       return reply.code(409).send({ error: 'DOCUMENT_MUST_BE_IN_REVIEW_BEFORE_APPROVAL' });
     }
-    if (existing.workflowStatus === 'APPROVED' && input.workflowStatus === 'IN_REVIEW') {
+    if (targetStatus === 'SIGNED' && existing.workflowStatus !== 'APPROVED' && existing.workflowStatus !== 'SIGNED') {
+      return reply.code(409).send({ error: 'DOCUMENT_MUST_BE_APPROVED_BEFORE_SIGNING' });
+    }
+    if (targetStatus === 'ARCHIVED' && !['APPROVED', 'SIGNED', 'ARCHIVED'].includes(existing.workflowStatus)) {
+      return reply.code(409).send({ error: 'DOCUMENT_MUST_BE_APPROVED_BEFORE_ARCHIVING' });
+    }
+    if (existing.workflowStatus === 'APPROVED' && targetStatus === 'IN_REVIEW') {
       return reply.code(409).send({ error: 'DOCUMENT_APPROVAL_CANNOT_BE_REVOKED_HERE' });
     }
   }
