@@ -13,19 +13,9 @@ test('public registry statistics preserve the approved 267/16 split across 283 p
   assert.equal(stats.ownedPlots + stats.unownedPlots, stats.plannedPlots);
 });
 
-test('public contribution policy keeps the approved amounts and reserve rule', () => {
+test('static public snapshot does not publish outdated contribution terms', () => {
   const landing = readPublicJson('../../public/data/landing.json');
-  assert.deepEqual(landing.contributionsPolicy, {
-    period: '2025–2026 гг. (12 мес.; принятая и действующая смета)',
-    membershipFeeMonthRub: 1000,
-    membershipFeeYearRub: 12000,
-    membershipDueDay: 'Ежемесячно, не позднее 10-го числа следующего месяца (п. 6.3 Устава)',
-    targetFeeYearRub: 5000,
-    entranceFeeRub: 1000,
-    shareFeeRub: 200000,
-    reserveFundRule: '15% от паевого взноса (п. 5.8 Устава)',
-    electricityDueDay: 'Ежемесячно до 15-го числа следующего месяца (п. 6.5 Устава)',
-  });
+  assert.equal(landing.contributionsPolicy, undefined);
 });
 
 test('public helper contacts remain privacy-safe and do not publish personal phone numbers', () => {
