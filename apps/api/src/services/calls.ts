@@ -19,7 +19,17 @@ function livekitConfig() {
   if (!['wss:', 'ws:'].includes(parsedUrl.protocol) || !parsedUrl.hostname || (parsedUrl.pathname !== '/' && parsedUrl.pathname !== '') || parsedUrl.search || parsedUrl.hash) {
     throw new Error('LIVEKIT_URL_INVALID');
   }
-  const httpUrl = (parsedUrl.protocol === 'wss:' ? 'https://' : 'http://') + parsedUrl.host;
+  const publicHttpUrl = (parsedUrl.protocol === 'wss:' ? 'https://' : 'http://') + parsedUrl.host;
+  const internalUrl = process.env.LIVEKIT_INTERNAL_URL?.trim();
+  let httpUrl = publicHttpUrl;
+  if (internalUrl) {
+    let internal: URL;
+    try { internal = new URL(internalUrl); } catch { throw new Error('LIVEKIT_INTERNAL_URL_INVALID'); }
+    if (!['http:', 'https:'].includes(internal.protocol) || !internal.hostname || internal.pathname !== '/' || internal.search || internal.hash) {
+      throw new Error('LIVEKIT_INTERNAL_URL_INVALID');
+    }
+    httpUrl = internal.origin;
+  }
   return { apiKey, apiSecret, serverUrl, httpUrl };
 }
 
