@@ -6,6 +6,7 @@
 import { createCrossTabChange, isCrossTabChange, publishCrossTabChange, CROSS_TAB_CHANGE_KEY } from '../utils/crossTabSync';
 import { createLiveSyncHub } from '../utils/liveSync';
 import { createRealtimePushClient } from '../utils/realtimePush';
+import { apiErrorMessage } from './apiErrors';
 
 export type DataMode = 'static' | 'api';
 type JsonRecord = Record<string, unknown>;
@@ -224,18 +225,23 @@ export class DataAdapter {
     if (init.body && !(init.body instanceof FormData) && !headers.has('Content-Type')) headers.set('Content-Type','application/json');
     let response: Response;
     try { response = await fetch(`${API_ROOT}/${relative}`, { ...init, headers, credentials: 'include' }); }
-    catch { throw new Error('NETWORK_UNAVAILABLE'); }
+    catch { const error = new Error(apiErrorMessage('NETWORK_UNAVAILABLE')) as Error & { code: string }; error.code = 'NETWORK_UNAVAILABLE'; throw error; }
     if (!response.ok) {
       const payload = await response.json().catch(() => null) as { error?: string; message?: string } | null;
       if (response.status === 401) {
-        if (relative === 'auth/login' || relative === 'auth/mfa/verify') throw new Error(payload?.error ?? payload?.message ?? 'INVALID_CREDENTIALS');
+        if (relative === 'auth/login' || relative === 'auth/mfa/verify') {
+          const code = payload?.error ?? payload?.message ?? 'INVALID_CREDENTIALS';
+          const error = new Error(apiErrorMessage(code)) as Error & { code: string; status: number };
+          error.code = code; error.status = response.status; throw error;
+        }
         stopRealtimePush();
-        if (payload?.error === 'UNAUTHENTICATED') throw new Error('UNAUTHENTICATED');
+        if (payload?.error === 'UNAUTHENTICATED') { const error = new Error(apiErrorMessage('UNAUTHENTICATED')) as Error & { code: string; status: number }; error.code = 'UNAUTHENTICATED'; error.status = response.status; throw error; }
         if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('spk:session-expired'));
-        throw new Error('SESSION_EXPIRED');
+        { const error = new Error(apiErrorMessage('SESSION_EXPIRED')) as Error & { code: string; status: number }; error.code = 'SESSION_EXPIRED'; error.status = response.status; throw error; }
       }
-      if (response.status === 403) throw new Error(payload?.error ?? payload?.message ?? 'ACCESS_DENIED');
-      throw new Error(payload?.message ?? payload?.error ?? `HTTP_${response.status}`);
+      const code = payload?.error ?? payload?.message ?? `HTTP_${response.status}`;
+      const error = new Error(apiErrorMessage(code)) as Error & { code: string; status: number };
+      error.code = code; error.status = response.status; throw error;
     }
     if (response.status === 204) {
       if (relative === 'auth/logout') stopRealtimePush();
