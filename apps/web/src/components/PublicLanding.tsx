@@ -569,7 +569,6 @@ export default function PublicLanding({ onLogin, apiEnabled = true }: { onLogin:
     {loadError && <Alert className="public-offline-copy" type="warning" showIcon message="Офлайн-копия" description={`Сервер временно недоступен. Данные могут быть неактуальны.${lastUpdated ? ` Снимок: ${formatUpdatedTime(lastUpdated)} (МСК).` : " Время создания снимка в файле не указано."}`} action={<Button onClick={() => void refreshData(true)}>Повторить</Button>} />}
     <header className={`public-topbar ${isScrolled ? 'is-scrolled' : ''}`}>
       <a className="public-brand" href="#top" aria-label="СПК ХОРОШОВО-1 — главная">
-        <picture><source type="image/webp" srcSet={`${imageBase}logo-khoroshovo-1.webp`} /><img className="public-brand-logo" src={`${imageBase}logo-khoroshovo-1.png`} alt="Логотип СПК «ХОРОШОВО-1»" width="48" height="48" loading="eager" decoding="async" /></picture>
         <span><strong className="spk-brand-name">{content.organization}</strong><small>Официальный портал кооператива</small></span>
       </a>
       <Button className="public-mobile-menu-trigger" icon={<MenuOutlined />} aria-label="Открыть меню" onClick={() => setMobileMenuOpen(true)} />
