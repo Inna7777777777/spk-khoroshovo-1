@@ -2076,7 +2076,7 @@ app.patch('/api/plots/:plotNumber', async (request, reply) => {
   }>(request);
   if(input.areaSqm!==undefined&&input.areaSqm!==null&&(!Number.isFinite(input.areaSqm)||input.areaSqm<=0))return reply.code(400).send({error:'INVALID_PLOT_AREA'});
   if(input.cadastralNumber&&!/^50:\d{2}:\d{7}:\d{3}$/.test(input.cadastralNumber))return reply.code(400).send({error:'INVALID_CADASTRAL_NUMBER'});
-  if(input.contributionFactor!==undefined&&input.contributionFactor!==null&&(!Number.isFinite(input.contributionFactor)||input.contributionFactor<0.0001||input.contributionFactor>100||Math.round(input.contributionFactor*10000)!==input.contributionFactor*10000))return reply.code(400).send({error:'INVALID_CONTRIBUTION_FACTOR'});
+  if(input.contributionFactor!==undefined&&input.contributionFactor!==null&&(!Number.isFinite(input.contributionFactor)||input.contributionFactor<0.0001||input.contributionFactor>100||Math.abs(input.contributionFactor*10000-Math.round(input.contributionFactor*10000))>1e-7))return reply.code(400).send({error:'INVALID_CONTRIBUTION_FACTOR'});
   const contactFieldsChanged=input.ownerPhone!==undefined||input.ownerFullName!==undefined;
   if(contactFieldsChanged&&input.consentAccepted!==true)return reply.code(422).send({error:'PDN_CONSENT_REQUIRED',message:'Для изменения ФИО или телефона правообладателя необходимо согласие на обработку персональных данных.'});
   const date=(value:string|null|undefined)=>value?new Date(value):null;
