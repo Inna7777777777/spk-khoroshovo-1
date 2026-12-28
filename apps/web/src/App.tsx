@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Room, RoomEvent, Track } from 'livekit-client';
 import ExcelJS from 'exceljs';
@@ -109,7 +109,18 @@ function CallsPanel({canJoin=true}:{canJoin?:boolean}){
  const [cameraOn,setCameraOn]=useState(false);
  const [connected,setConnected]=useState(false);
  const [busy,setBusy]=useState(false);
+ const [serviceStatus,setServiceStatus]=useState<'checking'|'ready'|'not_configured'|'invalid_configuration'|'unavailable'>('checking');
+ const [serviceMessage,setServiceMessage]=useState('Проверяем доступность медиасервера LiveKit...');
  const [error,setError]=useState('');
+ const refreshServiceStatus=useCallback(async()=>{
+  setServiceStatus('checking');setServiceMessage('Проверяем доступность медиасервера LiveKit...');
+  try{
+   const result=await api<{status?:string;message?:string}>('calls/status');
+   const next=['ready','not_configured','invalid_configuration','unavailable'].includes(result.status??'')?result.status as 'ready'|'not_configured'|'invalid_configuration'|'unavailable':'unavailable';
+   setServiceStatus(next);setServiceMessage(result.message??'Статус медиасервера получен.');
+  }catch(cause){setServiceStatus('unavailable');setServiceMessage(getApiErrorMessage(cause,'Не удалось проверить медиасервер LiveKit.'));}
+ },[]);
+ useEffect(()=>{if(canJoin)void refreshServiceStatus();},[canJoin,refreshServiceStatus]);
  const [room,setRoom]=useState<Room|null>(null);
  const [roomAdmin,setRoomAdmin]=useState(false);
  const mediaRef=useRef<HTMLDivElement>(null);
@@ -159,11 +170,12 @@ function CallsPanel({canJoin=true}:{canJoin?:boolean}){
   {canJoin?<Space wrap>
    <Button size="small" type={callMode==='audio'?'primary':'default'} disabled={connected||busy} onClick={()=>setCallMode('audio')}>Аудио</Button>
    <Button size="small" type={callMode==='video'?'primary':'default'} disabled={connected||busy} onClick={()=>setCallMode('video')}>Видео</Button>
-   <Button type="primary" loading={busy} disabled={connected||(kind==='MEETING'&&!meetingId.trim())} onClick={()=>void connect()}>Подключиться</Button>
+   <Button type="primary" loading={busy} disabled={connected||serviceStatus!=='ready'||(kind==='MEETING'&&!meetingId.trim())} onClick={()=>void connect()}>Подключиться</Button>
    <Button disabled={!connected} onClick={()=>void toggleMic()}>{micOn?'Выключить микрофон':'Включить микрофон'}</Button>
    <Button disabled={!connected} onClick={()=>void toggleCamera()}>{cameraOn?'Выключить камеру':'Включить камеру'}</Button>
    <Button danger disabled={!connected} onClick={disconnect}>Завершить</Button>
-   <Tag color={connected?'gold':busy?'processing':'default'}>{connected?'В эфире':busy?'Подключение к медиасерверу...':'Не подключено'}</Tag>
+   <Tag color={connected||serviceStatus==='ready'?'gold':'default'}>{connected?'В эфире':busy?'Подключение к медиасерверу...':serviceStatus==='checking'?'Проверяем медиасервер...':serviceStatus==='ready'?'Готово к подключению':serviceStatus==='not_configured'?'Медиасервер не настроен':serviceStatus==='invalid_configuration'?'Ошибка настроек LiveKit':'Медиасервер недоступен'}</Tag>
+   {serviceStatus!=='ready'&&!connected&&<Space wrap><Text type="secondary">{serviceMessage}</Text><Button size="small" onClick={()=>void refreshServiceStatus()} disabled={serviceStatus==='checking'}>Проверить снова</Button></Space>}
    {connected&&roomAdmin&&<Tag color="gold">Модератор комнаты</Tag>}
   </Space>:<Alert type="info" showIcon message={MEMBER_ACCESS_MESSAGE}/>}
   <div ref={mediaRef} className="call-media"/>
