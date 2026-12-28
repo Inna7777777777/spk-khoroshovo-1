@@ -62,6 +62,7 @@ API 200 означает рендер нормализованного API paylo
 - [ ] Таблица, форма, модалка, empty-state.
 - [ ] Нет синего primary/link/focus; primary teal fill, gold CTA только для главных действий, secondary teal outline.
 - [ ] Золотые рамки, светлый фон/header, contrast и reduced motion.
+- [ ] `node apps/web/scripts/verify-design-lock.mjs` includes `verify-images.mjs` and checks public/dist image paths.
 - [ ] SEO title/description/canonical/OG/JSON-LD; sslip остаётся noindex.
 - [ ] Static JSON, images, PNG/WebP fallback и Устав доступны.
 - [ ] Нет утечки ПДн/чужих начислений; роли проверяются сервером.
