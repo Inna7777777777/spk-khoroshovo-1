@@ -405,7 +405,19 @@ app.addHook('onResponse', async (request, reply) => {
   await realtimeGateway.publish(collection);
 });
 
-const IDEMPOTENT_MUTATION_PATHS = [/^\/api\//] as const;
+const IDEMPOTENT_MUTATION_PATHS = [
+  /^\/api\/role-appointments\/mine$/,
+  /^\/api\/admin\/role-appointments$/,
+  /^\/api\/admin\/role-appointments\/[^/]+\/(?:approve|reject|revoke)$/,
+  /^\/api\/privacy\/staff-acknowledgements$/,
+  /^\/api\/privacy\/own-data-consent$/,
+  /^\/api\/privacy\/own-data-consent\/withdraw$/,
+  /^\/api\/privacy\/consents$/,
+  /^\/api\/privacy\/consents\/[^/]+\/withdraw$/,
+  /^\/api\/admin\/privacy\/consents\/purposes$/,
+  /^\/api\/admin\/privacy\/consents\/purposes\/[^/]+\/activate$/,
+  /^\/api\/documents\/upload$/,
+] as const;
 registerIdempotencyHooks(app, prisma, IDEMPOTENT_MUTATION_PATHS);
 
 function safePublicHttpsUrl(raw: string | undefined): string { try { const url = new URL(raw ?? ''); return url.protocol === 'https:' && !url.username && !url.password ? url.toString() : ''; } catch { return ''; } }
@@ -2500,7 +2512,7 @@ app.get('/api/internal/mediamtx-gateway-auth', async (request, reply) => {
   if (!match) return reply.code(403).send({ error: 'MEDIA_CAMERA_PATH_FORBIDDEN' });
   const secret = process.env.JWT_SECRET?.trim() ?? '';
   try {
-    const issued = issueMediaMtxToken(secret, current.userId, match[2] as 'central' | 'fire');
+    const issued = issueMediaMtxToken(secret, current.userId, match[2]! as 'central' | 'fire');
     return reply.header('X-Media-Token', issued.token).header('Cache-Control', 'no-store').code(204).send();
   } catch {
     return reply.code(503).send({ error: 'MEDIA_AUTH_NOT_CONFIGURED' });
