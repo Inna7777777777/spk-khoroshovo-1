@@ -18,6 +18,26 @@ export function mergePublicLandingSections(
  const overrides = Object.fromEntries(stored
   .filter(row => LANDING_SECTIONS.includes(row.section as LandingSection))
   .map(row => [row.section, row.content]));
+ // The official payment instructions are a pinned public notice. An empty or
+ // partially edited database section must not silently hide verified bank details.
+ const announcementRow = stored.find(row => row.section === 'announcements');
+ if (announcementRow) {
+  const defaultItems = Array.isArray(defaults.announcements) ? defaults.announcements.filter(obj) : [];
+  const storedValue = announcementRow.content;
+  const storedItems = Array.isArray(storedValue)
+   ? storedValue.filter(obj)
+   : obj(storedValue) && Array.isArray(storedValue.items) ? storedValue.items.filter(obj) : [];
+  const defaultPayment = defaultItems.filter(item => item.id === 'payment-details');
+  const hasCompletePayment = storedItems.some(item =>
+   item.id === 'payment-details' && Array.isArray(item.paymentDetails) && item.paymentDetails.length >= 4);
+  const items = [
+   ...storedItems.filter(item => item.id !== 'payment-details'),
+   ...(hasCompletePayment ? storedItems.filter(item => item.id === 'payment-details') : defaultPayment),
+  ];
+  overrides.announcements = Array.isArray(storedValue)
+   ? items
+   : obj(storedValue) ? { ...storedValue, items } : items;
+ }
  return { ...defaults, ...overrides };
 }
 
