@@ -33,9 +33,9 @@ export default function DocumentCenter({roles}:Props){
  async function archiveDocument(row:DocumentRow){if(!window.confirm('Переместить документ в корзину? Его версии и файлы сохранятся, восстановление доступно администратору.'))return;try{await api('documents/'+encodeURIComponent(row.id),{method:'DELETE'});setRefresh(v=>v+1);message.success('Документ перемещён в корзину.');}catch(e){setError(e instanceof Error?e.message:'Не удалось переместить документ');}}
  async function restoreDocument(row:DocumentRow){try{await api('documents/'+encodeURIComponent(row.id)+'/restore',{method:'POST',body:'{}'});setRefresh(v=>v+1);message.success('Документ восстановлен.');}catch(e){setError(e instanceof Error?e.message:'Не удалось восстановить документ');}}
  function print(){
-  const safe=(value:string)=>value.replace(/[|;=\\r\\n]/g,' ').trim().slice(0,180);
+  const safe=(value:string)=>value.replace(/[|;=\r\n]/g,' ').trim().slice(0,180);
   const qrPayload=['ST00012','Name='+safe(SPK_REQUISITES.shortName),'PersonalAcc='+safe(account),'BankName='+safe(bank),'BIC='+safe(bic),'CorrespAcc='+safe(corr),'PayeeINN='+SPK_REQUISITES.inn,'KPP='+SPK_REQUISITES.kpp,'Sum='+String(Math.round(Number(amount||0)*100)),'Purpose='+safe((purpose||'Оплата')+'; участок '+printPlot)].join('|');
-  const qr=printKind==='RECEIPT'&&account&&bank&&/^\\d{9}$/.test(bic)&&/^\\d{20}$/.test(account)&&/^\\d{20}$/.test(corr)&&Number.isFinite(Number(amount))&&Number(amount)>0
+  const qr=printKind==='RECEIPT'&&account&&bank&&/^\d{9}$/.test(bic)&&/^\d{20}$/.test(account)&&/^\d{20}$/.test(corr)&&Number.isFinite(Number(amount))&&Number(amount)>0
    ?renderToStaticMarkup(<QRCodeSVG value={qrPayload} size={176} level="M"/>):undefined;
   const html=buildPrintableDocument({kind:printKind as PrintableDocumentKind,date:printDate,title:printTitle,plotNumber:printPlot,amount,purpose,bank,bic,account,correspondentAccount:corr,qrMarkup:qr});
   const w=window.open('','_blank');
