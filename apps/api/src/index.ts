@@ -2609,11 +2609,11 @@ app.patch('/api/meetings/:meetingId', async (request) => {
     return meeting;
   });
 });
-async function meetingEligibleVoterIds(meetingId: string): Promise<Set<string>> {
+async function meetingEligibleVoterIds(meetingId: string, asOf: Date = new Date()): Promise<Set<string>> {
   const [snapshots, memberships, boardTerms] = await Promise.all([
     prisma.meetingEligibilitySnapshot.findMany({ where: { meetingId, canVote: true }, select: { userId: true } }),
     prisma.cooperativeMembership.findMany({ where: { status: 'ACTIVE' }, select: { userId: true, isFounder: true } }),
-    prisma.boardTerm.findMany({ where: { endedAt: null, termEndsAt: { gte: new Date() } }, select: { userId: true } }),
+    prisma.boardTerm.findMany({ where: { electedAt: { lte: asOf }, termEndsAt: { gte: asOf }, OR: [{ endedAt: null }, { endedAt: { gt: asOf } }] }, select: { userId: true } }),
   ]);
   const activeBoardIds = new Set(boardTerms.map(row => row.userId));
   const eligible = new Set(snapshots.map(row => row.userId));
@@ -2631,7 +2631,7 @@ app.get('/api/meetings', async (request) => {
     include: { agendaItems: { orderBy: { orderNo: 'asc' }, include: { ballots: { select: { choice: true, voterId: true } } } } },
   });
   return Promise.all(meetings.map(async meeting => {
-    const eligibleVoters = (await meetingEligibleVoterIds(meeting.id)).size;
+    const eligibleVoters = (await meetingEligibleVoterIds(meeting.id, meeting.startsAt)).size;
     const agendaItems = meeting.agendaItems.map(item => {
       const counts = { FOR: 0, AGAINST: 0, ABSTAIN: 0 };
       for (const ballot of item.ballots) counts[ballot.choice] += 1;
@@ -2658,8 +2658,10 @@ app.get('/api/meetings/:meetingId/agenda/:agendaItemId/results', async (request)
   const { meetingId, agendaItemId } = request.params as { meetingId: string; agendaItemId: string };
   const agenda = await prisma.agendaItem.findFirst({ where: { id: agendaItemId, meetingId }, select: { id: true } });
   if (!agenda) throw new Error('AGENDA_ITEM_NOT_FOUND');
+  const meeting = await prisma.meeting.findUnique({ where: { id: meetingId }, select: { startsAt: true } });
+  if (!meeting) throw new Error('MEETING_NOT_FOUND');
   const [eligibleVoterIds, ballots] = await Promise.all([
-    meetingEligibleVoterIds(meetingId),
+    meetingEligibleVoterIds(meetingId, meeting.startsAt),
     prisma.ballot.findMany({ where: { agendaItemId }, select: { choice: true } }),
   ]);
   const eligibleVoters = eligibleVoterIds.size;
@@ -2678,10 +2680,12 @@ app.post('/api/meetings/:meetingId/agenda/:agendaItemId/ballots', async (request
     return await prisma.$transaction(async (tx) => {
       const agenda = await tx.agendaItem.findFirst({ where: { id: agendaItemId, meetingId }, select: { id: true } });
       if (!agenda) throw new Error('AGENDA_ITEM_NOT_FOUND');
+      const meeting = await tx.meeting.findUnique({ where: { id: meetingId }, select: { startsAt: true } });
+      if (!meeting) throw new Error('MEETING_NOT_FOUND');
       const [snapshot, membership, activeBoardTerm, existing] = await Promise.all([
         tx.meetingEligibilitySnapshot.findUnique({ where: { meetingId_userId: { meetingId, userId: current.userId } }, select: { canVote: true } }),
         tx.cooperativeMembership.findFirst({ where: { userId: current.userId, status: 'ACTIVE' }, select: { id: true, isFounder: true, entryObligationsCleared: true } }),
-        tx.boardTerm.findFirst({ where: { userId: current.userId, endedAt: null, termEndsAt: { gte: new Date() } }, select: { id: true } }),
+        tx.boardTerm.findFirst({ where: { userId: current.userId, electedAt: { lte: meeting.startsAt }, termEndsAt: { gte: meeting.startsAt }, OR: [{ endedAt: null }, { endedAt: { gt: meeting.startsAt } }] }, select: { id: true } }),
         tx.ballot.findUnique({ where: { agendaItemId_voterId: { agendaItemId, voterId: current.userId } }, select: { id: true } }),
       ]);
       if (!snapshot) throw new Error('VOTING_SNAPSHOT_REQUIRED');
