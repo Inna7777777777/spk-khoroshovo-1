@@ -26,8 +26,10 @@ const imagePathPattern = /images\/[A-Za-z0-9_./-]+\.(?:png|jpe?g|webp|svg|gif|av
 for (const file of scannedFiles) {
   const source = await readFile(file, 'utf8');
   for (const match of source.matchAll(imagePathPattern)) {
-    const prefix = source.slice(Math.max(0, match.index - 12), match.index);
-    if (/https?:\/\//i.test(prefix)) continue;
+    const lineStart = source.lastIndexOf('\n', match.index) + 1;
+    const lineEnd = source.indexOf('\n', match.index);
+    const line = source.slice(lineStart, lineEnd < 0 ? source.length : lineEnd);
+    if (/https?:\/\//i.test(line)) continue;
     referencedImages.add(match[0].replace(/^\/+/, ''));
   }
 }
