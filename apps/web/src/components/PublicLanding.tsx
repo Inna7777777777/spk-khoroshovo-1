@@ -580,10 +580,7 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
           <Button className="public-cta-secondary spk-hero-secondary" size="large" href="#open-info">Узнать о кооперативе</Button>
         </Space>
         <div className="public-location"><EnvironmentOutlined /> {content.location} <a href={`https://yandex.ru/maps/?text=${encodeURIComponent(content.location)}`} target="_blank" rel="noopener noreferrer">Открыть поиск на карте</a></div>
-        <div className="public-hero-live-facts" aria-label="Актуальные сведения">
-          <div className="public-hero-plot-stats"><strong>{plotStats?.total ?? 283}</strong><span>участков</span><strong>{plotStats?.withRights ?? 267}</strong><span>с правообладателями</span><strong>{plotStats?.withoutRights ?? 16}</strong><span>без подтверждённых прав</span></div>
-          {weather?.current ? <div className="public-hero-weather" aria-label="Текущая погода"><strong>{weather.current.temperatureC}°C</strong><span>Ветер {weather.current.windSpeedKmh} км/ч · осадки {weather.current.precipitationMm} мм</span></div> : null}
-        </div>
+        {weather?.current ? <div className="public-hero-weather" aria-label="Текущая погода"><strong>{weather.current.temperatureC}°C</strong><span>Ветер {weather.current.windSpeedKmh} км/ч · осадки {weather.current.precipitationMm} мм</span></div> : null}
       </div>
       <div className="public-hero-art">
         <img className="public-hero-image" src={publicAssetUrl("images/hero-forest.webp")} data-fallback-src={publicAssetUrl("images/meadow-bright.png")} alt="Лесной пейзаж территории Хорошово" width="1600" height="1000" loading="eager" decoding="async" onError={handlePictureImageError} />
