@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { hasPermission } from '@spk/permissions';
-import { canReadAllPlots, isPlatformAdmin, permissionsForRoles } from './authorization.js';
+import { canUploadDocument, hasPermission } from '@spk/permissions';
+import { canReadAllPlots, canReadPlotContacts, isPlatformAdmin, permissionsForRoles } from './authorization.js';
 
 describe('cooperative role permission boundaries', () => {
   it('allows the requested cooperative roles to write in the general chat', () => {
@@ -38,7 +38,7 @@ describe('cooperative role permission boundaries', () => {
   it('does not turn the chairman into a technical administrator or accountant', () => {
     for (const permission of ['users:manage', 'roles:assign', 'integrations:manage', 'audit:read',
       'billing:write', 'billing:penalties', 'budget:write_actuals', 'payments:confirm_manual', 'receipts:fiscalize',
-      'export:1c', 'export:kontur_tax', 'export:ledgers_xlsx', 'docs:write'] as const) {
+      'export:1c', 'export:kontur_tax', 'export:ledgers_xlsx', 'docs:write', 'landing:edit_budget'] as const) {
       assert.equal(hasPermission(['CHAIRMAN'], permission), false, permission);
     }
     assert.equal(hasPermission(['CHAIRMAN'], 'cabinet:chairman'), true);
@@ -129,5 +129,75 @@ describe('client permission projection', () => {
     assert.equal(permissions.includes('cabinet:non_member'), true);
     assert.equal(permissions.includes('cabinet:board'), false);
     assert.equal(permissions.includes('users:manage'), false);
+  });
+});
+
+
+describe('charter-scoped document upload permissions', () => {
+  it('allows the Board and Chairman to file meeting records, but not manage the document archive', () => {
+    for (const role of ['BOARD', 'CHAIRMAN'] as const) {
+      for (const category of ['MEETING_NOTICE', 'AGENDA', 'BALLOT', 'PROTOCOL']) {
+        assert.equal(canUploadDocument([role], category), true, role + ':' + category);
+      }
+      assert.equal(hasPermission([role], 'docs:write'), false, role);
+      assert.equal(canUploadDocument([role], 'CHARTER'), false, role + ':CHARTER');
+      assert.equal(canUploadDocument([role], 'APPLICATION'), false, role + ':APPLICATION');
+    }
+  });
+
+  it('allows accounting staff to file only financial source documents', () => {
+    for (const category of ['RECEIPT', 'RECONCILIATION', 'CONTRACT', 'WORK_ACT', 'BUDGET']) {
+      assert.equal(canUploadDocument(['ACCOUNTANT'], category), true, category);
+    }
+    for (const category of ['PROTOCOL', 'CHARTER', 'LAND', 'APPLICATION', 'AUDIT_ACT']) {
+      assert.equal(canUploadDocument(['ACCOUNTANT'], category), false, category);
+    }
+  });
+
+  it('combines separately confirmed accounting duties with Board or Chairman duties', () => {
+    for (const governanceRole of ['BOARD', 'CHAIRMAN'] as const) {
+      const roles = [governanceRole, 'ACCOUNTANT'] as const;
+      assert.equal(hasPermission(roles, 'billing:write'), true, governanceRole + ':billing:write');
+      assert.equal(hasPermission(roles, 'budget:write_actuals'), true, governanceRole + ':budget:write_actuals');
+      assert.equal(hasPermission(roles, 'protocols:write'), true, governanceRole + ':protocols:write');
+      for (const category of ['RECEIPT', 'RECONCILIATION', 'CONTRACT', 'WORK_ACT', 'BUDGET']) {
+        assert.equal(canUploadDocument(roles, category), true, governanceRole + '+ACCOUNTANT:' + category);
+      }
+      for (const category of ['MEETING_NOTICE', 'AGENDA', 'BALLOT', 'PROTOCOL']) {
+        assert.equal(canUploadDocument(roles, category), true, governanceRole + '+ACCOUNTANT:' + category);
+      }
+      assert.equal(hasPermission(roles, 'docs:write'), false, governanceRole + '+ACCOUNTANT must not manage the archive');
+      assert.equal(hasPermission(roles, 'users:manage'), false, governanceRole + '+ACCOUNTANT must not manage users');
+      assert.equal(hasPermission(roles, 'integrations:manage'), false, governanceRole + '+ACCOUNTANT must not manage integrations');
+    }
+  });
+
+  it('allows auditors to upload only new audit acts', () => {
+    assert.equal(canUploadDocument(['AUDITOR'], 'AUDIT_ACT'), true);
+    assert.equal(canUploadDocument(['AUDITOR'], 'RECEIPT'), false);
+    assert.equal(canUploadDocument(['AUDITOR'], 'PROTOCOL'), false);
+  });
+
+  it('keeps full document-management rights exclusive to ADMIN', () => {
+    assert.equal(canUploadDocument(['ADMIN'], 'CHARTER'), true);
+    assert.equal(canUploadDocument(['ADMIN'], 'APPLICATION'), true);
+    assert.equal(hasPermission(['BOARD'], 'docs:write'), false);
+    assert.equal(hasPermission(['CHAIRMAN'], 'docs:write'), false);
+    assert.equal(hasPermission(['ACCOUNTANT'], 'docs:write'), false);
+    assert.equal(hasPermission(['AUDITOR'], 'docs:write'), false);
+  });
+});
+
+
+describe('plot contact data minimization', () => {
+  it('exposes direct rightsholder contacts only to the elected operational officers', () => {
+    assert.equal(canReadPlotContacts(['CHAIRMAN']), true);
+    assert.equal(canReadPlotContacts(['BOARD']), true);
+    assert.equal(canReadPlotContacts(['GARDENER_MEMBER', 'BOARD']), true);
+    assert.equal(canReadPlotContacts(['ADMIN']), false);
+    assert.equal(canReadPlotContacts(['ACCOUNTANT']), false);
+    assert.equal(canReadPlotContacts(['AUDITOR']), false);
+    assert.equal(canReadPlotContacts(['GARDENER_MEMBER']), false);
+    assert.equal(canReadPlotContacts(['USER_NON_MEMBER']), false);
   });
 });

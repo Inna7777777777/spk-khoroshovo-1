@@ -103,6 +103,7 @@ export const ROLE_PERMISSIONS: Record<RoleCode, readonly Permission[]> = {
   ],
   // The chair manages current operations but does not inherit technical administration,
   // bookkeeping, fiscalization, integrations, or the cooperative's control function.
+  // Accounting permissions may be added only through a separately confirmed ACCOUNTANT appointment.
   CHAIRMAN: [
     'cabinet:chairman',
     'plots:read_all',
@@ -128,7 +129,6 @@ export const ROLE_PERMISSIONS: Record<RoleCode, readonly Permission[]> = {
     'landing:edit_announcements',
     'landing:edit_messengers',
     'landing:edit_projects',
-    'landing:edit_budget',
     'chat:write',
   ],
   BOARD: [
@@ -235,6 +235,26 @@ export const ROLE_PERMISSIONS: Record<RoleCode, readonly Permission[]> = {
 // after the corresponding legal/organizational authority has been verified.
 export function hasPermission(roles: readonly RoleCode[], required: Permission): boolean {
   return roles.some((role) => ROLE_PERMISSIONS[role].includes(required));
+}
+
+/**
+ * Category-scoped document creation. ADMIN manages the document system; elected
+ * officers may file meeting records under protocols:write; accounting staff may
+ * upload source documents needed for bookkeeping; auditors may upload only audit acts.
+ * This does not grant permission to edit, approve, archive, or append existing records.
+ */
+export function canUploadDocument(roles: readonly RoleCode[], category: string): boolean {
+  if (hasPermission(roles, 'docs:write')) return true;
+  if (
+    ['MEETING_NOTICE', 'AGENDA', 'BALLOT', 'PROTOCOL'].includes(category) &&
+    hasPermission(roles, 'protocols:write')
+  ) return true;
+  if (
+    ['RECEIPT', 'RECONCILIATION', 'CONTRACT', 'WORK_ACT', 'BUDGET'].includes(category) &&
+    hasPermission(roles, 'billing:write')
+  ) return true;
+  if (category === 'AUDIT_ACT' && hasPermission(roles, 'revision:upload_act')) return true;
+  return false;
 }
 
 export const SELF_SERVICE_REGISTRATION_ROLES = [

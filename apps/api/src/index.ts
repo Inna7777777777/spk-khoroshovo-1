@@ -7,14 +7,14 @@ import { createRegistration, verifyRegistrationContact, listRegistrationRequests
 import { transferUnassignedPlot } from './services/plot-allocation.js';
 import { appendAuditLog } from '@spk/audit';
 import { PrismaClient, type Prisma } from '@spk/db';
-import { ROLE_CODES, hasPermission, type RoleCode } from '@spk/permissions';
+import { ROLE_CODES, canUploadDocument, hasPermission, type RoleCode } from '@spk/permissions';
 import type { ChargeCategoryContract } from '@spk/contracts';
 import { authenticateSession, clearSessionCookie, issueSessionToken, refreshSessionCookie, revokeCurrentSession, setSessionCookie, tryAuthenticateSession, validateLoginPassword } from './middleware/session.js';
 import { isExpectedSessionRejection } from './middleware/session-errors.js';
 import { isPublicRoute } from './middleware/public-routes.js';
 import { buildRobotsTxt, buildSitemapXml, isIndexableSeoOrigin, isSeoIndexingEnabled } from './services/seo.js';
 import { BoundedRateLimiter } from './middleware/request-rate-limit.js';
-import { canReadAllPlots, isPlatformAdmin, permissionsForRoles, requirePermission } from './services/authorization.js';
+import { canReadAllPlots, canReadPlotContacts, isPlatformAdmin, permissionsForRoles, requirePermission } from './services/authorization.js';
 import { generatePeriodCharges, accrueVerifiedElectricity, accrueChargePenalty, listCharges } from './services/billing.js';
 import { listCalendarEvents, createCalendarEvent } from './services/calendar.js';
 import { listChannelMessages, createChannelMessage, moderateChannelMessage } from './services/chat.js';
@@ -1622,16 +1622,23 @@ app.post('/api/documents/ocr', async (request, reply) => {
 app.post('/api/documents/upload', async (request, reply) => {
   const current = actor(request);
   const input = body<{ title: string; category: string; fileName: string; mimeType: string; contentBase64: string; documentId?: string; visibleRoles?: string[]; documentYear?: number; plotNumber?: string; ownerUserId?: string }>(request);
-  const auditorUpload = current.roles.includes('AUDITOR') && !canManageDocuments(current);
+  const auditorUpload = input.category === 'AUDIT_ACT' && !canManageDocuments(current) &&
+    hasPermission(current.roles, 'revision:upload_act');
   const selfApplicationUpload = input.category === 'APPLICATION' && !canManageDocuments(current) &&
     (current.roles.includes('USER_NON_MEMBER') || current.roles.includes('GARDENER_MEMBER'));
-  if (auditorUpload) requirePermission(current, 'revision:upload_act');
-  else if (!selfApplicationUpload) requirePermission(current, 'docs:write');
+  const roleScopedUpload = canUploadDocument(current.roles, input.category);
+  if (!canManageDocuments(current) && !selfApplicationUpload && !roleScopedUpload) {
+    return reply.code(403).send({ error: 'FORBIDDEN:documents_write' });
+  }
   if (auditorUpload) {
     const restriction = auditorDocumentUploadError(input.category, input.documentId);
     if (restriction) return reply.code(403).send({ error: restriction });
   }
-  if (!canManageDocuments(current) && !auditorUpload && !selfApplicationUpload) return reply.code(403).send({ error: 'FORBIDDEN:documents_write' });
+  // Non-admin officers may create a new source record in their own functional category,
+  // but cannot append versions to an existing record or alter its workflow.
+  if (!canManageDocuments(current) && !selfApplicationUpload && input.documentId) {
+    return reply.code(403).send({ error: 'DOCUMENT_APPEND_REQUIRES_ADMIN' });
+  }
   if (selfApplicationUpload && (input.documentId || (input.ownerUserId && input.ownerUserId !== current.userId))) return reply.code(403).send({ error: 'APPLICATION_DOCUMENT_OWNER_MISMATCH' });
   const fileName = input.fileName?.split(/[\/]/).pop()?.trim() ?? '';
   const ext = fileName.split('.').pop()?.toLowerCase() ?? '';
@@ -2010,10 +2017,18 @@ app.get('/api/plots', async (request) => {
       id: true, plotNumber: true, street: true, lineName: true, areaSotka: true, areaSqm: true,
       status: true, distributionStage:true, cadastralNumber: true, ownerUserId: true, membershipDate: true, exclusionDate: true,
       contributionFactor: true, powerAccount: true, directPowerContract: true,
-      ...(canReadAll ? { boardNote: true, ownerPhone: true, ownerFullName: true, owner: { select: { id: true, fullName: true, phone: true } } } : {}),
+      ...(canReadPlotContacts(current.roles) ? { boardNote: true, ownerPhone: true, ownerFullName: true, owner: { select: { id: true, fullName: true, phone: true } } } : {}),
     },
   });
-  return rows.sort((a,b)=>a.plotNumber.localeCompare(b.plotNumber,'ru',{numeric:true,sensitivity:'base'}));
+  const canSeeContacts = canReadPlotContacts(current.roles);
+  return rows.map(row => {
+    const { ownerUserId, ownerPhone, ownerFullName, owner, ...safeRow } = row;
+    return {
+      ...safeRow,
+      hasRightsholder: Boolean(ownerUserId || ownerPhone || ownerFullName),
+      ...(canSeeContacts ? { ownerUserId, ownerPhone, ownerFullName, owner } : {}),
+    };
+  }).sort((a,b)=>a.plotNumber.localeCompare(b.plotNumber,'ru',{numeric:true,sensitivity:'base'}));
 });
 
 app.post('/api/plots/generate-grid', async (request) => {
