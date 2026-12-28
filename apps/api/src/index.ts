@@ -4,7 +4,7 @@ import { createHash, createHmac, randomUUID, timingSafeEqual } from 'node:crypto
 import { buildDocumentStoragePath, createReadPresignedUrl, readStoredDocument, removeStoredDocument, storageDriver, writeStoredDocument } from './services/document-storage.js';
 import { createCaptcha, verifyCaptcha, getCaptchaPublicConfig } from './services/captcha.js';
 import { createRegistration, verifyRegistrationContact, listRegistrationRequests, decideRegistration, publicRegistrationErrorCode } from './services/registration.js';
-import { transferUnassignedPlot } from './services/plot-allocation.js';
+import { confirmExistingPlotOwner, transferUnassignedPlot } from './services/plot-allocation.js';
 import { appendAuditLog } from '@spk/audit';
 import { PrismaClient, type Prisma } from '@spk/db';
 import { ROLE_CODES, hasPermission, type RoleCode } from '@spk/permissions';
@@ -2131,6 +2131,27 @@ app.post('/api/plots/:plotNumber/transfer',async(request,reply)=>{
   const normalizedCode=code.startsWith('FORBIDDEN:')?'FORBIDDEN_'+(code.slice('FORBIDDEN:'.length).replace(/[^A-Za-z0-9]+/g,'_').replace(/^_+|_+$/g,'').toUpperCase()||'ACTION'):code;
   return reply.code(status).send({error:normalizedCode,message:code==='PDN_CONSENT_REQUIRED'?'Для оформления передачи необходимо согласие правообладателя на обработку персональных данных.':code==='PLOT_TRANSFER_USER_MUST_REGISTER'?'Правообладатель должен самостоятельно зарегистрироваться и подтвердить согласие на обработку персональных данных.':code==='MEMBERSHIP_CONFIRMATION_REQUIRED'?'Сначала подтвердите членство отдельной процедурой на основании документов.':code==='PLOT_TRANSFER_NAME_MISMATCH'?'Этот телефон уже связан с другой записью ФИО. Проверь данные перед передачей участка.':undefined});
  }
+});
+
+app.post('/api/plots/:plotNumber/confirm-owner', async (request, reply) => {
+  const { plotNumber } = request.params as { plotNumber: string };
+  try {
+    return await confirmExistingPlotOwner(
+      prisma,
+      actor(request),
+      plotNumber,
+      body<import('./services/plot-allocation.js').PlotOwnerConfirmationInput>(request),
+      request.ip,
+    );
+  } catch (error) {
+    const code = error instanceof Error ? error.message : 'PLOT_OWNER_CONFIRMATION_FAILED';
+    const status = code.startsWith('FORBIDDEN:') ? 403
+      : code === 'PLOT_NOT_FOUND' ? 404
+      : code === 'PLOT_OWNER_ALREADY_LINKED' || code === 'PLOT_OWNER_STATUS_INVALID' || code === 'PLOT_OWNER_TENURE_ALREADY_ACTIVE' ? 409
+      : code === 'PDN_CONSENT_REQUIRED' || code === 'PLOT_OWNER_MUST_REGISTER' || code === 'PLOT_TRANSFER_NAME_MISMATCH' || code === 'MEMBERSHIP_CONFIRMATION_REQUIRED' ? 422
+      : code === 'PLOT_TRANSFER_DATE_INVALID' ? 422 : 400;
+    return reply.code(status).send({ error: code });
+  }
 });
 
 app.patch('/api/plots/:plotNumber', async (request, reply) => {
