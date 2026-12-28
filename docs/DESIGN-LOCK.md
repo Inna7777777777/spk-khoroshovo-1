@@ -24,13 +24,13 @@
 | `--surface` | `#FFFFFF` | карточки |
 | `--border-teal` | `#C5E4E7` | границы |
 
-Служебные aliases `--link`, `--primary`, `--cta`, `--border` ссылаются на базовые токены. Ant Design ConfigProvider читает CSS variables. Ссылки — только teal, CTA — ochre/gold. Запрещены синие/индиго primary, Ant default blue, тёмный forest page/header и горчичные ссылки.
+Служебные aliases `--link`, `--primary`, `--cta`, `--border` ссылаются на базовые токены. Ant Design ConfigProvider читает CSS variables. Обычная primary-кнопка — бирюзовая заливка; gold CTA — только явно отмеченное главное действие; secondary — контрастный outline teal. Ссылки — teal. Запрещены синие/индиго primary, Ant default blue, тёмный forest page/header и горчичные ссылки.
 
 ## Журнальный стиль
 
 - Фон: двойной radial teal/gold + переход page → page-warm.
 - Hero/карточки: светлый градиент white → teal-50 → warm.
-- Hero, документы, сметы, реквизиты, важные секции и cabinet shell получают золотую обёртку и мягкую тень.
+- Каждая публичная секция главной страницы и ключевые карточки кабинетов получают `.spk-section-gold` — золотую обёртку и мягкую тень.
 - Заголовок бренда использует teal/gold shimmer; `prefers-reduced-motion` выключает анимацию.
 - Sticky header — light glass; таблицы — ink на white, teal-50 header, мягкий teal hover.
 - Кабинеты используют ту же тему, sidebar soft teal и gold/ochre active marker.
@@ -60,7 +60,7 @@ API 200 означает рендер нормализованного API paylo
 - [ ] Login и сессия после refresh.
 - [ ] Cabinet shell, sidebar, роли, keyboard focus.
 - [ ] Таблица, форма, модалка, empty-state.
-- [ ] Нет синего primary/link/focus; ссылки teal; CTA ochre/gold.
+- [ ] Нет синего primary/link/focus; primary teal fill, gold CTA только для главных действий, secondary teal outline.
 - [ ] Золотые рамки, светлый фон/header, contrast и reduced motion.
 - [ ] SEO title/description/canonical/OG/JSON-LD; sslip остаётся noindex.
 - [ ] Static JSON, images, PNG/WebP fallback и Устав доступны.
@@ -82,7 +82,7 @@ API 200 означает рендер нормализованного API paylo
 
 ## Mobile shell lock
 
-At widths below 768px, public and cabinet headers must remain compact single-row controls (target 56px; never a 2–3 row sticky navigation block). Public sections remain reachable from the hamburger drawer; the public header exposes only brand, menu and cabinet CTA. Cabinet navigation uses the existing drawer and bottom navigation. Fixed bottom navigation must include safe-area padding, and page content must reserve matching bottom space. Anchor targets use scroll margins so headings are not hidden by sticky headers. Do not add a second mobile theme or duplicate the desktop link catalogue in a sticky row.
+At widths below 768px, public and cabinet headers must remain compact single-row controls (target 56px; never a 2–3 row sticky navigation block). Public sections remain reachable from the hamburger drawer; the public header exposes only brand, menu and cabinet CTA. Cabinet navigation uses the existing drawer and bottom navigation. The public bottom bar contains no more than five actions (home, announcements, meetings, cabinet, more); other destinations stay in the drawer. Fixed bottom navigation must include safe-area padding, and page content must reserve matching bottom space. Anchor targets use scroll margins so headings are not hidden by sticky headers. Do not add a second mobile theme or duplicate the desktop link catalogue in a sticky row.
 
 Responsive acceptance widths: 375, 390, 768, 1024 and 1440 CSS pixels. Verify the page can scroll naturally at 375px and that no fixed/sticky element overlaps content, forms or payment controls. Tables may scroll only inside their own wrapper.
 
