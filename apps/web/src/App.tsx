@@ -109,7 +109,7 @@ function CallsPanel({canJoin=true}:{canJoin?:boolean}){
  const [cameraOn,setCameraOn]=useState(false);
  const [connected,setConnected]=useState(false);
  const [busy,setBusy]=useState(false);
- const [serviceStatus,setServiceStatus]=useState<'checking'|'ready'|'not_configured'|'invalid_configuration'|'unavailable'>('checking');
+ const [serviceStatus,setServiceStatus]=useState<'checking'|'ready'|'not_configured'|'invalid_configuration'|'unavailable'|'connection_failed'>('checking');
  const [serviceMessage,setServiceMessage]=useState('Проверяем доступность медиасервера LiveKit...');
  const [error,setError]=useState('');
  const refreshServiceStatus=useCallback(async()=>{
@@ -156,6 +156,7 @@ function CallsPanel({canJoin=true}:{canJoin?:boolean}){
       : /ice|webrtc|websocket|network|connection|timeout/i.test(media?.message??'')
        ? 'Не удалось установить WebRTC-соединение с LiveKit. Проверь интернет-соединение и сетевые ограничения.'
        : getApiErrorMessage(e,'Не удалось подключиться к медиасерверу LiveKit.');
+   if(/ice|webrtc|websocket|network|connection|timeout/i.test(media?.message??'')){setServiceStatus('connection_failed');setServiceMessage(detail);}
    setError(detail);
   }finally{setBusy(false);}
  }
@@ -174,7 +175,7 @@ function CallsPanel({canJoin=true}:{canJoin?:boolean}){
    <Button disabled={!connected} onClick={()=>void toggleMic()}>{micOn?'Выключить микрофон':'Включить микрофон'}</Button>
    <Button disabled={!connected} onClick={()=>void toggleCamera()}>{cameraOn?'Выключить камеру':'Включить камеру'}</Button>
    <Button danger disabled={!connected} onClick={disconnect}>Завершить</Button>
-   <Tag color={connected||serviceStatus==='ready'?'gold':'default'}>{connected?'В эфире':busy?'Подключение к медиасерверу...':serviceStatus==='checking'?'Проверяем медиасервер...':serviceStatus==='ready'?'Готово к подключению':serviceStatus==='not_configured'?'Медиасервер не настроен':serviceStatus==='invalid_configuration'?'Ошибка настроек LiveKit':'Медиасервер недоступен'}</Tag>
+   <Tag color={connected||serviceStatus==='ready'?'gold':'default'}>{connected?'В эфире':busy?'Подключение к медиасерверу...':serviceStatus==='checking'?'Проверяем медиасервер...':serviceStatus==='ready'?'Готово к подключению':serviceStatus==='not_configured'?'Медиасервер не настроен':serviceStatus==='invalid_configuration'?'Ошибка настроек LiveKit':serviceStatus==='connection_failed'?'Не удалось установить WebRTC-соединение':'Медиасервер недоступен'}</Tag>
    {serviceStatus!=='ready'&&!connected&&<Space wrap><Text type="secondary">{serviceMessage}</Text><Button size="small" onClick={()=>void refreshServiceStatus()} disabled={serviceStatus==='checking'}>Проверить снова</Button></Space>}
    {connected&&roomAdmin&&<Tag color="gold">Модератор комнаты</Tag>}
   </Space>:<Alert type="info" showIcon message={MEMBER_ACCESS_MESSAGE}/>}
