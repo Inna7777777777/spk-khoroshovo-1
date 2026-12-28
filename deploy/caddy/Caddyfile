@@ -17,9 +17,10 @@
   @authenticated header Cookie *spk_session=*
   header @authenticated X-Robots-Tag "noindex, nofollow, noarchive"
 
+  # Web/Nginx serves the generated static SEO files from the same dist as index.html.
   @seoFiles path /robots.txt /sitemap.xml
   handle @seoFiles {
-    reverse_proxy api:4000
+    reverse_proxy web:80
   }
 
   header {
