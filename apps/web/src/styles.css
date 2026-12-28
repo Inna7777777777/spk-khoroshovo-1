@@ -2004,7 +2004,11 @@ html:not([data-contrast="high"]) #root .ant-table-tbody>tr>td:last-child{positio
 html:not([data-contrast="high"]) #root .ant-table-thead>tr>th:first-child,
 html:not([data-contrast="high"]) #root .ant-table-thead>tr>th:last-child{z-index:26}
 html:not([data-contrast="high"]) #root .public-mobile-menu-trigger{display:none}
-html:not([data-contrast="high"]) #root .public-coop-status{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:12px 22px;padding:8px 16px;font-size:13px}
+html:not([data-contrast="high"]) #root .public-service-status{max-width:1184px;margin:0 auto;padding:8px 20px;display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:7px 16px;color:var(--ink-muted);font-size:12px}
+.public-service-status>span{display:inline-flex;align-items:center;gap:5px}
+.public-service-status .ant-tag{margin-inline-end:0}
+@media(max-width:767px){.public-service-status{justify-content:flex-start;padding:8px 14px;font-size:11px}}
+.public-coop-status{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:12px 22px;padding:8px 16px;font-size:13px}
 html:not([data-contrast="high"]) #root .public-drawer-nav{display:flex;flex-direction:column;gap:14px}
 html:not([data-contrast="high"]) #root .public-drawer-nav a{display:block;padding:10px 8px}
 html:not([data-contrast="high"]) #root .public-back-to-top{position:fixed;right:18px;bottom:86px;z-index:1100;font-weight:750}
