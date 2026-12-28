@@ -2324,3 +2324,8 @@ body{background:var(--grad-page);background-attachment:fixed;color:var(--ink)}
 /* Button semantics: ordinary primary actions are teal; only explicit gold CTAs use ochre. */
 #root .spk-primary-btn{color:var(--surface);background:var(--teal-700);border:1px solid var(--teal-700);box-shadow:0 6px 16px rgba(10,61,66,.16)}
 #root .spk-primary-btn:hover{color:var(--surface);background:var(--teal-600);border-color:var(--teal-600)}
+
+@media(max-width:800px){
+  #root .public-topbar{position:relative;top:auto;z-index:1}
+  #root .public-landing section[id]{scroll-margin-top:16px}
+}
