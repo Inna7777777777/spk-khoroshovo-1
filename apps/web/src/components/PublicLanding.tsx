@@ -138,6 +138,15 @@ async function fetchStaticLandingFallback(): Promise<LoadedPublicData> {
     throw new Error('Статический снимок главной страницы отсутствует или недоступен.');
   }
   const fallback = base;
+  const stats = fallback.territoryStats;
+  if (typeof fallback.organization !== 'string' || !fallback.organization.trim()
+    || !fallback.legal || typeof fallback.legal !== 'object' || typeof fallback.legal.fullName !== 'string'
+    || typeof fallback.location !== 'string' || !fallback.location.trim()
+    || !stats || typeof stats !== 'object'
+    || ![stats.arrayAreaHa, stats.siteAreaHa, stats.commonLandSqm, stats.individualLandSqm, stats.plannedPlots, stats.ownedPlots, stats.unownedPlots]
+      .every(value => typeof value === 'number' && Number.isFinite(value) && value >= 0)) {
+    throw new Error('Статический снимок неполон: отсутствуют обязательные публичные сведения.');
+  }
   const documents = (Array.isArray(fallback.documents) ? fallback.documents : []).filter((document: PublicDocument) => document.isPublic !== false).map((document: PublicDocument) => ({
     ...document,
     ...(document.id === 'ustav-current' || /ustav/i.test(document.fileName) ? { path: 'docs/ustav-spk-khoroshovo-1.pdf', category: 'charter' } : {}),
@@ -146,7 +155,7 @@ async function fetchStaticLandingFallback(): Promise<LoadedPublicData> {
     organization: typeof fallback.organization === 'string' ? fallback.organization : 'СПК «ХОРОШОВО-1»',
     legal: fallback.legal && typeof fallback.legal === 'object' ? fallback.legal : { fullName: 'Садоводческий потребительский кооператив «ХОРОШОВО-1»' },
     location: typeof fallback.location === 'string' ? fallback.location : 'Московская область, Коломенский округ, вблизи с. Чанки и с. Нижнее Хорошово',
-    territoryStats: fallback.territoryStats ?? { arrayAreaHa: 94.5, siteAreaHa: 47.96, commonLandSqm: 140022, individualLandSqm: 339600, plotAreaSqm: '1 200 ± 24 м²', plannedPlots: 283, ownedPlots: 267, unownedPlots: 16 },
+    territoryStats: fallback.territoryStats,
     accountingSummaryGirBo: Array.isArray(fallback.accountingSummaryGirBo) ? fallback.accountingSummaryGirBo : [],
     accountingNote: typeof fallback.accountingNote === 'string' ? fallback.accountingNote : '',
     localHelpers: Array.isArray(fallback.localHelpers) ? fallback.localHelpers : [],
