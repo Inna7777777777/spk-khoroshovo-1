@@ -109,7 +109,7 @@ The public landing response is an explicit allowlist, not a copy of every stored
 
 ## Static web routing and SEO build flags
 
-- `deploy/nginx.conf` serves `/data/*`, `/robots.txt`, and `/sitemap.xml` from the built web document root with `try_files ... =404`; these paths must not be intercepted by the SPA fallback or proxied to the API.
+- `deploy/caddy/Caddyfile` forwards `/robots.txt` and `/sitemap.xml` to the web container; `deploy/nginx.conf` serves `/data/*`, `/robots.txt`, and `/sitemap.xml` from the built web document root with `try_files ... =404`. These paths must not be intercepted by the SPA fallback or proxied to the API.
 - Set `PUBLIC_ORIGIN` to the canonical HTTPS origin for the build. `VITE_ALLOW_INDEX` defaults to `false`; keep it false for sslip.io and previews. A new permanent domain remains noindex until the owner explicitly authorizes indexing.
 - When indexing is enabled, Vite emits the canonical/OG origin and a non-empty sitemap for real public routes and published public documents. In-page fragments such as `/#about` are anchors, not separate sitemap URLs.
 - The web Docker build accepts `PUBLIC_ORIGIN` and `VITE_ALLOW_INDEX` build arguments. Changing them requires a new web image build; it does not change the running production container.
