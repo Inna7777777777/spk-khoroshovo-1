@@ -186,11 +186,15 @@ jobs:
           set -Eeuo pipefail
           assets=(logo-khoroshovo-1.webp logo-khoroshovo-1-256.webp territory-plan.webp territory-plan-800.webp topo-plan.webp topo-plan-800.webp Cartina.webp Cartina-800.webp meadow-bright-800.webp meadow-bright-480.webp)
           for asset in "${assets[@]}"; do
-            test -s "apps/web/dist/images/$asset" || { echo "Generated WebP missing from final dist: $asset" >&2; exit 1; }
+            built="apps/web/dist/images/$asset"
+            test -s "$built" || { echo "Generated WebP missing from final dist: $asset" >&2; exit 1; }
+            webpinfo "$built" >/dev/null || { echo "Generated WebP cannot be decoded: $asset" >&2; exit 1; }
             echo "GENERATED_WEBP_OK $asset"
           done
           for asset in logo-khoroshovo-1.png territory-plan.png topo-plan.png Cartina.png meadow-bright.png; do
-            test -s "apps/web/dist/images/$asset" || { echo "PNG fallback missing from final dist: $asset" >&2; exit 1; }
+            built="apps/web/dist/images/$asset"
+            test -s "$built" || { echo "PNG fallback missing from final dist: $asset" >&2; exit 1; }
+            identify "$built" >/dev/null || { echo "PNG fallback cannot be decoded: $asset" >&2; exit 1; }
           done
 
       - name: Enforce SPK design lock, SEO title and brand icon assets
