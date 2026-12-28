@@ -73,6 +73,11 @@ jobs:
         run: |
           set -euo pipefail
           docker compose --env-file /dev/null -f deploy/docker-compose.prod.yml config --quiet
+          docker run --rm \
+            -e APP_DOMAIN=spk.example.invalid \
+            -e ACME_EMAIL=ci@example.invalid \
+            -v "$PWD/deploy/caddy/Caddyfile:/etc/caddy/Caddyfile:ro" \
+            caddy:2-alpine caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
           sudo env APP_DOMAIN="$APP_DOMAIN" ALERT_WEBHOOK_URL=https://hooks.example.invalid/test bash deploy/monitoring/render-config.sh
           test -f deploy/monitoring/generated/prometheus.yml
           test -f deploy/monitoring/generated/alertmanager.yml
