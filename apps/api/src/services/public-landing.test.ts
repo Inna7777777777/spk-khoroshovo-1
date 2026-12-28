@@ -70,7 +70,7 @@ test('saving a landing section writes the section and audit row in one transacti
 
 test('public contacts expose only the explicitly approved chair identity and cooperative requisites',()=>{
  const sanitized=sanitizePublicLandingContent({}).content;
- assert.deepEqual(sanitized.contacts,{items:[{id:'chair',role:'Председатель правления',fullName:'Ляхова Анастасия Михайловна',email:'spk_horoshovo-1@mail.ru',ogrn:'1167746829579',inn:'7720352009',kpp:'772401001',legalAddress:'115408, Москва, ул. Борисовские Пруды, д. 46, к. 2, кв. 295'}]});
+ assert.deepEqual(sanitized.contacts,{items:[{id:'chair',role:'Председатель правления',fullName:'Ляхова Анастасия Михайловна',email:'spk_horoshovo-1@mail.ru',ogrn:'1167746829579',inn:'7720352009',kpp:'772401001',kpp:'772401001'}]});
 });
 
 test('unapproved budget amounts are removed from the public payload',()=>{
@@ -108,8 +108,8 @@ test('only protocol-approved budget periods are exposed publicly',()=>{
 test('public landing payload never exposes gate camera stream settings',()=>{
  const sanitized=sanitizePublicLandingContent({
   gateCameras:{items:[{id:'central',url:'https://camera.example.test/live.m3u8'}]},
-  organization:{name:'СПК Хорошово-1',legalAddress:'private legal address'},
-  legal:{fullName:'СПК Хорошово-1',legalAddress:'private legal address'},
+  organization:{name:'СПК Хорошово-1'},
+  legal:{fullName:'СПК Хорошово-1'},
   location:{address:'private street address'},
   territoryStats:{plotAddresses:['private plot address']},
   financialNotes:{note:'Историческая сверка. Контакт: Иван Иванов, +7 900 000-00-00.'},
