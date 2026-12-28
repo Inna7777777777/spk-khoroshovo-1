@@ -22,11 +22,11 @@ assert.doesNotMatch(community, /auth\/session|chat\/general\/messages\?take=50/,
 assert.doesNotMatch(calendar, /dues-|tko-|Срок оплаты членского взноса|Вывоз ТКО/, 'public calendar may show only actual published meetings');
 assert.match(landing, /Ближайших собраний не назначено/, 'empty meetings state must be explicit');
 assert.match(landing, /Смета пока не опубликована/, 'empty budget state must be explicit');
-const mobileNav = landing.match(/<nav className="public-mobile-nav"[\\s\\S]*?<\\/nav>/)?.[0] ?? '';
+const mobileNav = landing.match(/<nav className="public-mobile-nav"[\s\S]*?<\/nav>/)?.[0] ?? '';
 assert.equal((mobileNav.match(/<a href=/g) ?? []).length, 5, 'public mobile navigation must contain exactly five primary destinations');
-assert.match(css, /white-space:\\s*nowrap;/, 'mobile navigation labels must stay on one line');
-assert.match(css, /bottom:\\s*0;/, 'mobile navigation must anchor to the viewport edge and use safe-area padding internally');
-assert.match(css, /padding:\\s*8px 6px calc\\(8px \\+ env\\(safe-area-inset-bottom\\)\\)/, 'mobile navigation must apply the safe-area inset exactly once');
+assert.match(css, /white-space:\s*nowrap;/, 'mobile navigation labels must stay on one line');
+assert.match(css, /bottom:\s*0;/, 'mobile navigation must anchor to the viewport edge and use safe-area padding internally');
+assert.match(css, /padding:\s*8px 6px calc\(8px \+ env\(safe-area-inset-bottom\)\)/, 'mobile navigation must apply the safe-area inset exactly once');
 assert.match(css, /overflow:clip/, 'public page must prevent horizontal overflow');
 assert.equal((css.match(/(^|\n)\s*:root\s*\{/g) ?? []).length, 1, 'one canonical :root token block');
 assert.doesNotMatch(css, /!important/i, 'no important override wars');
