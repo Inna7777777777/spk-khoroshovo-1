@@ -55,6 +55,9 @@ for (const path of sourceFiles.filter(path => /\.(?:ts|tsx)$/.test(path))) {
 assert.deepEqual(themeCssImports, ['./styles.css'], 'styles.css must be the only theme stylesheet; fontsource imports are allowed');
 for (const selector of ['.spk-brand-name', '.spk-hero-secondary', '.spk-card', '.spk-primary-btn', '.spk-gold-cta', '.spk-section-gold', '.spk-section-title', '.spk-text-gold', '.spk-bg-teal', '.spk-bg-ochre', '.spk-stars', '.spk-glow-gold', '.spk-brand-title-frame']) {
   assert.ok(css.includes(selector), `Missing locked design selector ${selector}`);
+assert.match(css, /#root \.spk-primary-btn\{color:var\(--surface\);background:var\(--teal-700\)/, 'Primary actions must use teal fill');
+assert.match(css, /#root \.spk-primary-btn:hover\{color:var\(--surface\);background:var\(--teal-600\)/, 'Primary hover must remain teal');
+assert.match(css, /#root \.spk-gold-cta/, 'Gold CTA must remain an explicit separate class');
 }
 const landing = await readFile(join(sourceRoot, 'components', 'PublicLanding.tsx'), 'utf8');
 assert.match(landing, /className="[^"]*spk-brand-name/);
