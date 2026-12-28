@@ -89,6 +89,7 @@ assert.match(landing, /public-mobile-cabinet-trigger/);
 assert.match(landing, /public-header-actions/);
 assert.ok(css.includes('.public-mobile-cabinet-trigger { display: none; }'));
 assert.ok(css.includes('min-height: calc(56px + env(safe-area-inset-top))'));
+assert.match(css, /#root \.public-topbar\{position:relative;top:auto;z-index:1\}/, 'Mobile top bar must not stack with the fixed bottom bar');
 assert.ok(css.includes('.public-header-actions { display: none;'));
 assert.ok(css.includes('scroll-margin-top: calc(68px + env(safe-area-inset-top))'));
 assert.ok(css.includes('.portal-mobile-nav { padding-bottom: max(6px, env(safe-area-inset-bottom))'));
