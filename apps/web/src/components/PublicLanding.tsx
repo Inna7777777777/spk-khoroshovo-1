@@ -474,7 +474,7 @@ export default function PublicLanding({ onLogin, apiEnabled = true }: { onLogin:
 
   const publicDocuments = (content?.documents ?? []).filter(doc => doc.isPublic !== false);
   const visibleDocuments = documentCategory === 'all' ? publicDocuments : publicDocuments.filter(doc => (doc.category ?? 'other') === documentCategory);
-  const documentCategoryLabels: Record<string, string> = { charter: 'Устав и положения', meetings: 'Собрания и протоколы', finance: 'Сметы и финансы', revision: 'Ревизия', infrastructure: 'Инфраструктура', other: 'Прочее' };
+  const documentCategoryLabels: Record<string, string> = { charter: 'Устав и положения', meetings: 'Собрания и протоколы', finance: 'Сметы и финансы', revision: 'Ревизия', infrastructure: 'Инфраструктура', privacy: 'Персональные данные', other: 'Прочее' };
 
   const allBudgetPeriods = [
     { id: '2025-2026' as const, label: '2025–2026 гг.' },
