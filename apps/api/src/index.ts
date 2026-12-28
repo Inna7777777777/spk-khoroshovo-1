@@ -396,20 +396,7 @@ app.addHook('onResponse', async (request, reply) => {
   await realtimeGateway.publish(collection);
 });
 
-const IDEMPOTENT_MUTATION_PATHS = [
-  /^\/api\/role-appointments\/mine$/,
-  /^\/api\/admin\/role-appointments$/,
-  /^\/api\/admin\/role-appointments\/[^/]+\/(?:approve|reject|revoke)$/,
-  /^\/api\/admin\/registration-requests\/[^/]+\/(?:approve|reject)$/,
-  /^\/api\/privacy\/staff-acknowledgements$/,
-  /^\/api\/privacy\/own-data-consent$/,
-  /^\/api\/privacy\/own-data-consent\/withdraw$/,
-  /^\/api\/documents\/upload$/,
-  /^\/api\/privacy\/consents$/,
-  /^\/api\/privacy\/consents\/[^/]+\/withdraw$/,
-  /^\/api\/admin\/privacy\/consents\/purposes$/,
-  /^\/api\/admin\/privacy\/consents\/purposes\/[^/]+\/activate$/,
-] as const;
+const IDEMPOTENT_MUTATION_PATHS = [/^\/api\//] as const;
 registerIdempotencyHooks(app, prisma, IDEMPOTENT_MUTATION_PATHS);
 
 function safePublicHttpsUrl(raw: string | undefined): string { try { const url = new URL(raw ?? ''); return url.protocol === 'https:' && !url.username && !url.password ? url.toString() : ''; } catch { return ''; } }
