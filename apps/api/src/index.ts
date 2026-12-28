@@ -2611,14 +2611,15 @@ app.patch('/api/meetings/:meetingId', async (request) => {
 });
 async function meetingEligibleVoterIds(meetingId: string, asOf: Date = new Date()): Promise<Set<string>> {
   const [snapshots, memberships, boardTerms] = await Promise.all([
-    prisma.meetingEligibilitySnapshot.findMany({ where: { meetingId, canVote: true }, select: { userId: true } }),
+    prisma.meetingEligibilitySnapshot.findMany({ where: { meetingId }, select: { userId: true, canVote: true } }),
     prisma.cooperativeMembership.findMany({ where: { status: 'ACTIVE' }, select: { userId: true, isFounder: true } }),
     prisma.boardTerm.findMany({ where: { electedAt: { lte: asOf }, termEndsAt: { gte: asOf }, OR: [{ endedAt: null }, { endedAt: { gt: asOf } }] }, select: { userId: true } }),
   ]);
   const activeBoardIds = new Set(boardTerms.map(row => row.userId));
-  const eligible = new Set(snapshots.map(row => row.userId));
+  const snapshotUserIds = new Set(snapshots.map(row => row.userId));
+  const eligible = new Set(snapshots.filter(row => row.canVote).map(row => row.userId));
   for (const membership of memberships) {
-    if (membership.isFounder || activeBoardIds.has(membership.userId)) eligible.add(membership.userId);
+    if (snapshotUserIds.has(membership.userId) && (membership.isFounder || activeBoardIds.has(membership.userId))) eligible.add(membership.userId);
   }
   return eligible;
 }
