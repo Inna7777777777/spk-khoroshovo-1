@@ -2129,52 +2129,34 @@ app.post('/api/plots/:plotNumber/transfer',async(request,reply)=>{
 app.patch('/api/plots/:plotNumber', async (request, reply) => {
   const current = actor(request);
   requirePermission(current, 'plots:write');
-  const {plotNumber}=request.params as {plotNumber:string};
-  const input=body<{
-    lineName?:string|null; street?:string|null; areaSqm?:number|null; cadastralNumber?:string|null;
-    status?:'UNVERIFIED'|'AVAILABLE'|'ASSIGNED'|'RESERVED'|'DISPUTED'|'INACTIVE'|'OCCUPIED_MEMBER'|'OCCUPIED_NON_MEMBER'|'UNASSIGNED'|'COMMON_LAND';
-    distributionStage?:'AVAILABLE_FOR_ALLOCATION'|'APPLICATION_SUBMITTED'|'BOARD_REVIEW'|'TRANSFERRED';
-    ownerUserId?:string|null; ownerPhone?:string|null; ownerFullName?:string|null; membershipDate?:string|null; exclusionDate?:string|null;
-    contributionFactor?:number; powerAccount?:string|null; directPowerContract?:boolean; boardNote?:string|null; consentAccepted?:boolean;
-  }>(request);
-  if(input.areaSqm!==undefined&&input.areaSqm!==null&&(!Number.isFinite(input.areaSqm)||input.areaSqm<=0))return reply.code(400).send({error:'INVALID_PLOT_AREA'});
-  if(input.cadastralNumber&&!/^50:\d{2}:\d{7}:\d{3}$/.test(input.cadastralNumber))return reply.code(400).send({error:'INVALID_CADASTRAL_NUMBER'});
-  if(input.contributionFactor!==undefined&&(!Number.isFinite(input.contributionFactor)||input.contributionFactor<=0||input.contributionFactor>100))return reply.code(400).send({error:'INVALID_CONTRIBUTION_FACTOR'});
-  const contactFieldsChanged=input.ownerPhone!==undefined||input.ownerFullName!==undefined;
-  if(contactFieldsChanged&&input.consentAccepted!==true)return reply.code(422).send({error:'PDN_CONSENT_REQUIRED',message:'Для изменения ФИО или телефона правообладателя необходимо согласие на обработку персональных данных.'});
-  const date=(value:string|null|undefined)=>value?new Date(value):null;
-  const membershipDate=date(input.membershipDate),exclusionDate=date(input.exclusionDate);
-  if((input.membershipDate&&!membershipDate?.getTime())||(input.exclusionDate&&!exclusionDate?.getTime()))return reply.code(400).send({error:'INVALID_MEMBERSHIP_DATE'});
-  const data={
-    ...(input.lineName!==undefined?{lineName:input.lineName?.trim()||null}:{}),
-    ...(input.street!==undefined?{street:input.street?.trim()||null}:{}),
-    ...(input.areaSqm!==undefined?{areaSqm:input.areaSqm}:{}),
-    ...(input.cadastralNumber!==undefined?{cadastralNumber:input.cadastralNumber?.trim()||null}:{}),
-    ...(input.status!==undefined?{status:input.status as never}:{}),
-    ...(input.distributionStage!==undefined?{distributionStage:input.distributionStage as never}:{}),
-    ...(input.ownerUserId!==undefined?{ownerUserId:input.ownerUserId||null}:{}),
-    ...(input.ownerPhone!==undefined?{ownerPhone:input.ownerPhone?.trim()||null}:{}),
-    ...(input.ownerFullName!==undefined?{ownerFullName:input.ownerFullName?.trim()||null}:{}),
-    ...(input.membershipDate!==undefined?{membershipDate}:{}),
-    ...(input.exclusionDate!==undefined?{exclusionDate}:{}),
-    ...(input.contributionFactor!==undefined?{contributionFactor:input.contributionFactor}:{}),
-    ...(input.powerAccount!==undefined?{powerAccount:input.powerAccount?.trim()||null}:{}),
-    ...(input.directPowerContract!==undefined?{directPowerContract:input.directPowerContract}:{}),
-    ...(input.boardNote!==undefined?{boardNote:input.boardNote?.trim()||null}:{}),
+  const raw = body<Record<string, unknown>>(request);
+  const protectedFields = ['ownerUserId', 'ownerPhone', 'ownerFullName', 'membershipDate', 'exclusionDate', 'distributionStage', 'status', 'consentAccepted'];
+  if (protectedFields.some(field => Object.prototype.hasOwnProperty.call(raw, field))) {
+    return reply.code(409).send({ error: 'PLOT_CHANGE_REQUIRES_APPROVED_WORKFLOW' });
+  }
+  const { plotNumber } = request.params as { plotNumber: string };
+  const input = raw as {
+    lineName?: string | null; street?: string | null; areaSqm?: number | null; cadastralNumber?: string | null;
+    contributionFactor?: number; powerAccount?: string | null; directPowerContract?: boolean; boardNote?: string | null;
   };
-  return prisma.$transaction(async tx=>{
-    const existing=await tx.plot.findUnique({where:{plotNumber},select:{id:true,status:true,ownerUserId:true}});
-    if(!existing)return reply.code(404).send({error:'PLOT_NOT_FOUND'});
-    const saved=await tx.plot.update({where:{plotNumber},data});
-    if(contactFieldsChanged){
-      const consentAt=new Date();
-      if(existing.ownerUserId)await tx.user.update({where:{id:existing.ownerUserId},data:{consentAcceptedAt:consentAt,consentPolicyVersion:'2026-12-v1',consentSource:'plot_edit'}});
-      await appendAuditLog(tx,{actorId:current.userId,action:'PDN_CONSENT_GRANTED',entity:existing.ownerUserId?'User':'Plot',entityId:existing.ownerUserId??saved.id,meta:{policyVersion:'2026-12-v1',source:'plot_edit'},ip:request.ip});
-    }
-    if(input.status!==undefined&&existing.status!==input.status){
-      await tx.plotStatusHistory.create({data:{plotId:existing.id,fromStatus:existing.status,toStatus:input.status as never,reason:'Изменение статуса в реестре участков',changedById:current.userId}});
-    }
-    await appendAuditLog(tx,{actorId:current.userId,action:'PLOT_UPDATED',entity:'Plot',entityId:saved.id,meta:{plotNumber,fields:Object.keys(data)},ip:request.ip});
+  if (input.areaSqm !== undefined && input.areaSqm !== null && (!Number.isFinite(input.areaSqm) || input.areaSqm <= 0)) return reply.code(400).send({ error: 'INVALID_PLOT_AREA' });
+  if (input.cadastralNumber && !/^50:\\d{2}:\\d{7}:\\d{3}$/.test(input.cadastralNumber)) return reply.code(400).send({ error: 'INVALID_CADASTRAL_NUMBER' });
+  if (input.contributionFactor !== undefined && (!Number.isFinite(input.contributionFactor) || input.contributionFactor <= 0 || input.contributionFactor > 100)) return reply.code(400).send({ error: 'INVALID_CONTRIBUTION_FACTOR' });
+  const data = {
+    ...(input.lineName !== undefined ? { lineName: input.lineName?.trim() || null } : {}),
+    ...(input.street !== undefined ? { street: input.street?.trim() || null } : {}),
+    ...(input.areaSqm !== undefined ? { areaSqm: input.areaSqm } : {}),
+    ...(input.cadastralNumber !== undefined ? { cadastralNumber: input.cadastralNumber?.trim() || null } : {}),
+    ...(input.contributionFactor !== undefined ? { contributionFactor: input.contributionFactor } : {}),
+    ...(input.powerAccount !== undefined ? { powerAccount: input.powerAccount?.trim() || null } : {}),
+    ...(input.directPowerContract !== undefined ? { directPowerContract: input.directPowerContract } : {}),
+    ...(input.boardNote !== undefined ? { boardNote: input.boardNote?.trim() || null } : {}),
+  };
+  return prisma.$transaction(async tx => {
+    const existing = await tx.plot.findUnique({ where: { plotNumber }, select: { id: true } });
+    if (!existing) return reply.code(404).send({ error: 'PLOT_NOT_FOUND' });
+    const saved = await tx.plot.update({ where: { plotNumber }, data });
+    await appendAuditLog(tx, { actorId: current.userId, action: 'PLOT_METADATA_UPDATED', entity: 'Plot', entityId: saved.id, meta: { plotNumber, fields: Object.keys(data) }, ip: request.ip });
     return saved;
   });
 });
