@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { canUploadDocument, hasPermission } from '@spk/permissions';
-import { canReadAllPlots, isPlatformAdmin, permissionsForRoles } from './authorization.js';
+import { canReadAllPlots, canReadPlotContacts, isPlatformAdmin, permissionsForRoles } from './authorization.js';
 
 describe('cooperative role permission boundaries', () => {
   it('allows the requested cooperative roles to write in the general chat', () => {
@@ -167,5 +167,19 @@ describe('charter-scoped document upload permissions', () => {
     assert.equal(hasPermission(['CHAIRMAN'], 'docs:write'), false);
     assert.equal(hasPermission(['ACCOUNTANT'], 'docs:write'), false);
     assert.equal(hasPermission(['AUDITOR'], 'docs:write'), false);
+  });
+});
+
+
+describe('plot contact data minimization', () => {
+  it('exposes direct rightsholder contacts only to the elected operational officers', () => {
+    assert.equal(canReadPlotContacts(['CHAIRMAN']), true);
+    assert.equal(canReadPlotContacts(['BOARD']), true);
+    assert.equal(canReadPlotContacts(['GARDENER_MEMBER', 'BOARD']), true);
+    assert.equal(canReadPlotContacts(['ADMIN']), false);
+    assert.equal(canReadPlotContacts(['ACCOUNTANT']), false);
+    assert.equal(canReadPlotContacts(['AUDITOR']), false);
+    assert.equal(canReadPlotContacts(['GARDENER_MEMBER']), false);
+    assert.equal(canReadPlotContacts(['USER_NON_MEMBER']), false);
   });
 });
