@@ -3,7 +3,8 @@ import { SPK_REQUISITES } from '@spk/config';
 export type PrintableDocumentKind =
   | 'RECEIPT' | 'MEETING_NOTICE' | 'AGENDA' | 'PROTOCOL'
   | 'CLAIM' | 'WORK_ACT' | 'BOARD_DECISION' | 'RECONCILIATION'
-  | 'PAYMENT_REMINDER' | 'APPLICATION_RESPONSE' | 'APPLICATION'\n  | 'ATTENDANCE_REGISTER' | 'BALLOT';
+  | 'PAYMENT_REMINDER' | 'APPLICATION_RESPONSE' | 'APPLICATION'
+  | 'ATTENDANCE_REGISTER' | 'BALLOT';
 
 export interface PrintableDocumentInput {
   kind: PrintableDocumentKind;
@@ -29,7 +30,10 @@ const labels: Record<PrintableDocumentKind, string> = {
   BOARD_DECISION: 'Протокол заседания правления / решение правления',
   RECONCILIATION: 'Акт сверки взаимных расчётов',
   PAYMENT_REMINDER: 'Уведомление о состоянии расчётов',
-  APPLICATION_RESPONSE: 'Ответ на обращение',\n  APPLICATION: 'Заявление',\n  ATTENDANCE_REGISTER: 'Лист регистрации участников собрания',\n  BALLOT: 'Бюллетень для голосования',
+  APPLICATION_RESPONSE: 'Ответ на обращение',
+  APPLICATION: 'Заявление',
+  ATTENDANCE_REGISTER: 'Лист регистрации участников собрания',
+  BALLOT: 'Бюллетень для голосования',
 };
 
 const esc = (value: string) => value.replace(/&/g, '&amp;').replace(/</g, '&lt;')
