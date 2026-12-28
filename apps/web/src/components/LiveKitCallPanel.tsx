@@ -34,7 +34,7 @@ export default function LiveKitCallPanel({ mode, kind = 'CHAT', meetingId, enabl
   const [roomCode, setRoomCode] = useState('');
   const [mediaKind, setMediaKind] = useState<MediaKind>('AUDIO');
   const [status, setStatus] = useState<'idle' | 'connecting' | 'connected'>('idle');
-  const [statusText, setStatusText] = useState('Не подключено');
+  const [statusText, setStatusText] = useState(enabled ? 'Готово к подключению' : 'Вызовы временно недоступны');
   const [error, setError] = useState('');
   const [micOn, setMicOn] = useState(true);
   const [cameraOn, setCameraOn] = useState(false);
@@ -55,6 +55,10 @@ export default function LiveKitCallPanel({ mode, kind = 'CHAT', meetingId, enabl
   useEffect(() => {
     if (mode === 'public') void refreshCaptcha();
   }, [mode]);
+
+  useEffect(() => {
+    if (status === 'idle') setStatusText(enabled ? 'Готово к подключению' : 'Вызовы временно недоступны');
+  }, [enabled, status]);
 
   useEffect(() => {
     const challenge = captcha.challenge;
@@ -145,7 +149,7 @@ export default function LiveKitCallPanel({ mode, kind = 'CHAT', meetingId, enabl
       await room?.disconnect().catch(() => undefined);
       roomRef.current = null;
       setStatus('idle');
-      setStatusText('Не подключено');
+      setStatusText('Не удалось подключиться');
       const code = cause instanceof Error ? cause.message : '';
       setError(code === 'CAPTCHA_REQUIRED' || code === 'CAPTCHA_NOT_READY'
         ? 'Пройди CAPTCHA перед подключением.'
