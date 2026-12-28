@@ -206,6 +206,16 @@ test('public landing defaults are loaded from bundled static data and use a same
  assert.ok((summary.sections?.length??0)>=6);
  assert.ok(summary.sections?.some(section=>section.id==='general-assembly'&&section.reference.includes('10.')));
  assert.ok(summary.sections?.some(section=>section.id==='finance-control'&&section.reference.includes('13.')));
+ const legal=defaults.legal as Record<string,unknown>;
+ assert.equal(legal.inn,'7720352009');
+ assert.equal(legal.kpp,'772401001');
+ assert.equal(legal.ogrn,'1167746829579');
+ const defaultAnnouncements=defaults.announcements as {items:Array<Record<string,unknown>>};
+ const payment=defaultAnnouncements.items.find(item=>item.id==='payment-details')!;
+ const details=payment.paymentDetails as Array<{label:string;value:string}>;
+ assert.ok(details.some(detail=>detail.label==='Р/с'&&detail.value==='40703810663070000020'));
+ assert.ok(details.some(detail=>detail.label==='К/с'&&detail.value==='30101810045250000430'));
+ assert.ok(details.some(detail=>detail.label==='БИК'&&detail.value==='044525430'));
 });
 test('explicitly empty saved public sections stay empty instead of restoring bundled defaults',()=>{
  const defaults=loadPublicLandingDefaults();
@@ -216,10 +226,38 @@ test('explicitly empty saved public sections stay empty instead of restoring bun
   {section:'messengerLinks',content:{items:[]}},
   {section:'documents',content:{items:[]}},
  ]);
- assert.deepEqual(merged.announcements,{items:[]});
+ const mergedAnnouncements=merged.announcements as {items:Array<Record<string,unknown>>};
+ assert.deepEqual(mergedAnnouncements.items.map(item=>item.id),['payment-details']);
  assert.deepEqual(merged.infrastructure,{items:[]});
  assert.deepEqual(merged.accessPoints,{items:[]});
  assert.deepEqual(merged.messengerLinks,{items:[]});
  assert.deepEqual(merged.documents,{items:[]});
  assert.deepEqual(merged.contacts,defaults.contacts);
+});
+
+
+test('canonical payment requisites survive empty or stale editable announcements',()=>{
+ const defaults=loadPublicLandingDefaults();
+ const empty=mergePublicLandingSections(defaults,[{section:'announcements',content:{items:[]}}]);
+ const emptyItems=(empty.announcements as {items:Array<Record<string,unknown>>}).items;
+ assert.equal(emptyItems.length,1);
+ assert.equal(emptyItems[0]?.id,'payment-details');
+
+ const merged=mergePublicLandingSections(defaults,[{section:'announcements',content:{items:[
+  {id:'payment-details',kind:'payment-details',title:'Старое объявление',paymentDetails:[
+   {label:'Р/с',value:'старый-счёт'},
+   {label:'Дополнительный реквизит',value:'сохраняется'},
+  ]},
+  {id:'notice-1',title:'Обычное объявление',body:'Текст'},
+ ]}}]);
+ const items=(merged.announcements as {items:Array<Record<string,unknown>>}).items;
+ const payment=items.find(item=>item.id==='payment-details')!;
+ const details=payment.paymentDetails as Array<{label:string;value:string}>;
+ assert.equal(payment.title,'Старое объявление');
+ assert.ok(details.some(detail=>detail.label==='Р/с'&&detail.value==='40703810663070000020'));
+ assert.ok(details.some(detail=>detail.label==='Банк'&&detail.value==='Московский РФ АО «Россельхозбанк» г. Москва'));
+ assert.ok(details.some(detail=>detail.label==='К/с'&&detail.value==='30101810045250000430'));
+ assert.ok(details.some(detail=>detail.label==='БИК'&&detail.value==='044525430'));
+ assert.ok(details.some(detail=>detail.label==='Дополнительный реквизит'&&detail.value==='сохраняется'));
+ assert.ok(items.some(item=>item.id==='notice-1'));
 });
