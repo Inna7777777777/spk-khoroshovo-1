@@ -216,6 +216,7 @@ const IDEMPOTENT_POST_PATHS = [
   /^admin\/privacy\/consents\/purposes$/,
   /^admin\/privacy\/consents\/purposes\/[^/]+\/activate$/,
 ] as const;
+const pendingIdempotencyKeys = new Map<string, string>();
 function createIdempotencyKey(): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') return crypto.randomUUID();
   const bytes = new Uint8Array(24);
@@ -233,8 +234,14 @@ export class DataAdapter {
     const headers = new Headers(init.headers);
     const method = (init.method ?? 'GET').toUpperCase();
     const pathname = relative.split('?')[0] ?? '';
-    if (method === 'POST' && IDEMPOTENT_POST_PATHS.some(pattern => pattern.test(pathname)) && !headers.has('Idempotency-Key')) {
-      headers.set('Idempotency-Key', createIdempotencyKey());
+    let idempotencyFingerprint = '';
+    if (method === 'POST' && IDEMPOTENT_POST_PATHS.some(pattern => pattern.test(pathname))) {
+      idempotencyFingerprint = method + ':' + pathname + ':' + (typeof init.body === 'string' ? init.body : '');
+      if (!headers.has('Idempotency-Key')) {
+        const key = pendingIdempotencyKeys.get(idempotencyFingerprint) ?? createIdempotencyKey();
+        pendingIdempotencyKeys.set(idempotencyFingerprint, key);
+        headers.set('Idempotency-Key', key);
+      }
     }
     if (init.body && !(init.body instanceof FormData) && !headers.has('Content-Type')) headers.set('Content-Type','application/json');
     let response: Response;
@@ -257,6 +264,7 @@ export class DataAdapter {
       return undefined as T;
     }
     const payload = await response.json() as T;
+    if (idempotencyFingerprint) pendingIdempotencyKeys.delete(idempotencyFingerprint);
     if (relative === 'auth/login' || relative === 'auth/mfa/verify' || relative === 'auth/me') ensureRealtimePush();
     if (relative === 'auth/logout') stopRealtimePush();
     return payload;
