@@ -24,9 +24,7 @@ ENV PUBLIC_SITE_URL=${PUBLIC_SITE_URL}
 ENV SEO_INDEXING=${SEO_INDEXING}
 
 COPY . .
-RUN bash scripts/generate-public-webp.sh \
- && bash apps/web/scripts/generate-brand-icons.sh \
- && pnpm install --frozen-lockfile \
+RUN pnpm install --frozen-lockfile \
  && pnpm --filter @spk/web build
 
 FROM nginx:1.27-alpine
