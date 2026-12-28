@@ -11,7 +11,7 @@
   @temporaryHost host *.sslip.io sslip.io
   header @temporaryHost X-Robots-Tag "noindex, nofollow, noarchive"
 
-  @privatePath path /cabinet* /admin* /login* /register* /chat* /forum* /accounting* /meetings* /voting* /profile* /private* /auth* /mfa*
+  @privatePath path /cabinet* /admin* /login* /register* /chat* /forum* /accounting* /meetings* /voting* /profile* /private* /auth* /mfa* /cameras*
   header @privatePath X-Robots-Tag "noindex, nofollow, noarchive"
 
   @authenticated header Cookie *spk_session=*
@@ -24,7 +24,7 @@
 
   header {
     X-Content-Type-Options nosniff
-    X-Frame-Options DENY
+    X-Frame-Options SAMEORIGIN
     Referrer-Policy strict-origin-when-cross-origin
     Strict-Transport-Security "max-age=31536000; includeSubDomains"
     -Server
@@ -88,7 +88,6 @@
     route {
       forward_auth api:4000 {
         uri /api/internal/mediamtx-gateway-auth
-        header_up X-Original-URI {http.request.uri}
         copy_headers X-Media-Token
       }
       uri strip_prefix /cameras/webrtc
