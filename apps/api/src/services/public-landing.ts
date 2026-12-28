@@ -63,7 +63,7 @@ export function loadPublicLandingDefaults(){
   announcements:{items:list('announcements.json')},
   messengerLinks:{items:list('messengers.json')},
   documents:{items:documents},
-  contacts:{items:[{id:'chair',role:'Председатель правления',fullName:'Ляхова Анастасия Михайловна',email:'SPK_HOROSHOVO-1@MAIL.RU',ogrn:'1167746829579',inn:'7720352009'}]},
+  contacts:{items:[{id:'chair',role:'Председатель правления',fullName:'Ляхова Анастасия Михайловна',email:'spk_horoshovo-1@mail.ru',ogrn:'1167746829579',inn:'7720352009',kpp:'772401001',legalAddress:'115408, Москва, ул. Борисовские Пруды, д. 46, к. 2, кв. 295'}]},
   charterSummary:readPublicJson<Record<string,unknown>>('charter-summary.json'),
  };
 }
