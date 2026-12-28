@@ -23,7 +23,7 @@ export const API_ERROR_MESSAGES: Record<string, string> = {
 };
 
 export function apiErrorMessage(code: string, fallback = 'Не удалось выполнить запрос'): string {
-  return API_ERROR_MESSAGES[code] ?? (/^[A-Z][A-Z0-9_]*$/.test(code) ? 'Не удалось выполнить операцию. Проверь данные и повтори попытку.' : code) || fallback;
+  return API_ERROR_MESSAGES[code] ?? ((/^[A-Z][A-Z0-9_]*$/.test(code) ? 'Не удалось выполнить операцию. Проверь данные и повтори попытку.' : code) || fallback);
 }
 
 export function apiErrorCode(error: unknown): string {
