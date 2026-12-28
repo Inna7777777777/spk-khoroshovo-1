@@ -16,7 +16,7 @@ test('MediaMTX token grants only the signed camera path and expires', () => {
 
 test('MediaMTX token rejects malformed and tampered tokens', () => {
   const issued = issueMediaMtxToken(secret, 'user-1', 'central', now);
-  const tampered = issued.token.slice(0, -1) + (issued.token.endsWith('a') ? 'b' : 'a');
+  const tampered = (issued.token.startsWith('a') ? 'b' : 'a') + issued.token.slice(1);
   assert.equal(verifyMediaMtxRequest(secret, { token: 'not-a-token', action: 'read', path: 'central', protocol: 'hls' }, now).ok, false);
   assert.equal(verifyMediaMtxRequest(secret, { token: tampered, action: 'read', path: 'central', protocol: 'hls' }, now).ok, false);
 });
