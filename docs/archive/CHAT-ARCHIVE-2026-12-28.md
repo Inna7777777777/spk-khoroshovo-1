@@ -358,3 +358,11 @@ PR URL: https://github.com/Inna7777777777/spk-khoroshovo-1/pull/210
 - Подтверждение членства создаёт запись с entryObligationsCleared по умолчанию true; без отдельной проверки платежа это может дать необоснованное право голоса.
 - Для корректного учёта могут потребоваться отдельная категория паевого взноса, фиксация оплаты пая и модель attendance. Подготовка миграции в отдельном PR допустима; применение к production — только после отдельного явного разрешения пользователя.
 - До юридической сверки решений Общего собрания не менять пропорциональную формулу начислений на основании одного лишь толкования п. 9.2.
+
+## 17. Статус CI на 28.12.2026
+
+- PR #209: latest workspace build/TypeScript/API tests/static build/API build/Nginx JSON alias smoke/WebP generation and PNG/WebP decode checks succeeded. The latest design-lock PR policy run succeeded. An earlier policy run failed before the [design-lock] marker was added; the later run is green. PR remains Draft; no merge or deployment.
+- PR #210: latest CI checks succeeded, including TypeScript/build, design-lock, DB audit safeguards and compact five-item mobile navigation acceptance. PR remains Draft; no merge or deployment.
+- PR #205: CI is still running after the legal/role documentation update; do not mark complete until latest HEAD checks finish.
+- PR #202: blocked by Caddy/MediaMTX production restart/config changes and unverified 12-sotka proportional formula; no merge/deployment.
+- All production migrations, database writes, infrastructure restarts, secret changes and deployments remain unexecuted.
