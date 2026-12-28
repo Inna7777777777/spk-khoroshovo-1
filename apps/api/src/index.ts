@@ -14,7 +14,7 @@ import { isExpectedSessionRejection } from './middleware/session-errors.js';
 import { isPublicRoute } from './middleware/public-routes.js';
 import { buildRobotsTxt, buildSitemapXml, isIndexableSeoOrigin, isSeoIndexingEnabled } from './services/seo.js';
 import { BoundedRateLimiter } from './middleware/request-rate-limit.js';
-import { canReadAllPlots, isPlatformAdmin, permissionsForRoles, requirePermission } from './services/authorization.js';
+import { canReadAllPlots, canReadPlotContacts, isPlatformAdmin, permissionsForRoles, requirePermission } from './services/authorization.js';
 import { generatePeriodCharges, accrueVerifiedElectricity, accrueChargePenalty, listCharges } from './services/billing.js';
 import { listCalendarEvents, createCalendarEvent } from './services/calendar.js';
 import { listChannelMessages, createChannelMessage, moderateChannelMessage } from './services/chat.js';
@@ -2017,10 +2017,18 @@ app.get('/api/plots', async (request) => {
       id: true, plotNumber: true, street: true, lineName: true, areaSotka: true, areaSqm: true,
       status: true, distributionStage:true, cadastralNumber: true, ownerUserId: true, membershipDate: true, exclusionDate: true,
       contributionFactor: true, powerAccount: true, directPowerContract: true,
-      ...(canReadAll ? { boardNote: true, ownerPhone: true, ownerFullName: true, owner: { select: { id: true, fullName: true, phone: true } } } : {}),
+      ...(canReadPlotContacts(current.roles) ? { boardNote: true, ownerPhone: true, ownerFullName: true, owner: { select: { id: true, fullName: true, phone: true } } } : {}),
     },
   });
-  return rows.sort((a,b)=>a.plotNumber.localeCompare(b.plotNumber,'ru',{numeric:true,sensitivity:'base'}));
+  const canSeeContacts = canReadPlotContacts(current.roles);
+  return rows.map(row => {
+    const { ownerUserId, ownerPhone, ownerFullName, owner, ...safeRow } = row;
+    return {
+      ...safeRow,
+      hasRightsholder: Boolean(ownerUserId || ownerPhone || ownerFullName),
+      ...(canSeeContacts ? { ownerUserId, ownerPhone, ownerFullName, owner } : {}),
+    };
+  }).sort((a,b)=>a.plotNumber.localeCompare(b.plotNumber,'ru',{numeric:true,sensitivity:'base'}));
 });
 
 app.post('/api/plots/generate-grid', async (request) => {
