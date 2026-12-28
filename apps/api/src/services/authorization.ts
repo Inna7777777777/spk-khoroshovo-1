@@ -32,6 +32,11 @@ export function canReadAllPlots(roles: readonly RoleCode[]): boolean {
   return hasPermission(roles, 'plots:read_all');
 }
 
+/** Only elected operational officers need direct rightsholder contact fields in the full plot register. */
+export function canReadPlotContacts(roles: readonly RoleCode[]): boolean {
+  return roles.includes('CHAIRMAN') || roles.includes('BOARD');
+}
+
 /** Permissions exposed to clients reflect every assigned role, not only the selected cabinet. */
 export function permissionsForRoles(roles: readonly RoleCode[]): Permission[] {
   return PERMISSIONS.filter((permission) => hasPermission(roles, permission));
