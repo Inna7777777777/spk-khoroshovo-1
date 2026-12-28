@@ -41,6 +41,20 @@ function harness(options: { failFirstResponseSave?: boolean } = {}) {
 
 const headers = (key: string) => ({ 'idempotency-key': key });
 
+test('HTTP idempotency returns the documented validation code for missing or malformed keys', async () => {
+  const { app, state } = harness();
+  try {
+    const missing = await app.inject({ method: 'POST', url: '/mutate', payload: { value: 'one' } });
+    const malformed = await app.inject({ method: 'POST', url: '/mutate', headers: { 'idempotency-key': 'short' }, payload: { value: 'one' } });
+    assert.equal(missing.statusCode, 400);
+    assert.equal(missing.json().error, 'IDEMPOTENCY_KEY_REQUIRED_OR_INVALID');
+    assert.equal(malformed.statusCode, 400);
+    assert.equal(malformed.json().error, 'IDEMPOTENCY_KEY_REQUIRED_OR_INVALID');
+    assert.equal(state.mutations, 0);
+    assert.equal(state.audit, 0);
+  } finally { await app.close(); }
+});
+
 test('HTTP idempotency sequential replay preserves status and body without duplicate DB or audit writes', async () => {
   const { app, state } = harness();
   try {
