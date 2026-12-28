@@ -188,13 +188,13 @@ export function buildPrintableDocument(input: PrintableDocumentInput): string {
   const topic = esc(input.title || title);
   return `<!doctype html><html lang="ru"><head><meta charset="utf-8"><title>${esc(title)}</title>
   <style>
-  @page{size:A4;margin:20mm 15mm 20mm 25mm}
+  @page{size:A4;margin:20mm 10mm 20mm 20mm}
   *{box-sizing:border-box}body{font:14px "Times New Roman",serif;line-height:1.35;color:#111;margin:0}
   header{text-align:center;margin-bottom:18px}header .name{font-weight:bold;text-transform:uppercase;font-size:15px}
   header .requisites{font-size:11px;margin-top:5px;border-bottom:1px solid #777;padding-bottom:8px}
   h1{text-align:center;font-size:16px;margin:20px 0 14px;text-transform:uppercase}
   h3{font-size:14px;margin:16px 0 8px}.center{text-align:center}.right{text-align:right}
-  p{margin:7px 0;text-align:justify}.field{white-space:normal}.amount{font-weight:bold}
+  p{margin:7px 0;text-align:justify;text-indent:1.25cm}.field{white-space:normal}.amount{font-weight:bold}
   .agenda-item{margin:8px 0}.agenda li{margin:12px 0}.small{font-size:11px}
   .qr{float:right;text-align:center;margin:8px 0 12px 18px}.qr svg{width:150px;height:150px}
   table{width:100%;border-collapse:collapse;margin:12px 0;font-size:11px}th,td{border:1px solid #333;padding:5px;vertical-align:top;height:28px}
