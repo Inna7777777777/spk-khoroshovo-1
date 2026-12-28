@@ -83,7 +83,7 @@ assert.match(landing, /Войти в кабинет/);
 const publicSectionClasses = [...landing.matchAll(/<section className="([^"]*)"/g)].map(match => match[1]);
 assert.ok(publicSectionClasses.length > 0, 'Public landing sections must be present');
 for (const classes of publicSectionClasses) {
-  assert.ok(classes.split(/\s+/).includes('spk-section-gold'), \`Public section is missing gold wrapper: \${classes}\`);
+  assert.ok(classes.split(/\s+/).includes('spk-section-gold'), 'Public section is missing gold wrapper: ' + classes);
 }
 assert.match(landing, /public-mobile-cabinet-trigger/);
 assert.match(landing, /public-header-actions/);
