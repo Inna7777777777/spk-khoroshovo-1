@@ -58,7 +58,7 @@ export default function LiveKitCallPanel({ mode, kind = 'CHAT', meetingId, enabl
 
   useEffect(() => {
     if (status === 'idle') setStatusText(enabled ? 'Готово к подключению' : 'Вызовы временно недоступны');
-  }, [enabled, status]);
+  }, [enabled]);
 
   useEffect(() => {
     const challenge = captcha.challenge;
