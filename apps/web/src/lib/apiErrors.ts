@@ -3,6 +3,21 @@ export const MEMBER_ACCESS_MESSAGE = 'Доступ к чату участник�
 export const API_ERROR_MESSAGES: Record<string, string> = {
   ACCESS_DENIED: MEMBER_ACCESS_MESSAGE,
   UNAUTHENTICATED: 'Войди в личный кабинет, чтобы продолжить.',
+  SESSION_EXPIRED: 'Сессия завершилась. Войди в личный кабинет ещё раз.',
+  INVALID_CREDENTIALS: 'Неверный логин или пароль.',
+  NETWORK_UNAVAILABLE: 'Не удалось связаться с сервером. Проверь подключение и повтори попытку.',
+  API_OPERATION_UNAVAILABLE_IN_STATIC_MODE: 'Эта операция доступна только на рабочем сайте, не в локальном просмотре.',
+  PDN_CONSENT_REQUIRED: 'Для изменения этих сведений необходимо подтвердить согласие на обработку персональных данных.',
+  PLOT_NOT_FOUND: 'Участок не найден в реестре.',
+  PLOT_NOT_UNASSIGNED: 'Этот участок уже распределён или требует проверки правления.',
+  MEMBERSHIP_CONFIRMATION_REQUIRED: 'Сначала правление должно подтвердить членство.',
+  DOCUMENT_NOT_FOUND: 'Документ не найден или у тебя нет доступа к нему.',
+  DOCUMENT_CONTENT_NOT_FOUND: 'Файл документа отсутствует в хранилище.',
+  DOCUMENT_EXTENSION_NOT_ALLOWED: 'Разрешены только поддерживаемые форматы документов.',
+  DOCUMENT_MIME_MISMATCH: 'Тип файла не соответствует его расширению.',
+  DOCUMENT_SIZE_OR_ENCODING_INVALID: 'Файл пустой, слишком большой или повреждён при передаче.',
+  ASSISTANT_NOT_CONFIGURED: 'ИИ-помощник пока не подключён. Администратору нужно проверить настройки провайдера.',
+  ASSISTANT_RATE_LIMITED: 'Слишком много запросов. Попробуй немного позже.',
   IDEMPOTENCY_KEY_REQUIRED_OR_INVALID: 'Не удалось безопасно отправить запрос. Обнови страницу и повтори действие.',
   IDEMPOTENCY_KEY_REUSED_WITH_DIFFERENT_REQUEST: 'Данные запроса изменились при повторной отправке. Обнови страницу и проверь результат операции.',
   INVALID_CONTRIBUTION_FACTOR: 'Коэффициент взноса не прошёл проверку. Проверь площадь участка и основание расчёта по Уставу.',
@@ -23,7 +38,9 @@ export const API_ERROR_MESSAGES: Record<string, string> = {
 };
 
 export function apiErrorMessage(code: string, fallback = 'Не удалось выполнить запрос'): string {
-  return API_ERROR_MESSAGES[code] ?? ((/^[A-Z][A-Z0-9_]*$/.test(code) ? 'Не удалось выполнить операцию. Проверь данные и повтори попытку.' : code) || fallback);
+  if (API_ERROR_MESSAGES[code]) return API_ERROR_MESSAGES[code];
+  if (fallback && fallback !== code && fallback !== 'Не удалось выполнить запрос') return fallback;
+  return (/^[A-Z][A-Z0-9_]*$/.test(code) ? 'Не удалось выполнить операцию. Проверь данные и повтори попытку.' : code) || fallback;
 }
 
 export function apiErrorCode(error: unknown): string {
