@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { hasPermission } from '@spk/permissions';
+import { canUploadDocument, hasPermission } from '@spk/permissions';
 import { canReadAllPlots, isPlatformAdmin, permissionsForRoles } from './authorization.js';
 
 describe('cooperative role permission boundaries', () => {
@@ -129,5 +129,43 @@ describe('client permission projection', () => {
     assert.equal(permissions.includes('cabinet:non_member'), true);
     assert.equal(permissions.includes('cabinet:board'), false);
     assert.equal(permissions.includes('users:manage'), false);
+  });
+});
+
+
+describe('charter-scoped document upload permissions', () => {
+  it('allows the Board and Chairman to file meeting records, but not manage the document archive', () => {
+    for (const role of ['BOARD', 'CHAIRMAN'] as const) {
+      for (const category of ['MEETING_NOTICE', 'AGENDA', 'BALLOT', 'PROTOCOL']) {
+        assert.equal(canUploadDocument([role], category), true, role + ':' + category);
+      }
+      assert.equal(hasPermission([role], 'docs:write'), false, role);
+      assert.equal(canUploadDocument([role], 'CHARTER'), false, role + ':CHARTER');
+      assert.equal(canUploadDocument([role], 'APPLICATION'), false, role + ':APPLICATION');
+    }
+  });
+
+  it('allows accounting staff to file only financial source documents', () => {
+    for (const category of ['RECEIPT', 'RECONCILIATION', 'CONTRACT', 'WORK_ACT', 'BUDGET']) {
+      assert.equal(canUploadDocument(['ACCOUNTANT'], category), true, category);
+    }
+    for (const category of ['PROTOCOL', 'CHARTER', 'LAND', 'APPLICATION', 'AUDIT_ACT']) {
+      assert.equal(canUploadDocument(['ACCOUNTANT'], category), false, category);
+    }
+  });
+
+  it('allows auditors to upload only new audit acts', () => {
+    assert.equal(canUploadDocument(['AUDITOR'], 'AUDIT_ACT'), true);
+    assert.equal(canUploadDocument(['AUDITOR'], 'RECEIPT'), false);
+    assert.equal(canUploadDocument(['AUDITOR'], 'PROTOCOL'), false);
+  });
+
+  it('keeps full document-management rights exclusive to ADMIN', () => {
+    assert.equal(canUploadDocument(['ADMIN'], 'CHARTER'), true);
+    assert.equal(canUploadDocument(['ADMIN'], 'APPLICATION'), true);
+    assert.equal(hasPermission(['BOARD'], 'docs:write'), false);
+    assert.equal(hasPermission(['CHAIRMAN'], 'docs:write'), false);
+    assert.equal(hasPermission(['ACCOUNTANT'], 'docs:write'), false);
+    assert.equal(hasPermission(['AUDITOR'], 'docs:write'), false);
   });
 });
