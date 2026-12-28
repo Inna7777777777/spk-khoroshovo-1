@@ -77,6 +77,53 @@ const handlePictureImageError = (event: { currentTarget: HTMLImageElement }) => 
   image.dataset.loadError = 'true';
 };
 const formatUpdatedTime = (value: string) => new Intl.DateTimeFormat('ru-RU', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Moscow' }).format(new Date(value));
+
+type PublicServiceCheck = 'checking' | 'available' | 'unavailable' | 'degraded' | 'unknown' | 'static';
+function PublicServiceStatus({ apiEnabled }: { apiEnabled: boolean }) {
+  const [status, setStatus] = useState<{ api: PublicServiceCheck; database: PublicServiceCheck; realtime: PublicServiceCheck }>({ api: 'checking', database: 'checking', realtime: 'checking' });
+  useEffect(() => {
+    if (!apiEnabled) {
+      setStatus({ api: 'static', database: 'static', realtime: 'static' });
+      return;
+    }
+    let active = true;
+    const refresh = async () => {
+      const controller = new AbortController();
+      const timeout = window.setTimeout(() => controller.abort(), 4_000);
+      try {
+        const [healthResponse, readyResponse] = await Promise.all([
+          fetch(`${API_BASE_URL}/health`, { cache: 'no-store', credentials: 'omit', signal: controller.signal }),
+          fetch(`${API_BASE_URL}/ready`, { cache: 'no-store', credentials: 'omit', signal: controller.signal }),
+        ]);
+        const [health, ready] = await Promise.all([
+          healthResponse.json().catch(() => null) as Promise<{ status?: string } | null>,
+          readyResponse.json().catch(() => null) as Promise<{ database?: string; realtime?: string } | null>,
+        ]);
+        if (!active) return;
+        setStatus({
+          api: healthResponse.ok && health?.status === 'ok' ? 'available' : 'unavailable',
+          database: readyResponse.ok && ready?.database === 'connected' ? 'available' : ready?.database === 'unavailable' ? 'unavailable' : 'unknown',
+          realtime: ready?.realtime === 'connected' ? 'available' : ready?.realtime === 'disconnected' ? 'degraded' : 'unknown',
+        });
+      } catch {
+        if (active) setStatus({ api: 'unavailable', database: 'unknown', realtime: 'unknown' });
+      } finally {
+        window.clearTimeout(timeout);
+      }
+    };
+    void refresh();
+    const interval = window.setInterval(() => void refresh(), 60_000);
+    return () => { active = false; window.clearInterval(interval); };
+  }, [apiEnabled]);
+  const label = (value: PublicServiceCheck) => value === 'available' ? 'работает' : value === 'unavailable' ? 'недоступен' : value === 'degraded' ? 'есть сбой' : value === 'static' ? 'статическая версия' : value === 'unknown' ? 'нет данных' : 'проверка…';
+  const color = (value: PublicServiceCheck) => value === 'available' ? 'success' : value === 'unavailable' ? 'error' : value === 'degraded' ? 'warning' : 'default';
+  return <div className="public-service-status" role="status" aria-live="polite" aria-label="Состояние сервисов портала">
+    <span>Состояние сервисов:</span>
+    <span>Публичный сайт <Tag color={apiEnabled ? color(status.api) : 'default'}>{apiEnabled ? 'API ' + label(status.api) : 'статический режим'}</Tag></span>
+    {apiEnabled && <><span>База данных <Tag color={color(status.database)}>{label(status.database)}</Tag></span><span>Обновления в реальном времени <Tag color={color(status.realtime)}>{label(status.realtime)}</Tag></span></>}
+  </div>;
+}
+
 const navItems = [
   ['#open-info', 'Новости'], ['#weather', 'Погода'], ['#budget', 'Сметы'], ['#meetings', 'Собрания'], ['#charter', 'Устав'],
   ['#territory', 'Территория'], ['#community', 'Чат и форум'], ['#help', 'Помощь'], ['#calls', 'Звонки'], ['#contacts', 'Контакты'],
@@ -579,6 +626,7 @@ export default function PublicLanding({ onLogin, apiEnabled = true }: { onLogin:
       </div>}
       <small>Поиск работает по загруженным публичным материалам и остаётся доступным в статическом режиме.</small>
     </section>
+    <PublicServiceStatus apiEnabled={apiEnabled} />
     <div className="public-coop-status" role="status" aria-live="polite">
       <span><strong>Погода:</strong> {weather?.current ? `${Math.round(weather.current.temperatureC)}°C` : 'нет данных'}</span>
       <span><strong>Ближайшее собрание:</strong> {meetings[0]?.title ?? 'не назначено'}</span>
