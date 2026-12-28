@@ -66,7 +66,11 @@ export default function PublicCommunity({onLogin}:Props){
 
  useEffect(()=>()=>{void callRoomRef.current?.disconnect();},[]);
 
- const loadGuest=useCallback(async()=>{try{const rows=await dataAdapter.request<Array<{id:string;body:string;createdAt:string}>>('public/guest-chat/messages?take=50');setGuestMessages(Array.isArray(rows)?rows:[]);}catch{setGuestNotice('Открытый чат временно недоступен.');}},[]);
+ const loadGuest=useCallback(async()=>{
+  if(local){setGuestNotice('Открытый чат доступен только при подключении сервера.');return;}
+  try{const rows=await dataAdapter.request<Array<{id:string;body:string;createdAt:string}>>('public/guest-chat/messages?take=50');setGuestMessages(Array.isArray(rows)?rows:[]);}
+  catch{setGuestNotice('Открытый чат временно недоступен.');}
+ },[local]);
  useEffect(()=>{void loadGuest();},[loadGuest]);
  async function startCall(mode:'audio'|'video',conversationId?:string){
   if(local||needsAuth||callBusy||callRoom)return;
