@@ -366,3 +366,5 @@ PR URL: https://github.com/Inna7777777777/spk-khoroshovo-1/pull/210
 - PR #205: CI is still running after the legal/role documentation update; do not mark complete until latest HEAD checks finish.
 - PR #202: blocked by Caddy/MediaMTX production restart/config changes and unverified 12-sotka proportional formula; no merge/deployment.
 - All production migrations, database writes, infrastructure restarts, secret changes and deployments remain unexecuted.
+
+Уточнение к пп. 5.10/5.13/5.19/5.20: освобождение учредителей и членов Правления касается паевого, членского и дополнительного взносов и резервной части, связанной с паем. Это не следует автоматически распространять на расходы по содержанию/эксплуатации общего имущества: п. 6.4 прямо говорит, что член, не пользующийся участком или общими объектами, не освобождается от таких расходов. Фактическая электроэнергия отдельно оплачивается по показаниям по п. 6.5. В коде необходимо разделять взносы, эксплуатационные расходы и фактическое потребление.
