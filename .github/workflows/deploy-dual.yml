@@ -251,7 +251,7 @@ jobs:
           echo "API_REPLICA_TARGET=$API_REPLICAS"
           RUNTIME_CONFIG_FILE="${RUNTIME_CONFIG_FILE:?Runtime configuration transfer file is required}"
           chmod 600 "$RUNTIME_CONFIG_FILE"
-          trap 'rm -f "$RUNTIME_CONFIG_FILE"' EXIT
+          trap 'rm -f "$RUNTIME_CONFIG_FILE"; if [ -n "${ROLLBACK_DIR:-}" ]; then rm -rf "$ROLLBACK_DIR"; fi' EXIT
           ENV_FILE="$APP_DIR/.env"
           COMPOSE_FILE="$APP_DIR/deploy/docker-compose.prod.yml"
 
@@ -421,9 +421,10 @@ jobs:
               else
                 echo "PRODUCTION_ROLLBACK_FAILED exit=$rollback_status"
               fi
-              rm -rf "$ROLLBACK_DIR"
-              rm -f "$RUNTIME_CONFIG_FILE"
             fi
+            rm -rf "$ROLLBACK_DIR"
+            rm -f "$RUNTIME_CONFIG_FILE"
+            return "$original_status"
           }
           trap rollback_on_failure EXIT
 
@@ -434,7 +435,7 @@ jobs:
             --env-file "$ENV_FILE" \
             -f "$COMPOSE_FILE" \
             up -d --build --no-deps --force-recreate \
-            --scale "api=$API_REPLICAS" api web
+            --scale "api=$API_REPLICAS" api web caddy mediamtx
 
           # Probe both endpoints from inside the newly started API container; no host curl/wget
           # and no dependency on APP_DOMAIN or the public reverse proxy.
