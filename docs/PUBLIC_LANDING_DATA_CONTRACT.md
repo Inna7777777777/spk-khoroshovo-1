@@ -105,3 +105,11 @@ The public landing response is an explicit allowlist, not a copy of every stored
 - The export should write `snapshotUpdatedAt` from the export operation in ISO-8601 UTC form. Never hand-edit this field to make an old snapshot look current.
 - After export, run the web build and verify that `dist/data/landing.json` exists, parses as JSON, and is served with an `application/json` content type by the static web server.
 - Commit the reviewed snapshot together with this contract update. Do not write snapshot data back into PostgreSQL. The snapshot is read-only public fallback content; the API/database remains the authoritative source for current publication state and all authenticated workflows.
+
+
+## Static web routing and SEO build flags
+
+- `deploy/nginx.conf` serves `/data/*`, `/robots.txt`, and `/sitemap.xml` from the built web document root with `try_files ... =404`; these paths must not be intercepted by the SPA fallback or proxied to the API.
+- Set `PUBLIC_ORIGIN` to the canonical HTTPS origin for the build. `VITE_ALLOW_INDEX` defaults to `false`; keep it false for sslip.io and previews. A new permanent domain remains noindex until the owner explicitly authorizes indexing.
+- When indexing is enabled, Vite emits the canonical/OG origin and a non-empty sitemap for real public routes and published public documents. In-page fragments such as `/#about` are anchors, not separate sitemap URLs.
+- The web Docker build accepts `PUBLIC_ORIGIN` and `VITE_ALLOW_INDEX` build arguments. Changing them requires a new web image build; it does not change the running production container.
