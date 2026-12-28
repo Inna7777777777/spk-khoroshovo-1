@@ -121,7 +121,7 @@ jobs:
           fi
 
   deploy-vps:
-    name: "Deploy VPS (Docker Compose: api + web)"
+    name: "Deploy VPS (Docker Compose: api + web + caddy + mediamtx)"
     # Include CI jobs directly so their results can be checked even when migrate is skipped.
     needs: [ci-build, ci-db, migrate]
     # always() is required to evaluate the intentional migrate=skipped path.
@@ -225,7 +225,7 @@ jobs:
             -P "${VPS_PORT:-22}" "$payload" "$VPS_USER@$VPS_HOST:/tmp/spk-runtime-config-$GITHUB_RUN_ID.json"
           rm -f "$payload"
 
-      - name: Fast-forward main and update only api + web
+      - name: Fast-forward main and update api + web + caddy + mediamtx
         if: steps.check.outputs.ready == 'true'
         env:
           VPS_HOST: ${{ secrets.VPS_HOST }}
@@ -263,8 +263,14 @@ jobs:
           # be unreadable to the deploy user and must not block a code-only release.
           test -z "$(git -C "$APP_DIR" status --porcelain --untracked-files=no)"
 
+          # Preserve current proxy/media config for an atomic rollback if the rollout fails.
+          ROLLBACK_DIR="$(mktemp -d /tmp/spk-deploy-rollback.XXXXXX)"
+          cp "$APP_DIR/deploy/caddy/Caddyfile" "$ROLLBACK_DIR/Caddyfile.previous"
+          cp "$APP_DIR/deploy/mediamtx.yml" "$ROLLBACK_DIR/mediamtx.yml.previous"
           # Update the checked-out main branch using fast-forward only.
           git -C "$APP_DIR" pull --ff-only origin main
+          cp "$APP_DIR/deploy/caddy/Caddyfile" "$ROLLBACK_DIR/Caddyfile.next"
+          cp "$APP_DIR/deploy/mediamtx.yml" "$ROLLBACK_DIR/mediamtx.yml.next"
           # Atomically merge only non-empty GitHub values; never erase configured VPS secrets.
           python3 - "$ENV_FILE" "$RUNTIME_CONFIG_FILE" <<'PY'
           import json, os, sys, tempfile
@@ -368,43 +374,61 @@ jobs:
             --env-file "$ENV_FILE" \
             -f "$COMPOSE_FILE" config -q
 
-          # Preserve the exact current API/web images before replacing them.
+          # Preserve current API/web/Caddy/MediaMTX images before replacing them.
           api_container="$(docker compose -p spk-khoroshovo1 --env-file "$ENV_FILE" -f "$COMPOSE_FILE" ps -q api | head -n1)"
           web_container="$(docker compose -p spk-khoroshovo1 --env-file "$ENV_FILE" -f "$COMPOSE_FILE" ps -q web | head -n1)"
-          test -n "$api_container" && test -n "$web_container"
+          caddy_container="$(docker compose -p spk-khoroshovo1 --env-file "$ENV_FILE" -f "$COMPOSE_FILE" ps -q caddy | head -n1)"
+          mediamtx_container="$(docker compose -p spk-khoroshovo1 --env-file "$ENV_FILE" -f "$COMPOSE_FILE" ps -q mediamtx | head -n1)"
+          test -n "$api_container" && test -n "$web_container" && test -n "$caddy_container" && test -n "$mediamtx_container"
           api_image_ref="$(docker inspect --format '{{.Config.Image}}' "$api_container")"
           web_image_ref="$(docker inspect --format '{{.Config.Image}}' "$web_container")"
+          caddy_image_ref="$(docker inspect --format '{{.Config.Image}}' "$caddy_container")"
+          mediamtx_image_ref="$(docker inspect --format '{{.Config.Image}}' "$mediamtx_container")"
           api_image_id="$(docker image inspect --format '{{.Id}}' "$api_image_ref")"
           web_image_id="$(docker image inspect --format '{{.Id}}' "$web_image_ref")"
+          caddy_image_id="$(docker image inspect --format '{{.Id}}' "$caddy_image_ref")"
+          mediamtx_image_id="$(docker image inspect --format '{{.Id}}' "$mediamtx_image_ref")"
           rollback_stamp="$(date -u +%Y%m%d%H%M%S)"
           api_rollback_ref="${api_image_ref%:*}:rollback-${rollback_stamp}"
           web_rollback_ref="${web_image_ref%:*}:rollback-${rollback_stamp}"
+          caddy_rollback_ref="${caddy_image_ref%:*}:rollback-${rollback_stamp}"
+          mediamtx_rollback_ref="${mediamtx_image_ref%:*}:rollback-${rollback_stamp}"
           docker image tag "$api_image_id" "$api_rollback_ref"
           docker image tag "$web_image_id" "$web_rollback_ref"
-          echo "PRODUCTION_ROLLBACK_TAGS_CREATED api=$api_rollback_ref web=$web_rollback_ref"
+          docker image tag "$caddy_image_id" "$caddy_rollback_ref"
+          docker image tag "$mediamtx_image_id" "$mediamtx_rollback_ref"
+          echo "PRODUCTION_ROLLBACK_TAGS_CREATED api=$api_rollback_ref web=$web_rollback_ref caddy=$caddy_rollback_ref mediamtx=$mediamtx_rollback_ref"
 
           DEPLOY_STARTED=false
           rollback_on_failure() {
             original_status=$?
             if [ "$original_status" -ne 0 ] && [ "$DEPLOY_STARTED" = "true" ]; then
-              echo "PRODUCTION_DEPLOY_FAILED: restoring previous API and web images"
+              echo "PRODUCTION_DEPLOY_FAILED: restoring previous API, web, Caddy and MediaMTX"
               set +e
               docker image tag "$api_rollback_ref" "$api_image_ref"
               docker image tag "$web_rollback_ref" "$web_image_ref"
+              docker image tag "$caddy_rollback_ref" "$caddy_image_ref"
+              docker image tag "$mediamtx_rollback_ref" "$mediamtx_image_ref"
+              cp "$ROLLBACK_DIR/Caddyfile.previous" "$APP_DIR/deploy/caddy/Caddyfile"
+              cp "$ROLLBACK_DIR/mediamtx.yml.previous" "$APP_DIR/deploy/mediamtx.yml"
               docker compose -p spk-khoroshovo1 --env-file "$ENV_FILE" -f "$COMPOSE_FILE" \
-                up -d --no-deps --force-recreate --scale "api=$API_REPLICAS" api web
+                up -d --no-deps --force-recreate --scale "api=$API_REPLICAS" api web caddy mediamtx
               rollback_status=$?
+              cp "$ROLLBACK_DIR/Caddyfile.next" "$APP_DIR/deploy/caddy/Caddyfile"
+              cp "$ROLLBACK_DIR/mediamtx.yml.next" "$APP_DIR/deploy/mediamtx.yml"
               if [ "$rollback_status" -eq 0 ]; then
                 echo "PRODUCTION_ROLLBACK_OK"
               else
                 echo "PRODUCTION_ROLLBACK_FAILED exit=$rollback_status"
               fi
+              rm -rf "$ROLLBACK_DIR"
+              rm -f "$RUNTIME_CONFIG_FILE"
             fi
           }
           trap rollback_on_failure EXIT
 
-          # Rebuild and recreate ONLY api and web. --no-deps is essential:
-          # PostgreSQL, Caddy, LiveKit and MediaMTX remain untouched.
+          # Rebuild API/web and reload Caddy/MediaMTX proxy configuration. --no-deps is essential:
+          # PostgreSQL and LiveKit remain untouched.
           DEPLOY_STARTED=true
           docker compose -p spk-khoroshovo1 \
             --env-file "$ENV_FILE" \
@@ -474,6 +498,12 @@ jobs:
                 ws_status="$(printf "%s\n" "$ws_output" | sed -n "s/^WS_STATUS=//p" | tail -n1)"
                 test "$ws_status" = "401" || { echo "WebSocket edge handshake expected anonymous HTTP 401, got ${ws_status:-no-status}"; exit 1; }
                 echo "WEBSOCKET_EDGE_OK: Caddy load-balances API replicas and rejects anonymous upgrades"
+                docker exec "$first_api_id" node --input-type=module -e '
+          import { RoomServiceClient } from "livekit-server-sdk";
+          const client = new RoomServiceClient(process.env.LIVEKIT_INTERNAL_URL, process.env.LIVEKIT_API_KEY, process.env.LIVEKIT_API_SECRET);
+          await client.listRooms([]);
+          console.log("LIVEKIT_INTERNAL_API_OK");
+          ' 
                 echo "VPS_DEPLOY_OK"
                 echo "DEPLOYED_SHA=$(git -C "$APP_DIR" rev-parse HEAD)"
                 echo "API_REPLICA_COUNT=$(printf '%s\n' "$api_ids" | wc -l)"
