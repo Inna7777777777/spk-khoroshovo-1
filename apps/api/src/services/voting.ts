@@ -42,12 +42,13 @@ export async function castBallot(db: PrismaClient, input: {
       }),
     ]);
 
+    const shareContributionExempt = membership?.isFounder === true || Boolean(activeBoardTerm);
     const eligibility = evaluateVoteEligibility(
       { roles: ['GARDENER_MEMBER'] },
       {
         membershipStatus: membership ? 'ACTIVE' : null,
-        entryObligationsCleared: membership?.entryObligationsCleared === true || membership?.isFounder === true || Boolean(activeBoardTerm),
-        snapshotCanVote: snapshot?.canVote ?? null,
+        entryObligationsCleared: membership?.entryObligationsCleared === true || shareContributionExempt,
+        snapshotCanVote: snapshot?.canVote === true || shareContributionExempt,
         alreadyVotedOnItem: Boolean(existing),
       },
     );
