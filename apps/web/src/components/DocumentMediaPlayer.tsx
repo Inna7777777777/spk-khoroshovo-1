@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type RefObject } from 'react';
 import { Alert, Button, Card, Select, Space, Typography, message } from 'antd';
 import { dataAdapter } from '../lib/dataAdapter';
 
@@ -38,10 +38,10 @@ export default function DocumentMediaPlayer({ documentId, mimeType, title }: { d
         <Button size="small" onClick={() => { if (source) { URL.revokeObjectURL(source); setSource(null); } }}>Закрыть плеер</Button>
       </Space>
       {audio
-        ? <audio ref={mediaRef as React.RefObject<HTMLAudioElement>} src={source} controls preload="metadata" style={{ width: '100%' }} />
-        : <video ref={mediaRef as React.RefObject<HTMLVideoElement>} src={source} controls playsInline preload="metadata" style={{ width: '100%', maxHeight: 420, background: '#111' }} />}
+        ? <audio ref={mediaRef as RefObject<HTMLAudioElement>} src={source} controls preload="metadata" style={{ width: '100%' }} />
+        : <video ref={mediaRef as RefObject<HTMLVideoElement>} src={source} controls playsInline preload="metadata" style={{ width: '100%', maxHeight: 420, background: '#111' }} />}
     </>}
     {error && <Alert type="error" showIcon message={error} style={{ marginTop: 8 }} />}
-    <Text type="secondary">Доступ к файлу выдаёт API после проверки сессии и прав на документ; публичная прямая ссылка на закрытую запись не создаётся.</Text>
+    <Text strong>{title}</Text><br/><Text type="secondary">Доступ к файлу выдаёт API после проверки сессии и прав на документ; публичная прямая ссылка на закрытую запись не создаётся.</Text>
   </Card>;
 }
