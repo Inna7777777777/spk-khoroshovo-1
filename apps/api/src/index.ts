@@ -2072,11 +2072,11 @@ app.patch('/api/plots/:plotNumber', async (request, reply) => {
     status?:'UNVERIFIED'|'AVAILABLE'|'ASSIGNED'|'RESERVED'|'DISPUTED'|'INACTIVE'|'OCCUPIED_MEMBER'|'OCCUPIED_NON_MEMBER'|'UNASSIGNED'|'COMMON_LAND';
     distributionStage?:'AVAILABLE_FOR_ALLOCATION'|'APPLICATION_SUBMITTED'|'BOARD_REVIEW'|'TRANSFERRED';
     ownerUserId?:string|null; ownerPhone?:string|null; ownerFullName?:string|null; membershipDate?:string|null; exclusionDate?:string|null;
-    contributionFactor?:number; powerAccount?:string|null; directPowerContract?:boolean; boardNote?:string|null; consentAccepted?:boolean;
+    contributionFactor?:number|null; powerAccount?:string|null; directPowerContract?:boolean; boardNote?:string|null; consentAccepted?:boolean;
   }>(request);
   if(input.areaSqm!==undefined&&input.areaSqm!==null&&(!Number.isFinite(input.areaSqm)||input.areaSqm<=0))return reply.code(400).send({error:'INVALID_PLOT_AREA'});
   if(input.cadastralNumber&&!/^50:\d{2}:\d{7}:\d{3}$/.test(input.cadastralNumber))return reply.code(400).send({error:'INVALID_CADASTRAL_NUMBER'});
-  if(input.contributionFactor!==undefined&&(!Number.isFinite(input.contributionFactor)||input.contributionFactor<=0||input.contributionFactor>100))return reply.code(400).send({error:'INVALID_CONTRIBUTION_FACTOR'});
+  if(input.contributionFactor!==undefined&&input.contributionFactor!==null&&(!Number.isFinite(input.contributionFactor)||input.contributionFactor<0.0001||input.contributionFactor>100||Math.round(input.contributionFactor*10000)!==input.contributionFactor*10000))return reply.code(400).send({error:'INVALID_CONTRIBUTION_FACTOR'});
   const contactFieldsChanged=input.ownerPhone!==undefined||input.ownerFullName!==undefined;
   if(contactFieldsChanged&&input.consentAccepted!==true)return reply.code(422).send({error:'PDN_CONSENT_REQUIRED',message:'Для изменения ФИО или телефона правообладателя необходимо согласие на обработку персональных данных.'});
   const date=(value:string|null|undefined)=>value?new Date(value):null;
@@ -2094,7 +2094,7 @@ app.patch('/api/plots/:plotNumber', async (request, reply) => {
     ...(input.ownerFullName!==undefined?{ownerFullName:input.ownerFullName?.trim()||null}:{}),
     ...(input.membershipDate!==undefined?{membershipDate}:{}),
     ...(input.exclusionDate!==undefined?{exclusionDate}:{}),
-    ...(input.contributionFactor!==undefined?{contributionFactor:input.contributionFactor}:{}),
+    ...(input.contributionFactor!==undefined?{contributionFactor:input.contributionFactor??1}:{}),
     ...(input.powerAccount!==undefined?{powerAccount:input.powerAccount?.trim()||null}:{}),
     ...(input.directPowerContract!==undefined?{directPowerContract:input.directPowerContract}:{}),
     ...(input.boardNote!==undefined?{boardNote:input.boardNote?.trim()||null}:{}),
