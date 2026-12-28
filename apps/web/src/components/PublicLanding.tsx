@@ -480,14 +480,14 @@ export default function PublicLanding({ onLogin, apiEnabled = true }: { onLogin:
     const needle = publicSearch.trim().toLocaleLowerCase('ru-RU');
     if (needle.length < 2) return [];
     const entries = [
-      ...publicDocuments.map(doc => ({ title: doc.title, detail: `${documentCategoryLabels[doc.category ?? 'other'] ?? 'Документ'} · ${doc.fileName}`, href: publicAssetUrl(doc.path), external: false })),
-      ...announcements.map(item => ({ title: item.title, detail: item.body, href: '#open-info', external: false })),
-      ...meetings.map(item => ({ title: item.title, detail: `${item.date} · ${item.detail ?? 'Сведения о собрании'}`, href: '#meetings', external: false })),
-      ...content.infrastructure.map(item => ({ title: item.title, detail: `${item.stateLabel} · ${item.detail}`, href: '#open-info', external: false })),
-      ...(content.charterSummary?.sections ?? []).map(item => ({ title: item.title, detail: `${item.reference} · ${item.items.join(' ')}`, href: '#charter', external: false })),
+      ...publicDocuments.map(doc => ({ title: doc.title, detail: `${documentCategoryLabels[doc.category ?? 'other'] ?? 'Документ'} · ${doc.fileName}`, href: publicAssetUrl(doc.path) })),
+      ...announcements.map(item => ({ title: item.title, detail: item.body, href: '#open-info' })),
+      ...meetings.map(item => ({ title: item.title, detail: `${item.date} · ${item.detail ?? 'Сведения о собрании'}`, href: '#meetings' })),
+      ...(content?.infrastructure ?? []).map(item => ({ title: item.title, detail: `${item.stateLabel} · ${item.detail}`, href: '#open-info' })),
+      ...(content?.charterSummary?.sections ?? []).map(item => ({ title: item.title, detail: `${item.reference} · ${item.items.join(' ')}`, href: '#charter' })),
     ];
     return entries.filter(item => `${item.title} ${item.detail}`.toLocaleLowerCase('ru-RU').includes(needle)).slice(0, 12);
-  }, [publicSearch, publicDocuments, announcements, meetings, content.infrastructure, content.charterSummary]);
+  }, [publicSearch, publicDocuments, announcements, meetings, content?.infrastructure, content?.charterSummary]);
 
   const allBudgetPeriods = [
     { id: '2025-2026' as const, label: '2025–2026 гг.' },
