@@ -18,7 +18,45 @@ export function mergePublicLandingSections(
  const overrides = Object.fromEntries(stored
   .filter(row => LANDING_SECTIONS.includes(row.section as LandingSection))
   .map(row => [row.section, row.content]));
- return { ...defaults, ...overrides };
+ const merged: Record<string, unknown> = { ...defaults, ...overrides };
+
+ // Cooperative bank requisites are a public legal fact, not an optional news item.
+ // Keep the canonical payment card from the reviewed static baseline visible even
+ // when the editable announcements section is explicitly empty or contains an old copy.
+ if (Object.prototype.hasOwnProperty.call(overrides, 'announcements')) {
+  const defaultSection = defaults.announcements;
+  const defaultItems = Array.isArray(defaultSection)
+   ? defaultSection
+   : obj(defaultSection) && Array.isArray(defaultSection.items) ? defaultSection.items : [];
+  const storedSection = overrides.announcements;
+  const storedItems = Array.isArray(storedSection)
+   ? storedSection
+   : obj(storedSection) && Array.isArray(storedSection.items) ? storedSection.items : [];
+  const canonicalPayment = defaultItems.find(item => obj(item) && item.id === 'payment-details' && item.kind === 'payment-details');
+  if (obj(canonicalPayment)) {
+   const existingPayment = storedItems.find(item => obj(item) && (item.id === 'payment-details' || item.kind === 'payment-details'));
+   const canonicalDetails = Array.isArray(canonicalPayment.paymentDetails)
+    ? canonicalPayment.paymentDetails.filter(obj)
+    : [];
+   const canonicalLabels = new Set(canonicalDetails.map(detail => String(detail.label)));
+   const additionalDetails = obj(existingPayment) && Array.isArray(existingPayment.paymentDetails)
+    ? existingPayment.paymentDetails.filter((detail): detail is Record<string, unknown> => obj(detail) && !canonicalLabels.has(String(detail.label)))
+    : [];
+   const paymentCard = {
+    ...canonicalPayment,
+    ...(obj(existingPayment) ? existingPayment : {}),
+    id: 'payment-details',
+    kind: 'payment-details',
+    paymentDetails: [...canonicalDetails, ...additionalDetails],
+   };
+   const otherAnnouncements = storedItems.filter(item => !obj(item) || (item.id !== 'payment-details' && item.kind !== 'payment-details'));
+   const nextItems = [paymentCard, ...otherAnnouncements];
+   merged.announcements = Array.isArray(storedSection)
+    ? nextItems
+    : { ...(obj(storedSection) ? storedSection : {}), items: nextItems };
+  }
+ }
+ return merged;
 }
 
 export function loadPublicLandingDefaults(){
