@@ -224,7 +224,7 @@ export function sanitizePublicLandingContent(content:Record<string,unknown>){
   }));
  sanitized.localHelpers={items:helperItems};
  const roleById:Record<string,string>={chair:'Председатель правления',board:'Правление','board-member':'Член правления'};
- const approvedPublicEmail=(process.env.PUBLIC_OPERATOR_EMAIL?.trim().toLowerCase()||'spk_horoshovo-1@mail.ru');
+ const approvedPublicEmail='spk_horoshovo-1@mail.ru';
  const contactItems=Array.isArray(rawContacts.items)?rawContacts.items.filter(obj).flatMap(item=>{
   const id=typeof item.id==='string'?item.id:'';
   const role=roleById[id];
