@@ -134,7 +134,10 @@ async function fetchStaticLandingFallback(): Promise<LoadedPublicData> {
     fetchStaticJson<{ message?: string }>('weather-fallback.json'),
     fetchStaticJson<CharterSummary>('charter-summary.json'),
   ]);
-  const fallback = base ?? {};
+  if (!base || typeof base !== 'object' || Array.isArray(base)) {
+    throw new Error('Статический снимок главной страницы отсутствует или недоступен.');
+  }
+  const fallback = base;
   const documents = (Array.isArray(fallback.documents) ? fallback.documents : []).filter((document: PublicDocument) => document.isPublic !== false).map((document: PublicDocument) => ({
     ...document,
     ...(document.id === 'ustav-current' || /ustav/i.test(document.fileName) ? { path: 'docs/ustav-spk-khoroshovo-1.pdf', category: 'charter' } : {}),
@@ -162,7 +165,14 @@ async function fetchStaticLandingFallback(): Promise<LoadedPublicData> {
     weather: null,
     weatherFallback: typeof weatherFallback?.message === 'string' ? weatherFallback.message : 'Онлайн-прогноз временно недоступен. Проверьте местный прогноз перед поездкой.',
     updatedAt: typeof fallback.snapshotUpdatedAt === 'string' && Number.isFinite(Date.parse(fallback.snapshotUpdatedAt)) ? fallback.snapshotUpdatedAt : '',
-    plotStats: { total: 283, withRights: 267, withoutRights: 16 },
+    plotStats: (() => {
+      const stats = fallback.territoryStats;
+      if (!stats || typeof stats !== 'object') return null;
+      const total = stats.plannedPlots, withRights = stats.ownedPlots, withoutRights = stats.unownedPlots;
+      return [total, withRights, withoutRights].every(value => typeof value === 'number' && Number.isFinite(value) && value >= 0)
+        ? { total, withRights, withoutRights }
+        : null;
+    })(),
   };
 }
 
