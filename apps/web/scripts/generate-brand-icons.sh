@@ -5,6 +5,8 @@ PUBLIC="$ROOT/public"
 SOURCE="$PUBLIC/images/logo-khoroshovo-1.png"
 command -v convert >/dev/null 2>&1 || { echo "ImageMagick (convert) is required to generate SPK brand icons" >&2; exit 1; }
 test -s "$SOURCE" || { echo "Official source logo is missing: $SOURCE" >&2; exit 1; }
+# Generate optimized WebP variants and guaranteed PNG fallbacks before the web build.
+bash "$ROOT/../../scripts/generate-public-webp.sh"
 cp "$SOURCE" "$PUBLIC/logo.png"
 for size in 16 32 48 180 192 512; do
   convert "$SOURCE" -auto-orient -resize "${size}x${size}" -gravity center -background none -extent "${size}x${size}" -strip "PNG32:$PUBLIC/.spk-icon-${size}.png"

@@ -21,7 +21,9 @@ The VPS web image uses `deploy/web.Dockerfile` defaults:
 
 The dual-deployment workflow explicitly sets the same values for its same-origin build. GitHub Pages is a separate static preview and must not be treated as the production portal.
 
-In API mode the frontend waits only for `GET /api/public/landing` to decide whether the homepage is ready. A successful HTTP 200 renders the full portal even when `published: false`; publication status controls which financial/meeting sections contain data, not the page loading state. An explicitly stored empty section remains empty and renders an explicit empty-card; it is never overwritten by bundled JSON. Bundled defaults are used only when no database row exists for that section. Meetings come from the meetings table and are never synthesized from reference text. Empty announcements, infrastructure, access points, messengers or documents therefore remain empty when the editor has saved an empty list. The weather endpoint is fetched independently after the landing response and cannot block the homepage. A network/5xx error renders a retry state. Static JSON is used only in static preview mode, not as a hidden replacement for a successful or failed production API request.
+In API mode the frontend first requests `GET /api/public/landing`. A successful HTTP 200 is authoritative and is rendered as returned, including explicit empty arrays and `published: false`; the browser must not replace a successful live response with bundled data. If the request fails (network error, timeout, or non-2xx response), the public homepage attempts a read-only fallback from `/data/landing.json` and the related curated `/data/*.json` files. The offline banner must say that data may be stale and show the snapshot time only when `snapshotUpdatedAt` is present and valid; it must never substitute the browser clock or build time for the snapshot timestamp. If the timestamp is absent, the UI says so explicitly. The fallback is public/read-only and is never written to PostgreSQL or used to authorize cabinet actions. A failed API request must not turn the cabinet, login, payments, or other protected actions into local writes.
+
+A successful HTTP 200 remains authoritative even when `published: false`; publication status controls which financial/meeting sections contain data, not the page loading state. An explicitly stored empty section remains empty and renders an explicit empty-card; it is never overwritten by bundled JSON. Meetings come from actual meeting records and are never synthesized from reference text. The weather endpoint is fetched independently after the landing response and cannot block the homepage. Static mode uses the bundled public JSON and must not be treated as an authenticated or transactional mode.
 
 ## Budget semantics
 
@@ -94,3 +96,25 @@ The public landing response is an explicit allowlist, not a copy of every stored
 - `VITE_DATA_SOURCE=api` uses same-origin `/api` requests with `credentials: include`; the browser does not receive JWT secrets. The VPS web image is built for this mode. A successful `/api/health` response with `database: connected` proves only API-to-database connectivity, not end-to-end readiness of registration, permissions, documents, finance, chat or realtime.
 - Public API exposure remains method-aware and explicitly allowlisted in `apps/api/src/middleware/public-routes.ts`. Never add a wildcard `/api/public/*` rule. Review each route and HTTP method separately, including data projection and privacy tests.
 - GitHub Pages workflow builds the static preview artifact. Deployment is conditional on `ENABLE_GITHUB_PAGES=true`; a successful build with a skipped deploy job is not a live Pages website.
+
+
+## Snapshot timestamp and refresh procedure
+
+- `apps/web/public/data/landing.json` must be valid UTF-8 JSON containing curated public facts only. It is not an SPA route and is not a substitute for the live API.
+- The export command is `pnpm --filter @spk/api export:public-data`. Review the generated JSON for publication flags, financial approvals, and personal-data leakage before committing it.
+- The export should write `snapshotUpdatedAt` from the export operation in ISO-8601 UTC form. Never hand-edit this field to make an old snapshot look current.
+- After export, run the web build and verify that `dist/data/landing.json` exists, parses as JSON, and is served with an `application/json` content type by the static web server.
+- Commit the reviewed snapshot together with this contract update. Do not write snapshot data back into PostgreSQL. The snapshot is read-only public fallback content; the API/database remains the authoritative source for current publication state and all authenticated workflows.
+
+
+## Static web routing and SEO build flags
+
+- `deploy/caddy/Caddyfile` forwards `/robots.txt` and `/sitemap.xml` to the web container; `deploy/nginx.conf` serves `/data/*`, `/robots.txt`, and `/sitemap.xml` from the built web document root with `try_files ... =404`. These paths must not be intercepted by the SPA fallback or proxied to the API.
+- Set `PUBLIC_ORIGIN` to the canonical HTTPS origin for the build. `VITE_ALLOW_INDEX` defaults to `false`; keep it false for sslip.io and previews. A new permanent domain remains noindex until the owner explicitly authorizes indexing.
+- When indexing is enabled, Vite emits the canonical/OG origin and a non-empty sitemap for real public routes and published public documents. In-page fragments such as `/#about` are anchors, not separate sitemap URLs.
+- The web Docker build accepts `PUBLIC_ORIGIN` and `VITE_ALLOW_INDEX` build arguments. Changing them requires a new web image build; it does not change the running production container.
+
+
+## Image generation and verification
+
+The web build calls `apps/web/scripts/generate-brand-icons.sh`, which also invokes `scripts/generate-public-webp.sh`. The source PNGs remain intact; WebP variants are generated for delivery and PNG fallbacks remain available. The full-size logo WebP is constrained to 100 KiB. `apps/web/scripts/verify-design-lock.mjs` includes `verify-images.mjs`, which scans local image references in source components and public JSON and verifies each referenced asset exists in both `apps/web/public` and `apps/web/dist`. A successful file check is not a browser rendering check: naturalWidth and mobile visual verification still require a browser smoke test.

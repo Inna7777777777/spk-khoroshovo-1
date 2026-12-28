@@ -5,10 +5,12 @@
   "type": "module",
   "scripts": {
     "dev": "vite --host 0.0.0.0",
-    "build": "bash scripts/generate-brand-icons.sh && tsc --noEmit && vite build && node scripts/prerender.mjs && node scripts/verify-map-favicon.mjs && node scripts/verify-public-boundary.mjs",
+    "build": "bash scripts/generate-brand-icons.sh && tsc --noEmit && vite build && node scripts/prerender.mjs && node scripts/verify-map-favicon.mjs && node scripts/verify-public-boundary.mjs && node scripts/verify-design-lock.mjs",
     "lint": "tsc --noEmit",
-    "build:client": "bash scripts/generate-brand-icons.sh && tsc --noEmit && vite build",
-    "test:unit": "node --experimental-strip-types --test src/utils/*.test.mjs src/utils/*.test.ts"
+    "build:client": "bash scripts/generate-brand-icons.sh && tsc --noEmit && vite build && node scripts/verify-design-lock.mjs",
+    "test:unit": "node --experimental-strip-types --test src/utils/*.test.mjs src/utils/*.test.ts",
+    "verify:images": "node scripts/verify-images.mjs",
+    "verify:design-lock": "node scripts/verify-design-lock.mjs"
   },
   "dependencies": {
     "@ant-design/icons": "^6.0.0",

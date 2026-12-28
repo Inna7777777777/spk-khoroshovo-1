@@ -43,10 +43,12 @@ try {
   }
 
   const publicDocs = items(byName.get('documents')).filter((entry: any) => entry && entry.isPublic === true);
-  if (byName.has('documents')) {
-    const landing = await existing('landing.json') ?? {};
-    await writeJson('landing.json', { ...landing, documents: publicDocs });
-  }
+  const landing = await existing('landing.json') ?? {};
+  await writeJson('landing.json', {
+    ...landing,
+    ...(byName.has('documents') ? { documents: publicDocs } : {}),
+    snapshotUpdatedAt: new Date().toISOString(),
+  });
 
   // Не переписываем landing.json при отсутствии публичного раздела документов,
   // accountingSummary и financialNotes: это сохраняет примечания сверки ГИР БО.

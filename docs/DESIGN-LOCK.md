@@ -24,13 +24,13 @@
 | `--surface` | `#FFFFFF` | карточки |
 | `--border-teal` | `#C5E4E7` | границы |
 
-Служебные aliases `--link`, `--primary`, `--cta`, `--border` ссылаются на базовые токены. Ant Design ConfigProvider читает CSS variables. Ссылки — только teal, CTA — ochre/gold. Запрещены синие/индиго primary, Ant default blue, тёмный forest page/header и горчичные ссылки.
+Служебные aliases `--link`, `--primary`, `--cta`, `--border` ссылаются на базовые токены. Ant Design ConfigProvider читает CSS variables. Обычная primary-кнопка — бирюзовая заливка; gold CTA — только явно отмеченное главное действие; secondary — контрастный outline teal. Ссылки — teal. Запрещены синие/индиго primary, Ant default blue, тёмный forest page/header и горчичные ссылки.
 
 ## Журнальный стиль
 
 - Фон: двойной radial teal/gold + переход page → page-warm.
 - Hero/карточки: светлый градиент white → teal-50 → warm.
-- Hero, документы, сметы, реквизиты, важные секции и cabinet shell получают золотую обёртку и мягкую тень.
+- Каждая публичная секция главной страницы и ключевые карточки кабинетов получают `.spk-section-gold` — золотую обёртку и мягкую тень.
 - Заголовок бренда использует teal/gold shimmer; `prefers-reduced-motion` выключает анимацию.
 - Sticky header — light glass; таблицы — ink на white, teal-50 header, мягкий teal hover.
 - Кабинеты используют ту же тему, sidebar soft teal и gold/ochre active marker.
@@ -51,7 +51,7 @@ API 200 означает рендер нормализованного API paylo
 1. Токены, ConfigProvider, theme stylesheet и брендовые классы меняются только с маркером `[design-lock]` и явным ревью.
 2. Feature PR использует только CSS variables и семантические классы; локальные брендовые hex запрещены.
 3. Нельзя удалять static fallback, public landing contract, seed действующего Устава или публичные документы.
-4. Не добавлять новые theme layers и не менять SEO_INDEXING/noindex без отдельного решения.
+4. Не добавлять новые theme layers. Индексация по умолчанию выключена; включение допускается только явными build-параметрами `VITE_ALLOW_INDEX=true` и `PUBLIC_ORIGIN=https://...`. Временные хосты `*.sslip.io` принудительно остаются `noindex,nofollow`. Фрагменты `/#section` являются якорями одной страницы и не должны дублироваться как отдельные URL в sitemap. Включение индексации нового домена требует отдельного подтверждения владельца.
 5. Не помещать секреты в git или `VITE_*`; не менять production env/БД и не запускать миграции в UI PR.
 
 ## Обязательный smoke checklist
@@ -60,8 +60,9 @@ API 200 означает рендер нормализованного API paylo
 - [ ] Login и сессия после refresh.
 - [ ] Cabinet shell, sidebar, роли, keyboard focus.
 - [ ] Таблица, форма, модалка, empty-state.
-- [ ] Нет синего primary/link/focus; ссылки teal; CTA ochre/gold.
+- [ ] Нет синего primary/link/focus; primary teal fill, gold CTA только для главных действий, secondary teal outline.
 - [ ] Золотые рамки, светлый фон/header, contrast и reduced motion.
+- [ ] `node apps/web/scripts/verify-design-lock.mjs` includes `verify-images.mjs` and checks public/dist image paths.
 - [ ] SEO title/description/canonical/OG/JSON-LD; sslip остаётся noindex.
 - [ ] Static JSON, images, PNG/WebP fallback и Устав доступны.
 - [ ] Нет утечки ПДн/чужих начислений; роли проверяются сервером.
@@ -73,7 +74,7 @@ API 200 означает рендер нормализованного API paylo
 
 ## SEO и публикация
 
-`PUBLIC_SITE_URL` задаёт canonical/OG/Twitter URL для web build и API. `SEO_INDEXING` — явный opt-in: значение по умолчанию `false`; домены `*.sslip.io`, localhost и loopback остаются noindex даже при ошибочно включённом флаге. Sitemap строится только из утверждённых публичных страниц и публичных документов snapshot; приватные и черновые документы исключаются.
+`PUBLIC_ORIGIN` задаёт canonical/OG/Twitter URL для web build (для обратной совместимости также читается `PUBLIC_SITE_URL`). `VITE_ALLOW_INDEX` — явный opt-in для статической SEO-сборки: значение по умолчанию `false`; домены `*.sslip.io`, localhost и loopback остаются noindex даже при ошибочно включённом флаге. Sitemap строится только из реальных публичных страниц и опубликованных публичных документов snapshot; приватные и черновые документы исключаются. Фрагменты `/#section` не являются отдельными sitemap URL.
 
 ## Оплата взносов
 
@@ -82,7 +83,7 @@ API 200 означает рендер нормализованного API paylo
 
 ## Mobile shell lock
 
-At widths below 768px, public and cabinet headers must remain compact single-row controls (target 56px; never a 2–3 row sticky navigation block). Public sections remain reachable from the hamburger drawer; the public header exposes only brand, menu and cabinet CTA. Cabinet navigation uses the existing drawer and bottom navigation. Fixed bottom navigation must include safe-area padding, and page content must reserve matching bottom space. Anchor targets use scroll margins so headings are not hidden by sticky headers. Do not add a second mobile theme or duplicate the desktop link catalogue in a sticky row.
+At widths below 768px, public and cabinet headers must remain compact single-row controls (target 56px; never a 2–3 row sticky navigation block). Public sections remain reachable from the hamburger drawer; the public header exposes only brand, menu and cabinet CTA. Cabinet navigation uses the existing drawer and bottom navigation. The public bottom bar contains no more than five actions (home, announcements, meetings, cabinet, more); other destinations stay in the drawer. Fixed bottom navigation must include safe-area padding, and page content must reserve matching bottom space. Anchor targets use scroll margins so headings are not hidden by sticky headers. Do not add a second mobile theme or duplicate the desktop link catalogue in a sticky row.
 
 Responsive acceptance widths: 375, 390, 768, 1024 and 1440 CSS pixels. Verify the page can scroll naturally at 375px and that no fixed/sticky element overlaps content, forms or payment controls. Tables may scroll only inside their own wrapper.
 

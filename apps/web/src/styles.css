@@ -241,9 +241,10 @@ html[data-contrast="high"]{font-size:112.5%}
 @media(max-width:800px){.public-hero-copy{padding:24px}
 .territory-map-layout{grid-template-columns:1fr}
 .territory-map-svg{max-height:300px}
-.public-mobile-nav{position:fixed;z-index:1000;left:10px;right:10px;bottom:max(10px,env(safe-area-inset-bottom));display:grid;grid-template-columns:repeat(5,1fr);gap:2px;padding:8px 5px;border-radius:18px;backdrop-filter:blur(14px)}
-.public-mobile-nav a{display:grid;justify-items:center;gap:2px;font-size:10px;font-weight:700}
-.public-mobile-nav a span{font-size:18px;line-height:1.1}
+.public-landing{padding-bottom:calc(76px + env(safe-area-inset-bottom))}
+.public-mobile-nav{position:fixed;z-index:1000;left:10px;right:10px;bottom:max(10px,env(safe-area-inset-bottom));display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:2px;padding:8px 5px;border-radius:18px;backdrop-filter:blur(14px)}
+.public-mobile-nav a,.public-mobile-nav button{display:grid;justify-items:center;align-content:center;gap:2px;min-width:0;padding:2px 0;border:0;background:transparent;color:var(--ink);font:inherit;font-size:10px;font-weight:700;line-height:1.15;text-decoration:none;white-space:nowrap;cursor:pointer}
+.public-mobile-nav a span,.public-mobile-nav button span{font-size:18px;line-height:1.1}
 .public-footer{padding-bottom:100px}
 }
 @media(max-width:480px){.demo-preview-grid{grid-template-columns:1fr}
@@ -2318,4 +2319,13 @@ body{background:var(--grad-page);background-attachment:fixed;color:var(--ink)}
 @media (min-width: 768px) and (max-width: 1199px) {
   #root .local-cabinet .local-nav { display: flex; flex-wrap: wrap; }
   #root .local-cabinet .local-nav .ant-btn { min-height: 42px; }
+}
+
+/* Button semantics: ordinary primary actions are teal; only explicit gold CTAs use ochre. */
+#root .spk-primary-btn{color:var(--surface);background:var(--teal-700);border:1px solid var(--teal-700);box-shadow:0 6px 16px rgba(10,61,66,.16)}
+#root .spk-primary-btn:hover{color:var(--surface);background:var(--teal-600);border-color:var(--teal-600)}
+
+@media(max-width:800px){
+  #root .public-topbar{position:relative;top:auto;z-index:1}
+  #root .public-landing section[id]{scroll-margin-top:16px}
 }

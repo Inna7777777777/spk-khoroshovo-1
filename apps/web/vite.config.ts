@@ -11,7 +11,8 @@ export default defineConfig(({ mode }) => {
   const rawBase = process.env.VITE_BASE_PATH ?? env.VITE_BASE_PATH ?? (mode === 'production' ? '/' : '/');
   const dataSource = process.env.VITE_DATA_SOURCE ?? env.VITE_DATA_SOURCE ?? (mode === 'production' ? 'api' : 'api');
   const base = rawBase === '.' || rawBase === './' ? './' : rawBase.endsWith('/') ? rawBase : rawBase + '/';
-  const siteUrl = (process.env.PUBLIC_SITE_URL?.trim() || env.PUBLIC_SITE_URL?.trim() ||
+  const siteUrl = (process.env.PUBLIC_ORIGIN?.trim() || env.PUBLIC_ORIGIN?.trim() ||
+    process.env.PUBLIC_SITE_URL?.trim() || env.PUBLIC_SITE_URL?.trim() ||
     process.env.APP_ORIGIN?.trim() || env.APP_ORIGIN?.trim() || 'http://localhost:3000').replace(/\/+$/, '');
   const parsedSite = new URL(siteUrl);
   if (parsedSite.protocol !== 'https:' && parsedSite.hostname !== 'localhost') {
@@ -19,7 +20,7 @@ export default defineConfig(({ mode }) => {
   }
   const siteOrigin = parsedSite.origin;
   const siteBase = parsedSite.pathname.replace(/\/+$/, '');
-  const indexingRequested = (process.env.SEO_INDEXING ?? env.SEO_INDEXING ?? 'false').toLowerCase() === 'true';
+  const indexingRequested = (process.env.VITE_ALLOW_INDEX ?? env.VITE_ALLOW_INDEX ?? 'false').toLowerCase() === 'true';
   const temporaryHost = parsedSite.hostname === 'sslip.io' || parsedSite.hostname.endsWith('.sslip.io') || ['localhost', '127.0.0.1', '0.0.0.0', '::1'].includes(parsedSite.hostname);
   const indexing = indexingRequested && !temporaryHost;
   const robotsMeta = indexing ? 'index, follow, max-image-preview:large' : 'noindex, nofollow';
@@ -43,7 +44,7 @@ export default defineConfig(({ mode }) => {
         },
         async writeBundle() {
           const robots = indexing
-            ? ['User-agent: *','Allow: /','Disallow: /api/','Disallow: /cabinet','Disallow: /app','Disallow: /login','Disallow: /register','Disallow: /chat','Disallow: /forum','Disallow: /accounting','Disallow: /meetings','Disallow: /voting','Disallow: /profile','Disallow: /private','Disallow: /auth','Disallow: /admin','Sitemap: ' + siteOrigin + siteBase + '/sitemap.xml',''].join('\n')
+            ? ['User-agent: *','Allow: /','Disallow: /api/private','Disallow: /api/auth','Disallow: /api/documents','Disallow: /cabinet','Disallow: /app','Disallow: /login','Disallow: /register','Disallow: /chat','Disallow: /forum','Disallow: /accounting','Disallow: /meetings','Disallow: /voting','Disallow: /profile','Disallow: /private','Disallow: /auth','Disallow: /admin','Sitemap: ' + siteOrigin + siteBase + '/sitemap.xml',''].join('\n')
             : 'User-agent: *\nDisallow: /\n';
           await writeFile(resolve(root, 'dist', 'robots.txt'), robots, 'utf8');
           let publicDocuments: Array<Record<string, unknown>> = [];
@@ -72,6 +73,7 @@ export default defineConfig(({ mode }) => {
               return url.toString();
             } catch { return null; }
           }).filter((url): url is string => Boolean(url));
+          // URL fragments (for example /#about) are in-page anchors, not distinct sitemap documents.
           const baseUrls = ['/', '/neighborhood', '/documents', '/privacy'].map(path =>
             siteOrigin + siteBase + (path === '/' ? '/' : path));
           const xmlEscape = (value: string) => value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');

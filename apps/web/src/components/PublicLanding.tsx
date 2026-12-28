@@ -134,8 +134,20 @@ async function fetchStaticLandingFallback(): Promise<LoadedPublicData> {
     fetchStaticJson<{ message?: string }>('weather-fallback.json'),
     fetchStaticJson<CharterSummary>('charter-summary.json'),
   ]);
-  const fallback = base ?? {};
-  const documents = (Array.isArray(fallback.documents) ? fallback.documents : []).filter((document: PublicDocument) => document.isPublic !== false).map((document: PublicDocument) => ({
+  if (!base || typeof base !== 'object' || Array.isArray(base)) {
+    throw new Error('Статический снимок главной страницы отсутствует или недоступен.');
+  }
+  const fallback = base;
+  const stats = fallback.territoryStats;
+  if (typeof fallback.organization !== 'string' || !fallback.organization.trim()
+    || !fallback.legal || typeof fallback.legal !== 'object' || typeof fallback.legal.fullName !== 'string'
+    || typeof fallback.location !== 'string' || !fallback.location.trim()
+    || !stats || typeof stats !== 'object' || typeof stats.plotAreaSqm !== 'string' || !stats.plotAreaSqm.trim()
+    || ![stats.arrayAreaHa, stats.siteAreaHa, stats.commonLandSqm, stats.individualLandSqm, stats.plannedPlots, stats.ownedPlots, stats.unownedPlots]
+      .every(value => typeof value === 'number' && Number.isFinite(value) && value >= 0)) {
+    throw new Error('Статический снимок неполон: отсутствуют обязательные публичные сведения.');
+  }
+  const documents = (Array.isArray(fallback.documents) ? fallback.documents : []).filter((document: PublicDocument) => document.isPublic === true).map((document: PublicDocument) => ({
     ...document,
     ...(document.id === 'ustav-current' || /ustav/i.test(document.fileName) ? { path: 'docs/ustav-spk-khoroshovo-1.pdf', category: 'charter' } : {}),
   }));
@@ -143,7 +155,7 @@ async function fetchStaticLandingFallback(): Promise<LoadedPublicData> {
     organization: typeof fallback.organization === 'string' ? fallback.organization : 'СПК «ХОРОШОВО-1»',
     legal: fallback.legal && typeof fallback.legal === 'object' ? fallback.legal : { fullName: 'Садоводческий потребительский кооператив «ХОРОШОВО-1»' },
     location: typeof fallback.location === 'string' ? fallback.location : 'Московская область, Коломенский округ, вблизи с. Чанки и с. Нижнее Хорошово',
-    territoryStats: fallback.territoryStats ?? { arrayAreaHa: 94.5, siteAreaHa: 47.96, commonLandSqm: 140022, individualLandSqm: 339600, plotAreaSqm: '1 200 ± 24 м²', plannedPlots: 283, ownedPlots: 267, unownedPlots: 16 },
+    territoryStats: fallback.territoryStats,
     accountingSummaryGirBo: Array.isArray(fallback.accountingSummaryGirBo) ? fallback.accountingSummaryGirBo : [],
     accountingNote: typeof fallback.accountingNote === 'string' ? fallback.accountingNote : '',
     localHelpers: Array.isArray(fallback.localHelpers) ? fallback.localHelpers : [],
@@ -162,7 +174,14 @@ async function fetchStaticLandingFallback(): Promise<LoadedPublicData> {
     weather: null,
     weatherFallback: typeof weatherFallback?.message === 'string' ? weatherFallback.message : 'Онлайн-прогноз временно недоступен. Проверьте местный прогноз перед поездкой.',
     updatedAt: typeof fallback.snapshotUpdatedAt === 'string' && Number.isFinite(Date.parse(fallback.snapshotUpdatedAt)) ? fallback.snapshotUpdatedAt : '',
-    plotStats: { total: 283, withRights: 267, withoutRights: 16 },
+    plotStats: (() => {
+      const stats = fallback.territoryStats;
+      if (!stats || typeof stats !== 'object') return null;
+      const total = stats.plannedPlots, withRights = stats.ownedPlots, withoutRights = stats.unownedPlots;
+      return [total, withRights, withoutRights].every(value => typeof value === 'number' && Number.isFinite(value) && value >= 0)
+        ? { total, withRights, withoutRights }
+        : null;
+    })(),
   };
 }
 
@@ -300,6 +319,7 @@ export default function PublicLanding({ onLogin, apiEnabled = true }: { onLogin:
   const [largeText, setLargeText] = useState(false);
   const [content, setContent] = useState<PublicContent | null>(null);
   const [loading, setLoading] = useState(true);
+  const [showLoadingSkeleton, setShowLoadingSkeleton] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [lastUpdated, setLastUpdated] = useState<string | null>(null);
   const [announcements, setAnnouncements] = useState<Announcement[]>([]);
@@ -312,6 +332,16 @@ export default function PublicLanding({ onLogin, apiEnabled = true }: { onLogin:
   const [budgetQuery, setBudgetQuery] = useState('');
   const [budgetSort, setBudgetSort] = useState<'label' | 'plan'>('label');
   const [selectedPoint, setSelectedPoint] = useState(-1);
+
+  useEffect(() => {
+    if (content || !loading) {
+      setShowLoadingSkeleton(false);
+      return;
+    }
+    const timeout = window.setTimeout(() => setShowLoadingSkeleton(true), 180);
+    return () => window.clearTimeout(timeout);
+  }, [content, loading]);
+
   const copyPaymentDetails = async () => {
     const notice = announcements.find(item => item.kind === 'payment-details');
     if (!notice?.paymentDetails?.length) { message.info('Платёжные реквизиты пока не опубликованы правлением.'); return; }
@@ -508,6 +538,7 @@ export default function PublicLanding({ onLogin, apiEnabled = true }: { onLogin:
   const publicCalendarItems = useMemo(() => buildPublicCalendarItems(upcomingMeetings), [upcomingMeetings]);
 
   if (!content && loading && !loadError) {
+    if (!showLoadingSkeleton) return null;
     return <main className="public-landing public-loading-page" id="main-content" aria-busy="true">
       <div className="public-loading-shell" aria-live="polite">
         <div className="public-loading-brand"><span className="public-live-dot" /> <span>СПК&nbsp;«ХОРОШОВО-1»</span></div>
@@ -515,8 +546,7 @@ export default function PublicLanding({ onLogin, apiEnabled = true }: { onLogin:
           <div className="public-loading-intro">
             <span className="public-loading-kicker">ОФИЦИАЛЬНЫЙ ПОРТАЛ КООПЕРАТИВА</span>
             <h1>СПК «ХОРОШОВО-1»</h1>
-            <p>Хорошово — наше общее пространство. Загружаем актуальные сведения, документы и сервисы кооператива.</p>
-            <p>Загружаем актуальные сведения, документы и сервисы кооператива.</p>
+            <p>Хорошово — наше общее пространство. Загружаем сведения, документы и сервисы кооператива.</p>
           </div>
           <Skeleton active title={{ width: '42%' }} paragraph={{ rows: 2, width: ['92%', '68%'] }} />
           <div className="public-loading-grid">
@@ -536,10 +566,10 @@ export default function PublicLanding({ onLogin, apiEnabled = true }: { onLogin:
   }
 
   return <><a className="public-skip-link" href="#main-content">Перейти к основному содержимому</a><main className="public-landing" id="main-content" tabIndex={-1}>
-    {loadError && <Alert className="public-offline-copy" type="warning" showIcon message="Офлайн-копия" description="Сервер временно недоступен. Показываем статическую публичную версию сайта." action={<Button onClick={() => void refreshData(true)}>Повторить</Button>} />}
+    {loadError && <Alert className="public-offline-copy" type="warning" showIcon message="Офлайн-копия" description={`Сервер временно недоступен. Данные могут быть неактуальны.${lastUpdated ? ` Снимок: ${formatUpdatedTime(lastUpdated)} (МСК).` : " Время создания снимка в файле не указано."}`} action={<Button onClick={() => void refreshData(true)}>Повторить</Button>} />}
     <header className={`public-topbar ${isScrolled ? 'is-scrolled' : ''}`}>
       <a className="public-brand" href="#top" aria-label="СПК ХОРОШОВО-1 — главная">
-        <img className="public-brand-logo" src={`${imageBase}logo-khoroshovo-1.png`} alt="Логотип СПК «ХОРОШОВО-1»" width="48" height="48" loading="eager" decoding="async" />
+        <picture><source type="image/webp" srcSet={`${imageBase}logo-khoroshovo-1.webp`} /><img className="public-brand-logo" src={`${imageBase}logo-khoroshovo-1.png`} alt="Логотип СПК «ХОРОШОВО-1»" width="48" height="48" loading="eager" decoding="async" /></picture>
         <span><strong className="spk-brand-name">{content.organization}</strong><small>Официальный портал кооператива</small></span>
       </a>
       <Button className="public-mobile-menu-trigger" icon={<MenuOutlined />} aria-label="Открыть меню" onClick={() => setMobileMenuOpen(true)} />
@@ -564,9 +594,8 @@ export default function PublicLanding({ onLogin, apiEnabled = true }: { onLogin:
       <Button size="small" onClick={() => document.getElementById('ai-assistant')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>Вызвать ИИ</Button>
     </div>
     {isScrolled && <Button className="public-back-to-top" onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}>Наверх ↑</Button>}
-    {loadError && <div className="public-refresh-error" role="status"><Alert type="warning" showIcon message="Показан последний доступный набор публичных сведений." description={loadError} /></div>}
 
-    <section className="public-hero spk-bg-teal spk-stars spk-glow-gold" id="top">
+    <section className="public-hero spk-bg-teal spk-stars spk-glow-gold spk-section-gold" id="top">
       <div className="public-hero-copy">
         <Tag className="public-kicker"><span className="public-live-dot" /> МОСКОВСКАЯ ОБЛАСТЬ · КОЛОМЕНСКИЙ ОКРУГ</Tag>
         <div className="spk-brand-title-frame"><Title level={1} className="public-hero-title spk-brand-name">СПК «ХОРОШОВО-1»</Title></div>
@@ -578,18 +607,18 @@ export default function PublicLanding({ onLogin, apiEnabled = true }: { onLogin:
         <div className="public-location"><EnvironmentOutlined /> {content.location} <a href={`https://yandex.ru/maps/?text=${encodeURIComponent(content.location)}`} target="_blank" rel="noopener noreferrer">Открыть поиск на карте</a></div>
       </div>
       <div className="public-hero-art">
-        <img className="public-hero-image" src={publicAssetUrl("images/hero-forest.webp")} data-fallback-src={publicAssetUrl("images/meadow-bright.webp")} alt="Лесной пейзаж территории Хорошово" width="1600" height="1000" loading="eager" decoding="async" onError={handlePictureImageError} />
+        <img className="public-hero-image" src={publicAssetUrl("images/hero-forest.webp")} data-fallback-src={publicAssetUrl("images/meadow-bright.png")} alt="Лесной пейзаж территории Хорошово" width="1600" height="1000" loading="eager" decoding="async" onError={handlePictureImageError} />
         <div className="public-hero-image-shade" />
         <div className="public-art-caption">Хорошово · НАШЕ МЕСТО</div>
       </div>
     </section>
 
-    <section className="public-section public-reveal" id="ai-assistant">
+    <section className="public-section public-reveal spk-section-gold" id="ai-assistant">
       <div className="public-section-heading"><div><Text className="public-eyebrow">СПРАВОЧНЫЙ ПОМОЩНИК</Text><Title level={2}>ИИ-помощник СПК</Title></div><Text type="secondary">Публичные сведения, объявления и собрания</Text></div>
       <PublicAssistantWidget />
     </section>
 
-    <section className="public-facts public-reveal" aria-label="О кооперативе в цифрах">
+    <section className="public-facts public-reveal spk-section-gold" aria-label="О кооперативе в цифрах">
       <div><strong>{content.territoryStats.arrayAreaHa.toLocaleString('ru-RU')} га</strong><span>территория массива</span></div>
       <div><strong>{content.territoryStats.commonLandSqm.toLocaleString('ru-RU')} м²</strong><span>земли общего пользования</span></div>
       <div><strong>{plotStats?.total ?? content.territoryStats.plannedPlots}</strong><span>участков в массиве</span></div>
@@ -597,7 +626,7 @@ export default function PublicLanding({ onLogin, apiEnabled = true }: { onLogin:
       <div><strong>{plotStats?.withoutRights ?? content.territoryStats.unownedPlots}</strong><span>без подтверждённого правообладателя</span></div>
     </section>
 
-    <section className="public-section public-reveal public-demo-section" id="cabinet-access">
+    <section className="public-section public-reveal public-demo-section spk-section-gold" id="cabinet-access">
       <div className="public-section-heading"><div><Text className="public-eyebrow">СЕРВИСЫ КООПЕРАТИВА</Text><Title level={2}>Личные кабинеты</Title></div><Text type="secondary">Рабочие инструменты для органов управления и садоводов</Text></div>
       <Card className="public-demo-card"><p className="public-demo-intro">Выбери «Личный кабинет», чтобы открыть рабочие разделы: сметы, документы, календарь, обращения, голосование, форум и чат.</p><Button type="primary" size="large" onClick={()=>onLogin()}>Открыть личный кабинет <ArrowRightOutlined /></Button></Card>
     </section>
@@ -635,7 +664,7 @@ export default function PublicLanding({ onLogin, apiEnabled = true }: { onLogin:
       </div>
     </section>
 
-    <section className="public-section public-budget-section public-reveal" id="budget">
+    <section className="public-section public-budget-section public-reveal spk-section-gold" id="budget">
       <div className="public-section-heading"><div><Text className="public-eyebrow">ФИНАНСОВАЯ ОТКРЫТОСТЬ</Text><Title level={2}>Сметы и отчётность</Title></div>{budgetLines.length ? <Tag color="gold">По опубликованному документу</Tag> : <Tag>Нет опубликованной сметы</Tag>}</div>
       <Card className="public-budget-card">
         {publishedBudgetPeriods.length>0&&<div className="budget-period-switch"><label htmlFor="budget-period">Период утверждённой сметы</label><select id="budget-period" value={activeBudgetPeriodId} onChange={event=>setBudgetPeriodId(event.target.value as typeof budgetPeriodId)}>{publishedBudgetPeriods.map(period=><option key={period.id} value={period.id}>{period.label}</option>)}</select></div>}
@@ -731,7 +760,7 @@ export default function PublicLanding({ onLogin, apiEnabled = true }: { onLogin:
       <Card className="public-info-card"><Space wrap style={{marginBottom:16}}><Button type={documentCategory==='all'?'primary':'default'} onClick={()=>setDocumentCategory('all')}>Все</Button>{[...new Set(publicDocuments.map(doc=>doc.category??'other'))].map(category=><Button key={category} type={documentCategory===category?'primary':'default'} onClick={()=>setDocumentCategory(category)}>{documentCategoryLabels[category]??category}</Button>)}</Space>{visibleDocuments.length ? visibleDocuments.map(doc => <div className="public-document-row" key={doc.id}><div><strong>{doc.path?<a href={publicAssetUrl(doc.path)} target="_blank" rel="noopener noreferrer">{doc.title}</a>:doc.title}</strong><small>{doc.fileName}{doc.sizeLabel ? ` · ${doc.sizeLabel}` : ''}{doc.uploadedAt ? ` · Загружен ${new Intl.DateTimeFormat('ru-RU',{dateStyle:'short',timeStyle:'short',timeZone:'Europe/Moscow'}).format(new Date(doc.uploadedAt))}` : ''}</small>{doc.showTextPreview && doc.extractedText && <details style={{marginTop:8}}><summary>Читать текст документа</summary><div style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere',padding:12}}>{doc.extractedText}</div></details>}{doc.sha256 && <div style={{marginTop:8}}><Text code>{doc.sha256}</Text> <Button size="small" type="link" icon={<CopyOutlined />} onClick={() => void copySha256(doc.sha256!)}>Копировать SHA-256</Button></div>}</div>{doc.path && <a href={publicAssetUrl(doc.path)} target="_blank" rel="noopener noreferrer">Открыть / скачать <ArrowRightOutlined /></a>}</div>) : <p className="public-empty-state">Публичные документы пока не опубликованы.</p>}</Card>
     </section>
 
-    <section className="public-section public-reveal" id="territory">
+    <section className="public-section public-reveal spk-section-gold" id="territory">
       <div className="public-section-heading"><div><Text className="public-eyebrow">НАША ТЕРРИТОРИЯ</Text><Title level={2}>Ключевые точки</Title></div><Text type="secondary">План территории и точки доступа</Text></div>
       <Card className="territory-map-card">
         <p className="territory-map-note">Схема территории и внутренней дорожной сети для ориентирования. Бирюзовые маркеры обозначают шесть точек доступа; координаты отмечены как ориентировочные там, где нет подтверждённой геодезической привязки.</p>
@@ -743,7 +772,7 @@ export default function PublicLanding({ onLogin, apiEnabled = true }: { onLogin:
         </div>
         <div className="territory-plan-preview">
           <button type="button" className="territory-plan-image-button" onClick={() => { setSelectedPlan('territory'); setPlanZoom(1); setTerritoryPlanOpen(true); }} aria-label="Увеличить план территории">
-            <img src={publicAssetUrl('images/territory-plan.png')} alt="План территории СПК ХОРОШОВО-1" width="1045" height="1280" loading="lazy" decoding="async" /><div className="territory-plan-markers" aria-label="Маркеры точек доступа">{content.accessPoints.map((point, index) => <span key={point.id} role="button" tabIndex={0} onClick={event => { event.stopPropagation(); setSelectedPoint(index); }} onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); event.stopPropagation(); setSelectedPoint(index); } }} className={`territory-plan-marker ${selectedPoint === index ? 'is-active' : ''}`} style={{ left: `${point.xPercent ?? 50}%`, top: `${point.yPercent ?? 50}%` }} aria-label={`Выбрать точку ${index + 1}: ${point.name}`} aria-pressed={selectedPoint === index}>{index + 1}</span>)}</div><span>Открыть крупнее</span>
+            <picture><source type="image/webp" srcSet={publicAssetUrl('images/territory-plan.webp')} /><img src={publicAssetUrl('images/territory-plan.png')} alt="План территории СПК ХОРОШОВО-1" width="1045" height="1280" loading="lazy" decoding="async" /></picture><div className="territory-plan-markers" aria-label="Маркеры точек доступа">{content.accessPoints.map((point, index) => <span key={point.id} role="button" tabIndex={0} onClick={event => { event.stopPropagation(); setSelectedPoint(index); }} onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); event.stopPropagation(); setSelectedPoint(index); } }} className={`territory-plan-marker ${selectedPoint === index ? 'is-active' : ''}`} style={{ left: `${point.xPercent ?? 50}%`, top: `${point.yPercent ?? 50}%` }} aria-label={`Выбрать точку ${index + 1}: ${point.name}`} aria-pressed={selectedPoint === index}>{index + 1}</span>)}</div><span>Открыть крупнее</span>
           </button>
           <div className="territory-map-details">{content.accessPoints.length ? content.accessPoints.map((point, index) => <button type="button"
             className={`territory-point ${selectedPoint === index ? 'is-active' : ''}`} key={point.id}
@@ -752,7 +781,7 @@ export default function PublicLanding({ onLogin, apiEnabled = true }: { onLogin:
           </button>) : <p className="public-empty-state">Подтверждённые точки доступа пока не опубликованы.</p>}</div>
         </div>
         <details className="topo-plan-details"><summary>Инженерная схема и отметки рельефа</summary>
-          <button type="button" className="territory-plan-image-button" onClick={() => { setSelectedPlan('topo'); setPlanZoom(1); setTerritoryPlanOpen(true); }} aria-label="Увеличить инженерную схему"><img src={publicAssetUrl('images/topo-plan.png')} alt="Инженерная схема территории и отметки рельефа" width="1600" height="1130" loading="lazy" decoding="async" /><span>Открыть крупнее</span></button></details>
+          <button type="button" className="territory-plan-image-button" onClick={() => { setSelectedPlan('topo'); setPlanZoom(1); setTerritoryPlanOpen(true); }} aria-label="Увеличить инженерную схему"><picture><source type="image/webp" srcSet={publicAssetUrl('images/topo-plan.webp')} /><img src={publicAssetUrl('images/topo-plan.png')} alt="Инженерная схема территории и отметки рельефа" width="1600" height="1130" loading="lazy" decoding="async" /></picture><span>Открыть крупнее</span></button></details>
         <div className="public-osm-territory" id="territory-osm-map">
           <iframe title={`Точка доступа: ${activeAccessPoint?.name ?? 'массив СПК ХОРОШОВО-1'}`} loading="lazy" src={osmEmbed} />
           <div className="territory-map-location-pill"><strong>{mapLabel}</strong><span>{mapLat.toFixed(6)}, {mapLon.toFixed(6)}</span>{(activeAccessPoint?.approximate || !activeAccessPoint) && <small>{activeAccessPoint?.coordinateNote ?? 'Координаты центра массива ориентировочные; точный полигон и геодезическая привязка не подтверждены.'}</small>}</div>
@@ -761,7 +790,7 @@ export default function PublicLanding({ onLogin, apiEnabled = true }: { onLogin:
         </div>
       </Card>
       <figure className="public-nature-panel"><Text className="public-eyebrow">ПЕЙЗАЖИ И ВПЕЧАТЛЕНИЯ</Text><Title level={3}>Природа и настроение</Title>
-        <img className="public-nature-image" src={publicAssetUrl('images/Cartina.png')} alt="Художественный пейзаж: река и деревянный мостик" width="1163" height="729" loading="lazy" decoding="async" />
+        <picture><source type="image/webp" srcSet={publicAssetUrl('images/Cartina.webp')} /><img className="public-nature-image" src={publicAssetUrl('images/Cartina.png')} alt="Художественный пейзаж: река и деревянный мостик" width="1163" height="729" loading="lazy" decoding="async" /></picture>
         <figcaption>Художественный пейзаж: река и деревянный мостик (художник Екатерина Нуждина)</figcaption>
       </figure>
       <Modal open={territoryPlanOpen} onCancel={() => setTerritoryPlanOpen(false)} footer={null} title={selectedPlan==='topo'?"Инженерная схема территории":"План территории СПК «ХОРОШОВО-1»"} width="min(1200px, 96vw)">
@@ -774,7 +803,7 @@ export default function PublicLanding({ onLogin, apiEnabled = true }: { onLogin:
         </div>
         <div className="territory-plan-modal-scroll">
           <div className="territory-plan-modal-wrap" style={{width:`${planZoom*100}%`}}>
-            <picture><img className="territory-plan-modal-image" style={{maxHeight:'none'}} src={publicAssetUrl(selectedPlan==='topo'?'images/topo-plan.png':'images/territory-plan.png')} alt={selectedPlan==='topo'?"Увеличенная инженерная схема":"Увеличенный план территории"} width="1600" height="1100" loading="lazy" decoding="async" onError={handlePictureImageError} /></picture>
+            <picture><source type="image/webp" srcSet={publicAssetUrl(selectedPlan==='topo'?'images/topo-plan.webp':'images/territory-plan.webp')} /><img className="territory-plan-modal-image" style={{maxHeight:'none'}} src={publicAssetUrl(selectedPlan==='topo'?'images/topo-plan.png':'images/territory-plan.png')} alt={selectedPlan==='topo'?"Увеличенная инженерная схема":"Увеличенный план территории"} width="1600" height="1100" loading="lazy" decoding="async" onError={handlePictureImageError} /></picture>
             {selectedPlan==='territory' && <div className="territory-plan-markers territory-plan-markers-modal" aria-label="Маркеры точек доступа">{content.accessPoints.map((point,index)=><span key={point.id} role="button" tabIndex={0} onClick={() => setSelectedPoint(index)} onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); setSelectedPoint(index); } }} className={`territory-plan-marker ${selectedPoint===index?'is-active':''}`} style={{left:`${point.xPercent ?? 50}%`,top:`${point.yPercent ?? 50}%`}} aria-label={`Выбрать точку ${index+1}: ${point.name}`} aria-pressed={selectedPoint===index}>{index+1}</span>)}</div>}
           </div>
         </div>
@@ -784,9 +813,9 @@ export default function PublicLanding({ onLogin, apiEnabled = true }: { onLogin:
 
     {apiEnabled ? <PublicCommunity onLogin={onLogin} /> : <Card className="public-community-unavailable" title="Общение в личном кабинете"><Text>Чат и форум доступны после входа на рабочий портал. Локальные демонстрационные сообщения здесь не показываются.</Text><Button type="primary" onClick={() => onLogin('chat')}>Перейти в рабочий кабинет</Button></Card>}
 
-    <section className="public-help public-reveal spk-bg-ochre spk-glow-gold" id="help">
+    <section className="public-help public-reveal spk-bg-ochre spk-glow-gold spk-section-gold" id="help">
       <div><Text className="public-eyebrow">СОСЕДСКАЯ ПОМОЩЬ</Text>
-        <img className="public-help-meadow-image" src={publicAssetUrl("images/meadow-bright.webp")} alt="Зелёный луг и деревья" width="1200" height="525" loading="lazy" decoding="async" />
+        <picture><source type="image/webp" srcSet={publicAssetUrl("images/meadow-bright.webp")} /><img className="public-help-meadow-image" src={publicAssetUrl("images/meadow-bright.png")} alt="Зелёный луг и деревья" width="1200" height="525" loading="lazy" decoding="async" /></picture>
         <Title level={2}>Хорошово начинается с участия</Title>
         <Paragraph>Есть вопрос, идея или желание помочь? Выбери удобный канал связи или направь обращение через личный кабинет.</Paragraph>
         <div className="public-helper-list">{content.localHelpers.filter(helper => !/снег|охран|сторож/i.test(helper.role+' '+helper.contact+' '+helper.note)).length ? content.localHelpers.filter(helper => !/снег|охран|сторож/i.test(helper.role+' '+helper.contact+' '+helper.note)).map(helper => <div className="public-helper" key={helper.id}>
@@ -802,7 +831,7 @@ export default function PublicLanding({ onLogin, apiEnabled = true }: { onLogin:
       </div>
     </section>
 
-    <section className="public-section public-reveal" id="calls">
+    <section className="public-section public-reveal spk-section-gold" id="calls">
       <div className="public-section-heading">
         <div><Text className="public-eyebrow">АУДИО И ВИДЕОСВЯЗЬ</Text><Title level={2}>Звонки и консультации</Title></div>
         <Tag color="gold">После входа в кабинет</Tag>
@@ -814,15 +843,18 @@ export default function PublicLanding({ onLogin, apiEnabled = true }: { onLogin:
     </section>
 
     <nav className="public-mobile-nav" aria-label="Быстрая навигация">
-      <a href="#top"><span>⌂</span>Главная</a><a href="#open-info"><span>◈</span>Новости</a><a href="#budget"><span>₽</span>Сметы</a>
-      <a href="#meetings"><span>▦</span>Собрания</a><a href="#calls"><span>◉</span>Звонки</a><a href="#territory"><span>⌖</span>План</a><a href="#contacts"><span>☎</span>Контакты</a>
+      <a href="#top"><span>⌂</span>Главная</a>
+      <a href="#open-info"><span>◈</span>Новости</a>
+      <a href="#meetings"><span>▦</span>Собрания</a>
+      <button type="button" onClick={() => onLogin()}><span>♙</span>Кабинет</button>
+      <button type="button" onClick={() => setMobileMenuOpen(true)}><span>☰</span>Ещё</button>
     </nav>
     <section className="public-section public-reveal spk-section-gold" id="contacts">
       <div className="public-section-heading"><div><Text className="public-eyebrow">ОФИЦИАЛЬНЫЕ КАНАЛЫ</Text><Title level={2} className="spk-section-title">Контакты СПК «ХОРОШОВО-1»</Title></div></div>
       <SiteContacts />
     </section>
 
-    <section className="public-section public-reveal public-gate-cameras-section" id="gate-cameras">
+    <section className="public-section public-reveal public-gate-cameras-section spk-section-gold" id="gate-cameras">
       <Card className="public-info-card">
         <div className="public-section-heading">
           <div>

@@ -55,6 +55,9 @@ for (const path of sourceFiles.filter(path => /\.(?:ts|tsx)$/.test(path))) {
 assert.deepEqual(themeCssImports, ['./styles.css'], 'styles.css must be the only theme stylesheet; fontsource imports are allowed');
 for (const selector of ['.spk-brand-name', '.spk-hero-secondary', '.spk-card', '.spk-primary-btn', '.spk-gold-cta', '.spk-section-gold', '.spk-section-title', '.spk-text-gold', '.spk-bg-teal', '.spk-bg-ochre', '.spk-stars', '.spk-glow-gold', '.spk-brand-title-frame']) {
   assert.ok(css.includes(selector), `Missing locked design selector ${selector}`);
+assert.match(css, /#root \.spk-primary-btn\{color:var\(--surface\);background:var\(--teal-700\)/, 'Primary actions must use teal fill');
+assert.match(css, /#root \.spk-primary-btn:hover\{color:var\(--surface\);background:var\(--teal-600\)/, 'Primary hover must remain teal');
+assert.match(css, /#root \.spk-gold-cta/, 'Gold CTA must remain an explicit separate class');
 }
 const landing = await readFile(join(sourceRoot, 'components', 'PublicLanding.tsx'), 'utf8');
 assert.match(landing, /className="[^"]*spk-brand-name/);
@@ -69,7 +72,7 @@ assert.match(landing, /Ближайших собраний не назначен
 assert.match(landing, /Смета пока не опубликована/);
 assert.match(landing, /Погода — второстепенный ресурс/);
 assert.doesNotMatch(landing, /public-hero-live-facts/, 'duplicate hero facts must stay removed');
-assert.match(landing, /className="public-facts public-reveal"/, 'standalone cooperative statistics must remain available');
+assert.match(landing, /className="public-facts public-reveal[^"]*"/, 'standalone cooperative statistics must remain available');
 assert.match(landing, /id="weather"/, 'standalone weather section must remain available');
 assert.match(landing, /Погода в Хорошово/, 'standalone weather card must remain available');
 assert.doesNotMatch(landing, /withFallback\(apiAnnouncements/);
@@ -77,13 +80,36 @@ assert.match(landing, /const budgetPublished = savedBudget\?\.published === true
 assert.match(landing, /onError=\{handlePictureImageError\}/);
 assert.match(landing, /Узнать о кооперативе/);
 assert.match(landing, /Войти в кабинет/);
+const publicSectionClasses = [...landing.matchAll(/<section className="([^"]*)"/g)].map(match => match[1]);
+assert.ok(publicSectionClasses.length > 0, 'Public landing sections must be present');
+for (const classes of publicSectionClasses) {
+  assert.ok(classes.split(/\s+/).includes('spk-section-gold'), 'Public section is missing gold wrapper: ' + classes);
+}
 assert.match(landing, /public-mobile-cabinet-trigger/);
 assert.match(landing, /public-header-actions/);
 assert.ok(css.includes('.public-mobile-cabinet-trigger { display: none; }'));
 assert.ok(css.includes('min-height: calc(56px + env(safe-area-inset-top))'));
+assert.match(css, /#root \.public-topbar\{position:relative;top:auto;z-index:1\}/, 'Mobile top bar must not stack with the fixed bottom bar');
+assert.ok(css.includes('.public-mobile-nav{display:none}'), 'Public mobile nav must not affect desktop');
+assert.ok(css.includes('grid-template-columns:repeat(5,minmax(0,1fr))'), 'Public bottom bar must use five fixed columns');
+assert.ok(css.includes('.public-landing{padding-bottom:calc(76px + env(safe-area-inset-bottom))}'), 'Page content must reserve safe-area space below the fixed bar');
+
 assert.ok(css.includes('.public-header-actions { display: none;'));
 assert.ok(css.includes('scroll-margin-top: calc(68px + env(safe-area-inset-top))'));
 assert.ok(css.includes('.portal-mobile-nav { padding-bottom: max(6px, env(safe-area-inset-bottom))'));
+const mobileNav = landing.match(/<nav className="public-mobile-nav"[\s\S]*?<\/nav>/)?.[0] ?? '';
+assert.ok(mobileNav, 'Public mobile bottom navigation must exist');
+assert.equal((mobileNav.match(/<(?:a|button)\b/g) ?? []).length, 5, 'Public mobile bottom navigation must contain at most five actions');
+assert.match(landing, /Данные могут быть неактуальны/);
+assert.match(landing, /Время создания снимка в файле не указано/);
+const viteConfig = await readFile(join(webRoot, 'vite.config.ts'), 'utf8');
+assert.match(viteConfig, /PUBLIC_ORIGIN/);
+assert.match(viteConfig, /VITE_ALLOW_INDEX/);
+const nginx = await readFile(join(repoRoot, 'deploy', 'nginx.conf'), 'utf8');
+assert.match(nginx, /location \^~ \/data\//);
+assert.match(nginx, /location = \/robots\.txt[\s\S]*?try_files \$uri =404/);
+assert.match(nginx, /location = \/sitemap\.xml[\s\S]*?try_files \$uri =404/);
+
 const community = await readFile(join(sourceRoot, 'components', 'PublicCommunity.tsx'), 'utf8');
 assert.match(community, /Public pages never probe protected chat, forum, or session endpoints/);
 assert.match(community, /setGuestNotice\('Открытый чат временно недоступен\.'/);
@@ -152,3 +178,5 @@ console.log(`DESIGN_LOCK_OK: ${sourceFiles.length} source files, locked palette,
 
 assert.ok((await stat(join(publicDir, 'og-cover.png'))).size > 0, 'Raster Open Graph image must exist in public');
 assert.ok((await stat(join(distDir, 'og-cover.png'))).size > 0, 'Raster Open Graph image must exist in dist');
+
+await import('./verify-images.mjs');
