@@ -2034,7 +2034,9 @@ app.post('/api/plots/import',async(request,reply)=>{
  const rows=await readPlotImportRows(body<{csvText?:string;rows?:unknown[]}>(request));
  const validationErrors=rows.flatMap((row,index)=>row.errors.map(error=>({row:index+2,plotNumber:row.plotNumber,error})));
  if(validationErrors.length)return reply.code(400).send({error:'PLOT_IMPORT_VALIDATION_FAILED',errors:validationErrors});
- const result=await prisma.$transaction(async tx=>{
+ let result:{rows:number;created:number;updated:number;linked:0};
+ try {
+ result=await prisma.$transaction(async tx=>{
   let created=0,updated=0;
   for(const row of rows){
    const existing=await tx.plot.findUnique({where:{plotNumber:row.plotNumber},select:{id:true,ownerUserId:true,ownerPhone:true,ownerFullName:true,status:true,membershipDate:true}});
@@ -2054,6 +2056,11 @@ app.post('/api/plots/import',async(request,reply)=>{
   await appendAuditLog(tx,{actorId:current.userId,action:'PLOT_REGISTRY_IMPORTED',entity:'PlotRegistry',meta:{rows:rows.length,created,updated,linked:0},ip:request.ip});
   return {rows:rows.length,created,updated,linked:0};
  });
+ } catch(error) {
+  const code=error instanceof Error?error.message:'PLOT_IMPORT_FAILED';
+  if(code==='PLOT_IMPORT_OWNER_REQUIRES_APPROVED_WORKFLOW'||code==='PLOT_IMPORT_OWNERSHIP_CHANGE_REQUIRES_APPROVED_WORKFLOW')return reply.code(409).send({error:code});
+  throw error;
+ }
  return result;
 });
 
