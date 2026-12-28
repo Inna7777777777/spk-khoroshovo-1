@@ -260,6 +260,7 @@ export class DataAdapter {
       throw new Error(payload?.message ?? payload?.error ?? `HTTP_${response.status}`);
     }
     if (response.status === 204) {
+      if (idempotencyFingerprint) pendingIdempotencyKeys.delete(idempotencyFingerprint);
       if (relative === 'auth/logout') stopRealtimePush();
       return undefined as T;
     }
