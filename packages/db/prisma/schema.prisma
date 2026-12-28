@@ -159,6 +159,11 @@ enum MeetingForm {
   ABSENTEE
 }
 
+enum MeetingAttendanceMethod {
+  IN_PERSON
+  VERIFIED_REMOTE
+}
+
 enum VoteChoice {
   FOR
   AGAINST
@@ -245,6 +250,8 @@ model User {
   tenures            PlotTenure[]
   ownedPlots         Plot[]                      @relation("PlotOwner")
   memberships        CooperativeMembership[]
+  meetingAttendances MeetingAttendance[] @relation("MeetingAttendanceUser")
+  recordedAttendances MeetingAttendance[] @relation("MeetingAttendanceRecorder")
   boardTerms         BoardTerm[]
   roleAppointments   RoleAppointment[] @relation("RoleAppointmentUser")
   reviewedRoleAppointments RoleAppointment[] @relation("RoleAppointmentReviewer")
@@ -258,6 +265,7 @@ model User {
   exemptions         ExemptionRule[]
   ballots            Ballot[]
   snapshots          MeetingEligibilitySnapshot[]
+  attendanceRecords  MeetingAttendance[]
   messages           ChatMessage[]
   forumReplies       ForumReply[]       @relation("ForumReplyAuthor")
   forumLikes         ForumTopicLike[]   @relation("ForumTopicLiker")
@@ -361,6 +369,7 @@ model CooperativeMembership {
   memberBookNo             String?
   memberBookDueAt          DateTime?
   user                     User                @relation(fields: [userId], references: [id], onDelete: Restrict)
+  shareObligations          ShareContributionObligation[]
 }
 
 model BoardTerm {
@@ -468,7 +477,32 @@ model Payment {
   confirmedById    String?
   createdAt        DateTime             @default(now())
   allocations      PaymentAllocation[]
+  shareAllocations MembershipShareAllocation[]
   ledgerEntries    LedgerEntry[]
+}
+
+model ShareContributionObligation {
+  id             String                         @id @default(cuid())
+  membershipId   String                         @unique
+  amountRub      Decimal                        @db.Decimal(12, 2)
+  dueDate        DateTime
+  basisRef       String
+  createdAt      DateTime                       @default(now())
+  membership     CooperativeMembership          @relation(fields: [membershipId], references: [id], onDelete: Restrict)
+  allocations    MembershipShareAllocation[]
+}
+
+model MembershipShareAllocation {
+  id            String                      @id @default(cuid())
+  obligationId  String
+  paymentId     String
+  amountRub     Decimal                     @db.Decimal(12, 2)
+  allocatedAt   DateTime                    @default(now())
+  obligation    ShareContributionObligation @relation(fields: [obligationId], references: [id], onDelete: Restrict)
+  payment       Payment                     @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+
+  @@unique([paymentId, obligationId])
+  @@index([obligationId, allocatedAt])
 }
 
 model PaymentAllocation {
@@ -534,6 +568,22 @@ model Meeting {
   livekitRoom      String?
   snapshots        MeetingEligibilitySnapshot[]
   agendaItems      AgendaItem[]
+}
+
+model MeetingAttendance {
+  id           String                 @id @default(cuid())
+  meetingId    String
+  userId       String
+  method       MeetingAttendanceMethod
+  recordedAt   DateTime               @default(now())
+  recordedById String
+  evidenceRef  String?
+  meeting      Meeting                @relation(fields: [meetingId], references: [id], onDelete: Restrict)
+  user         User                   @relation("MeetingAttendanceUser", fields: [userId], references: [id], onDelete: Restrict)
+  recordedBy   User                   @relation("MeetingAttendanceRecorder", fields: [recordedById], references: [id], onDelete: Restrict)
+
+  @@unique([meetingId, userId])
+  @@index([meetingId, method, recordedAt])
 }
 
 model MeetingEligibilitySnapshot {
