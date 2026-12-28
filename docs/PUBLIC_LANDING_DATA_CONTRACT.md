@@ -113,3 +113,8 @@ The public landing response is an explicit allowlist, not a copy of every stored
 - Set `PUBLIC_ORIGIN` to the canonical HTTPS origin for the build. `VITE_ALLOW_INDEX` defaults to `false`; keep it false for sslip.io and previews. A new permanent domain remains noindex until the owner explicitly authorizes indexing.
 - When indexing is enabled, Vite emits the canonical/OG origin and a non-empty sitemap for real public routes and published public documents. In-page fragments such as `/#about` are anchors, not separate sitemap URLs.
 - The web Docker build accepts `PUBLIC_ORIGIN` and `VITE_ALLOW_INDEX` build arguments. Changing them requires a new web image build; it does not change the running production container.
+
+
+## Image generation and verification
+
+The web build calls `apps/web/scripts/generate-brand-icons.sh`, which also invokes `scripts/generate-public-webp.sh`. The source PNGs remain intact; WebP variants are generated for delivery and PNG fallbacks remain available. The full-size logo WebP is constrained to 100 KiB. `apps/web/scripts/verify-design-lock.mjs` includes `verify-images.mjs`, which scans local image references in source components and public JSON and verifies each referenced asset exists in both `apps/web/public` and `apps/web/dist`. A successful file check is not a browser rendering check: naturalWidth and mobile visual verification still require a browser smoke test.
