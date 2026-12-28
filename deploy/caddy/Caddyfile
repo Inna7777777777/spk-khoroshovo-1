@@ -72,26 +72,30 @@
   }
 
   handle /cameras/hls/* {
-    forward_auth api:4000 {
-      uri /api/internal/mediamtx-gateway-auth
-      header_up X-Original-URI {http.request.uri}
-      copy_headers X-Media-Token
-    }
-    uri strip_prefix /cameras/hls
-    reverse_proxy mediamtx:8888 {
-      header_up Authorization "Bearer {http.request.header.X-Media-Token}"
+    route {
+      forward_auth api:4000 {
+        uri /api/internal/mediamtx-gateway-auth
+        header_up X-Original-URI {http.request.uri}
+        copy_headers X-Media-Token
+      }
+      uri strip_prefix /cameras/hls
+      reverse_proxy mediamtx:8888 {
+        header_up Authorization "Bearer {http.request.header.X-Media-Token}"
+      }
     }
   }
 
   handle /cameras/webrtc/* {
-    forward_auth api:4000 {
-      uri /api/internal/mediamtx-gateway-auth
-      header_up X-Original-URI {http.request.uri}
-      copy_headers X-Media-Token
-    }
-    uri strip_prefix /cameras/webrtc
-    reverse_proxy mediamtx:8889 {
-      header_up Authorization "Bearer {http.request.header.X-Media-Token}"
+    route {
+      forward_auth api:4000 {
+        uri /api/internal/mediamtx-gateway-auth
+        header_up X-Original-URI {http.request.uri}
+        copy_headers X-Media-Token
+      }
+      uri strip_prefix /cameras/webrtc
+      reverse_proxy mediamtx:8889 {
+        header_up Authorization "Bearer {http.request.header.X-Media-Token}"
+      }
     }
   }
 
