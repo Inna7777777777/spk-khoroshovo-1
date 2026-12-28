@@ -173,3 +173,5 @@ console.log(`DESIGN_LOCK_OK: ${sourceFiles.length} source files, locked palette,
 
 assert.ok((await stat(join(publicDir, 'og-cover.png'))).size > 0, 'Raster Open Graph image must exist in public');
 assert.ok((await stat(join(distDir, 'og-cover.png'))).size > 0, 'Raster Open Graph image must exist in dist');
+
+await import('./verify-images.mjs');
