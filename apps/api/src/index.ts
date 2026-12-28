@@ -1990,6 +1990,19 @@ function normalizePlotImport(input:unknown){
  if(membershipDate&&Number.isNaN(membershipDate.getTime()))errors.push('membership_date: неверная дата');
  return {plotNumber,lineName,areaSqm,cadastralNumber,status,ownerPhone,ownerFullName,directPowerContract,powerAccount,membershipDate,note,errors};
 }
+function plotImportOwnershipError(row:ReturnType<typeof normalizePlotImport>,existing:{status:string;ownerPhone:string|null;ownerFullName:string|null;membershipDate:Date|null}|null){
+ if(!existing){
+  return row.ownerPhone||row.ownerFullName||row.membershipDate||!['UNASSIGNED','COMMON_LAND'].includes(row.status)
+   ? 'PLOT_IMPORT_OWNER_REQUIRES_APPROVED_WORKFLOW'
+   : null;
+ }
+ const incomingDate=row.membershipDate?.toISOString().slice(0,10)??null;
+ const existingDate=existing.membershipDate?.toISOString().slice(0,10)??null;
+ if(row.ownerPhone!==existing.ownerPhone||row.ownerFullName!==existing.ownerFullName||row.status!==existing.status||incomingDate!==existingDate){
+  return 'PLOT_IMPORT_OWNERSHIP_CHANGE_REQUIRES_APPROVED_WORKFLOW';
+ }
+ return null;
+}
 async function readPlotImportRows(input:{csvText?:string;rows?:unknown[]}){
  if(Array.isArray(input.rows))return input.rows.map(normalizePlotImport);
  if(typeof input.csvText!=='string'||!input.csvText.trim())throw new Error('PLOT_IMPORT_FILE_REQUIRED');
@@ -2005,26 +2018,41 @@ app.post('/api/plots/import/preview',async(request)=>{
  const rows=await readPlotImportRows(body<{csvText?:string;rows?:unknown[]}>(request));
  const existing=await prisma.plot.findMany({where:{plotNumber:{in:rows.map(row=>row.plotNumber)}},select:{plotNumber:true,lineName:true,areaSqm:true,cadastralNumber:true,status:true,ownerPhone:true,ownerFullName:true,directPowerContract:true,powerAccount:true,membershipDate:true,boardNote:true}});
  const byNumber=new Map(existing.map(row=>[row.plotNumber,row]));
- return {new:rows.filter(row=>!row.errors.length&&!byNumber.has(row.plotNumber)),updated:rows.filter(row=>!row.errors.length&&byNumber.has(row.plotNumber)),errors:rows.flatMap((row,index)=>row.errors.map(error=>({row:index+2,plotNumber:row.plotNumber,error})))};
+ const errors=rows.flatMap((row,index)=>{
+  const validation=row.errors.map(error=>({row:index+2,plotNumber:row.plotNumber,error}));
+  const ownership=plotImportOwnershipError(row,byNumber.get(row.plotNumber)??null);
+  return ownership?[...validation,{row:index+2,plotNumber:row.plotNumber,error:ownership}]:validation;
+ });
+ return {
+  new:rows.filter(row=>!row.errors.length&&!byNumber.has(row.plotNumber)&&!plotImportOwnershipError(row,null)),
+  updated:rows.filter(row=>!row.errors.length&&byNumber.has(row.plotNumber)&&!plotImportOwnershipError(row,byNumber.get(row.plotNumber)!)),
+  errors,
+ };
 });
 app.post('/api/plots/import',async(request,reply)=>{
  const current=actor(request);requirePermission(current,'plots:write');
  const rows=await readPlotImportRows(body<{csvText?:string;rows?:unknown[]}>(request));
- const errors=rows.flatMap((row,index)=>row.errors.map(error=>({row:index+2,plotNumber:row.plotNumber,error})));
- if(errors.length)return reply.code(400).send({error:'PLOT_IMPORT_VALIDATION_FAILED',errors});
+ const validationErrors=rows.flatMap((row,index)=>row.errors.map(error=>({row:index+2,plotNumber:row.plotNumber,error})));
+ if(validationErrors.length)return reply.code(400).send({error:'PLOT_IMPORT_VALIDATION_FAILED',errors:validationErrors});
  const result=await prisma.$transaction(async tx=>{
-  let created=0,updated=0,linked=0;
+  let created=0,updated=0;
   for(const row of rows){
-   const existing=await tx.plot.findUnique({where:{plotNumber:row.plotNumber},select:{id:true,ownerUserId:true}});
-   const matchedUser=row.ownerPhone?await tx.user.findUnique({where:{phone:row.ownerPhone},select:{id:true}}):null;
-   const ownerUserId=existing?.ownerUserId??matchedUser?.id??null;
-   const data={lineName:row.lineName,areaSqm:row.areaSqm,cadastralNumber:row.cadastralNumber,status:row.status as never,ownerPhone:row.ownerPhone,ownerFullName:row.ownerFullName,directPowerContract:row.directPowerContract,powerAccount:row.powerAccount,membershipDate:row.membershipDate,boardNote:row.note,ownerUserId};
+   const existing=await tx.plot.findUnique({where:{plotNumber:row.plotNumber},select:{id:true,ownerUserId:true,ownerPhone:true,ownerFullName:true,status:true,membershipDate:true}});
+   const ownershipError=plotImportOwnershipError(row,existing);
+   if(ownershipError)throw new Error(ownershipError);
+   const data={
+    lineName:row.lineName,areaSqm:row.areaSqm,cadastralNumber:row.cadastralNumber,
+    status:(existing?.status??row.status) as never,
+    ownerPhone:existing?.ownerPhone??null,ownerFullName:existing?.ownerFullName??null,
+    directPowerContract:row.directPowerContract,powerAccount:row.powerAccount,
+    membershipDate:existing?.membershipDate??null,boardNote:row.note,
+    ownerUserId:existing?.ownerUserId??null,
+   };
    await tx.plot.upsert({where:{plotNumber:row.plotNumber},create:{plotNumber:row.plotNumber,...data},update:data});
    if(!existing)created++;else updated++;
-   if(matchedUser&&!existing?.ownerUserId)linked++;
   }
-  await appendAuditLog(tx,{actorId:current.userId,action:'PLOT_REGISTRY_IMPORTED',entity:'PlotRegistry',meta:{rows:rows.length,created,updated,linked},ip:request.ip});
-  return {rows:rows.length,created,updated,linked};
+  await appendAuditLog(tx,{actorId:current.userId,action:'PLOT_REGISTRY_IMPORTED',entity:'PlotRegistry',meta:{rows:rows.length,created,updated,linked:0},ip:request.ip});
+  return {rows:rows.length,created,updated,linked:0};
  });
  return result;
 });
