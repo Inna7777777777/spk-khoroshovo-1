@@ -113,7 +113,7 @@ function CallsPanel({canJoin=true}:{canJoin?:boolean}){
  const [serviceMessage,setServiceMessage]=useState('Проверяем доступность медиасервера LiveKit...');
  const [error,setError]=useState('');
  const refreshServiceStatus=useCallback(async()=>{
-  setServiceStatus('checking');setServiceMessage('Проверяем доступность медиасервера LiveKit...');
+  setError('');setServiceStatus('checking');setServiceMessage('Проверяем доступность медиасервера LiveKit...');
   try{
    const result=await api<{status?:string;message?:string}>('calls/status');
    const next=['ready','not_configured','invalid_configuration','unavailable'].includes(result.status??'')?result.status as 'ready'|'not_configured'|'invalid_configuration'|'unavailable':'unavailable';
