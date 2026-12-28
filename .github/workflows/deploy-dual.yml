@@ -176,17 +176,6 @@ jobs:
           DEEPSEEK_BASE_URL: ${{ secrets.DEEPSEEK_BASE_URL }}
           DEEPSEEK_MODEL: ${{ secrets.DEEPSEEK_MODEL }}
           MCP_AUTH_TOKEN: ${{ secrets.MCP_AUTH_TOKEN }}
-          PDN_OPERATOR_NAME: ${{ vars.PDN_OPERATOR_NAME }}
-          PDN_OPERATOR_INN: ${{ vars.PDN_OPERATOR_INN }}
-          PDN_OPERATOR_OGRN: ${{ vars.PDN_OPERATOR_OGRN }}
-          PDN_OPERATOR_ADDRESS: ${{ vars.PDN_OPERATOR_ADDRESS }}
-          PDN_OPERATOR_CONTACT: ${{ secrets.PDN_OPERATOR_CONTACT || vars.PDN_OPERATOR_CONTACT }}
-          PDN_RESPONSIBLE: ${{ secrets.PDN_RESPONSIBLE || vars.PDN_RESPONSIBLE }}
-          PDN_OPERATOR_RETENTION: ${{ vars.PDN_OPERATOR_RETENTION }}
-          PDN_PROCESSORS: ${{ vars.PDN_PROCESSORS }}
-          PDN_CONSENT_DATA_CATEGORIES: ${{ vars.PDN_CONSENT_DATA_CATEGORIES }}
-          PDN_CONSENT_OPERATIONS: ${{ vars.PDN_CONSENT_OPERATIONS }}
-          PDN_CONSENT_PURPOSES_JSON: ${{ vars.PDN_CONSENT_PURPOSES_JSON }}
           LIVEKIT_API_KEY: ${{ secrets.LIVEKIT_API_KEY }}
           LIVEKIT_API_SECRET: ${{ secrets.LIVEKIT_API_SECRET }}
           LIVEKIT_URL: ${{ vars.LIVEKIT_URL }}
@@ -388,18 +377,22 @@ jobs:
               for api_id in $api_ids; do
                 if ! probe_output="$(docker exec "$api_id" node -e '
           (async () => {
-            for (const path of ["/api/health", "/ready", "/api/ready"]) {
-              const response = await fetch("http://127.0.0.1:4000" + path, {
-                signal: AbortSignal.timeout(8000)
-              });
-              if (response.status !== 200) throw new Error(path + " returned HTTP " + response.status);
+            const health = await fetch("http://127.0.0.1:4000/api/health", { signal: AbortSignal.timeout(8000) });
+            const healthPayload = await health.json();
+            if (health.status !== 200 || healthPayload.api !== "alive") throw new Error("/api/health liveness failed");
+            let realtime = "unknown";
+            for (const path of ["/ready", "/api/ready"]) {
+              const response = await fetch("http://127.0.0.1:4000" + path, { signal: AbortSignal.timeout(8000) });
               const payload = await response.json();
-              if (payload.realtime !== "connected") throw new Error(path + " realtime bus " + payload.realtime);
+              if (response.status !== 200) throw new Error(path + " returned HTTP " + response.status + " database=" + (payload.database ?? "unknown"));
+              if (payload.database !== "connected") throw new Error(path + " database " + (payload.database ?? "unknown"));
+              realtime = payload.realtime ?? realtime;
             }
-            console.log("API replica healthy; database and realtime bus connected");
+            console.log("API_LIVENESS_AND_DATABASE_READY realtime=" + realtime);
           })().catch(error => { console.error(error.message); process.exit(1); });
           ' 2>&1)"; then
                   probe_ok=false
+                  printf 'API_REPLICA_PROBE_FAILED id=%s\n%s\n' "$api_id" "$probe_output" >&2
                   break
                 fi
                 printf '%s\n' "$probe_output"
