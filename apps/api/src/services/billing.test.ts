@@ -7,6 +7,7 @@ import {
   calculatePenalty,
   calculatePenaltyStartDate,
   calculateTariffAmount,
+  automaticChargeCategories,
 } from './billing.js';
 
 const d = (value: string) => new Prisma.Decimal(value);
@@ -98,6 +99,16 @@ describe('billing calculations', () => {
     const secondDay = calculateChargePenalty({ ...input, asOf: date('2024-03-12') });
     assert.equal(secondDay.overdueDays, 2);
     assert.equal(secondDay.penaltyRub.toFixed(2), '2.00');
+  });
+
+  it('uses 12 sotkas as the default tariff base and scales area proportionally', () => {
+    assert.equal(calculateTariffAmount(d('1200'), d('12'), d('12')).toFixed(2), '1200.00');
+    assert.equal(calculateTariffAmount(d('1200'), d('24'), d('12')).toFixed(2), '2400.00');
+  });
+
+  it('does not generate infrastructure-use charges without an individual contract', () => {
+    assert.deepEqual(automaticChargeCategories(), ['RESERVE_FUND', 'MEMBERSHIP_FEE']);
+    assert.throws(() => automaticChargeCategories(['INFRASTRUCTURE_USE']), /INFRASTRUCTURE_USE_REQUIRES_INDIVIDUAL_CONTRACT/);
   });
 
   it('calculates proportional tariff amounts with kopeck rounding', () => {
