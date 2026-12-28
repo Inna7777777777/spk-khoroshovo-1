@@ -5,6 +5,7 @@ import type { Duplex } from 'node:stream';
 import type { PrismaClient } from '@spk/db';
 import type { AuthenticatedActor } from './authorization.js';
 import { requirePermission } from './authorization.js';
+import { summarizeMeetingParticipation } from './meeting-attendance.js';
 import { fanOutExternalMessengers, messengerAdapters } from './messengers.js';
 import { isMaxBotEnabled } from './max-notifier.js';
 
@@ -186,16 +187,15 @@ export async function generateMeetingProtocolDraft(db: PrismaClient, actor: Auth
   requirePermission(actor, 'protocols:write');
   const meeting = await db.meeting.findUnique({ where: { id: meetingId }, include: {
     snapshots: true,
+    attendanceRecords: { select: { userId: true, method: true } },
     agendaItems: { orderBy: { orderNo: 'asc' }, include: { ballots: true } },
   }});
   if (!meeting) throw new Error('MEETING_NOT_FOUND');
-  const eligible = meeting.snapshots.filter((item) => item.canVote);
-  const board = meeting.snapshots.filter((item) => item.isBoardMember);
-  const eligibleIds = new Set(eligible.map((item) => item.userId));
-  const attendedVoters = new Set(meeting.agendaItems.flatMap((item) => item.ballots.map((ballot) => ballot.voterId)).filter((userId) => eligibleIds.has(userId)));
-  const attendedBoard = new Set(board.filter((item) => attendedVoters.has(item.userId)).map((item) => item.userId));
-  const voterQuorum = eligible.length > 0 && attendedVoters.size / eligible.length > 0.5;
-  const boardQuorum = board.length > 0 && attendedBoard.size / board.length >= 0.5;
+  const participation = summarizeMeetingParticipation(
+    meeting.snapshots,
+    meeting.attendanceRecords,
+    meeting.agendaItems.flatMap((item) => item.ballots.map((ballot) => ({ voterId: ballot.voterId }))),
+  );
   const agendaResults = meeting.agendaItems.map((item) => {
     const counts = { FOR: 0, AGAINST: 0, ABSTAIN: 0 };
     for (const ballot of item.ballots) counts[ballot.choice] += 1;
@@ -206,7 +206,7 @@ export async function generateMeetingProtocolDraft(db: PrismaClient, actor: Auth
   const draft = {
     title: meeting.title, meetingId: meeting.id, form: meeting.form,
     startsAt: meeting.startsAt.toISOString(), endsAt: meeting.endsAt.toISOString(),
-    quorum: { eligibleVoters: eligible.length, participatingVoters: attendedVoters.size, voterQuorum, boardMembers: board.length, participatingBoardMembers: attendedBoard.size, boardQuorum, valid: null, thresholdsDemonstratedByBallots: voterQuorum && boardQuorum, evidence: 'BALLOTS_ONLY_PROXY_NOT_SIGN_IN_REGISTER', charterClause: '10.2' },
+    quorum: { ...participation, thresholdsDemonstratedByBallots: false, charterClauses: ['10.2', '10.3'] },
     agendaResults, protocolDeadline: protocolDeadline.toISOString(), storedProtocolDueAt: meeting.protocolDueAt.toISOString(), charterDeadlineClause: '10.6',
     signatures: { chairman: { fullName: '', basis: 'Председатель СПК', signedAt: null }, secretary: { fullName: '', basis: 'Секретарь собрания', signedAt: null } },
     status: 'DRAFT',
