@@ -75,7 +75,6 @@
     route {
       forward_auth api:4000 {
         uri /api/internal/mediamtx-gateway-auth
-        header_up X-Original-URI {http.request.uri}
         copy_headers X-Media-Token
       }
       uri strip_prefix /cameras/hls
