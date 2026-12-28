@@ -265,7 +265,6 @@ model User {
   exemptions         ExemptionRule[]
   ballots            Ballot[]
   snapshots          MeetingEligibilitySnapshot[]
-  attendanceRecords  MeetingAttendance[]
   messages           ChatMessage[]
   forumReplies       ForumReply[]       @relation("ForumReplyAuthor")
   forumLikes         ForumTopicLike[]   @relation("ForumTopicLiker")
@@ -567,6 +566,7 @@ model Meeting {
   protocolS3Key    String?
   livekitRoom      String?
   snapshots        MeetingEligibilitySnapshot[]
+  attendanceRecords MeetingAttendance[]
   agendaItems      AgendaItem[]
 }
 
