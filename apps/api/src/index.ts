@@ -2507,7 +2507,7 @@ app.get('/api/internal/mediamtx-gateway-auth', async (request, reply) => {
   const current = actor(request);
   requirePermission(current, 'calls:join');
   const originalUri = request.headers['x-forwarded-uri'] ?? request.headers['x-original-uri'];
-  const uri = typeof originalUri === 'string' ? originalUri.split('?')[0] : '';
+  const uri = typeof originalUri === 'string' ? (originalUri.split('?')[0] ?? '') : '';
   const match = /^\/cameras\/(hls|webrtc)\/(central|fire)(?:\/|$)/.exec(uri);
   if (!match) return reply.code(403).send({ error: 'MEDIA_CAMERA_PATH_FORBIDDEN' });
   const secret = process.env.JWT_SECRET?.trim() ?? '';
