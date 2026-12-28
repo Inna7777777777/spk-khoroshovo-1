@@ -154,6 +154,24 @@ describe('charter-scoped document upload permissions', () => {
     }
   });
 
+  it('combines separately confirmed accounting duties with Board or Chairman duties', () => {
+    for (const governanceRole of ['BOARD', 'CHAIRMAN'] as const) {
+      const roles = [governanceRole, 'ACCOUNTANT'] as const;
+      assert.equal(hasPermission(roles, 'billing:write'), true, governanceRole + ':billing:write');
+      assert.equal(hasPermission(roles, 'budget:write_actuals'), true, governanceRole + ':budget:write_actuals');
+      assert.equal(hasPermission(roles, 'protocols:write'), true, governanceRole + ':protocols:write');
+      for (const category of ['RECEIPT', 'RECONCILIATION', 'CONTRACT', 'WORK_ACT', 'BUDGET']) {
+        assert.equal(canUploadDocument(roles, category), true, governanceRole + '+ACCOUNTANT:' + category);
+      }
+      for (const category of ['MEETING_NOTICE', 'AGENDA', 'BALLOT', 'PROTOCOL']) {
+        assert.equal(canUploadDocument(roles, category), true, governanceRole + '+ACCOUNTANT:' + category);
+      }
+      assert.equal(hasPermission(roles, 'docs:write'), false, governanceRole + '+ACCOUNTANT must not manage the archive');
+      assert.equal(hasPermission(roles, 'users:manage'), false, governanceRole + '+ACCOUNTANT must not manage users');
+      assert.equal(hasPermission(roles, 'integrations:manage'), false, governanceRole + '+ACCOUNTANT must not manage integrations');
+    }
+  });
+
   it('allows auditors to upload only new audit acts', () => {
     assert.equal(canUploadDocument(['AUDITOR'], 'AUDIT_ACT'), true);
     assert.equal(canUploadDocument(['AUDITOR'], 'RECEIPT'), false);
