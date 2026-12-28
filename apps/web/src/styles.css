@@ -2320,3 +2320,7 @@ body{background:var(--grad-page);background-attachment:fixed;color:var(--ink)}
   #root .local-cabinet .local-nav { display: flex; flex-wrap: wrap; }
   #root .local-cabinet .local-nav .ant-btn { min-height: 42px; }
 }
+
+/* Button semantics: ordinary primary actions are teal; only explicit gold CTAs use ochre. */
+#root .spk-primary-btn{color:var(--surface);background:var(--teal-700);border:1px solid var(--teal-700);box-shadow:0 6px 16px rgba(10,61,66,.16)}
+#root .spk-primary-btn:hover{color:var(--surface);background:var(--teal-600);border-color:var(--teal-600)}
