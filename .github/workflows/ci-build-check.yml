@@ -67,6 +67,30 @@ jobs:
       - name: Build production web image and verify healthcheck utility
         run: docker build --file deploy/web.Dockerfile --tag spk-web-healthcheck-ci .
 
+      - name: Verify Nginx config and public landing JSON aliases
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          docker run --rm --entrypoint nginx spk-web-healthcheck-ci -t
+          docker run --detach --rm --name spk-web-json-smoke -p 127.0.0.1:18080:80 spk-web-healthcheck-ci >/dev/null
+          trap 'docker stop spk-web-json-smoke >/dev/null 2>&1 || true' EXIT
+          for path in /landing.json /data/landing.json; do
+            headers="$RUNNER_TEMP/landing-headers.txt"
+            body="$RUNNER_TEMP/landing-body.json"
+            ready=false
+            for attempt in $(seq 1 20); do
+              if curl --silent --show-error --fail --dump-header "$headers" --output "$body" "http://127.0.0.1:18080$path"; then
+                ready=true
+                break
+              fi
+              sleep 1
+            done
+            test "$ready" = true || { echo "Static JSON route failed: $path"; exit 1; }
+            grep -Eiq '^Content-Type: application/json([;[:space:]]|$)' "$headers" || { echo "$path did not return application/json"; cat "$headers"; exit 1; }
+            node -e 'const fs=require("node:fs"); const value=JSON.parse(fs.readFileSync(process.argv[1],"utf8")); if (!value || typeof value !== "object" || Array.isArray(value)) process.exit(1);' "$body"
+            echo "PUBLIC_LANDING_JSON_OK $path"
+          done
+
       - name: Validate Caddy reverse proxy and dynamic multi-replica upstream configuration
         env:
           APP_DOMAIN: spk-ci.example.invalid
