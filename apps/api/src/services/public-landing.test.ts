@@ -70,7 +70,7 @@ test('saving a landing section writes the section and audit row in one transacti
 
 test('public contacts expose only the explicitly approved chair identity and cooperative requisites',()=>{
  const sanitized=sanitizePublicLandingContent({}).content;
- assert.deepEqual(sanitized.contacts,{items:[{id:'chair',role:'Председатель правления',fullName:'Ляхова Анастасия Михайловна',email:'spk_horoshovo-1@mail.ru',ogrn:'1167746829579',inn:'7720352009'}]});
+ assert.deepEqual(sanitized.contacts,{items:[{id:'chair',role:'Председатель правления',fullName:'Ляхова Анастасия Михайловна',email:'spk_horoshovo-1@mail.ru',ogrn:'1167746829579',inn:'7720352009',kpp:'772401001',legalAddress:'115408, Москва, ул. Борисовские Пруды, д. 46, к. 2, кв. 295'}]});
 });
 
 test('unapproved budget amounts are removed from the public payload',()=>{
