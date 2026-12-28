@@ -2663,14 +2663,16 @@ app.post('/api/meetings/:meetingId/agenda/:agendaItemId/ballots', async (request
     return await prisma.$transaction(async (tx) => {
       const agenda = await tx.agendaItem.findFirst({ where: { id: agendaItemId, meetingId }, select: { id: true } });
       if (!agenda) throw new Error('AGENDA_ITEM_NOT_FOUND');
-      const [snapshot, membership, existing] = await Promise.all([
+      const [snapshot, membership, activeBoardTerm, existing] = await Promise.all([
         tx.meetingEligibilitySnapshot.findUnique({ where: { meetingId_userId: { meetingId, userId: current.userId } }, select: { canVote: true } }),
-        tx.cooperativeMembership.findFirst({ where: { userId: current.userId, status: 'ACTIVE' }, select: { id: true, entryObligationsCleared: true } }),
+        tx.cooperativeMembership.findFirst({ where: { userId: current.userId, status: 'ACTIVE' }, select: { id: true, isFounder: true, entryObligationsCleared: true } }),
+        tx.boardTerm.findFirst({ where: { userId: current.userId, endedAt: null, termEndsAt: { gte: new Date() } }, select: { id: true } }),
         tx.ballot.findUnique({ where: { agendaItemId_voterId: { agendaItemId, voterId: current.userId } }, select: { id: true } }),
       ]);
       if (!snapshot || snapshot.canVote !== true) throw new Error('VOTING_SNAPSHOT_REQUIRED');
       if (!membership) throw new Error('ACTIVE_MEMBERSHIP_REQUIRED');
-      if (!membership.entryObligationsCleared) throw new Error('ENTRY_OBLIGATIONS_NOT_CLEARED');
+      const shareContributionExempt = membership.isFounder === true || Boolean(activeBoardTerm);
+      if (!membership.entryObligationsCleared && !shareContributionExempt) throw new Error('ENTRY_OBLIGATIONS_NOT_CLEARED');
       if (existing) throw new Error('ONE_MEMBER_ONE_VOTE');
       const ballot = await tx.ballot.create({ data: { agendaItemId, voterId: current.userId, choice: input.choice } });
       await appendAuditLog(tx, { actorId: current.userId, action: 'MEETING_BALLOT_CAST', entity: 'Ballot', entityId: ballot.id, meta: { meetingId, agendaItemId, choice: input.choice }, ip: request.ip });
