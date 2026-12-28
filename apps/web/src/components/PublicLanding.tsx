@@ -560,7 +560,6 @@ export default function PublicLanding({ onLogin, apiEnabled = true }: { onLogin:
       </nav>
     </Drawer>
     <div className="public-coop-status" role="status" aria-live="polite">
-      <span><strong>Погода:</strong> {weather?.current ? `${Math.round(weather.current.temperatureC)}°C` : 'нет данных'}</span>
       <span><strong>Ближайшее собрание:</strong> {meetings[0]?.title ?? 'не назначено'}</span>
       <Button size="small" onClick={() => document.getElementById('ai-assistant')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>Вызвать ИИ</Button>
     </div>
@@ -570,7 +569,6 @@ export default function PublicLanding({ onLogin, apiEnabled = true }: { onLogin:
     <section className="public-hero spk-bg-teal spk-stars spk-glow-gold" id="top">
       <div className="public-hero-copy">
         <Tag className="public-kicker"><span className="public-live-dot" /> МОСКОВСКАЯ ОБЛАСТЬ · КОЛОМЕНСКИЙ ОКРУГ</Tag>
-        <picture className="spk-hero-logo-picture"><source type="image/webp" srcSet={`${imageBase}logo-khoroshovo-1-256.webp`} /><img className="spk-hero-logo" src={`${imageBase}logo-khoroshovo-1.png`} data-fallback-src={`${imageBase}logo-khoroshovo-1.png`} alt="Логотип СПК «ХОРОШОВО-1»" width="112" height="112" loading="eager" decoding="async" onError={handlePictureImageError} /></picture>
         <div className="spk-brand-title-frame"><Title level={1} className="public-hero-title spk-brand-name">СПК «ХОРОШОВО-1»</Title></div>
         <Paragraph>Место, где важны земля, природа и люди рядом. Открытая информация о жизни СПК «ХОРОШОВО-1» — для каждого садовода.</Paragraph>
         <Space wrap className="public-hero-actions">
@@ -578,10 +576,6 @@ export default function PublicLanding({ onLogin, apiEnabled = true }: { onLogin:
           <Button className="public-cta-secondary spk-hero-secondary" size="large" href="#open-info">Узнать о кооперативе</Button>
         </Space>
         <div className="public-location"><EnvironmentOutlined /> {content.location} <a href={`https://yandex.ru/maps/?text=${encodeURIComponent(content.location)}`} target="_blank" rel="noopener noreferrer">Открыть поиск на карте</a></div>
-        <div className="public-hero-live-facts" aria-label="Актуальные сведения">
-          <div className="public-hero-plot-stats"><strong>{plotStats?.total ?? 283}</strong><span>участков</span><strong>{plotStats?.withRights ?? 267}</strong><span>с правообладателями</span><strong>{plotStats?.withoutRights ?? 16}</strong><span>без подтверждённых прав</span></div>
-          {weather?.current ? <div className="public-hero-weather" aria-label="Текущая погода"><strong>{weather.current.temperatureC}°C</strong><span>Ветер {weather.current.windSpeedKmh} км/ч · осадки {weather.current.precipitationMm} мм</span></div> : null}
-        </div>
       </div>
       <div className="public-hero-art">
         <img className="public-hero-image" src={publicAssetUrl("images/hero-forest.webp")} data-fallback-src={publicAssetUrl("images/meadow-bright.png")} alt="Лесной пейзаж территории Хорошово" width="1600" height="1000" loading="eager" decoding="async" onError={handlePictureImageError} />

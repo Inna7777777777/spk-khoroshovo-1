@@ -68,7 +68,10 @@ assert.match(landing, /Актуальных объявлений пока нет
 assert.match(landing, /Ближайших собраний не назначено/);
 assert.match(landing, /Смета пока не опубликована/);
 assert.match(landing, /Погода — второстепенный ресурс/);
-assert.match(landing, /public-hero-live-facts/);
+assert.doesNotMatch(landing, /public-hero-live-facts/, 'duplicate hero facts must stay removed');
+assert.match(landing, /className="public-facts public-reveal"/, 'standalone cooperative statistics must remain available');
+assert.match(landing, /id="weather"/, 'standalone weather section must remain available');
+assert.match(landing, /Погода в Хорошово/, 'standalone weather card must remain available');
 assert.doesNotMatch(landing, /withFallback\(apiAnnouncements/);
 assert.match(landing, /const budgetPublished = savedBudget\?\.published === true/);
 assert.match(landing, /onError=\{handlePictureImageError\}/);
