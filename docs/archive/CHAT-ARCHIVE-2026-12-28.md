@@ -368,3 +368,11 @@ PR URL: https://github.com/Inna7777777777/spk-khoroshovo-1/pull/210
 - All production migrations, database writes, infrastructure restarts, secret changes and deployments remain unexecuted.
 
 Уточнение к пп. 5.10/5.13/5.19/5.20: освобождение учредителей и членов Правления касается паевого, членского и дополнительного взносов и резервной части, связанной с паем. Это не следует автоматически распространять на расходы по содержанию/эксплуатации общего имущества: п. 6.4 прямо говорит, что член, не пользующийся участком или общими объектами, не освобождается от таких расходов. Фактическая электроэнергия отдельно оплачивается по показаниям по п. 6.5. В коде необходимо разделять взносы, эксплуатационные расходы и фактическое потребление.
+
+## 18. Проверка медиасвязи и ИИ (28.12.2026)
+
+- AI assistant service supports configured provider routing/fallback and bounded provider timeouts; unit tests cover Yandex/DeepSeek-compatible flows, fallback and controlled unavailable result. This proves code-path behavior with mocks, not live production credentials or upstream connectivity.
+- LiveKit calls service validates configuration and mints short-lived room JWTs; no live production room join was proven by repository CI. LIVEKIT_URL is returned as the server origin; do not append /livekit without validating the actual reverse-proxy routes.
+- MediaMTX HTTP auth gateway and Caddy route changes are present in PR #202, not approved for release. PR #202 is blocked because it recreates Caddy/MediaMTX and changes their configuration; do not merge or deploy until split/approved.
+- 1C and Kontur.Экстерн are not proven as live end-to-end integrations by env flags or ping; report not_configured unless real authenticated exchange and receipt are tested.
+- No live AI provider calls, LiveKit session, MediaMTX camera stream, 1C or Kontur operations were performed from this review. Production secrets and infrastructure were not accessed or changed.
