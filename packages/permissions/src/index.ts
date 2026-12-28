@@ -128,7 +128,6 @@ export const ROLE_PERMISSIONS: Record<RoleCode, readonly Permission[]> = {
     'landing:edit_announcements',
     'landing:edit_messengers',
     'landing:edit_projects',
-    'landing:edit_budget',
     'chat:write',
   ],
   BOARD: [
