@@ -14,7 +14,7 @@ export function registerIdempotencyHooks(app: FastifyInstance, prisma: PrismaCli
   app.addHook('preHandler', async (request, reply) => {
     if (!['POST', 'PUT', 'PATCH'].includes(request.method)) return;
     const pathname = request.url.split('?')[0] ?? '';
-    if (!pathname.startsWith('/api/') || !paths.some(pattern => pattern.test(pathname))) return;
+    if (!paths.some(pattern => pattern.test(pathname))) return;
     const key = request.headers['idempotency-key'];
     if (typeof key !== 'string' || !/^[A-Za-z0-9._:-]{8,128}$/.test(key)) {
       return reply.code(400).send({ error: 'IDEMPOTENCY_KEY_REQUIRED_OR_INVALID' });
