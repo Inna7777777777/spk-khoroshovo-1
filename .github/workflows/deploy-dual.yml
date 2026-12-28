@@ -511,7 +511,37 @@ jobs:
           const client = new RoomServiceClient(process.env.LIVEKIT_INTERNAL_URL, process.env.LIVEKIT_API_KEY, process.env.LIVEKIT_API_SECRET);
           await client.listRooms([]);
           console.log("LIVEKIT_INTERNAL_API_OK");
-          ' 
+          '
+                docker exec "$first_api_id" node -e '
+          const https = require("node:https");
+          const origin = new URL(process.env.APP_ORIGIN || "");
+          const request = path => new Promise((resolve, reject) => {
+            const req = https.request({
+              hostname: "caddy", port: 443, path, method: "GET", servername: origin.hostname,
+              rejectUnauthorized: false, timeout: 8000, headers: { Host: origin.host }
+            }, response => {
+              response.resume();
+              response.on("end", () => resolve(response.statusCode));
+            });
+            req.on("timeout", () => req.destroy(new Error("Caddy route probe timed out")));
+            req.on("error", reject);
+            req.end();
+          });
+          (async () => {
+            const cameraStatus = await request("/cameras/hls/fire/index.m3u8");
+            if (![401, 403].includes(cameraStatus)) throw new Error("CAMERA_AUTH expected 401/403, got " + cameraStatus);
+            const livekitStatus = await request("/rtc/validate");
+            if ([404, 502, 503].includes(livekitStatus)) throw new Error("LIVEKIT_SIGNALING route failed HTTP " + livekitStatus);
+            const auth = await fetch("http://127.0.0.1:4000/api/internal/mediamtx-auth", {
+              method: "POST", headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ token: "invalid", action: "read", path: "fire", protocol: "hls" })
+            });
+            if (auth.status !== 401) throw new Error("MEDIAMTX_AUTH expected 401 for invalid token, got " + auth.status);
+            console.log("CAMERA_AUTH_OK anonymous_access=denied");
+            console.log("MEDIAMTX_AUTH_OK invalid_token=denied");
+            console.log("LIVEKIT_SIGNALING_OK http=" + livekitStatus);
+          })().catch(error => { console.error(error.message); process.exit(1); });
+          '
                 echo "VPS_DEPLOY_OK"
                 echo "DEPLOYED_SHA=$(git -C "$APP_DIR" rev-parse HEAD)"
                 echo "API_REPLICA_COUNT=$(printf '%s\n' "$api_ids" | wc -l)"
