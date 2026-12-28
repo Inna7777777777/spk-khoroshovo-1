@@ -150,8 +150,10 @@ const RATE_WINDOWS = {
   register: { limit: 5, windowMs: 15 * 60 * 1000 },
   registerIp: { limit: 20, windowMs: 15 * 60 * 1000 },
   general: { limit: 240, windowMs: 60 * 1000 },
+  media: { limit: 2400, windowMs: 60 * 1000 },
 } as const;
 function rateClass(path: string) {
+  if (path === '/api/internal/mediamtx-auth' || path === '/api/internal/mediamtx-gateway-auth') return 'media';
   if (/^\/api\/auth\/(?:login|mfa\/verify|mfa\/challenge)$/.test(path)) return 'auth';
   if (/^\/api\/auth\/(?:register|verify-contact)$/.test(path)) return 'register';
   return 'general';
@@ -159,6 +161,14 @@ function rateClass(path: string) {
 app.addHook('preValidation', async (request, reply) => {
   const path = request.url.split('?')[0] ?? '/';
   const group = rateClass(path);
+  if (group === 'media') {
+    const retryAfter = requestRateLimiter.consume(`media:${request.ip}`, RATE_WINDOWS.media);
+    if (retryAfter !== null) {
+      reply.header('Retry-After', String(retryAfter));
+      return reply.code(429).send({ error: 'RATE_LIMITED', retryAfterSeconds: retryAfter });
+    }
+    return;
+  }
   const body = request.body && typeof request.body === 'object' ? request.body as Record<string, unknown> : {};
   const identity = String(group === 'auth' ? body.login ?? body.phone ?? 'unknown' : body.phone ?? body.email ?? 'unknown').trim().toLowerCase().slice(0, 160);
   const policies = group === 'auth'
