@@ -360,8 +360,44 @@ jobs:
             --env-file "$ENV_FILE" \
             -f "$COMPOSE_FILE" config -q
 
+          # Preserve the exact current API/web images before replacing them.
+          api_container="$(docker compose -p spk-khoroshovo1 --env-file "$ENV_FILE" -f "$COMPOSE_FILE" ps -q api | head -n1)"
+          web_container="$(docker compose -p spk-khoroshovo1 --env-file "$ENV_FILE" -f "$COMPOSE_FILE" ps -q web | head -n1)"
+          test -n "$api_container" && test -n "$web_container"
+          api_image_ref="$(docker inspect --format '{{.Config.Image}}' "$api_container")"
+          web_image_ref="$(docker inspect --format '{{.Config.Image}}' "$web_container")"
+          api_image_id="$(docker image inspect --format '{{.Id}}' "$api_image_ref")"
+          web_image_id="$(docker image inspect --format '{{.Id}}' "$web_image_ref")"
+          rollback_stamp="$(date -u +%Y%m%d%H%M%S)"
+          api_rollback_ref="${api_image_ref%:*}:rollback-${rollback_stamp}"
+          web_rollback_ref="${web_image_ref%:*}:rollback-${rollback_stamp}"
+          docker image tag "$api_image_id" "$api_rollback_ref"
+          docker image tag "$web_image_id" "$web_rollback_ref"
+          echo "PRODUCTION_ROLLBACK_TAGS_CREATED api=$api_rollback_ref web=$web_rollback_ref"
+
+          DEPLOY_STARTED=false
+          rollback_on_failure() {
+            original_status=$?
+            if [ "$original_status" -ne 0 ] && [ "$DEPLOY_STARTED" = "true" ]; then
+              echo "PRODUCTION_DEPLOY_FAILED: restoring previous API and web images"
+              set +e
+              docker image tag "$api_rollback_ref" "$api_image_ref"
+              docker image tag "$web_rollback_ref" "$web_image_ref"
+              docker compose -p spk-khoroshovo1 --env-file "$ENV_FILE" -f "$COMPOSE_FILE" \
+                up -d --no-deps --force-recreate --scale "api=$API_REPLICAS" api web
+              rollback_status=$?
+              if [ "$rollback_status" -eq 0 ]; then
+                echo "PRODUCTION_ROLLBACK_OK"
+              else
+                echo "PRODUCTION_ROLLBACK_FAILED exit=$rollback_status"
+              fi
+            fi
+          }
+          trap rollback_on_failure EXIT
+
           # Rebuild and recreate ONLY api and web. --no-deps is essential:
           # PostgreSQL, Caddy, LiveKit and MediaMTX remain untouched.
+          DEPLOY_STARTED=true
           docker compose -p spk-khoroshovo1 \
             --env-file "$ENV_FILE" \
             -f "$COMPOSE_FILE" \
