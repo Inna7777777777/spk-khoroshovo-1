@@ -8,7 +8,7 @@ export class ApiError extends Error {
 export { MEMBER_ACCESS_MESSAGE } from './apiErrors';
 
 export function getApiErrorMessage(error: unknown, fallback = 'Не удалось выполнить запрос'): string {
-  return apiErrorMessage(apiErrorCode(error), fallback);
+  return apiErrorMessage(apiErrorCode(error), error instanceof Error ? error.message : fallback);
 }
 
 const pendingIdempotencyKeys = new Map<string, string>();
