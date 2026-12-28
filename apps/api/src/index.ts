@@ -31,6 +31,8 @@ import { createAcquiringProvider } from './services/acquiring/index.js';
 import { createVotingReceipt } from './services/voting-receipts.js';
 import { mfaStatus, beginMfaSetup, confirmMfaSetup, disableMfa, createMfaLoginChallenge, verifyMfaLoginChallenge } from './services/mfa.js';
 import { queueMeetingAgendaNotice, generateMeetingProtocolDraft, deliverAgendaNotice, type AgendaNoticeQueue } from './services/meeting-docs.js';
+import { recordMeetingAttendance } from './services/meeting-attendance.js';
+import { createShareContributionObligation, allocateConfirmedSharePayment } from './services/share-contributions.js';
 import { handleMaxWebhook, createMaxBindingChallenge, configureMaxConversationLinkStore } from './services/max-notifier.js';
 import { getMessengerBotPublicConfig, handleMessengerWebhook, verifyWhatsAppSubscription, configureMessengerWebhookStore } from './services/messenger-webhooks.js';
 import { configureMessengerRuntime } from './services/messengers.js';
@@ -2536,6 +2538,19 @@ app.get('/api/payments/:paymentId/status', async (request) => {
   if (!canReadPaymentStatus(current.roles, Boolean(ownsPlot))) throw new Error('FORBIDDEN');
   return payment;
 });
+app.post('/api/billing/share-obligations', async (request) => {
+  const input = body<{ membershipId: string; amountRub: string; dueDate: string; basisRef: string }>(request);
+  const dueDate = dateValue(input.dueDate);
+  if (!input.membershipId?.trim() || !dueDate || !input.amountRub || !input.basisRef?.trim()) throw new Error('INVALID_SHARE_OBLIGATION');
+  return createShareContributionObligation(prisma, actor(request), { membershipId: input.membershipId.trim(), amountRub: input.amountRub, dueDate, basisRef: input.basisRef.trim() }, request.ip);
+});
+app.post('/api/billing/share-obligations/:obligationId/allocations', async (request) => {
+  const { obligationId } = request.params as { obligationId: string };
+  const input = body<{ paymentId: string; amountRub: string }>(request);
+  if (!input.paymentId?.trim() || !input.amountRub) throw new Error('INVALID_SHARE_ALLOCATION');
+  return allocateConfirmedSharePayment(prisma, actor(request), { obligationId, paymentId: input.paymentId.trim(), amountRub: input.amountRub }, request.ip);
+});
+
 app.post('/api/payments/receipts', async (request) => {
   const input = body<{ amountRub: string; method: 'GOST_QR_RECEIPT'|'CARD'|'SBP'|'SBER_PAY'|'T_PAY'|'MIR_PAY'; idempotencyKey: string; plotNumber: string; chargeId: string; purposeKind: 'MEMBERSHIP_FEE'|'TARGET_FEE'|'ELECTRICITY'; payerName?: string }>(request);
   return createPaymentReceipt(prisma, actor(request), input, request.ip);
@@ -2614,18 +2629,30 @@ app.get('/api/meetings', async (request) => {
   requirePermission(current, 'meetings:read');
   const meetings = await prisma.meeting.findMany({
     orderBy: { startsAt: 'desc' }, take: 50,
-    include: { agendaItems: { orderBy: { orderNo: 'asc' }, include: { ballots: { select: { choice: true, voterId: true } } } } },
+    include: { attendanceRecords: { select: { userId: true, method: true } }, agendaItems: { orderBy: { orderNo: 'asc' }, include: { ballots: { select: { choice: true, voterId: true } } } } },
   });
   return Promise.all(meetings.map(async meeting => {
-    const eligibleVoters = await prisma.meetingEligibilitySnapshot.count({ where: { meetingId: meeting.id, canVote: true } });
+    const [eligibleVoters, eligibleSnapshots] = await Promise.all([
+      prisma.meetingEligibilitySnapshot.count({ where: { meetingId: meeting.id, canVote: true } }),
+      prisma.meetingEligibilitySnapshot.findMany({ where: { meetingId: meeting.id, canVote: true }, select: { userId: true } }),
+    ]);
+    const eligibleIds = new Set(eligibleSnapshots.map(item => item.userId));
+    const registeredPresent = new Set(meeting.attendanceRecords.map(item => item.userId).filter(id => eligibleIds.has(id))).size;
     const agendaItems = meeting.agendaItems.map(item => {
       const counts = { FOR: 0, AGAINST: 0, ABSTAIN: 0 };
       for (const ballot of item.ballots) counts[ballot.choice] += 1;
       const total = item.ballots.length;
-      return { id: item.id, orderNo: item.orderNo, question: item.question, counts, total, hasVoted: item.ballots.some(ballot => ballot.voterId === current.userId), quorumReached: eligibleVoters > 0 && total > eligibleVoters / 2 };
+      return { id: item.id, orderNo: item.orderNo, question: item.question, counts, total, hasVoted: item.ballots.some(ballot => ballot.voterId === current.userId), quorumReached: null, quorumAssessment: 'LEGAL_INTERPRETATION_REQUIRED' };
     });
-    return { id: meeting.id, title: meeting.title, startsAt: meeting.startsAt, endsAt: meeting.endsAt, form: meeting.form, eligibleVoters, agendaItems };
+    return { id: meeting.id, title: meeting.title, startsAt: meeting.startsAt, endsAt: meeting.endsAt, form: meeting.form, eligibleVoters, registeredPresent, quorumReached: null, quorumAssessment: 'LEGAL_INTERPRETATION_REQUIRED', agendaItems };
   }));
+});
+
+app.post('/api/meetings/:meetingId/attendance', async (request) => {
+  const { meetingId } = request.params as { meetingId: string };
+  const input = body<{ userId: string; method: 'IN_PERSON' | 'VERIFIED_REMOTE'; evidenceRef?: string }>(request);
+  if (!input.userId?.trim() || !['IN_PERSON', 'VERIFIED_REMOTE'].includes(input.method)) throw new Error('INVALID_MEETING_ATTENDANCE');
+  return recordMeetingAttendance(prisma, actor(request), { meetingId, userId: input.userId.trim(), method: input.method, evidenceRef: input.evidenceRef }, request.ip);
 });
 
 app.get('/api/meetings/:meetingId/protocol-draft', async (request) => {
@@ -2644,13 +2671,14 @@ app.get('/api/meetings/:meetingId/agenda/:agendaItemId/results', async (request)
   const { meetingId, agendaItemId } = request.params as { meetingId: string; agendaItemId: string };
   const agenda = await prisma.agendaItem.findFirst({ where: { id: agendaItemId, meetingId }, select: { id: true } });
   if (!agenda) throw new Error('AGENDA_ITEM_NOT_FOUND');
-  const [eligibleVoters, ballots] = await Promise.all([
+  const [eligibleVoters, ballots, registeredPresent] = await Promise.all([
     prisma.meetingEligibilitySnapshot.count({ where: { meetingId, canVote: true } }),
     prisma.ballot.findMany({ where: { agendaItemId }, select: { choice: true } }),
+    prisma.meetingAttendance.count({ where: { meetingId, user: { snapshots: { some: { meetingId, canVote: true } } } } }),
   ]);
   const counts = { FOR: 0, AGAINST: 0, ABSTAIN: 0 };
   for (const ballot of ballots) counts[ballot.choice] += 1;
-  return { meetingId, agendaItemId, eligibleVoters, ballotsCast: ballots.length, quorumReached: eligibleVoters > 0 && ballots.length > eligibleVoters / 2, counts, total: ballots.length };
+  return { meetingId, agendaItemId, eligibleVoters, registeredPresent, ballotsCast: ballots.length, quorumReached: null, quorumAssessment: 'LEGAL_INTERPRETATION_REQUIRED', counts, total: ballots.length };
 });
 
 app.post('/api/meetings/:meetingId/agenda/:agendaItemId/ballots', async (request, reply) => {
