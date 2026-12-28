@@ -380,7 +380,6 @@ export default function PublicLanding({ onLogin, apiEnabled = true }: { onLogin:
   const [documentCategory, setDocumentCategory] = useState('all');
   const [selectedPublicEvent, setSelectedPublicEvent] = useState<{id:string;title:string;date:string;category:string;description:string;target:'calendar'|'meetings'|'billing'|'contacts'}|null>(null);
   
-  const imageBase = `${import.meta.env.BASE_URL}images/`;
   const activeAccessPoint = content?.accessPoints?.[selectedPoint] ?? null;
   const hasAccessPointCoordinates = !!activeAccessPoint && isValidAccessPointCoordinates(activeAccessPoint.lat, activeAccessPoint.lon);
   // Nominatim did not provide a verifiable exact СПК «ХОРОШОВО-1» feature for the requested queries.
