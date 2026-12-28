@@ -18,19 +18,6 @@ export function getApiErrorMessage(error: unknown, fallback = 'Не удалос
   return (API_ERROR_MESSAGES[code] ?? code) || fallback;
 }
 
-const idempotentMutationPaths = [
-  /^role-appointments\/mine$/,
-  /^admin\/role-appointments$/,
-  /^admin\/role-appointments\/[^/]+\/(?:approve|reject|revoke)$/,
-  /^privacy\/staff-acknowledgements$/,
-  /^privacy\/own-data-consent$/,
-  /^privacy\/own-data-consent\/withdraw$/,
-  /^privacy\/consents$/,
-  /^privacy\/consents\/[^/]+\/withdraw$/,
-  /^admin\/privacy\/consents\/purposes$/,
-  /^admin\/privacy\/consents\/purposes\/[^/]+\/activate$/,
-  /^documents\/upload$/,
-];
 const pendingIdempotencyKeys = new Map<string, string>();
 
 function createIdempotencyKey(): string {
@@ -45,12 +32,12 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   try {
     const method = (init.method ?? 'GET').toUpperCase();
     const normalizedPath = path.replace(/^\/+|\/+$/g, '').split('?')[0] ?? '';
-    const needsIdempotency = method === 'POST' && idempotentMutationPaths.some(pattern => pattern.test(normalizedPath));
+    const needsIdempotency = ['POST', 'PUT', 'PATCH'].includes(method);
     let fingerprint = '';
     let requestInit = init;
     if (needsIdempotency) {
       const body = typeof init.body === 'string' ? init.body : '';
-      fingerprint = method + ':' + normalizedPath + ':' + body;
+      fingerprint = method + ':' + normalizedPath + ':' + (typeof init.body === 'string' ? body : createIdempotencyKey());
       const key = pendingIdempotencyKeys.get(fingerprint) ?? createIdempotencyKey();
       pendingIdempotencyKeys.set(fingerprint, key);
       const headers = new Headers(init.headers);
