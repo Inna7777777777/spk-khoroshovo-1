@@ -561,7 +561,6 @@ export default function PublicLanding({ onLogin, apiEnabled = true }: { onLogin:
     </Drawer>
     <div className="public-coop-status" role="status" aria-live="polite">
       <span><strong>Ближайшее собрание:</strong> {meetings[0]?.title ?? 'не назначено'}</span>
-      <Button size="small" onClick={() => document.getElementById('ai-assistant')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>Вызвать ИИ</Button>
     </div>
     {isScrolled && <Button className="public-back-to-top" onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}>Наверх ↑</Button>}
     {loadError && <div className="public-refresh-error" role="status"><Alert type="warning" showIcon message="Показан последний доступный набор публичных сведений." description={loadError} /></div>}
