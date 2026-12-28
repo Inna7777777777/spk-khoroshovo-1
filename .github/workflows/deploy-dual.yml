@@ -162,72 +162,6 @@ jobs:
           printf '%s\n' "$VPS_KNOWN_HOSTS" > "$HOME/.ssh/known_hosts"
           chmod 600 "$HOME/.ssh/known_hosts"
 
-      - name: Transfer AI, PDN, LiveKit and camera runtime configuration to VPS
-        if: steps.check.outputs.ready == 'true'
-        env:
-          VPS_HOST: ${{ secrets.VPS_HOST }}
-          VPS_USER: ${{ secrets.VPS_USER }}
-          VPS_PORT: ${{ vars.VPS_PORT }}
-          AI_PRIMARY_PROVIDER: ${{ secrets.AI_PRIMARY_PROVIDER }}
-          YANDEX_API_KEY: ${{ secrets.YANDEX_API_KEY }}
-          YANDEX_FOLDER_ID: ${{ secrets.YANDEX_FOLDER_ID }}
-          YANDEX_MODEL_URI: ${{ secrets.YANDEX_MODEL_URI }}
-          DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
-          DEEPSEEK_BASE_URL: ${{ secrets.DEEPSEEK_BASE_URL }}
-          DEEPSEEK_MODEL: ${{ secrets.DEEPSEEK_MODEL }}
-          MCP_AUTH_TOKEN: ${{ secrets.MCP_AUTH_TOKEN }}
-          PDN_OPERATOR_NAME: ${{ vars.PDN_OPERATOR_NAME }}
-          PDN_OPERATOR_INN: ${{ vars.PDN_OPERATOR_INN }}
-          PDN_OPERATOR_OGRN: ${{ vars.PDN_OPERATOR_OGRN }}
-          PDN_OPERATOR_ADDRESS: ${{ vars.PDN_OPERATOR_ADDRESS }}
-          PDN_OPERATOR_CONTACT: ${{ secrets.PDN_OPERATOR_CONTACT || vars.PDN_OPERATOR_CONTACT }}
-          PDN_RESPONSIBLE: ${{ secrets.PDN_RESPONSIBLE || vars.PDN_RESPONSIBLE }}
-          PDN_OPERATOR_RETENTION: ${{ vars.PDN_OPERATOR_RETENTION }}
-          PDN_PROCESSORS: ${{ vars.PDN_PROCESSORS }}
-          PDN_CONSENT_DATA_CATEGORIES: ${{ vars.PDN_CONSENT_DATA_CATEGORIES }}
-          PDN_CONSENT_OPERATIONS: ${{ vars.PDN_CONSENT_OPERATIONS }}
-          PDN_CONSENT_PURPOSES_JSON: ${{ vars.PDN_CONSENT_PURPOSES_JSON }}
-          LIVEKIT_API_KEY: ${{ secrets.LIVEKIT_API_KEY }}
-          LIVEKIT_API_SECRET: ${{ secrets.LIVEKIT_API_SECRET }}
-          LIVEKIT_URL: ${{ vars.LIVEKIT_URL }}
-          CAM_CENTRAL_RTSP_URL: ${{ secrets.CAM_CENTRAL_RTSP_URL }}
-          CAM_FIRE_RTSP_URL: ${{ secrets.CAM_FIRE_RTSP_URL }}
-          CAMERA_FIRE_GATE_RTSP_URL: ${{ secrets.CAMERA_FIRE_GATE_RTSP_URL || vars.CAMERA_FIRE_GATE_RTSP_URL }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          if [[ "${MCP_AUTH_TOKEN:-}" == *$'\n'* || "${MCP_AUTH_TOKEN:-}" == *$'\r'* ]]; then
-            echo "MCP_AUTH_TOKEN must not contain line breaks"
-            exit 1
-          fi
-          if [[ -n "${MCP_AUTH_TOKEN:-}" && ${#MCP_AUTH_TOKEN} -lt 32 ]]; then
-            echo "::warning::MCP_AUTH_TOKEN is shorter than 32 characters; rotate it to a stronger random token when possible."
-          fi
-          [[ -n "${LIVEKIT_API_KEY:-}" && -n "${LIVEKIT_API_SECRET:-}" && -n "${LIVEKIT_URL:-}" ]] || { echo "LIVEKIT_API_KEY, LIVEKIT_API_SECRET and LIVEKIT_URL must be configured together"; exit 1; }
-          [[ ${#LIVEKIT_API_SECRET} -ge 32 ]] || { echo "LIVEKIT_API_SECRET must contain at least 32 characters"; exit 1; }
-          [[ "$LIVEKIT_URL" =~ ^wss:// ]] || { echo "LIVEKIT_URL must use wss://"; exit 1; }
-          if [[ -n "${AI_PRIMARY_PROVIDER:-}" && ! "${AI_PRIMARY_PROVIDER}" =~ ^(yandex|deepseek)$ ]]; then
-            echo "AI_PRIMARY_PROVIDER must be yandex or deepseek"
-            exit 1
-          fi
-          for name in YANDEX_API_KEY YANDEX_FOLDER_ID; do
-            if [[ -z "${!name:-}" ]]; then
-              echo "Required Environment vps secret is missing: $name"
-              exit 1
-            fi
-          done
-          payload="$RUNNER_TEMP/spk-runtime-config.json"
-          python3 - "$payload" <<'PY'
-          import json, os, sys
-          keys = ("AI_PRIMARY_PROVIDER", "YANDEX_API_KEY", "YANDEX_FOLDER_ID", "YANDEX_MODEL_URI", "DEEPSEEK_API_KEY", "DEEPSEEK_BASE_URL", "DEEPSEEK_MODEL", "MCP_AUTH_TOKEN", "PDN_OPERATOR_NAME", "PDN_OPERATOR_INN", "PDN_OPERATOR_OGRN", "PDN_OPERATOR_ADDRESS", "PDN_OPERATOR_CONTACT", "PDN_RESPONSIBLE", "PDN_OPERATOR_RETENTION", "PDN_PROCESSORS", "PDN_CONSENT_DATA_CATEGORIES", "PDN_CONSENT_OPERATIONS", "PDN_CONSENT_PURPOSES_JSON", "LIVEKIT_API_KEY", "LIVEKIT_API_SECRET", "LIVEKIT_URL", "CAM_CENTRAL_RTSP_URL", "CAM_FIRE_RTSP_URL", "CAMERA_FIRE_GATE_RTSP_URL")
-          with open(sys.argv[1], "w", encoding="utf-8") as f:
-              json.dump({k: os.environ.get(k, "") for k in keys}, f)
-          os.chmod(sys.argv[1], 0o600)
-          PY
-          scp -q -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$HOME/.ssh/known_hosts" \
-            -P "${VPS_PORT:-22}" "$payload" "$VPS_USER@$VPS_HOST:/tmp/spk-runtime-config-$GITHUB_RUN_ID.json"
-          rm -f "$payload"
-
       - name: Fast-forward main and update only api + web
         if: steps.check.outputs.ready == 'true'
         env:
@@ -246,15 +180,12 @@ jobs:
               -o StrictHostKeyChecking=yes \
               -o UserKnownHostsFile="$HOME/.ssh/known_hosts" \
               -p "${VPS_PORT:-22}" \
-              "$VPS_USER@$VPS_HOST" "API_REPLICAS='$API_REPLICAS' RUNTIME_CONFIG_FILE='/tmp/spk-runtime-config-$GITHUB_RUN_ID.json' bash -s" <<'REMOTE'
+              "$VPS_USER@$VPS_HOST" "API_REPLICAS='$API_REPLICAS' bash -s" <<'REMOTE'
           set -euo pipefail
 
           APP_DIR=/opt/spk-khoroshovo-1
           export API_REPLICAS
           echo "API_REPLICA_TARGET=$API_REPLICAS"
-          RUNTIME_CONFIG_FILE="${RUNTIME_CONFIG_FILE:?Runtime configuration transfer file is required}"
-          chmod 600 "$RUNTIME_CONFIG_FILE"
-          trap 'rm -f "$RUNTIME_CONFIG_FILE"' EXIT
           ENV_FILE="$APP_DIR/.env"
           COMPOSE_FILE="$APP_DIR/deploy/docker-compose.prod.yml"
 
@@ -268,48 +199,6 @@ jobs:
 
           # Update the checked-out main branch using fast-forward only.
           git -C "$APP_DIR" pull --ff-only origin main
-          # Atomically merge only non-empty GitHub values; never erase configured VPS secrets.
-          python3 - "$ENV_FILE" "$RUNTIME_CONFIG_FILE" <<'PY'
-          import json, os, sys, tempfile
-          env_path, secret_path = sys.argv[1:3]
-          with open(secret_path, encoding="utf-8") as f:
-              incoming = json.load(f)
-          updates = {k: str(v) for k, v in incoming.items() if isinstance(v, str) and v.strip()}
-          if updates.get("CAMERA_FIRE_GATE_RTSP_URL") and not updates.get("CAM_FIRE_RTSP_URL"):
-              updates["CAM_FIRE_RTSP_URL"] = updates["CAMERA_FIRE_GATE_RTSP_URL"]
-          with open(env_path, encoding="utf-8") as f:
-              lines = f.readlines()
-          if not updates.get("AI_PRIMARY_PROVIDER"):
-              current = ""
-              for line in lines:
-                  stripped = line.strip()
-                  if stripped.startswith("AI_PRIMARY_PROVIDER="):
-                      current = stripped.split("=", 1)[1].strip().strip('"').strip("'")
-                      break
-              if not current:
-                  updates["AI_PRIMARY_PROVIDER"] = "yandex"
-          seen, output = set(), []
-          for line in lines:
-              stripped = line.strip()
-              key = stripped.split("=", 1)[0].strip() if "=" in stripped and not stripped.startswith("#") else ""
-              if key in updates:
-                  output.append(f"{key}={json.dumps(updates[key], ensure_ascii=False)}\n")
-                  seen.add(key)
-              else:
-                  output.append(line)
-          for key, value in updates.items():
-              if key not in seen:
-                  output.append(f"{key}={json.dumps(value, ensure_ascii=False)}\n")
-          fd, temp_path = tempfile.mkstemp(prefix=".env.ai.", dir=os.path.dirname(env_path))
-          try:
-              with os.fdopen(fd, "w", encoding="utf-8") as f:
-                  f.writelines(output)
-              os.chmod(temp_path, 0o600)
-              os.replace(temp_path, env_path)
-          finally:
-              if os.path.exists(temp_path):
-                  os.unlink(temp_path)
-          PY
           # Verify the Yandex credentials reached the protected VPS .env without printing values.
           python3 - "$ENV_FILE" <<'PY'
           import json, sys
