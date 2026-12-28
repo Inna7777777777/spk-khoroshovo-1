@@ -1,0 +1,290 @@
+{
+  "schemaVersion": 1,
+  "recordType": "source_import",
+  "title": "СПК «Хорошово-1»: сведения ЕГРЮЛ и земельный аудит администрации Коломны",
+  "createdAt": "2026-12-27",
+  "sources": [
+    {
+      "id": "egrul-2026-12-07",
+      "document": "Выписка ЕГРЮЛ",
+      "date": "2026-12-07",
+      "pages": 8,
+      "scope": "Сведения о юридическом лице на дату формирования выписки"
+    },
+    {
+      "id": "kolomna-land-audit-2025-11-25",
+      "document": "Письмо Управления имущества и земельных отношений администрации городского округа Коломна № 120УИЗО-ТГ-1777/2025",
+      "date": "2025-11-25",
+      "incomingReference": "Обращение № 120УИЗО-ОГ-2504/2025 от 2025-10-27",
+      "cadastralQuarter": "50:34:0010510",
+      "pages": 22,
+      "scope": "Результаты мониторинга и приложения к письму; сведения отражают состояние на дату проверки 2025 года"
+    },
+    {
+      "id": "general-meeting-protocol-2025-05-10",
+      "document": "Протокол № 2025-01 внеочередного Общего собрания правообладателей земельных участков и членов СПК «ХОРОШОВО-1»",
+      "date": "2025-05-10",
+      "pages": 7,
+      "period": "Заочная часть 2025-04-07—2025-05-02; очная часть 2025-05-03",
+      "scope": "Исторический документ о составе реестра на дату протокола, кворуме и принятых организационных решениях"
+    }
+  ],
+  "legalEntity": {
+    "fullName": "САДОВОДЧЕСКИЙ ПОТРЕБИТЕЛЬСКИЙ КООПЕРАТИВ \"ХОРОШОВО-1\"",
+    "shortName": "СПК \"ХОРОШОВО-1\"",
+    "ogrn": "1167746829579",
+    "inn": "7720352009",
+    "kpp": "772401001",
+    "registrationDate": "2016-09-05",
+    "egrulExtractDate": "2026-12-07",
+    "sourceId": "egrul-2026-12-07",
+    "notes": [
+      "В выписке ЕГРЮЛ приведён адрес электронной почты, отличный от рабочего адреса СПК, ранее используемого в материалах проекта. До отдельной проверки контактный адрес в публичных данных сайта не менять.",
+      "Персональные данные физического лица и адрес регистрации/местонахождения в публичный реестр участков не переносились."
+    ]
+  },
+  "landAudit": {
+    "sourceId": "kolomna-land-audit-2025-11-25",
+    "cadastralPrefix": "50:34:0010510:",
+    "summaryCounts": {
+      "noRightsGrantedToIndividuals": 54,
+      "unusedLeaseNotExpired": 26,
+      "leaseTermExpiredOrExpiring": 14,
+      "registeredRightsAndResidentialOrGardenBuildingsReported": 10
+    },
+    "noRightsGrantedToIndividuals": [
+      "964",
+      "971",
+      "994",
+      "1002",
+      "1010",
+      "1014",
+      "1018",
+      "1022",
+      "1023",
+      "1024",
+      "1025",
+      "1039",
+      "1053",
+      "1056",
+      "1058",
+      "1059",
+      "1065",
+      "1066",
+      "1069",
+      "1073",
+      "1077",
+      "1103",
+      "1111",
+      "1112",
+      "1113",
+      "1117",
+      "1119",
+      "1121",
+      "1122",
+      "1123",
+      "1126",
+      "1127",
+      "1130",
+      "1132",
+      "1139",
+      "1142",
+      "1154",
+      "1158",
+      "1161",
+      "1163",
+      "1165",
+      "1166",
+      "1184",
+      "1193",
+      "1195",
+      "1199",
+      "1200",
+      "1224",
+      "1225",
+      "1226",
+      "1236",
+      "1251",
+      "973",
+      "1070"
+    ],
+    "unusedLeaseNotExpired": [
+      "985",
+      "997",
+      "998",
+      "1007",
+      "1012",
+      "1035",
+      "1040",
+      "1060",
+      "1082",
+      "1088",
+      "1143",
+      "1150",
+      "1162",
+      "1201",
+      "1222",
+      "1223",
+      "1230",
+      "1232",
+      "1233",
+      "1016",
+      "992",
+      "995",
+      "977",
+      "1057",
+      "1072",
+      "1249"
+    ],
+    "leaseTermExpiredOrExpiring": [
+      {
+        "cadastralSuffix": "984",
+        "reportedStatus": "срок аренды истёк"
+      },
+      {
+        "cadastralSuffix": "996",
+        "reportedStatus": "срок аренды истёк"
+      },
+      {
+        "cadastralSuffix": "1008",
+        "reportedStatus": "срок аренды истёк"
+      },
+      {
+        "cadastralSuffix": "1041",
+        "reportedStatus": "срок аренды истёк"
+      },
+      {
+        "cadastralSuffix": "1042",
+        "reportedStatus": "срок аренды истёк"
+      },
+      {
+        "cadastralSuffix": "1078",
+        "reportedStatus": "срок аренды истёк"
+      },
+      {
+        "cadastralSuffix": "1106",
+        "reportedStatus": "срок аренды истёк"
+      },
+      {
+        "cadastralSuffix": "1107",
+        "reportedStatus": "срок аренды истёк"
+      },
+      {
+        "cadastralSuffix": "1125",
+        "reportedStatus": "срок аренды истёк"
+      },
+      {
+        "cadastralSuffix": "1128",
+        "reportedStatus": "срок аренды истёк"
+      },
+      {
+        "cadastralSuffix": "1186",
+        "reportedStatus": "срок аренды истёк"
+      },
+      {
+        "cadastralSuffix": "1202",
+        "reportedStatus": "срок аренды истёк"
+      },
+      {
+        "cadastralSuffix": "1203",
+        "reportedStatus": "срок аренды истёк"
+      },
+      {
+        "cadastralSuffix": "1087",
+        "reportedStatus": "срок аренды истекает в декабре 2025 года"
+      }
+    ],
+    "registeredLandRightsReported": [
+      "1179",
+      "1196",
+      "1248",
+      "1057",
+      "1072",
+      "1249",
+      "1110",
+      "1028",
+      "975",
+      "1102",
+      "1256"
+    ],
+    "observations": [
+      "В письме указано 10 участков с зарегистрированными правами и жилыми/садовыми домами; отдельный приложенный перечень содержит 11 кадастровых номеров земельных участков с зарегистрированными правами. Это расхождение сохранено как в источнике и требует сверки, а не автоматического исправления.",
+      "По участку 50:34:0010510:1248 в письме отдельно указано истечение аренды в марте 2025 года и отсутствие объекта недвижимости.",
+      "По участкам 50:34:0010510:1057 и 50:34:0010510:1072 указана регистрация прав в 2025 году и то, что срок освоения на момент проверки не истёк.",
+      "В приложении отдельно приведены сведения о строениях/сооружениях и правах на объекты капитального строительства; они не приравниваются к правам на земельный участок."
+    ],
+    "dataLimitations": [
+      "Статусы являются историческими сведениями из документа 2025 года и не подтверждают текущее состояние ЕГРН, договоров аренды или фактическое использование.",
+      "Перечни по категориям хранятся раздельно: нельзя автоматически объединять их в единый статус права без сверки кадастровых выписок.",
+      "Документ не содержит надёжной полной таблицы соответствия всех 283 проектных номеров участков кадастровым номерам. До такой сверки эти кадастровые номера не присваиваются проектным номерам автоматически.",
+      "Этот импорт является источниковым приложением к реестру, а не заменой основного реестра 283 участков (267 с правообладателями и 16 без подтверждённого правообладателя)."
+    ]
+  },
+  "governance": {
+    "sourceId": "general-meeting-protocol-2025-05-10",
+    "registrySnapshot": {
+      "totalPlots": 283,
+      "plotsWithoutRightsholder": 16,
+      "plotsWithRightsholder": 267,
+      "rightsholdersWithTwoOrMorePlots": 10,
+      "rightsholdersWhoWereNotCooperativeMembers": 15,
+      "quorumThresholdReported": 122
+    },
+    "participation": {
+      "totalMembersParticipated": 129,
+      "shareOfTotalMemberVotesReportedPercent": 53.31,
+      "absenteeParticipants": 97,
+      "inPersonParticipants": 32,
+      "invalidBallots": 2
+    },
+    "resolutions": [
+      {
+        "question": "Election of meeting chair and secretary",
+        "result": "approved",
+        "votesFor": 124
+      },
+      {
+        "question": "Election of vote-counting commission",
+        "result": "approved",
+        "votesFor": 124
+      },
+      {
+        "question": "Termination of powers of the previous board, chair and audit commission",
+        "result": "approved",
+        "votesFor": 123
+      },
+      {
+        "question": "Election of the new board",
+        "result": "approved",
+        "votesFor": 126,
+        "votesAgainst": 1,
+        "abstained": 2,
+        "boardMembersElected": 12
+      },
+      {
+        "question": "Election of the chair of the board",
+        "result": "approved",
+        "votesFor": 124
+      },
+      {
+        "question": "Election of the audit commission",
+        "result": "approved",
+        "votesFor": 125,
+        "votesAgainst": 1,
+        "abstained": 3,
+        "auditCommissionMembersElected": 6
+      },
+      {
+        "question": "Appointment of a person responsible for state registration of the resolutions",
+        "result": "approved",
+        "votesFor": 125
+      }
+    ],
+    "limitations": [
+      "The protocol describes a historical snapshot as of May 2025 and does not replace the current membership or land-rights register.",
+      "Personal names, plot-to-person associations, telephone numbers, signatures, postal addresses and ballot attachments are intentionally not copied into the public repository source-import record.",
+      "The protocol's quorum calculation and legal references are recorded as statements made in the document, not as an independent conclusion that every procedural point complies with current law.",
+      "For legal reliance, verify the complete signed protocol, its appendices, notices, ballots and registration outcomes."
+    ]
+  }
+}
