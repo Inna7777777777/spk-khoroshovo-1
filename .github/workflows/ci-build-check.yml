@@ -71,8 +71,8 @@ jobs:
         shell: bash
         run: |
           set -Eeuo pipefail
-          docker run --rm --entrypoint nginx spk-web-healthcheck-ci -t
-          docker run --detach --rm --name spk-web-json-smoke -p 127.0.0.1:18080:80 spk-web-healthcheck-ci >/dev/null
+          docker run --rm --add-host api:127.0.0.1 --entrypoint nginx spk-web-healthcheck-ci -t
+          docker run --detach --rm --add-host api:127.0.0.1 --name spk-web-json-smoke -p 127.0.0.1:18080:80 spk-web-healthcheck-ci >/dev/null
           trap 'docker stop spk-web-json-smoke >/dev/null 2>&1 || true' EXIT
           for path in /landing.json /data/landing.json; do
             headers="$RUNNER_TEMP/landing-headers.txt"
