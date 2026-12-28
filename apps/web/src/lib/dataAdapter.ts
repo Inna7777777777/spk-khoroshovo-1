@@ -240,7 +240,7 @@ export class DataAdapter {
         { const error = new Error(apiErrorMessage('SESSION_EXPIRED')) as Error & { code: string; status: number }; error.code = 'SESSION_EXPIRED'; error.status = response.status; throw error; }
       }
       const code = payload?.error ?? payload?.message ?? `HTTP_${response.status}`;
-      const error = new Error(apiErrorMessage(code)) as Error & { code: string; status: number };
+      const error = new Error(payload?.message ?? apiErrorMessage(code)) as Error & { code: string; status: number };
       error.code = code; error.status = response.status; throw error;
     }
     if (response.status === 204) {
