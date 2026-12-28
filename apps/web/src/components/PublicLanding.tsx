@@ -142,12 +142,12 @@ async function fetchStaticLandingFallback(): Promise<LoadedPublicData> {
   if (typeof fallback.organization !== 'string' || !fallback.organization.trim()
     || !fallback.legal || typeof fallback.legal !== 'object' || typeof fallback.legal.fullName !== 'string'
     || typeof fallback.location !== 'string' || !fallback.location.trim()
-    || !stats || typeof stats !== 'object'
+    || !stats || typeof stats !== 'object' || typeof stats.plotAreaSqm !== 'string' || !stats.plotAreaSqm.trim()
     || ![stats.arrayAreaHa, stats.siteAreaHa, stats.commonLandSqm, stats.individualLandSqm, stats.plannedPlots, stats.ownedPlots, stats.unownedPlots]
       .every(value => typeof value === 'number' && Number.isFinite(value) && value >= 0)) {
     throw new Error('Статический снимок неполон: отсутствуют обязательные публичные сведения.');
   }
-  const documents = (Array.isArray(fallback.documents) ? fallback.documents : []).filter((document: PublicDocument) => document.isPublic !== false).map((document: PublicDocument) => ({
+  const documents = (Array.isArray(fallback.documents) ? fallback.documents : []).filter((document: PublicDocument) => document.isPublic === true).map((document: PublicDocument) => ({
     ...document,
     ...(document.id === 'ustav-current' || /ustav/i.test(document.fileName) ? { path: 'docs/ustav-spk-khoroshovo-1.pdf', category: 'charter' } : {}),
   }));
