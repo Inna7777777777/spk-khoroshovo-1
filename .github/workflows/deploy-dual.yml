@@ -277,12 +277,22 @@ jobs:
               for api_id in $api_ids; do
                 if ! probe_output="$(docker exec "$api_id" node -e '
           (async () => {
-            for (const path of ["/api/health", "/ready", "/api/ready"]) {
-              const response = await fetch("http://127.0.0.1:4000" + path, {
+            const base = "http://127.0.0.1:4000";
+            const health = await fetch(base + "/api/health", {
+              signal: AbortSignal.timeout(8000)
+            });
+            if (health.status !== 200) throw new Error("/api/health returned HTTP " + health.status);
+            const healthPayload = await health.json();
+            if (healthPayload.status !== "ok" || healthPayload.api !== "alive") {
+              throw new Error("/api/health returned an unexpected payload");
+            }
+            for (const path of ["/ready", "/api/ready"]) {
+              const response = await fetch(base + path, {
                 signal: AbortSignal.timeout(8000)
               });
               if (response.status !== 200) throw new Error(path + " returned HTTP " + response.status);
               const payload = await response.json();
+              if (payload.database !== "connected") throw new Error(path + " database " + payload.database);
               if (payload.realtime !== "connected") throw new Error(path + " realtime bus " + payload.realtime);
             }
             console.log("API replica healthy; database and realtime bus connected");
