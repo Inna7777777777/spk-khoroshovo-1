@@ -11,7 +11,7 @@ const dataAdapter = read('../src/lib/dataAdapter.ts');
 const css = read('../src/styles.css');
 
 assert.match(app, /SESSION_HINT_KEY/, 'cookie-session restoration must use a non-secret tab hint');
-assert.match(app, /!hasSessionHint\(\).*requestedSection!=='calls'/, 'anonymous public home must not probe auth/me');
+assert.match(app, /!hasSessionHint\(\)\s*&&\s*requestedPage===null/, 'anonymous public home must not probe auth/me unless a protected destination was explicitly requested');
 assert.match(app, /api<Session>\('auth\/me'\)/, 'cabinet session must still be restored through the HttpOnly cookie');
 assert.match(dataAdapter, /setTimeout\(\(\) => controller\.abort\(\), 5_000\)/, 'optional runtime config must not block app startup forever');
 assert.match(landing, /if \(!content && loading && !loadError\)/, 'landing skeleton is pending-only without error');
