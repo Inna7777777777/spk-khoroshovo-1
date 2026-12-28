@@ -2333,3 +2333,33 @@ body{background:var(--grad-page);background-attachment:fixed;color:var(--ink)}
   #root .local-cabinet .local-nav { display: flex; flex-wrap: wrap; }
   #root .local-cabinet .local-nav .ant-btn { min-height: 42px; }
 }
+
+/* Mobile public navigation: five single-line destinations and one safe-area inset. */
+@media (max-width: 767px) {
+  #root .public-mobile-nav {
+    left: 0;
+    right: 0;
+    bottom: 0;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 0;
+    padding: 8px 6px calc(8px + env(safe-area-inset-bottom));
+    border-radius: 16px 16px 0 0;
+  }
+  #root .public-mobile-nav a {
+    min-width: 0;
+    padding: 4px 2px;
+    gap: 3px;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    font-size: 10px;
+    line-height: 1.2;
+  }
+  #root .public-mobile-nav a span {
+    font-size: 18px;
+    line-height: 1;
+  }
+  #root .public-landing {
+    padding-bottom: calc(68px + env(safe-area-inset-bottom));
+  }
+}
