@@ -408,7 +408,7 @@ export class DataAdapter {
   async listDocuments():Promise<DocumentRecord[]>{return this.request<DocumentRecord[]>('documents');}
   async uploadDocument(file:File,category='PROTOCOL',title=file.name):Promise<AttachmentMetadata>{
     const extension=file.name.split('.').pop()?.toLowerCase()??'';
-    const mimeByExtension:Record<string,string>={pdf:'application/pdf',doc:'application/msword',docx:'application/vnd.openxmlformats-officedocument.wordprocessingml.document',xls:'application/vnd.ms-excel',xlsx:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'};
+    const mimeByExtension:Record<string,string>={pdf:'application/pdf',doc:'application/msword',docx:'application/vnd.openxmlformats-officedocument.wordprocessingml.document',xls:'application/vnd.ms-excel',xlsx:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',mp3:'audio/mpeg',wav:'audio/wav',ogg:'audio/ogg',mp4:'video/mp4',webm:'video/webm'};
     const mimeType=mimeByExtension[extension];
     if(!mimeType)throw new Error('DOCUMENT_EXTENSION_NOT_ALLOWED');
     if(file.type&&file.type!==mimeType)throw new Error('DOCUMENT_MIME_MISMATCH');
