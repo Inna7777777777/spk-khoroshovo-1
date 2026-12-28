@@ -58,6 +58,7 @@ type LoadedPublicData = {
   updatedAt: string;
   loadError?: string | null;
 };
+declare global { interface Window { __SPK_PUBLIC_INITIAL_DATA__?: LoadedPublicData } }
 const API_BASE_URL = (import.meta.env.VITE_API_URL || '/api').replace(/\/$/, '');
 const formatRub = (value: number | null) => value===null?'—':value.toLocaleString('ru-RU', { style: 'currency', currency: 'RUB', maximumFractionDigits: 2 });
 
@@ -125,12 +126,13 @@ async function fetchStaticJson<T>(file: string): Promise<T | null> {
 }
 
 async function fetchStaticLandingFallback(): Promise<LoadedPublicData> {
-  const [base, infrastructure, accessPoints, announcements, messengers, weatherFallback, charterSummary] = await Promise.all([
+  const [base, infrastructure, accessPoints, announcements, messengers, meetings, weatherFallback, charterSummary] = await Promise.all([
     fetchStaticJson<Record<string, any>>('landing.json'),
     fetchStaticJson<InfrastructureItem[]>('infrastructure.json'),
     fetchStaticJson<AccessPoint[]>('access-points.json'),
     fetchStaticJson<Announcement[]>('announcements.json'),
     fetchStaticJson<MessengerLink[]>('messengers.json'),
+    fetchStaticJson<MeetingData[]>('meetings.json'),
     fetchStaticJson<{ message?: string }>('weather-fallback.json'),
     fetchStaticJson<CharterSummary>('charter-summary.json'),
   ]);
@@ -158,7 +160,7 @@ async function fetchStaticLandingFallback(): Promise<LoadedPublicData> {
   return {
     content,
     announcements: Array.isArray(announcements) ? announcements : [],
-    meetings: [],
+    meetings: normaliseMeetings(Array.isArray(meetings) ? meetings : []),
     weather: null,
     weatherFallback: typeof weatherFallback?.message === 'string' ? weatherFallback.message : 'Онлайн-прогноз временно недоступен. Проверьте местный прогноз перед поездкой.',
     updatedAt: new Date().toISOString(),
@@ -293,20 +295,21 @@ async function fetchApiData(force: boolean): Promise<LoadedPublicData> {
 }
 async function loadPublicData(force = true, apiEnabled = true): Promise<LoadedPublicData> { return apiEnabled ? fetchApiData(force) : fetchStaticLandingFallback(); }
 
-export default function PublicLanding({ onLogin, apiEnabled = true }: { onLogin: (target?: 'chat'|'forum'|'calls'|'calendar'|'meetings'|'billing'|'contacts') => void; apiEnabled?: boolean; initialData?: LoadedPublicData }) {
+export default function PublicLanding({ onLogin, apiEnabled = true, initialData }: { onLogin: (target?: 'chat'|'forum'|'calls'|'calendar'|'meetings'|'billing'|'contacts') => void; apiEnabled?: boolean; initialData?: LoadedPublicData }) {
+  const bootData = initialData ?? (typeof window !== 'undefined' ? window.__SPK_PUBLIC_INITIAL_DATA__ : undefined);
   const [contrast, setContrast] = useState(false);
   const [isScrolled, setIsScrolled] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [largeText, setLargeText] = useState(false);
-  const [content, setContent] = useState<PublicContent | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState<string | null>(null);
-  const [lastUpdated, setLastUpdated] = useState<string | null>(null);
-  const [announcements, setAnnouncements] = useState<Announcement[]>([]);
-  const [weather, setWeather] = useState<WeatherData | null>(null);
-  const [weatherFallbackText, setWeatherFallbackText] = useState('');
-  const [meetings, setMeetings] = useState<PublicMeeting[]>([]);
-  const [plotStats, setPlotStats] = useState<LoadedPublicData['plotStats']>(null);
+  const [content, setContent] = useState<PublicContent | null>(() => bootData?.content ?? null);
+  const [loading, setLoading] = useState(() => !bootData);
+  const [loadError, setLoadError] = useState<string | null>(() => bootData?.loadError ?? null);
+  const [lastUpdated, setLastUpdated] = useState<string | null>(() => bootData?.updatedAt ?? null);
+  const [announcements, setAnnouncements] = useState<Announcement[]>(() => bootData?.announcements ?? []);
+  const [weather, setWeather] = useState<WeatherData | null>(() => bootData?.weather ?? null);
+  const [weatherFallbackText, setWeatherFallbackText] = useState(() => bootData?.weatherFallback ?? '');
+  const [meetings, setMeetings] = useState<PublicMeeting[]>(() => bootData?.meetings ?? []);
+  const [plotStats, setPlotStats] = useState<LoadedPublicData['plotStats']>(() => bootData?.plotStats ?? null);
   const [budgetMode, setBudgetMode] = useState<'membership' | 'target'>('membership');
   const [budgetPeriodId, setBudgetPeriodId] = useState<BudgetPeriodId>('2026-2027');
   const [budgetQuery, setBudgetQuery] = useState('');
