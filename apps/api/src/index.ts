@@ -2072,11 +2072,11 @@ app.patch('/api/plots/:plotNumber', async (request, reply) => {
     status?:'UNVERIFIED'|'AVAILABLE'|'ASSIGNED'|'RESERVED'|'DISPUTED'|'INACTIVE'|'OCCUPIED_MEMBER'|'OCCUPIED_NON_MEMBER'|'UNASSIGNED'|'COMMON_LAND';
     distributionStage?:'AVAILABLE_FOR_ALLOCATION'|'APPLICATION_SUBMITTED'|'BOARD_REVIEW'|'TRANSFERRED';
     ownerUserId?:string|null; ownerPhone?:string|null; ownerFullName?:string|null; membershipDate?:string|null; exclusionDate?:string|null;
-    contributionFactor?:number; powerAccount?:string|null; directPowerContract?:boolean; boardNote?:string|null; consentAccepted?:boolean;
+    contributionFactor?:number|null; powerAccount?:string|null; directPowerContract?:boolean; boardNote?:string|null; consentAccepted?:boolean;
   }>(request);
   if(input.areaSqm!==undefined&&input.areaSqm!==null&&(!Number.isFinite(input.areaSqm)||input.areaSqm<=0))return reply.code(400).send({error:'INVALID_PLOT_AREA'});
   if(input.cadastralNumber&&!/^50:\d{2}:\d{7}:\d{3}$/.test(input.cadastralNumber))return reply.code(400).send({error:'INVALID_CADASTRAL_NUMBER'});
-  if(input.contributionFactor!==undefined&&(!Number.isFinite(input.contributionFactor)||input.contributionFactor<=0||input.contributionFactor>100))return reply.code(400).send({error:'INVALID_CONTRIBUTION_FACTOR'});
+  if(input.contributionFactor!==undefined&&input.contributionFactor!==null&&(!Number.isFinite(input.contributionFactor)||input.contributionFactor<0.0001||input.contributionFactor>100||Math.abs(input.contributionFactor*10000-Math.round(input.contributionFactor*10000))>1e-7))return reply.code(400).send({error:'INVALID_CONTRIBUTION_FACTOR'});
   const contactFieldsChanged=input.ownerPhone!==undefined||input.ownerFullName!==undefined;
   if(contactFieldsChanged&&input.consentAccepted!==true)return reply.code(422).send({error:'PDN_CONSENT_REQUIRED',message:'Для изменения ФИО или телефона правообладателя необходимо согласие на обработку персональных данных.'});
   const date=(value:string|null|undefined)=>value?new Date(value):null;
@@ -2094,7 +2094,7 @@ app.patch('/api/plots/:plotNumber', async (request, reply) => {
     ...(input.ownerFullName!==undefined?{ownerFullName:input.ownerFullName?.trim()||null}:{}),
     ...(input.membershipDate!==undefined?{membershipDate}:{}),
     ...(input.exclusionDate!==undefined?{exclusionDate}:{}),
-    ...(input.contributionFactor!==undefined?{contributionFactor:input.contributionFactor}:{}),
+    ...(input.contributionFactor!==undefined?{contributionFactor:input.contributionFactor??1}:{}),
     ...(input.powerAccount!==undefined?{powerAccount:input.powerAccount?.trim()||null}:{}),
     ...(input.directPowerContract!==undefined?{directPowerContract:input.directPowerContract}:{}),
     ...(input.boardNote!==undefined?{boardNote:input.boardNote?.trim()||null}:{}),
@@ -2609,6 +2609,21 @@ app.patch('/api/meetings/:meetingId', async (request) => {
     return meeting;
   });
 });
+async function meetingEligibleVoterIds(meetingId: string, asOf: Date = new Date()): Promise<Set<string>> {
+  const [snapshots, memberships, boardTerms] = await Promise.all([
+    prisma.meetingEligibilitySnapshot.findMany({ where: { meetingId }, select: { userId: true, canVote: true } }),
+    prisma.cooperativeMembership.findMany({ where: { status: 'ACTIVE' }, select: { userId: true, isFounder: true } }),
+    prisma.boardTerm.findMany({ where: { electedAt: { lte: asOf }, termEndsAt: { gte: asOf }, OR: [{ endedAt: null }, { endedAt: { gt: asOf } }] }, select: { userId: true } }),
+  ]);
+  const activeBoardIds = new Set(boardTerms.map(row => row.userId));
+  const snapshotUserIds = new Set(snapshots.map(row => row.userId));
+  const eligible = new Set(snapshots.filter(row => row.canVote).map(row => row.userId));
+  for (const membership of memberships) {
+    if (snapshotUserIds.has(membership.userId) && (membership.isFounder || activeBoardIds.has(membership.userId))) eligible.add(membership.userId);
+  }
+  return eligible;
+}
+
 app.get('/api/meetings', async (request) => {
   const current = actor(request);
   requirePermission(current, 'meetings:read');
@@ -2617,7 +2632,7 @@ app.get('/api/meetings', async (request) => {
     include: { agendaItems: { orderBy: { orderNo: 'asc' }, include: { ballots: { select: { choice: true, voterId: true } } } } },
   });
   return Promise.all(meetings.map(async meeting => {
-    const eligibleVoters = await prisma.meetingEligibilitySnapshot.count({ where: { meetingId: meeting.id, canVote: true } });
+    const eligibleVoters = (await meetingEligibleVoterIds(meeting.id, meeting.startsAt)).size;
     const agendaItems = meeting.agendaItems.map(item => {
       const counts = { FOR: 0, AGAINST: 0, ABSTAIN: 0 };
       for (const ballot of item.ballots) counts[ballot.choice] += 1;
@@ -2644,10 +2659,13 @@ app.get('/api/meetings/:meetingId/agenda/:agendaItemId/results', async (request)
   const { meetingId, agendaItemId } = request.params as { meetingId: string; agendaItemId: string };
   const agenda = await prisma.agendaItem.findFirst({ where: { id: agendaItemId, meetingId }, select: { id: true } });
   if (!agenda) throw new Error('AGENDA_ITEM_NOT_FOUND');
-  const [eligibleVoters, ballots] = await Promise.all([
-    prisma.meetingEligibilitySnapshot.count({ where: { meetingId, canVote: true } }),
+  const meeting = await prisma.meeting.findUnique({ where: { id: meetingId }, select: { startsAt: true } });
+  if (!meeting) throw new Error('MEETING_NOT_FOUND');
+  const [eligibleVoterIds, ballots] = await Promise.all([
+    meetingEligibleVoterIds(meetingId, meeting.startsAt),
     prisma.ballot.findMany({ where: { agendaItemId }, select: { choice: true } }),
   ]);
+  const eligibleVoters = eligibleVoterIds.size;
   const counts = { FOR: 0, AGAINST: 0, ABSTAIN: 0 };
   for (const ballot of ballots) counts[ballot.choice] += 1;
   return { meetingId, agendaItemId, eligibleVoters, ballotsCast: ballots.length, quorumReached: eligibleVoters > 0 && ballots.length > eligibleVoters / 2, counts, total: ballots.length };
@@ -2663,14 +2681,19 @@ app.post('/api/meetings/:meetingId/agenda/:agendaItemId/ballots', async (request
     return await prisma.$transaction(async (tx) => {
       const agenda = await tx.agendaItem.findFirst({ where: { id: agendaItemId, meetingId }, select: { id: true } });
       if (!agenda) throw new Error('AGENDA_ITEM_NOT_FOUND');
-      const [snapshot, membership, existing] = await Promise.all([
+      const meeting = await tx.meeting.findUnique({ where: { id: meetingId }, select: { startsAt: true } });
+      if (!meeting) throw new Error('MEETING_NOT_FOUND');
+      const [snapshot, membership, activeBoardTerm, existing] = await Promise.all([
         tx.meetingEligibilitySnapshot.findUnique({ where: { meetingId_userId: { meetingId, userId: current.userId } }, select: { canVote: true } }),
-        tx.cooperativeMembership.findFirst({ where: { userId: current.userId, status: 'ACTIVE' }, select: { id: true, entryObligationsCleared: true } }),
+        tx.cooperativeMembership.findFirst({ where: { userId: current.userId, status: 'ACTIVE' }, select: { id: true, isFounder: true, entryObligationsCleared: true } }),
+        tx.boardTerm.findFirst({ where: { userId: current.userId, electedAt: { lte: meeting.startsAt }, termEndsAt: { gte: meeting.startsAt }, OR: [{ endedAt: null }, { endedAt: { gt: meeting.startsAt } }] }, select: { id: true } }),
         tx.ballot.findUnique({ where: { agendaItemId_voterId: { agendaItemId, voterId: current.userId } }, select: { id: true } }),
       ]);
-      if (!snapshot || snapshot.canVote !== true) throw new Error('VOTING_SNAPSHOT_REQUIRED');
+      if (!snapshot) throw new Error('VOTING_SNAPSHOT_REQUIRED');
       if (!membership) throw new Error('ACTIVE_MEMBERSHIP_REQUIRED');
-      if (!membership.entryObligationsCleared) throw new Error('ENTRY_OBLIGATIONS_NOT_CLEARED');
+      const shareContributionExempt = membership.isFounder === true || Boolean(activeBoardTerm);
+      if (snapshot.canVote !== true && !shareContributionExempt) throw new Error('VOTING_SNAPSHOT_REQUIRED');
+      if (!membership.entryObligationsCleared && !shareContributionExempt) throw new Error('ENTRY_OBLIGATIONS_NOT_CLEARED');
       if (existing) throw new Error('ONE_MEMBER_ONE_VOTE');
       const ballot = await tx.ballot.create({ data: { agendaItemId, voterId: current.userId, choice: input.choice } });
       await appendAuditLog(tx, { actorId: current.userId, action: 'MEETING_BALLOT_CAST', entity: 'Ballot', entityId: ballot.id, meta: { meetingId, agendaItemId, choice: input.choice }, ip: request.ip });

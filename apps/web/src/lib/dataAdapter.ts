@@ -202,6 +202,28 @@ async function fetchBase<T>(collection: string): Promise<T> {
   if (!response.ok) throw new Error(`STATIC_DATA_UNAVAILABLE:${file}`);
   return response.json() as Promise<T>;
 }
+const IDEMPOTENT_POST_PATHS = [
+  /^role-appointments\/mine$/,
+  /^admin\/role-appointments$/,
+  /^admin\/role-appointments\/[^/]+\/(?:approve|reject|revoke)$/,
+  /^admin\/registration-requests\/[^/]+\/(?:approve|reject)$/,
+  /^privacy\/staff-acknowledgements$/,
+  /^privacy\/own-data-consent$/,
+  /^privacy\/own-data-consent\/withdraw$/,
+  /^documents\/upload$/,
+  /^privacy\/consents$/,
+  /^privacy\/consents\/[^/]+\/withdraw$/,
+  /^admin\/privacy\/consents\/purposes$/,
+  /^admin\/privacy\/consents\/purposes\/[^/]+\/activate$/,
+] as const;
+const pendingIdempotencyKeys = new Map<string, string>();
+function createIdempotencyKey(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') return crypto.randomUUID();
+  const bytes = new Uint8Array(24);
+  crypto.getRandomValues(bytes);
+  return Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
+}
+
 export class DataAdapter {
   get mode(): DataMode { return MODE; }
   get isStatic() { return this.mode === 'static'; }
@@ -210,6 +232,17 @@ export class DataAdapter {
     const apiOnlyPath = relative.startsWith('auth/') || relative.startsWith('public/landing') || relative.startsWith('public/guest-chat/messages') || relative.startsWith('weather') || relative.startsWith('appeals') || relative.startsWith('chat/') || relative.startsWith('forum/topics') || relative === 'calls/access' || relative === 'meetings' || relative.startsWith('calendar/events') || relative.startsWith('documents') || relative.startsWith('admin/landing/') || relative === 'portal/gate-cameras' || /^meetings\/[^/]+\/agenda\/[^/]+\/ballots(?:\?|$)/.test(relative);
     if (this.isStatic && !apiOnlyPath) throw new Error('API_OPERATION_UNAVAILABLE_IN_STATIC_MODE');
     const headers = new Headers(init.headers);
+    const method = (init.method ?? 'GET').toUpperCase();
+    const pathname = relative.split('?')[0] ?? '';
+    let idempotencyFingerprint = '';
+    if (method === 'POST' && IDEMPOTENT_POST_PATHS.some(pattern => pattern.test(pathname))) {
+      idempotencyFingerprint = method + ':' + pathname + ':' + (typeof init.body === 'string' ? init.body : '');
+      if (!headers.has('Idempotency-Key')) {
+        const key = pendingIdempotencyKeys.get(idempotencyFingerprint) ?? createIdempotencyKey();
+        pendingIdempotencyKeys.set(idempotencyFingerprint, key);
+        headers.set('Idempotency-Key', key);
+      }
+    }
     if (init.body && !(init.body instanceof FormData) && !headers.has('Content-Type')) headers.set('Content-Type','application/json');
     let response: Response;
     try { response = await fetch(`${API_ROOT}/${relative}`, { ...init, headers, credentials: 'include' }); }
@@ -227,10 +260,12 @@ export class DataAdapter {
       throw new Error(payload?.message ?? payload?.error ?? `HTTP_${response.status}`);
     }
     if (response.status === 204) {
+      if (idempotencyFingerprint) pendingIdempotencyKeys.delete(idempotencyFingerprint);
       if (relative === 'auth/logout') stopRealtimePush();
       return undefined as T;
     }
     const payload = await response.json() as T;
+    if (idempotencyFingerprint) pendingIdempotencyKeys.delete(idempotencyFingerprint);
     if (relative === 'auth/login' || relative === 'auth/mfa/verify' || relative === 'auth/me') ensureRealtimePush();
     if (relative === 'auth/logout') stopRealtimePush();
     return payload;

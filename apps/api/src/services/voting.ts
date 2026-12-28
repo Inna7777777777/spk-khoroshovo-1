@@ -19,17 +19,23 @@ export async function castBallot(db: PrismaClient, input: {
     });
     if (!agendaItem) throw new BallotRejectedError('AGENDA_ITEM_NOT_FOUND');
 
-    const [snapshot, membership, assignedRole, existing] = await Promise.all([
+    const meeting = await tx.meeting.findUnique({ where: { id: input.meetingId }, select: { startsAt: true } });
+    if (!meeting) throw new BallotRejectedError('MEETING_NOT_FOUND');
+    const [snapshot, membership, assignedRole, activeBoardTerm, existing] = await Promise.all([
       tx.meetingEligibilitySnapshot.findUnique({
         where: { meetingId_userId: { meetingId: input.meetingId, userId: input.voterId } },
         select: { canVote: true },
       }),
       tx.cooperativeMembership.findFirst({
         where: { userId: input.voterId, status: 'ACTIVE' },
-        select: { id: true, entryObligationsCleared: true },
+        select: { id: true, isFounder: true, entryObligationsCleared: true },
       }),
       tx.userRole.findFirst({
         where: { userId: input.voterId, role: 'GARDENER_MEMBER' },
+        select: { id: true },
+      }),
+      tx.boardTerm.findFirst({
+        where: { userId: input.voterId, electedAt: { lte: meeting.startsAt }, termEndsAt: { gte: meeting.startsAt }, OR: [{ endedAt: null }, { endedAt: { gt: meeting.startsAt } }] },
         select: { id: true },
       }),
       tx.ballot.findUnique({
@@ -38,12 +44,13 @@ export async function castBallot(db: PrismaClient, input: {
       }),
     ]);
 
+    const shareContributionExempt = membership?.isFounder === true || Boolean(activeBoardTerm);
     const eligibility = evaluateVoteEligibility(
       { roles: ['GARDENER_MEMBER'] },
       {
         membershipStatus: membership ? 'ACTIVE' : null,
-        entryObligationsCleared: membership?.entryObligationsCleared === true,
-        snapshotCanVote: snapshot?.canVote ?? null,
+        entryObligationsCleared: membership?.entryObligationsCleared === true || shareContributionExempt,
+        snapshotCanVote: snapshot?.canVote === true || shareContributionExempt,
         alreadyVotedOnItem: Boolean(existing),
       },
     );

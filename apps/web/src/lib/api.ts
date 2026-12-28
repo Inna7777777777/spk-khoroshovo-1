@@ -11,6 +11,8 @@ const API_ERROR_MESSAGES: Record<string, string> = {
   CONSENT_OPERATOR_FIELDS_REQUIRED: 'Реквизиты оператора частично заполнены автоматически. Проверь данные СПК и сохрани профиль повторно.',
   CONSENT_OPERATOR_REVIEW_REQUIRED: 'Для активации профиля укажи фактического ответственного за обработку персональных данных и документ о его назначении.',
   CONSENT_OPERATOR_REQUISITES_INVALID: 'Проверь ИНН и ОГРН оператора: указанные реквизиты не прошли проверку формата.',
+  IDEMPOTENCY_KEY_REQUIRED_OR_INVALID: 'Не удалось сформировать ключ безопасного повтора операции. Повтори действие.',
+  INVALID_CONTRIBUTION_FACTOR: 'Коэффициент участка должен быть числом от 0,0001 до 100 с точностью до четырёх знаков.',
 };
 
 export function getApiErrorMessage(error: unknown, fallback = 'Не удалось выполнить запрос'): string {
@@ -22,6 +24,7 @@ const idempotentMutationPaths = [
   /^role-appointments\/mine$/,
   /^admin\/role-appointments$/,
   /^admin\/role-appointments\/[^/]+\/(?:approve|reject|revoke)$/,
+  /^admin\/registration-requests\/[^/]+\/(?:approve|reject)$/,
   /^privacy\/staff-acknowledgements$/,
   /^privacy\/own-data-consent$/,
   /^privacy\/own-data-consent\/withdraw$/,
