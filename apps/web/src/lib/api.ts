@@ -22,6 +22,7 @@ const idempotentMutationPaths = [
   /^role-appointments\/mine$/,
   /^admin\/role-appointments$/,
   /^admin\/role-appointments\/[^/]+\/(?:approve|reject|revoke)$/,
+  /^admin\/registration-requests\/[^/]+\/(?:approve|reject)$/,
   /^privacy\/staff-acknowledgements$/,
   /^privacy\/own-data-consent$/,
   /^privacy\/own-data-consent\/withdraw$/,
