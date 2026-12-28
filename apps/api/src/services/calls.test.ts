@@ -32,14 +32,31 @@ describe('LiveKit call authorization and safety', () => {
     const previous = new Map(keys.map(key => [key, process.env[key]]));
     process.env.LIVEKIT_API_KEY = 'devkey';
     process.env.LIVEKIT_API_SECRET = '01234567890123456789012345678901';
-    process.env.LIVEKIT_URL = 'wss://livekit.example.test/livekit';
+    process.env.LIVEKIT_URL = 'wss://livekit.example.test';
     try {
       const access = await issueGuestCallAccess({});
-      assert.equal(access.serverUrl, 'wss://livekit.example.test/livekit');
+      assert.equal(access.serverUrl, 'wss://livekit.example.test');
       assert.equal(access.roomName, 'spk-public-consultation');
       assert.equal(access.kind, 'PUBLIC');
       assert.equal(access.expiresInSeconds, 900);
       assert.ok(access.token.length > 0);
+    } finally {
+      for (const key of keys) {
+        const value = previous.get(key);
+        if (value === undefined) delete process.env[key];
+        else process.env[key] = value;
+      }
+    }
+  });
+
+  it('rejects a LiveKit URL with an appended /rtc path to avoid duplicate signaling routes', async () => {
+    const keys = ['LIVEKIT_API_KEY', 'LIVEKIT_API_SECRET', 'LIVEKIT_URL'] as const;
+    const previous = new Map(keys.map(key => [key, process.env[key]]));
+    process.env.LIVEKIT_API_KEY = 'devkey';
+    process.env.LIVEKIT_API_SECRET = '01234567890123456789012345678901';
+    process.env.LIVEKIT_URL = 'wss://livekit.example.test/rtc';
+    try {
+      await assert.rejects(() => issueGuestCallAccess({}), /LIVEKIT_URL_INVALID/);
     } finally {
       for (const key of keys) {
         const value = previous.get(key);
