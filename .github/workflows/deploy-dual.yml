@@ -467,6 +467,13 @@ jobs:
                 fi
                 printf '%s\n' "$probe_output"
               done
+              for service in caddy mediamtx; do
+                service_id="$(docker compose -p spk-khoroshovo1 --env-file "$ENV_FILE" -f "$COMPOSE_FILE" ps -q "$service" | head -n1)"
+                if [ -z "$service_id" ] || [ "$(docker inspect --format '{{.State.Running}}' "$service_id")" != "true" ]; then
+                  echo "SERVICE_NOT_RUNNING name=$service"
+                  probe_ok=false
+                fi
+              done
               if [ "$probe_ok" = true ]; then
                 first_api_id="$(printf '%s\n' "$api_ids" | head -n1)"
                 set +e
