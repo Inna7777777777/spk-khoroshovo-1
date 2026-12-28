@@ -1556,13 +1556,17 @@ function canManageDocuments(current: ReturnType<typeof actor>): boolean {
   return current.roles.includes('ADMIN');
 }
 
+function canApproveDocuments(current: ReturnType<typeof actor>): boolean {
+  return current.roles.includes('CHAIRMAN') || current.roles.includes('BOARD');
+}
+
 app.get('/api/documents', async (request) => {
   const current = actor(request);
   requirePermission(current, 'docs:read');
   const query = request.query as { category?: string; year?: string; status?: string; plotNumber?: string; q?: string; includeDeleted?: string };
   const where: Record<string, any> = await documentAccessWhere(current);
   const and = Array.isArray(where.AND) ? [...where.AND] : [];
-  if (query.includeDeleted === 'true' && !canManageDocuments(current)) throw new Error('FORBIDDEN:documents_manage');
+  if (query.includeDeleted === 'true' && !canManageDocuments(current)) throw new Error('FORBIDDEN_DOCUMENTS_MANAGE');
   if (query.includeDeleted !== 'true') and.push({ deletedAt: null });
   if (query.category && DOCUMENT_CATEGORIES.includes(query.category)) and.push({ category: query.category });
   if (query.year && /^\d{4}$/.test(query.year)) and.push({ documentYear: Number(query.year) });
@@ -1584,7 +1588,7 @@ app.get('/api/documents', async (request) => {
 app.post('/api/documents/ocr', async (request, reply) => {
   const current = actor(request);
   if (!hasPermission(current.roles, 'docs:write') && !hasPermission(current.roles, 'protocols:write') && !hasPermission(current.roles, 'budget:write_actuals')) {
-    return reply.code(403).send({ error: 'FORBIDDEN:document_import' });
+    return reply.code(403).send({ error: 'FORBIDDEN_DOCUMENT_IMPORT' });
   }
   const input = body<{ fileName?: string; mimeType?: string; contentBase64?: string }>(request);
   const fileName = input.fileName?.split(/[\\/]/).pop()?.trim() ?? '';
@@ -1618,7 +1622,7 @@ app.post('/api/documents/upload', async (request, reply) => {
     const restriction = auditorDocumentUploadError(input.category, input.documentId);
     if (restriction) return reply.code(403).send({ error: restriction });
   }
-  if (!canManageDocuments(current) && !auditorUpload && !selfApplicationUpload) return reply.code(403).send({ error: 'FORBIDDEN:documents_write' });
+  if (!canManageDocuments(current) && !auditorUpload && !selfApplicationUpload) return reply.code(403).send({ error: 'FORBIDDEN_DOCUMENTS_WRITE' });
   if (selfApplicationUpload && (input.documentId || (input.ownerUserId && input.ownerUserId !== current.userId))) return reply.code(403).send({ error: 'APPLICATION_DOCUMENT_OWNER_MISMATCH' });
   const fileName = input.fileName?.split(/[\/]/).pop()?.trim() ?? '';
   const ext = fileName.split('.').pop()?.toLowerCase() ?? '';
@@ -1689,10 +1693,26 @@ app.patch('/api/documents/:documentId', async (request, reply) => {
   const current = actor(request);
   const { documentId } = request.params as { documentId: string };
   const input = body<{ workflowStatus?: string; title?: string; documentYear?: number | null; plotNumber?: string | null; ownerUserId?: string | null }>(request);
-  const existing = await prisma.document.findUnique({ where: { id: documentId } });
+  const accessWhere = await documentAccessWhere(current) as Record<string, unknown>;
+  const existing = await prisma.document.findFirst({ where: documentAccessByIdWhere(documentId, accessWhere) });
   if (!existing) return reply.code(404).send({ error: 'DOCUMENT_NOT_FOUND' });
   const auditorCanSee = current.roles.includes('AUDITOR') && AUDIT_DOCUMENT_CATEGORIES.includes(existing.category);
-  if (!canManageDocuments(current)) return reply.code(403).send({ error: auditorCanSee ? 'AUDITOR_READ_ONLY' : 'FORBIDDEN:documents_manage' });
+  const metadataKeys = ['title', 'documentYear', 'plotNumber', 'ownerUserId'];
+  const hasMetadataChanges = metadataKeys.some(key => Object.prototype.hasOwnProperty.call(input, key));
+  const hasWorkflowChange = Object.prototype.hasOwnProperty.call(input, 'workflowStatus');
+  if (hasMetadataChanges && !canManageDocuments(current)) {
+    return reply.code(403).send({ error: auditorCanSee ? 'AUDITOR_READ_ONLY' : 'FORBIDDEN_DOCUMENTS_MANAGE' });
+  }
+  if (hasWorkflowChange) {
+    if (!canApproveDocuments(current)) return reply.code(403).send({ error: 'DOCUMENT_APPROVAL_REQUIRES_BOARD_AUTHORITY' });
+    if (!['IN_REVIEW', 'APPROVED'].includes(String(input.workflowStatus))) return reply.code(400).send({ error: 'DOCUMENT_WORKFLOW_TRANSITION_INVALID' });
+    if (input.workflowStatus === 'APPROVED' && existing.workflowStatus !== 'IN_REVIEW' && existing.workflowStatus !== 'APPROVED') {
+      return reply.code(409).send({ error: 'DOCUMENT_MUST_BE_IN_REVIEW_BEFORE_APPROVAL' });
+    }
+    if (existing.workflowStatus === 'APPROVED' && input.workflowStatus === 'IN_REVIEW') {
+      return reply.code(409).send({ error: 'DOCUMENT_APPROVAL_CANNOT_BE_REVOKED_HERE' });
+    }
+  }
   if (input.workflowStatus && !DOCUMENT_STATUSES.includes(input.workflowStatus)) return reply.code(400).send({ error: 'DOCUMENT_STATUS_INVALID' });
   if (input.documentYear !== undefined && input.documentYear !== null && (!Number.isInteger(input.documentYear) || input.documentYear < 1900 || input.documentYear > 2200)) return reply.code(400).send({ error: 'DOCUMENT_YEAR_INVALID' });
   const updated = await prisma.document.update({ where: { id: documentId }, data: {
@@ -1702,14 +1722,14 @@ app.patch('/api/documents/:documentId', async (request, reply) => {
     ...(input.plotNumber !== undefined ? { plotNumber: input.plotNumber?.trim() || null } : {}),
     ...(input.ownerUserId !== undefined ? { ownerUserId: input.ownerUserId || null } : {}),
   } });
-  await appendAuditLog(prisma, { actorId: current.userId, action: 'DOCUMENT_METADATA_UPDATED', entity: 'Document', entityId: updated.id, meta: { before: { workflowStatus: existing.workflowStatus, title: existing.title }, after: { workflowStatus: updated.workflowStatus, title: updated.title } }, ip: request.ip });
+  await appendAuditLog(prisma, { actorId: current.userId, action: hasWorkflowChange ? 'DOCUMENT_WORKFLOW_STATUS_CHANGED' : 'DOCUMENT_METADATA_UPDATED', entity: 'Document', entityId: updated.id, meta: { before: { workflowStatus: existing.workflowStatus, title: existing.title }, after: { workflowStatus: updated.workflowStatus, title: updated.title }, actorRoles: current.roles }, ip: request.ip });
   return updated;
 });
 
 
 app.delete('/api/documents/:documentId', async (request, reply) => {
   const current = actor(request);
-  if (!canManageDocuments(current)) return reply.code(403).send({ error: 'FORBIDDEN:documents_manage' });
+  if (!canManageDocuments(current)) return reply.code(403).send({ error: 'FORBIDDEN_DOCUMENTS_MANAGE' });
   const { documentId } = request.params as { documentId: string };
   const existing = await prisma.document.findUnique({ where: { id: documentId }, select: { id: true, title: true, deletedAt: true } });
   if (!existing) return reply.code(404).send({ error: 'DOCUMENT_NOT_FOUND' });
@@ -1721,7 +1741,7 @@ app.delete('/api/documents/:documentId', async (request, reply) => {
 
 app.post('/api/documents/:documentId/restore', async (request, reply) => {
   const current = actor(request);
-  if (!canManageDocuments(current)) return reply.code(403).send({ error: 'FORBIDDEN:documents_manage' });
+  if (!canManageDocuments(current)) return reply.code(403).send({ error: 'FORBIDDEN_DOCUMENTS_MANAGE' });
   const { documentId } = request.params as { documentId: string };
   const existing = await prisma.document.findUnique({ where: { id: documentId }, select: { id: true, title: true, deletedAt: true } });
   if (!existing) return reply.code(404).send({ error: 'DOCUMENT_NOT_FOUND' });
@@ -2411,7 +2431,7 @@ app.get('/api/portal/summary', async (request) => {
 });
 app.patch('/api/admin/landing/:section',async(request,reply)=>{const current=actor(request);const {section}=request.params as {section:string};
  if(!LANDING_SECTIONS.includes(section as (typeof LANDING_SECTIONS)[number]))return reply.code(404).send({error:'LANDING_SECTION_NOT_FOUND'});
- if(!canEditLandingSection(current.roles,section))return reply.code(403).send({error:'FORBIDDEN:landing_section'});
+ if(!canEditLandingSection(current.roles,section))return reply.code(403).send({error:'FORBIDDEN_LANDING_SECTION'});
  const content=validateLandingSectionPayload(section,body<{content?:unknown}>(request).content);
  return savePublicLandingSection(prisma,{actorId:current.userId,role:current.activeRole,roles:current.roles,section,content,ip:request.ip});});
 registerWeatherRoutes(app);
@@ -2683,7 +2703,11 @@ app.post('/api/assistant/chat', async (request, reply) => {
 
 app.setErrorHandler((error, request, reply) => {
   const message = error instanceof Error ? error.message : 'INTERNAL_ERROR';
-  if (message.startsWith('FORBIDDEN:') || message.includes('FORBIDDEN')) return reply.code(403).send({ error: message });
+  if (message.startsWith('FORBIDDEN:')) {
+    const suffix = message.slice('FORBIDDEN:'.length).replace(/[^A-Za-z0-9]+/g, '_').replace(/^_+|_+$/g, '').toUpperCase();
+    return reply.code(403).send({ error: 'FORBIDDEN_' + (suffix || 'ACTION') });
+  }
+  if (message.includes('FORBIDDEN')) return reply.code(403).send({ error: 'FORBIDDEN_ACTION' });
   if (message === 'UNAUTHENTICATED') return reply.code(401).send({ error: message });
   if (message.includes('NOT_FOUND')) return reply.code(404).send({ error: message });
   if (message.includes('IDEMPOTENCY_KEY_CONFLICT') || message.includes('CHARGE_ALREADY_PAID') || message.includes('NOT_AWAITING') || message === 'PRIVATE_CHAT_MESSAGE_DELETED') return reply.code(409).send({ error: message });
@@ -2699,7 +2723,7 @@ const host = process.env.HOST ?? process.env.API_HOST ?? '0.0.0.0';
 if (process.env.API_DISABLE_LISTEN !== 'true') {
   try {
     const realtimeReady = await realtimeGateway.waitUntilConnected(30_000);
-    if (!realtimeReady) throw new Error('PostgreSQL realtime LISTEN/NOTIFY channel did not become ready');
+    if (!realtimeReady) app.log.warn('PostgreSQL realtime LISTEN/NOTIFY is not connected yet; API will start and the listener will keep retrying');
     await app.listen({ port, host });
   }
   catch (error) { app.log.error(error); await realtimeGateway.closeAll(); await prisma.$disconnect(); process.exitCode = 1; }
