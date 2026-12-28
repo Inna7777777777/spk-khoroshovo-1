@@ -38,7 +38,7 @@ describe('cooperative role permission boundaries', () => {
   it('does not turn the chairman into a technical administrator or accountant', () => {
     for (const permission of ['users:manage', 'roles:assign', 'integrations:manage', 'audit:read',
       'billing:write', 'billing:penalties', 'budget:write_actuals', 'payments:confirm_manual', 'receipts:fiscalize',
-      'export:1c', 'export:kontur_tax', 'export:ledgers_xlsx', 'docs:write'] as const) {
+      'export:1c', 'export:kontur_tax', 'export:ledgers_xlsx', 'docs:write', 'landing:edit_budget'] as const) {
       assert.equal(hasPermission(['CHAIRMAN'], permission), false, permission);
     }
     assert.equal(hasPermission(['CHAIRMAN'], 'cabinet:chairman'), true);
