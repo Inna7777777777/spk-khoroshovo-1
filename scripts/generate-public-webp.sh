@@ -12,7 +12,12 @@ convert() {
   echo "WEBP_GENERATED $target"
 }
 # The original PNG/WebP sources are not modified; PNG files remain fallbacks.
-convert logo-khoroshovo-1.png logo-khoroshovo-1.webp
+# Keep the full-size web logo under 100 KB; PNG remains the compatibility fallback.
+cwebp -quiet -q 82 -m 6 -size 100000 "$IMAGE_DIR/logo-khoroshovo-1.png" -o "$IMAGE_DIR/logo-khoroshovo-1.webp"
+test -s "$IMAGE_DIR/logo-khoroshovo-1.webp" || { echo "Logo WebP conversion failed." >&2; exit 1; }
+logo_bytes="$(wc -c < "$IMAGE_DIR/logo-khoroshovo-1.webp")"
+test "$logo_bytes" -le 102400 || { echo "Logo WebP exceeds 100 KiB: $logo_bytes bytes" >&2; exit 1; }
+echo "WEBP_GENERATED logo-khoroshovo-1.webp ($logo_bytes bytes)"
 convert logo-khoroshovo-1.png logo-khoroshovo-1-256.webp 256
 convert territory-plan.png territory-plan.webp
 convert territory-plan.png territory-plan-800.webp 800
