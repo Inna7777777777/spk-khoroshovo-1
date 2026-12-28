@@ -251,9 +251,9 @@ export function sanitizePublicLandingContent(content:Record<string,unknown>){
   if(!role)return [];
   const candidate=typeof item.email==='string'?item.email.trim().toLowerCase():'';
   const email=approvedPublicEmail&&candidate===approvedPublicEmail&&/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(candidate)?candidate:'';
-  return [{id,role,...(id==='chair'?{fullName:'Ляхова Анастасия Михайловна',ogrn:'1167746829579',inn:'7720352009'}:{}),...(email?{email}:{})}];
+  return [{id,role,...(id==='chair'?{fullName:'Ляхова Анастасия Михайловна',ogrn:'1167746829579',inn:'7720352009',kpp:'772401001',legalAddress:'115408, Москва, ул. Борисовские Пруды, д. 46, к. 2, кв. 295'}:{}),...(email?{email}:{})}];
  }):[];
- const officialChair={id:'chair',role:'Председатель правления',fullName:'Ляхова Анастасия Михайловна',email:approvedPublicEmail,ogrn:'1167746829579',inn:'7720352009'};
+ const officialChair={id:'chair',role:'Председатель правления',fullName:'Ляхова Анастасия Михайловна',email:approvedPublicEmail,ogrn:'1167746829579',inn:'7720352009',kpp:'772401001',legalAddress:'115408, Москва, ул. Борисовские Пруды, д. 46, к. 2, кв. 295'};
  const officialChairIndex=contactItems.findIndex(item=>item.id==='chair');
  if(officialChairIndex>=0){const chairEmail=contactItems[officialChairIndex]?.email;contactItems[officialChairIndex]={...officialChair,...(chairEmail?{email:chairEmail}:{})};}
  else contactItems.unshift(officialChair);
