@@ -534,7 +534,7 @@ export default function PublicLanding({ onLogin, apiEnabled = true }: { onLogin:
       ...(content?.charterSummary?.sections ?? []).map(item => ({ title: item.title, detail: `${item.reference} · ${item.items.join(' ')}`, href: '#charter' })),
     ];
     return entries.filter(item => `${item.title} ${item.detail}`.toLocaleLowerCase('ru-RU').includes(needle)).slice(0, 12);
-  }, [publicSearch, publicDocuments, announcements, meetings, content?.infrastructure, content?.charterSummary]);
+  }, [publicSearch, publicDocuments, announcements, meetings, content?.infrastructure, content?.charterSummary, documentCategoryLabels]);
 
   const allBudgetPeriods = [
     { id: '2025-2026' as const, label: '2025–2026 гг.' },
