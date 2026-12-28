@@ -19,6 +19,12 @@ function livekitConfig() {
   return { apiKey, apiSecret, serverUrl, httpUrl };
 }
 
+export async function checkLiveKitConnection(): Promise<void> {
+  const config = livekitConfig();
+  const rooms = new RoomServiceClient(config.httpUrl, config.apiKey, config.apiSecret);
+  await rooms.listRooms([]);
+}
+
 function roomNameSafe(value: string) {
   if (!/^[a-zA-Z0-9_-]{1,120}$/.test(value)) throw new Error('INVALID_LIVEKIT_ROOM');
   return value;
