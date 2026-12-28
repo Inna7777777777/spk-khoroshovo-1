@@ -68,7 +68,8 @@ assert.match(landing, /Актуальных объявлений пока нет
 assert.match(landing, /Ближайших собраний не назначено/);
 assert.match(landing, /Смета пока не опубликована/);
 assert.match(landing, /Погода — второстепенный ресурс/);
-assert.match(landing, /public-hero-live-facts/);
+assert.match(landing, /public-hero-weather/);
+assert.doesNotMatch(landing, /public-hero-plot-stats/, 'hero must not repeat plot statistics already shown in the public facts section');
 assert.doesNotMatch(landing, /withFallback\(apiAnnouncements/);
 assert.match(landing, /const budgetPublished = savedBudget\?\.published === true/);
 assert.match(landing, /onError=\{handlePictureImageError\}/);

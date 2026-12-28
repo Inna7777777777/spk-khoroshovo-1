@@ -67,6 +67,30 @@ jobs:
       - name: Build production web image and verify healthcheck utility
         run: docker build --file deploy/web.Dockerfile --tag spk-web-healthcheck-ci .
 
+      - name: Verify Nginx config and public landing JSON aliases
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          docker run --rm --add-host api:127.0.0.1 --entrypoint nginx spk-web-healthcheck-ci -t
+          docker run --detach --rm --add-host api:127.0.0.1 --name spk-web-json-smoke -p 127.0.0.1:18080:80 spk-web-healthcheck-ci >/dev/null
+          trap 'docker stop spk-web-json-smoke >/dev/null 2>&1 || true' EXIT
+          for path in /landing.json /data/landing.json; do
+            headers="$RUNNER_TEMP/landing-headers.txt"
+            body="$RUNNER_TEMP/landing-body.json"
+            ready=false
+            for attempt in $(seq 1 20); do
+              if curl --silent --show-error --fail --dump-header "$headers" --output "$body" "http://127.0.0.1:18080$path"; then
+                ready=true
+                break
+              fi
+              sleep 1
+            done
+            test "$ready" = true || { echo "Static JSON route failed: $path"; exit 1; }
+            grep -Eiq '^Content-Type: application/json([;[:space:]]|$)' "$headers" || { echo "$path did not return application/json"; cat "$headers"; exit 1; }
+            node -e 'const fs=require("node:fs"); const value=JSON.parse(fs.readFileSync(process.argv[1],"utf8")); if (!value || typeof value !== "object" || Array.isArray(value)) process.exit(1);' "$body"
+            echo "PUBLIC_LANDING_JSON_OK $path"
+          done
+
       - name: Validate Caddy reverse proxy and dynamic multi-replica upstream configuration
         env:
           APP_DOMAIN: spk-ci.example.invalid
@@ -162,11 +186,15 @@ jobs:
           set -Eeuo pipefail
           assets=(logo-khoroshovo-1.webp logo-khoroshovo-1-256.webp territory-plan.webp territory-plan-800.webp topo-plan.webp topo-plan-800.webp Cartina.webp Cartina-800.webp meadow-bright-800.webp meadow-bright-480.webp)
           for asset in "${assets[@]}"; do
-            test -s "apps/web/dist/images/$asset" || { echo "Generated WebP missing from final dist: $asset" >&2; exit 1; }
+            built="apps/web/dist/images/$asset"
+            test -s "$built" || { echo "Generated WebP missing from final dist: $asset" >&2; exit 1; }
+            webpinfo "$built" >/dev/null || { echo "Generated WebP cannot be decoded: $asset" >&2; exit 1; }
             echo "GENERATED_WEBP_OK $asset"
           done
           for asset in logo-khoroshovo-1.png territory-plan.png topo-plan.png Cartina.png meadow-bright.png; do
-            test -s "apps/web/dist/images/$asset" || { echo "PNG fallback missing from final dist: $asset" >&2; exit 1; }
+            built="apps/web/dist/images/$asset"
+            test -s "$built" || { echo "PNG fallback missing from final dist: $asset" >&2; exit 1; }
+            identify "$built" >/dev/null || { echo "PNG fallback cannot be decoded: $asset" >&2; exit 1; }
           done
 
       - name: Enforce SPK design lock, SEO title and brand icon assets

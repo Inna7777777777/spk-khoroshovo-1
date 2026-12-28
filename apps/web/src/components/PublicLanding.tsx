@@ -58,6 +58,7 @@ type LoadedPublicData = {
   updatedAt: string;
   loadError?: string | null;
 };
+declare global { interface Window { __SPK_PUBLIC_INITIAL_DATA__?: LoadedPublicData } }
 const API_BASE_URL = (import.meta.env.VITE_API_URL || '/api').replace(/\/$/, '');
 const formatRub = (value: number | null) => value===null?'—':value.toLocaleString('ru-RU', { style: 'currency', currency: 'RUB', maximumFractionDigits: 2 });
 
@@ -77,6 +78,7 @@ const handlePictureImageError = (event: { currentTarget: HTMLImageElement }) => 
   image.dataset.loadError = 'true';
 };
 const formatUpdatedTime = (value: string) => new Intl.DateTimeFormat('ru-RU', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Moscow' }).format(new Date(value));
+const formatUpdatedDateTime = (value: string) => new Intl.DateTimeFormat('ru-RU', { dateStyle: 'short', timeStyle: 'short', timeZone: 'Europe/Moscow' }).format(new Date(value));
 const navItems = [
   ['#open-info', 'Новости'], ['#weather', 'Погода'], ['#budget', 'Сметы'], ['#meetings', 'Собрания'], ['#charter', 'Устав'],
   ['#territory', 'Территория'], ['#community', 'Чат и форум'], ['#help', 'Помощь'], ['#calls', 'Звонки'], ['#contacts', 'Контакты'],
@@ -125,12 +127,13 @@ async function fetchStaticJson<T>(file: string): Promise<T | null> {
 }
 
 async function fetchStaticLandingFallback(): Promise<LoadedPublicData> {
-  const [base, infrastructure, accessPoints, announcements, messengers, weatherFallback, charterSummary] = await Promise.all([
+  const [base, infrastructure, accessPoints, announcements, messengers, meetings, weatherFallback, charterSummary] = await Promise.all([
     fetchStaticJson<Record<string, any>>('landing.json'),
     fetchStaticJson<InfrastructureItem[]>('infrastructure.json'),
     fetchStaticJson<AccessPoint[]>('access-points.json'),
     fetchStaticJson<Announcement[]>('announcements.json'),
     fetchStaticJson<MessengerLink[]>('messengers.json'),
+    fetchStaticJson<MeetingData[]>('meetings.json'),
     fetchStaticJson<{ message?: string }>('weather-fallback.json'),
     fetchStaticJson<CharterSummary>('charter-summary.json'),
   ]);
@@ -158,10 +161,10 @@ async function fetchStaticLandingFallback(): Promise<LoadedPublicData> {
   return {
     content,
     announcements: Array.isArray(announcements) ? announcements : [],
-    meetings: [],
+    meetings: normaliseMeetings(Array.isArray(meetings) ? meetings : []),
     weather: null,
     weatherFallback: typeof weatherFallback?.message === 'string' ? weatherFallback.message : 'Онлайн-прогноз временно недоступен. Проверьте местный прогноз перед поездкой.',
-    updatedAt: new Date().toISOString(),
+    updatedAt: typeof fallback.snapshotUpdatedAt === 'string' && Number.isFinite(Date.parse(fallback.snapshotUpdatedAt)) ? fallback.snapshotUpdatedAt : new Date().toISOString(),
     plotStats: { total: 283, withRights: 267, withoutRights: 16 },
   };
 }
@@ -293,20 +296,21 @@ async function fetchApiData(force: boolean): Promise<LoadedPublicData> {
 }
 async function loadPublicData(force = true, apiEnabled = true): Promise<LoadedPublicData> { return apiEnabled ? fetchApiData(force) : fetchStaticLandingFallback(); }
 
-export default function PublicLanding({ onLogin, apiEnabled = true }: { onLogin: (target?: 'chat'|'forum'|'calls'|'calendar'|'meetings'|'billing'|'contacts') => void; apiEnabled?: boolean; initialData?: LoadedPublicData }) {
+export default function PublicLanding({ onLogin, apiEnabled = true, initialData }: { onLogin: (target?: 'chat'|'forum'|'calls'|'calendar'|'meetings'|'billing'|'contacts') => void; apiEnabled?: boolean; initialData?: LoadedPublicData }) {
+  const bootData = initialData ?? (typeof window !== 'undefined' ? window.__SPK_PUBLIC_INITIAL_DATA__ : undefined);
   const [contrast, setContrast] = useState(false);
   const [isScrolled, setIsScrolled] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [largeText, setLargeText] = useState(false);
-  const [content, setContent] = useState<PublicContent | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState<string | null>(null);
-  const [lastUpdated, setLastUpdated] = useState<string | null>(null);
-  const [announcements, setAnnouncements] = useState<Announcement[]>([]);
-  const [weather, setWeather] = useState<WeatherData | null>(null);
-  const [weatherFallbackText, setWeatherFallbackText] = useState('');
-  const [meetings, setMeetings] = useState<PublicMeeting[]>([]);
-  const [plotStats, setPlotStats] = useState<LoadedPublicData['plotStats']>(null);
+  const [content, setContent] = useState<PublicContent | null>(() => bootData?.content ?? null);
+  const [loading, setLoading] = useState(() => !bootData);
+  const [loadError, setLoadError] = useState<string | null>(() => bootData?.loadError ?? null);
+  const [lastUpdated, setLastUpdated] = useState<string | null>(() => bootData?.updatedAt ?? null);
+  const [announcements, setAnnouncements] = useState<Announcement[]>(() => bootData?.announcements ?? []);
+  const [weather, setWeather] = useState<WeatherData | null>(() => bootData?.weather ?? null);
+  const [weatherFallbackText, setWeatherFallbackText] = useState(() => bootData?.weatherFallback ?? '');
+  const [meetings, setMeetings] = useState<PublicMeeting[]>(() => bootData?.meetings ?? []);
+  const [plotStats, setPlotStats] = useState<LoadedPublicData['plotStats']>(() => bootData?.plotStats ?? null);
   const [budgetMode, setBudgetMode] = useState<'membership' | 'target'>('membership');
   const [budgetPeriodId, setBudgetPeriodId] = useState<BudgetPeriodId>('2026-2027');
   const [budgetQuery, setBudgetQuery] = useState('');
@@ -516,7 +520,6 @@ export default function PublicLanding({ onLogin, apiEnabled = true }: { onLogin:
             <span className="public-loading-kicker">ОФИЦИАЛЬНЫЙ ПОРТАЛ КООПЕРАТИВА</span>
             <h1>СПК «ХОРОШОВО-1»</h1>
             <p>Хорошово — наше общее пространство. Загружаем актуальные сведения, документы и сервисы кооператива.</p>
-            <p>Загружаем актуальные сведения, документы и сервисы кооператива.</p>
           </div>
           <Skeleton active title={{ width: '42%' }} paragraph={{ rows: 2, width: ['92%', '68%'] }} />
           <div className="public-loading-grid">
@@ -536,7 +539,7 @@ export default function PublicLanding({ onLogin, apiEnabled = true }: { onLogin:
   }
 
   return <><a className="public-skip-link" href="#main-content">Перейти к основному содержимому</a><main className="public-landing" id="main-content" tabIndex={-1}>
-    {loadError && <Alert className="public-offline-copy" type="warning" showIcon message="Офлайн-копия" description="Сервер временно недоступен. Показываем статическую публичную версию сайта." action={<Button onClick={() => void refreshData(true)}>Повторить</Button>} />}
+    {loadError && <Alert className="public-offline-copy" type="warning" showIcon message="Офлайн-копия" description={`Сервер временно недоступен. Показываем статическую публичную версию сайта${lastUpdated ? ` · резервный снимок от ${formatUpdatedDateTime(lastUpdated)} МСК` : '.'}`} action={<Button onClick={() => void refreshData(true)}>Повторить</Button>} />}
     <header className={`public-topbar ${isScrolled ? 'is-scrolled' : ''}`}>
       <a className="public-brand" href="#top" aria-label="СПК ХОРОШОВО-1 — главная">
         <picture><source type="image/webp" srcSet={`${imageBase}logo-khoroshovo-1-256.webp`} /><img className="public-brand-logo" src={`${imageBase}logo-khoroshovo-1.png`} data-fallback-src={`${imageBase}logo-khoroshovo-1.png`} alt="Логотип СПК «ХОРОШОВО-1»" width="48" height="48" loading="eager" decoding="async" onError={handlePictureImageError} /></picture>
@@ -570,7 +573,6 @@ export default function PublicLanding({ onLogin, apiEnabled = true }: { onLogin:
     <section className="public-hero spk-bg-teal spk-stars spk-glow-gold" id="top">
       <div className="public-hero-copy">
         <Tag className="public-kicker"><span className="public-live-dot" /> МОСКОВСКАЯ ОБЛАСТЬ · КОЛОМЕНСКИЙ ОКРУГ</Tag>
-        <picture className="spk-hero-logo-picture"><source type="image/webp" srcSet={`${imageBase}logo-khoroshovo-1-256.webp`} /><img className="spk-hero-logo" src={`${imageBase}logo-khoroshovo-1.png`} data-fallback-src={`${imageBase}logo-khoroshovo-1.png`} alt="Логотип СПК «ХОРОШОВО-1»" width="112" height="112" loading="eager" decoding="async" onError={handlePictureImageError} /></picture>
         <div className="spk-brand-title-frame"><Title level={1} className="public-hero-title spk-brand-name">СПК «ХОРОШОВО-1»</Title></div>
         <Paragraph>Место, где важны земля, природа и люди рядом. Открытая информация о жизни СПК «ХОРОШОВО-1» — для каждого садовода.</Paragraph>
         <Space wrap className="public-hero-actions">
@@ -578,10 +580,7 @@ export default function PublicLanding({ onLogin, apiEnabled = true }: { onLogin:
           <Button className="public-cta-secondary spk-hero-secondary" size="large" href="#open-info">Узнать о кооперативе</Button>
         </Space>
         <div className="public-location"><EnvironmentOutlined /> {content.location} <a href={`https://yandex.ru/maps/?text=${encodeURIComponent(content.location)}`} target="_blank" rel="noopener noreferrer">Открыть поиск на карте</a></div>
-        <div className="public-hero-live-facts" aria-label="Актуальные сведения">
-          <div className="public-hero-plot-stats"><strong>{plotStats?.total ?? 283}</strong><span>участков</span><strong>{plotStats?.withRights ?? 267}</strong><span>с правообладателями</span><strong>{plotStats?.withoutRights ?? 16}</strong><span>без подтверждённых прав</span></div>
-          {weather?.current ? <div className="public-hero-weather" aria-label="Текущая погода"><strong>{weather.current.temperatureC}°C</strong><span>Ветер {weather.current.windSpeedKmh} км/ч · осадки {weather.current.precipitationMm} мм</span></div> : null}
-        </div>
+        {weather?.current ? <div className="public-hero-weather" aria-label="Текущая погода"><strong>{weather.current.temperatureC}°C</strong><span>Ветер {weather.current.windSpeedKmh} км/ч · осадки {weather.current.precipitationMm} мм</span></div> : null}
       </div>
       <div className="public-hero-art">
         <img className="public-hero-image" src={publicAssetUrl("images/hero-forest.webp")} data-fallback-src={publicAssetUrl("images/meadow-bright.png")} alt="Лесной пейзаж территории Хорошово" width="1600" height="1000" loading="eager" decoding="async" onError={handlePictureImageError} />
