@@ -19,6 +19,8 @@ export async function castBallot(db: PrismaClient, input: {
     });
     if (!agendaItem) throw new BallotRejectedError('AGENDA_ITEM_NOT_FOUND');
 
+    const meeting = await tx.meeting.findUnique({ where: { id: input.meetingId }, select: { startsAt: true } });
+    if (!meeting) throw new BallotRejectedError('MEETING_NOT_FOUND');
     const [snapshot, membership, assignedRole, activeBoardTerm, existing] = await Promise.all([
       tx.meetingEligibilitySnapshot.findUnique({
         where: { meetingId_userId: { meetingId: input.meetingId, userId: input.voterId } },
@@ -33,7 +35,7 @@ export async function castBallot(db: PrismaClient, input: {
         select: { id: true },
       }),
       tx.boardTerm.findFirst({
-        where: { userId: input.voterId, endedAt: null, termEndsAt: { gte: new Date() } },
+        where: { userId: input.voterId, electedAt: { lte: meeting.startsAt }, termEndsAt: { gte: meeting.startsAt }, OR: [{ endedAt: null }, { endedAt: { gt: meeting.startsAt } }] },
         select: { id: true },
       }),
       tx.ballot.findUnique({
