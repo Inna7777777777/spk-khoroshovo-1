@@ -24,6 +24,7 @@ export const API_ERROR_MESSAGES: Record<string, string> = {
   INFRASTRUCTURE_USE_REQUIRES_INDIVIDUAL_CONTRACT: 'Инфраструктурное начисление нельзя формировать автоматически: сначала должен быть зарегистрирован индивидуальный договор.',
   MEDIA_ACCESS_DENIED: 'Нет действующей сессии или разрешения на просмотр этого видеопотока.',
   MEDIA_AUTH_NOT_CONFIGURED: 'Защищённый доступ к видеопотокам не настроен на сервере.',
+  LIVEKIT_CONFIGURATION_MISSING: 'LiveKit не настроен на сервере. Администратору нужно проверить ключи и адрес медиасервера.',
   LIVEKIT_URL_INVALID: 'Адрес LiveKit должен быть базовым WSS-адресом без дополнительного пути /rtc.',
   LIVEKIT_INTERNAL_URL_INVALID: 'Внутренний адрес LiveKit некорректен. Администратору нужно проверить конфигурацию сервера.',
   LIVEKIT_API_SECRET_TOO_SHORT: 'Секрет LiveKit имеет недопустимую длину. Администратору нужно проверить настройки.',
