@@ -300,6 +300,7 @@ export default function PublicLanding({ onLogin, apiEnabled = true }: { onLogin:
   const [largeText, setLargeText] = useState(false);
   const [content, setContent] = useState<PublicContent | null>(null);
   const [loading, setLoading] = useState(true);
+  const [showLoadingSkeleton, setShowLoadingSkeleton] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [lastUpdated, setLastUpdated] = useState<string | null>(null);
   const [announcements, setAnnouncements] = useState<Announcement[]>([]);
@@ -312,6 +313,16 @@ export default function PublicLanding({ onLogin, apiEnabled = true }: { onLogin:
   const [budgetQuery, setBudgetQuery] = useState('');
   const [budgetSort, setBudgetSort] = useState<'label' | 'plan'>('label');
   const [selectedPoint, setSelectedPoint] = useState(-1);
+
+  useEffect(() => {
+    if (content || !loading) {
+      setShowLoadingSkeleton(false);
+      return;
+    }
+    const timeout = window.setTimeout(() => setShowLoadingSkeleton(true), 180);
+    return () => window.clearTimeout(timeout);
+  }, [content, loading]);
+
   const copyPaymentDetails = async () => {
     const notice = announcements.find(item => item.kind === 'payment-details');
     if (!notice?.paymentDetails?.length) { message.info('Платёжные реквизиты пока не опубликованы правлением.'); return; }
@@ -508,6 +519,7 @@ export default function PublicLanding({ onLogin, apiEnabled = true }: { onLogin:
   const publicCalendarItems = useMemo(() => buildPublicCalendarItems(upcomingMeetings), [upcomingMeetings]);
 
   if (!content && loading && !loadError) {
+    if (!showLoadingSkeleton) return null;
     return <main className="public-landing public-loading-page" id="main-content" aria-busy="true">
       <div className="public-loading-shell" aria-live="polite">
         <div className="public-loading-brand"><span className="public-live-dot" /> <span>СПК&nbsp;«ХОРОШОВО-1»</span></div>
