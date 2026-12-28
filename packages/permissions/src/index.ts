@@ -103,6 +103,7 @@ export const ROLE_PERMISSIONS: Record<RoleCode, readonly Permission[]> = {
   ],
   // The chair manages current operations but does not inherit technical administration,
   // bookkeeping, fiscalization, integrations, or the cooperative's control function.
+  // Accounting permissions may be added only through a separately confirmed ACCOUNTANT appointment.
   CHAIRMAN: [
     'cabinet:chairman',
     'plots:read_all',
