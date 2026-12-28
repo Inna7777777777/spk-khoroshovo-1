@@ -215,11 +215,9 @@ app.get('/api/health', healthHandler);
 const readyHandler = async (_request: FastifyRequest, reply: FastifyReply) => {
   try {
     await prisma.$queryRaw`SELECT 1`;
-    return {
-      status: 'ready',
-      database: 'connected',
-      realtime: realtimeGateway.isBusConnected() ? 'connected' : 'disconnected',
-    };
+    const realtime = realtimeGateway.isBusConnected() ? 'connected' : 'disconnected';
+    if (realtime !== 'connected') return reply.code(503).send({ status: 'not_ready', database: 'connected', realtime });
+    return { status: 'ready', database: 'connected', realtime };
   } catch {
     return reply.code(503).send({ status: 'not_ready', database: 'unavailable' });
   }
