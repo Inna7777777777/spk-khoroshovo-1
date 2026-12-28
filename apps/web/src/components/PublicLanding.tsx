@@ -78,6 +78,7 @@ const handlePictureImageError = (event: { currentTarget: HTMLImageElement }) => 
   image.dataset.loadError = 'true';
 };
 const formatUpdatedTime = (value: string) => new Intl.DateTimeFormat('ru-RU', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Moscow' }).format(new Date(value));
+const formatUpdatedDateTime = (value: string) => new Intl.DateTimeFormat('ru-RU', { dateStyle: 'short', timeStyle: 'short', timeZone: 'Europe/Moscow' }).format(new Date(value));
 const navItems = [
   ['#open-info', 'Новости'], ['#weather', 'Погода'], ['#budget', 'Сметы'], ['#meetings', 'Собрания'], ['#charter', 'Устав'],
   ['#territory', 'Территория'], ['#community', 'Чат и форум'], ['#help', 'Помощь'], ['#calls', 'Звонки'], ['#contacts', 'Контакты'],
@@ -163,7 +164,7 @@ async function fetchStaticLandingFallback(): Promise<LoadedPublicData> {
     meetings: normaliseMeetings(Array.isArray(meetings) ? meetings : []),
     weather: null,
     weatherFallback: typeof weatherFallback?.message === 'string' ? weatherFallback.message : 'Онлайн-прогноз временно недоступен. Проверьте местный прогноз перед поездкой.',
-    updatedAt: new Date().toISOString(),
+    updatedAt: typeof fallback.snapshotUpdatedAt === 'string' && Number.isFinite(Date.parse(fallback.snapshotUpdatedAt)) ? fallback.snapshotUpdatedAt : new Date().toISOString(),
     plotStats: { total: 283, withRights: 267, withoutRights: 16 },
   };
 }
@@ -539,7 +540,7 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
   }
 
   return <><a className="public-skip-link" href="#main-content">Перейти к основному содержимому</a><main className="public-landing" id="main-content" tabIndex={-1}>
-    {loadError && <Alert className="public-offline-copy" type="warning" showIcon message="Офлайн-копия" description="Сервер временно недоступен. Показываем статическую публичную версию сайта." action={<Button onClick={() => void refreshData(true)}>Повторить</Button>} />}
+    {loadError && <Alert className="public-offline-copy" type="warning" showIcon message="Офлайн-копия" description={`Сервер временно недоступен. Показываем статическую публичную версию сайта${lastUpdated ? ` · резервный снимок от ${formatUpdatedDateTime(lastUpdated)} МСК` : '.'}`} action={<Button onClick={() => void refreshData(true)}>Повторить</Button>} />}
     <header className={`public-topbar ${isScrolled ? 'is-scrolled' : ''}`}>
       <a className="public-brand" href="#top" aria-label="СПК ХОРОШОВО-1 — главная">
         <picture><source type="image/webp" srcSet={`${imageBase}logo-khoroshovo-1-256.webp`} /><img className="public-brand-logo" src={`${imageBase}logo-khoroshovo-1.png`} data-fallback-src={`${imageBase}logo-khoroshovo-1.png`} alt="Логотип СПК «ХОРОШОВО-1»" width="48" height="48" loading="eager" decoding="async" onError={handlePictureImageError} /></picture>
@@ -573,7 +574,6 @@ export default function PublicLanding({ onLogin, apiEnabled = true, initialData 
     <section className="public-hero spk-bg-teal spk-stars spk-glow-gold" id="top">
       <div className="public-hero-copy">
         <Tag className="public-kicker"><span className="public-live-dot" /> МОСКОВСКАЯ ОБЛАСТЬ · КОЛОМЕНСКИЙ ОКРУГ</Tag>
-        <picture className="spk-hero-logo-picture"><source type="image/webp" srcSet={`${imageBase}logo-khoroshovo-1-256.webp`} /><img className="spk-hero-logo" src={`${imageBase}logo-khoroshovo-1.png`} data-fallback-src={`${imageBase}logo-khoroshovo-1.png`} alt="Логотип СПК «ХОРОШОВО-1»" width="112" height="112" loading="eager" decoding="async" onError={handlePictureImageError} /></picture>
         <div className="spk-brand-title-frame"><Title level={1} className="public-hero-title spk-brand-name">СПК «ХОРОШОВО-1»</Title></div>
         <Paragraph>Место, где важны земля, природа и люди рядом. Открытая информация о жизни СПК «ХОРОШОВО-1» — для каждого садовода.</Paragraph>
         <Space wrap className="public-hero-actions">
