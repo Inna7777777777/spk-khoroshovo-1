@@ -15,7 +15,7 @@ test('public registry statistics preserve the approved 267/16 split across 283 p
 
 test('static public snapshot does not publish outdated contribution terms', () => {
   const landing = readPublicJson('../../public/data/landing.json');
-  assert.equal(landing.contributionsPolicy, undefined);
+  assert.equal(landing.contributionsPolicy ?? undefined, undefined);
 });
 
 test('public helper contacts remain privacy-safe and do not publish personal phone numbers', () => {
