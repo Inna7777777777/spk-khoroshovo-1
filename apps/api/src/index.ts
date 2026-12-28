@@ -22,7 +22,7 @@ import { searchPrivateChatContacts, listPrivateConversations, createPrivateConve
 import { listForumTopics, createForumReply, toggleForumTopicLike, normalizeForumCategory } from './services/forum.js';
 import { getMemberCabinet, getNonMemberCabinet, getManagementCabinet } from './services/cabinets.js';
 import { registerWeatherRoutes, getSpkWeatherSafe } from './services/weather.js';
-import { issueCallAccess, issueGuestCallAccess, startCallRecording, stopCallRecording } from './services/calls.js';
+import { checkLiveKitConnection, issueCallAccess, issueGuestCallAccess, startCallRecording, stopCallRecording } from './services/calls.js';
 import { previewClaimDocument, sendClaimDocument, listClaimHistory } from './services/claims.js';
 import { beginEsiaLogin, completeEsiaLogin, esiaStatus, recordEsiaAttempt } from './services/esia.js';
 import { createAppeal, listMyAppeals, listAppealsInbox, getAppeal, replyToAppeal, setAppealStatus } from './services/appeals.js';
@@ -2566,6 +2566,20 @@ app.post('/api/public/calls/guest-access', async (request, reply) => {
     return reply.code(503).send({ error: 'GUEST_CALL_ACCESS_UNAVAILABLE' });
   }
 });
+app.get('/api/calls/status', async (request) => {
+  const current = actor(request);
+  requirePermission(current, 'calls:join');
+  try {
+    await checkLiveKitConnection();
+    return { status: 'ready', message: 'Медиасервер LiveKit доступен.' };
+  } catch (error) {
+    const code = error instanceof Error ? error.message : 'LIVEKIT_SERVICE_UNAVAILABLE';
+    if (code === 'LIVEKIT_CONFIGURATION_MISSING') return { status: 'not_configured', message: 'Ключи или URL LiveKit не заданы на сервере.' };
+    if (code === 'LIVEKIT_API_SECRET_TOO_SHORT' || code === 'LIVEKIT_URL_INVALID') return { status: 'invalid_configuration', message: 'Настройки LiveKit некорректны. Администратору нужно проверить конфигурацию.' };
+    return { status: 'unavailable', message: 'LiveKit не отвечает на проверку соединения. Попробуй позже.' };
+  }
+});
+
 app.post('/api/calls/access', async (request) => {
   try {
     return await issueCallAccess(prisma, actor(request), body<{ kind: 'CHAT' | 'MEETING'; channelSlug?: string; conversationId?: string; meetingId?: string }>(request), request.ip);
