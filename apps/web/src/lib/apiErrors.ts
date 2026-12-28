@@ -25,6 +25,7 @@ export const API_ERROR_MESSAGES: Record<string, string> = {
   MEDIA_ACCESS_DENIED: 'Нет действующей сессии или разрешения на просмотр этого видеопотока.',
   MEDIA_AUTH_NOT_CONFIGURED: 'Защищённый доступ к видеопотокам не настроен на сервере.',
   LIVEKIT_URL_INVALID: 'Адрес LiveKit должен быть базовым WSS-адресом без дополнительного пути /rtc.',
+  LIVEKIT_INTERNAL_URL_INVALID: 'Внутренний адрес LiveKit некорректен. Администратору нужно проверить конфигурацию сервера.',
   LIVEKIT_API_SECRET_TOO_SHORT: 'Секрет LiveKit имеет недопустимую длину. Администратору нужно проверить настройки.',
   LIVEKIT_SERVICE_UNAVAILABLE: 'Медиасервер LiveKit временно не отвечает. Попробуй позже.',
   DOCUMENT_APPROVAL_REQUIRES_BOARD_AUTHORITY: 'Подтвердить документ могут только председатель или член правления с соответствующими полномочиями.',
