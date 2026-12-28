@@ -48,6 +48,7 @@ import { registerMcpRoute } from './services/mcp.js';
 import { canReadPaymentStatus } from './services/payment-access.js';
 import { recognizeDocumentOcr, MAX_OCR_BYTES } from './services/ocr.js';
 import { createRealtimeWebSocketGateway, realtimeCollectionForMutation } from './services/realtime-websocket.js';
+import { issueMediaMtxToken, verifyMediaMtxRequest } from './services/mediamtx-auth.js';
 
 async function bcryptHash(value: string, rounds = 12): Promise<string> {
   const mod = await import('bcryptjs');
@@ -2418,9 +2419,45 @@ app.get('/api/public/landing',async()=>{
  };
 });
 app.get('/api/portal/gate-cameras', async (request) => {
-  actor(request); // The session hook protects this endpoint; camera URLs never enter public landing JSON.
+  const current = actor(request);
+  requirePermission(current, 'calls:join');
   const saved = await prisma.publicLandingSection.findUnique({ where: { section: 'gateCameras' }, select: { content: true } });
-  return portalGateCameraSettings(saved?.content);
+  const settings = portalGateCameraSettings(saved?.content);
+  let allowedOrigin = '';
+  try { allowedOrigin = new URL(configuredAppOrigin).origin; } catch { /* no configured public origin: fail closed */ }
+  const items = settings.items.filter(item => {
+    try {
+      const url = new URL(item.url);
+      if (!allowedOrigin || url.origin !== allowedOrigin) return false;
+      return item.mode === 'hls'
+        ? /^\/cameras\/hls\/(?:central|fire)(?:\/|$)/.test(url.pathname)
+        : item.mode === 'webrtc' && /^\/cameras\/webrtc\/(?:central|fire)(?:\/|$)/.test(url.pathname);
+    } catch { return false; }
+  });
+  return { items };
+});
+
+app.get('/api/internal/mediamtx-gateway-auth', async (request, reply) => {
+  const current = actor(request);
+  requirePermission(current, 'calls:join');
+  const originalUri = request.headers['x-original-uri'];
+  const uri = typeof originalUri === 'string' ? originalUri.split('?')[0] : '';
+  const match = /^\/cameras\/(hls|webrtc)\/(central|fire)(?:\/|$)/.exec(uri);
+  if (!match) return reply.code(403).send({ error: 'MEDIA_CAMERA_PATH_FORBIDDEN' });
+  const secret = process.env.JWT_SECRET?.trim() ?? '';
+  try {
+    const issued = issueMediaMtxToken(secret, current.userId, match[2] as 'central' | 'fire');
+    return reply.header('X-Media-Token', issued.token).header('Cache-Control', 'no-store').code(204).send();
+  } catch {
+    return reply.code(503).send({ error: 'MEDIA_AUTH_NOT_CONFIGURED' });
+  }
+});
+
+app.post('/api/internal/mediamtx-auth', async (request, reply) => {
+  const input = body<{ token?: unknown; action?: unknown; path?: unknown; protocol?: unknown }>(request);
+  const result = verifyMediaMtxRequest(process.env.JWT_SECRET?.trim() ?? '', input);
+  if (!result.ok) return reply.code(401).send({ error: 'MEDIA_ACCESS_DENIED' });
+  return reply.send({ expireAt: result.expiresAt });
 });
 app.get('/api/portal/summary', async (request) => {
  const current=actor(request); requirePermission(current,'meetings:read');
