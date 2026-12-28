@@ -366,6 +366,47 @@ jobs:
           PY
           test -f "$APP_DIR/deploy/caddy/Caddyfile"
 
+          # Preserve the exact currently deployed images before Compose rebuilds :latest.
+          # Fail closed if either rollback image is unavailable.
+          API_IMAGE="spk-khoroshovo1-api:latest"
+          WEB_IMAGE="spk-khoroshovo1-web:latest"
+          API_PREVIOUS_IMAGE="$(docker image inspect --format '{{.Id}}' "$API_IMAGE" 2>/dev/null || true)"
+          WEB_PREVIOUS_IMAGE="$(docker image inspect --format '{{.Id}}' "$WEB_IMAGE" 2>/dev/null || true)"
+          if [[ -z "$API_PREVIOUS_IMAGE" || -z "$WEB_PREVIOUS_IMAGE" ]]; then
+            echo "DEPLOY_ABORTED: previous API/web image is unavailable; refusing an unrollbackable rollout"
+            exit 1
+          fi
+          DEPLOY_STARTED=false
+          DEPLOY_VERIFIED=false
+          rollback_failed_deploy() {
+            local rc=$?
+            if [[ "$DEPLOY_STARTED" == "true" && "$DEPLOY_VERIFIED" != "true" ]]; then
+              echo "DEPLOY_FAILED: restoring previously deployed API and web images"
+              set +e
+              docker image tag "$API_PREVIOUS_IMAGE" "$API_IMAGE"
+              api_tag_rc=$?
+              docker image tag "$WEB_PREVIOUS_IMAGE" "$WEB_IMAGE"
+              web_tag_rc=$?
+              if [[ "$api_tag_rc" -eq 0 && "$web_tag_rc" -eq 0 ]]; then
+                docker compose -p spk-khoroshovo1 \
+                  --env-file "$ENV_FILE" \
+                  -f "$COMPOSE_FILE" \
+                  up -d --no-build --no-deps --force-recreate \
+                  --scale "api=$API_REPLICAS" api web
+                rollback_rc=$?
+                if [[ "$rollback_rc" -eq 0 ]]; then
+                  echo "VPS_ROLLBACK_RECREATED=true"
+                else
+                  echo "VPS_ROLLBACK_RECREATED=false exit=$rollback_rc"
+                fi
+              else
+                echo "VPS_ROLLBACK_IMAGE_RESTORE_FAILED api=$api_tag_rc web=$web_tag_rc"
+              fi
+            fi
+            return "$rc"
+          }
+          trap rollback_failed_deploy EXIT
+
           # Validate Compose configuration without printing .env values.
           docker compose -p spk-khoroshovo1 \
             --env-file "$ENV_FILE" \
@@ -373,6 +414,7 @@ jobs:
 
           # Rebuild and recreate ONLY api and web. --no-deps is essential:
           # PostgreSQL, Caddy, LiveKit and MediaMTX remain untouched.
+          DEPLOY_STARTED=true
           docker compose -p spk-khoroshovo1 \
             --env-file "$ENV_FILE" \
             -f "$COMPOSE_FILE" \
@@ -399,6 +441,7 @@ jobs:
             console.log("API replica healthy; database and realtime bus connected");
           })().catch(error => { console.error(error.message); process.exit(1); });
           ' 2>&1)"; then
+                  printf 'API_PROBE_FAILED replica=%s\\n%s\\n' "$api_id" "$probe_output"
                   probe_ok=false
                   break
                 fi
@@ -436,6 +479,19 @@ jobs:
                 ws_status="$(printf "%s\n" "$ws_output" | sed -n "s/^WS_STATUS=//p" | tail -n1)"
                 test "$ws_status" = "401" || { echo "WebSocket edge handshake expected anonymous HTTP 401, got ${ws_status:-no-status}"; exit 1; }
                 echo "WEBSOCKET_EDGE_OK: Caddy load-balances API replicas and rejects anonymous upgrades"
+                web_ids="$(docker compose -p spk-khoroshovo1 --env-file "$ENV_FILE" -f "$COMPOSE_FILE" ps -q web)"
+                if [[ -z "$web_ids" ]]; then
+                  echo "WEB_PROBE_FAILED: no web container is running"
+                  exit 1
+                fi
+                for web_id in $web_ids; do
+                  if ! docker exec "$web_id" wget -q -O /dev/null http://127.0.0.1/; then
+                    echo "WEB_PROBE_FAILED container=$web_id"
+                    exit 1
+                  fi
+                done
+                DEPLOY_VERIFIED=true
+                trap - EXIT
                 echo "VPS_DEPLOY_OK"
                 echo "DEPLOYED_SHA=$(git -C "$APP_DIR" rev-parse HEAD)"
                 echo "API_REPLICA_COUNT=$(printf '%s\n' "$api_ids" | wc -l)"
