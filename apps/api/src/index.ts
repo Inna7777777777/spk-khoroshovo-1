@@ -1810,9 +1810,16 @@ app.get('/api/integrations/status', async (request) => {
   const cameraSettings = await prisma.publicLandingSection.findUnique({ where: { section: 'gateCameras' }, select: { content: true } });
   const cameraItems = cameraSettings?.content && typeof cameraSettings.content === 'object' && !Array.isArray(cameraSettings.content)
     ? (cameraSettings.content as { items?: Array<{ url?: unknown }> }).items ?? [] : [];
-  const cameraConfigured = (id: 'central' | 'fire', envName: string) =>
-    Boolean(cameraItems.find(item => (item as { id?: string }).id === id && typeof item.url === 'string' && Boolean(safePublicHttpsUrl(item.url))) ||
-      safePublicHttpsUrl(process.env[envName]));
+  const cameraConfigured = (id: 'central' | 'fire', envName: string) => {
+    const configured = cameraItems.find(item => (item as { id?: string }).id === id && typeof item.url === 'string') as { url?: string } | undefined;
+    const candidate = configured?.url ?? process.env[envName];
+    if (!candidate || !safePublicHttpsUrl(candidate)) return false;
+    try {
+      const url = new URL(candidate);
+      const allowedOrigin = configuredAppOrigin ? new URL(configuredAppOrigin).origin : '';
+      return Boolean(allowedOrigin && url.origin === allowedOrigin && new RegExp('^/cameras/(?:hls|webrtc)/' + id + '(?:/|$)').test(url.pathname));
+    } catch { return false; }
+  };
   const moduleStatus = (enabled: boolean, required: string[], flagName?: string) => ({
     status: enabled && configured(required) ? 'configured' : 'not_configured',
     enabled,
