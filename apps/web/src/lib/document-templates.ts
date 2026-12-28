@@ -205,6 +205,7 @@ export function buildPrintableDocument(input: PrintableDocumentInput): string {
   <header><div class="name">${esc(SPK_REQUISITES.fullName)}</div>
   <div class="requisites">ИНН ${esc(SPK_REQUISITES.inn)} · КПП ${esc(SPK_REQUISITES.kpp)} · ОГРН ${esc(SPK_REQUISITES.ogrn)}</div></header>
   <h1>${esc(title)}</h1>
+  <p><b>Место составления:</b> ____________________ &nbsp; <b>Регистрационный №:</b> ____________</p>
   <p><b>Дата составления:</b> ${date}</p>
   <p><b>Тема / предмет документа:</b> ${topic}</p>
   ${input.kind === 'RECEIPT' || input.kind === 'CLAIM' || input.kind === 'PAYMENT_REMINDER' ? '<p><b>Участок №:</b> ' + plot + '</p>' : ''}
