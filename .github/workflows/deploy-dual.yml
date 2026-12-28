@@ -515,6 +515,12 @@ jobs:
             exit 1
           fi
           echo "MEDIAMTX_AUTH_SMOKE invalid_token=denied"
+          livekit_signal_status="$(curl -sS -o /dev/null -w '%{http_code}' "$origin/rtc/validate")"
+          if [[ "$livekit_signal_status" == "404" || "$livekit_signal_status" == "502" || "$livekit_signal_status" == "503" ]]; then
+            echo "LIVEKIT_SIGNALING_SMOKE route failed with HTTP $livekit_signal_status"
+            exit 1
+          fi
+          echo "LIVEKIT_SIGNALING_SMOKE route=reachable http=$livekit_signal_status"
           if curl --max-time 45 -fsS -H 'Content-Type: application/json' -d '{"message":"Ответь одним словом: проверка."}' "$origin/api/public/ai/assistant" -o "$RUNNER_TEMP/assistant-smoke.json"; then
             python3 -c 'import json,sys; p=json.load(open(sys.argv[1])); provider=str(p.get("provider","unknown")); status=str(p.get("status","unknown")); print("ASSISTANT_SMOKE status="+status+" provider="+provider)'
           else
