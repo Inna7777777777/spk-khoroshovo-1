@@ -9,6 +9,13 @@ import { createRealtimePushClient } from '../utils/realtimePush';
 
 export type DataMode = 'static' | 'api';
 type JsonRecord = Record<string, unknown>;
+function createRequestIdempotencyKey(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') return crypto.randomUUID();
+  const bytes = new Uint8Array(24);
+  crypto.getRandomValues(bytes);
+  return Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
+}
+
 export type BudgetPeriodId = '2025-2026' | '2026-2027';
 export const FORUM_CATEGORIES = ['Общие вопросы СПК','Объявления и решения правления','Документы и собрания','Взносы, сметы и платежи','Дороги, сети и инфраструктура','Электроснабжение и счётчики','Вода, отходы и экология','Земля, границы и кадастр','Безопасность и охрана','Благоустройство и общие работы','Садоводство: посадки и уход','Почва, удобрения и компост','Болезни растений и вредители','Урожай, хранение и переработка','Теплицы, полив и инструменты','Соседская помощь и обмен','Предложения и инициативы'] as const;
 export type ForumCategory = typeof FORUM_CATEGORIES[number];
@@ -210,6 +217,10 @@ export class DataAdapter {
     const apiOnlyPath = relative.startsWith('auth/') || relative.startsWith('public/landing') || relative.startsWith('public/guest-chat/messages') || relative.startsWith('weather') || relative.startsWith('appeals') || relative.startsWith('chat/') || relative.startsWith('forum/topics') || relative === 'calls/access' || relative === 'meetings' || relative.startsWith('calendar/events') || relative.startsWith('documents') || relative.startsWith('admin/landing/') || relative === 'portal/gate-cameras' || /^meetings\/[^/]+\/agenda\/[^/]+\/ballots(?:\?|$)/.test(relative);
     if (this.isStatic && !apiOnlyPath) throw new Error('API_OPERATION_UNAVAILABLE_IN_STATIC_MODE');
     const headers = new Headers(init.headers);
+    const method = (init.method ?? 'GET').toUpperCase();
+    if (['POST', 'PUT', 'PATCH'].includes(method) && !headers.has('Idempotency-Key')) {
+      headers.set('Idempotency-Key', createRequestIdempotencyKey());
+    }
     if (init.body && !(init.body instanceof FormData) && !headers.has('Content-Type')) headers.set('Content-Type','application/json');
     let response: Response;
     try { response = await fetch(`${API_ROOT}/${relative}`, { ...init, headers, credentials: 'include' }); }
