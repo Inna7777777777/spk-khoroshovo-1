@@ -1,18 +1,8 @@
 User-agent: *
-Disallow: /
-Allow: /$
-Allow: /neighborhood$
-Allow: /documents$
-Allow: /privacy$
-Allow: /assets/
-Allow: /images/
-Allow: /favicon.svg
-Allow: /favicon.ico
-Allow: /apple-touch-icon.png
-Allow: /manifest.webmanifest
-Allow: /og-cover.svg
+Allow: /
 Disallow: /api/
 Disallow: /cabinet
+Disallow: /app
 Disallow: /admin
 Disallow: /login
 Disallow: /register
@@ -24,5 +14,5 @@ Disallow: /voting
 Disallow: /profile
 Disallow: /private
 Disallow: /auth
-Clean-param: utm_source&utm_medium&utm_campaign&utm_term&utm_content&utm_id&yclid&gclid&fbclid&section&refresh /
-Sitemap: https://inna7777777777.github.io/spk-khoroshovo-1/sitemap.xml
+Disallow: /mfa
+Sitemap: https://spkhoroshovo1.ru/sitemap.xml
