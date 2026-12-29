@@ -36,7 +36,7 @@ jobs:
           for host in "$domain" "www.$domain"; do
             mapfile -t resolved < <(getent ahostsv4 "$host" | awk '{print $1}' | sort -u)
             (("${#resolved[@]}" > 0)) || { echo "DNS_FAILED host=$host"; exit 1; }
-            printf 'DNS_A_RECORD host=%s ips=%s\n' "$host" "${resolved[*]}"
+            printf 'DNS_A_RECORD host=%s ips=%s\\n' "$host" "${resolved[*]}"
             printf '%s\\n' "${resolved[@]}" | grep -Fxq "$expected_ip" ||
               { echo "DNS_TARGET_MISMATCH host=$host expected=$expected_ip"; exit 1; }
             code="$(curl --silent --show-error --location --max-time 20 --output /dev/null --write-out '%{http_code}' "https://$host/")"
@@ -55,7 +55,6 @@ jobs:
     timeout-minutes: 12
     steps:
       - name: Validate SSH configuration
-        id: preflight
         shell: bash
         env:
           VPS_HOST: ${{ secrets.VPS_HOST }}
@@ -77,9 +76,9 @@ jobs:
         run: |
           set -Eeuo pipefail
           install -d -m 700 "$HOME/.ssh"
-          printf '%s\n' "$VPS_SSH_KEY" > "$HOME/.ssh/id_ed25519"
+          printf '%s\\n' "$VPS_SSH_KEY" > "$HOME/.ssh/id_ed25519"
           chmod 600 "$HOME/.ssh/id_ed25519"
-          printf '%s\n' "$VPS_KNOWN_HOSTS" > "$HOME/.ssh/known_hosts"
+          printf '%s\\n' "$VPS_KNOWN_HOSTS" > "$HOME/.ssh/known_hosts"
           chmod 600 "$HOME/.ssh/known_hosts"
 
       - name: Collect read-only VPS facts
@@ -91,14 +90,14 @@ jobs:
           INCLUDE_DB: ${{ inputs.scope == 'all' || inputs.scope == 'db-auditors' }}
         run: |
           set -Eeuo pipefail
-          timeout --signal=TERM --kill-after=10s 90s ssh \
-            -o BatchMode=yes \
-            -o ConnectTimeout=15 \
-            -o ServerAliveInterval=15 \
-            -o ServerAliveCountMax=2 \
-            -o StrictHostKeyChecking=yes \
-            -o UserKnownHostsFile="$HOME/.ssh/known_hosts" \
-            -p "${VPS_PORT:-22}" "$VPS_USER@$VPS_HOST" \
+          timeout --signal=TERM --kill-after=10s 90s ssh \\
+            -o BatchMode=yes \\
+            -o ConnectTimeout=15 \\
+            -o ServerAliveInterval=15 \\
+            -o ServerAliveCountMax=2 \\
+            -o StrictHostKeyChecking=yes \\
+            -o UserKnownHostsFile="$HOME/.ssh/known_hosts" \\
+            -p "${VPS_PORT:-22}" "$VPS_USER@$VPS_HOST" \\
             "INCLUDE_DB='$INCLUDE_DB' bash -s" <<'REMOTE'
           set -Eeuo pipefail
           echo "VPS_AUDIT_BEGIN"
@@ -131,21 +130,22 @@ jobs:
             else
               echo "DB_CONTAINER=present"
               psql_ro() {
-                docker exec "$pg_id" sh -lc 'test -n "${POSTGRES_USER:-}" && test -n "${POSTGRES_DB:-}" && exec psql -X -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" "$@"' sh "$@"
+                local query="$1"
+                docker exec "$pg_id" sh -lc 'test -n "${POSTGRES_USER:-}" && test -n "${POSTGRES_DB:-}" && exec psql -X -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -At -c "$1"' sh "$query"
               }
               echo "DB_SCHEMA_METADATA"
-              psql_ro -Atc "BEGIN READ ONLY; SELECT current_database(), current_user, current_setting('transaction_read_only'); SELECT to_regclass('public.\"RoleAppointment\"') IS NOT NULL, to_regclass('public.\"AuditCommissionTerm\"') IS NOT NULL; ROLLBACK;"
-              role_columns="$(psql_ro -Atc "SELECT string_agg(column_name, ',' ORDER BY ordinal_position) FROM information_schema.columns WHERE table_schema='public' AND table_name='RoleAppointment'")"
-              if [[ ",$role_columns," == *,role,* && ",$role_columns," == *,"protocolDate",* ]]; then
+              psql_ro "SELECT current_database(), current_user, current_setting('transaction_read_only'), to_regclass('public."RoleAppointment"') IS NOT NULL, to_regclass('public."AuditCommissionTerm"') IS NOT NULL" 
+              role_columns="$(psql_ro "SELECT COALESCE(string_agg(column_name, ',' ORDER BY ordinal_position), '') FROM information_schema.columns WHERE table_schema='public' AND table_name='RoleAppointment'")"
+              if [[ ",${role_columns}," == *",role,"* && ",${role_columns}," == *",protocolDate,"* ]]; then
                 echo "AUDITOR_APPOINTMENT_AGGREGATES"
-                psql_ro -Atc "BEGIN READ ONLY; SELECT count(*) AS auditor_appointment_rows, max(\"protocolDate\") AS latest_protocol_date, count(*) FILTER (WHERE \"protocolDate\" = (SELECT max(\"protocolDate\") FROM public.\"RoleAppointment\" WHERE role::text='AUDITOR')) AS rows_on_latest_protocol_date FROM public.\"RoleAppointment\" WHERE role::text='AUDITOR'; ROLLBACK;"
+                psql_ro "SELECT count(*) AS auditor_appointment_rows, max(\"protocolDate\") AS latest_protocol_date, count(*) FILTER (WHERE \"protocolDate\" = (SELECT max(\"protocolDate\") FROM public.\"RoleAppointment\" WHERE role::text='AUDITOR')) AS rows_on_latest_protocol_date FROM public.\"RoleAppointment\" WHERE role::text='AUDITOR'"
               else
-                echo "AUDITOR_APPOINTMENT_AUDIT=required_columns_missing columns=$role_columns"
+                echo "AUDITOR_APPOINTMENT_AUDIT=required_columns_missing"
               fi
-              term_exists="$(psql_ro -Atc "SELECT to_regclass('public.\"AuditCommissionTerm\"') IS NOT NULL")"
+              term_exists="$(psql_ro "SELECT to_regclass('public."AuditCommissionTerm"') IS NOT NULL")"
               if [[ "$term_exists" == "t" ]]; then
                 echo "AUDIT_COMMISSION_TERM_AGGREGATES"
-                psql_ro -Atc "BEGIN READ ONLY; SELECT count(*) AS audit_commission_term_rows FROM public.\"AuditCommissionTerm\"; ROLLBACK;"
+                psql_ro "SELECT count(*) AS audit_commission_term_rows FROM public.\"AuditCommissionTerm\""
               else
                 echo "AUDIT_COMMISSION_TERM_TABLE=absent"
               fi
