@@ -152,6 +152,9 @@ test('authenticated cookie sessions, role-isolated cabinets and logout revocatio
         ...(['CHAIRMAN', 'BOARD'].includes(role) ? {
           boardTerms: { create: { electedAt: new Date(now.getTime() - 60_000), termEndsAt: validTo, isChairman: role === 'CHAIRMAN' } },
         } : {}),
+        ...(role === 'AUDITOR' ? {
+          auditCommissionTerms: { create: { protocolRef: 'CI fixture only', electedAt: now, termEndsAt: validTo } },
+        } : {}),
       },
       select: { id: true },
     });
@@ -334,6 +337,9 @@ test('documents enforce accountant CLAIM exclusion by list and direct ID and aud
     };
     if (role === 'ADMIN' || role === 'ACCOUNTANT' || role === 'AUDITOR') {
       data.roleAppointments = { create: { role, status: 'APPROVED', basisDocument: 'CI fixture', protocolDate: now, reviewedAt: now, reviewedById: reviewer.id, evidenceType: 'CERTIFIED_COPY', evidenceCheckedAt: now, validFrom: new Date(now.getTime() - 60000), validTo: new Date(now.getTime() + 86400000) } };
+      if (role === 'AUDITOR') {
+        data.auditCommissionTerms = { create: { protocolRef: 'CI fixture', electedAt: now, termEndsAt: new Date(now.getTime() + 86400000) } };
+      }
       data.staffAcknowledgements = { create: [
         { type: 'PDN_POLICY', version: '2026-12-v1', source: 'ci' },
         { type: 'CONFIDENTIALITY', version: '2026-12-v1', source: 'ci' },
