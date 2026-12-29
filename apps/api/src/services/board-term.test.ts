@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { evaluateVoteEligibility, isBoardTermActive, type BoardTermFacts } from '@spk/auth';
+import { evaluateVoteEligibility, isAuditCommissionTermActive, isBoardTermActive, type BoardTermFacts } from '@spk/auth';
 
 const term: BoardTermFacts = {
   electedAt: new Date('2026-01-01T00:00:00.000Z'),
@@ -42,4 +42,13 @@ test('voting requires assigned voting role, active membership, cleared entry obl
   assert.equal(evaluateVoteEligibility({ roles: [...roles] }, { ...valid, membershipStatus: null }).reason, 'MEMBERSHIP_NOT_ACTIVE');
   assert.equal(evaluateVoteEligibility({ roles: [...roles] }, { ...valid, entryObligationsCleared: false }).reason, 'ENTRY_OBLIGATIONS_NOT_CLEARED');
   assert.equal(evaluateVoteEligibility({ roles: [...roles] }, { ...valid, alreadyVotedOnItem: true }).reason, 'ALREADY_VOTED_ONE_MEMBER_ONE_VOTE');
+});
+
+
+test('audit commission authority continues after its two-year elected term until a successor commission is elected', () => {
+  const auditTerm = { ...term };
+  assert.equal(isAuditCommissionTermActive(auditTerm, new Date('2028-01-01T00:00:00.000Z')), true);
+  assert.equal(isAuditCommissionTermActive(auditTerm, new Date('2029-06-01T12:00:00.000Z')), true);
+  assert.equal(isAuditCommissionTermActive({ ...auditTerm, endedAt: new Date('2029-03-01T00:00:00.000Z') }, new Date('2029-03-01T00:00:00.000Z')), false);
+  assert.equal(isAuditCommissionTermActive(null, new Date('2029-06-01T00:00:00.000Z')), false);
 });
