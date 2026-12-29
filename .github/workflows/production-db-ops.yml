@@ -486,7 +486,7 @@ jobs:
 
   guarded-production-migration:
     name: Backup, verify, migrate and compare existing data
-    if: ${{ github.event_name == 'workflow_dispatch' && inputs.operation == 'migrate' && vars.ALLOW_PROD_DB_MUTATION == 'true' }}
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.operation == 'migrate' }}
     runs-on: [self-hosted, linux, x64, spk-db-network]
     # Configure this Environment with required reviewers; the typed input alone is not approval.
     environment: production-migrations
@@ -498,16 +498,23 @@ jobs:
       BACKUP_AGE_IDENTITY: ${{ secrets.BACKUP_AGE_IDENTITY }}
       POSTGRES_CLIENT_IMAGE: ${{ vars.POSTGRES_CLIENT_IMAGE || 'postgres:16' }}
     steps:
-      - name: Require explicit migration confirmation
-        if: ${{ vars.ALLOW_PROD_DB_MUTATION == 'true' }}
+      # Environment-level variables are not available to jobs.<job_id>.if.
+      # Validate the mutation gate here, after the protected Environment is loaded.
+      - name: Validate production mutation gate and explicit confirmation
         env:
+          ALLOW_PROD_DB_MUTATION: ${{ vars.ALLOW_PROD_DB_MUTATION }}
           CONFIRMATION: ${{ inputs.confirm_production_migration }}
         run: |
           set -euo pipefail
-          test "$CONFIRMATION" = "APPLY_PRODUCTION_MIGRATIONS" || {
+          if [[ "$ALLOW_PROD_DB_MUTATION" != "true" ]]; then
+            echo "Migration stopped: set ALLOW_PROD_DB_MUTATION=true in the production-migrations Environment variables."
+            exit 1
+          fi
+          if [[ "$CONFIRMATION" != "APPLY_PRODUCTION_MIGRATIONS" ]]; then
             echo "Migration stopped: type APPLY_PRODUCTION_MIGRATIONS in the manual workflow input."
             exit 1
-          }
+          fi
+          echo "PRODUCTION_MIGRATION_GUARDS_OK"
       - name: Check out exact SHA-256 commit
         if: ${{ vars.ALLOW_PROD_DB_MUTATION == 'true' }}
         env:
