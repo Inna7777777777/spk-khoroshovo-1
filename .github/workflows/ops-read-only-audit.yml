@@ -36,8 +36,8 @@ jobs:
           for host in "$domain" "www.$domain"; do
             mapfile -t resolved < <(getent ahostsv4 "$host" | awk '{print $1}' | sort -u)
             (("${#resolved[@]}" > 0)) || { echo "DNS_FAILED host=$host"; exit 1; }
-            printf 'DNS_A_RECORD host=%s ips=%s\\n' "$host" "${resolved[*]}"
-            printf '%s\\n' "${resolved[@]}" | grep -Fxq "$expected_ip" ||
+            printf 'DNS_A_RECORD host=%s ips=%s\n' "$host" "${resolved[*]}"
+            printf '%s\n' "${resolved[@]}" | grep -Fxq "$expected_ip" ||
               { echo "DNS_TARGET_MISMATCH host=$host expected=$expected_ip"; exit 1; }
             code="$(curl --silent --show-error --location --max-time 20 --output /dev/null --write-out '%{http_code}' "https://$host/")"
             [[ "$code" =~ ^[23][0-9][0-9]$ ]] ||
@@ -76,9 +76,9 @@ jobs:
         run: |
           set -Eeuo pipefail
           install -d -m 700 "$HOME/.ssh"
-          printf '%s\\n' "$VPS_SSH_KEY" > "$HOME/.ssh/id_ed25519"
+          printf '%s\n' "$VPS_SSH_KEY" > "$HOME/.ssh/id_ed25519"
           chmod 600 "$HOME/.ssh/id_ed25519"
-          printf '%s\\n' "$VPS_KNOWN_HOSTS" > "$HOME/.ssh/known_hosts"
+          printf '%s\n' "$VPS_KNOWN_HOSTS" > "$HOME/.ssh/known_hosts"
           chmod 600 "$HOME/.ssh/known_hosts"
 
       - name: Collect read-only VPS facts
@@ -90,14 +90,14 @@ jobs:
           INCLUDE_DB: ${{ inputs.scope == 'all' || inputs.scope == 'db-auditors' }}
         run: |
           set -Eeuo pipefail
-          timeout --signal=TERM --kill-after=10s 90s ssh \\
-            -o BatchMode=yes \\
-            -o ConnectTimeout=15 \\
-            -o ServerAliveInterval=15 \\
-            -o ServerAliveCountMax=2 \\
-            -o StrictHostKeyChecking=yes \\
-            -o UserKnownHostsFile="$HOME/.ssh/known_hosts" \\
-            -p "${VPS_PORT:-22}" "$VPS_USER@$VPS_HOST" \\
+          timeout --signal=TERM --kill-after=10s 90s ssh \
+            -o BatchMode=yes \
+            -o ConnectTimeout=15 \
+            -o ServerAliveInterval=15 \
+            -o ServerAliveCountMax=2 \
+            -o StrictHostKeyChecking=yes \
+            -o UserKnownHostsFile="$HOME/.ssh/known_hosts" \
+            -p "${VPS_PORT:-22}" "$VPS_USER@$VPS_HOST" \
             "INCLUDE_DB='$INCLUDE_DB' bash -s" <<'REMOTE'
           set -Eeuo pipefail
           echo "VPS_AUDIT_BEGIN"
@@ -134,7 +134,7 @@ jobs:
                 docker exec "$pg_id" sh -lc 'test -n "${POSTGRES_USER:-}" && test -n "${POSTGRES_DB:-}" && exec psql -X -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -At -c "BEGIN TRANSACTION READ ONLY; $1; COMMIT;"' sh "$query"
               }
               echo "DB_SCHEMA_METADATA"
-              psql_ro "SELECT current_database(), current_user, current_setting('transaction_read_only'), to_regclass('public."RoleAppointment"') IS NOT NULL, to_regclass('public."AuditCommissionTerm"') IS NOT NULL" 
+              psql_ro "SELECT current_database(), current_user, current_setting('transaction_read_only'), to_regclass('public."RoleAppointment"') IS NOT NULL, to_regclass('public."AuditCommissionTerm"') IS NOT NULL"
               role_columns="$(psql_ro "SELECT COALESCE(string_agg(column_name, ',' ORDER BY ordinal_position), '') FROM information_schema.columns WHERE table_schema='public' AND table_name='RoleAppointment'")"
               if [[ ",${role_columns}," == *",role,"* && ",${role_columns}," == *",protocolDate,"* ]]; then
                 echo "AUDITOR_APPOINTMENT_AGGREGATES"
