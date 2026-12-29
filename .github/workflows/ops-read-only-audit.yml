@@ -124,8 +124,6 @@ jobs:
               grep -Ei 'tls|acme|certificate|challenge|error|fatal|panic' |
               tail -n 80 || true
             echo "CADDY_TLS_DIAGNOSTIC_END"
-          else
-            echo "CADDY_CONTAINER=not_running_or_not_named_caddy"
           fi
           for container_name in spk-khoroshovo1-mediamtx-1 spk-backup-minio-local; do
             container_id="$(docker ps -aq --filter "name=^/${container_name}$" | head -n 1)"
