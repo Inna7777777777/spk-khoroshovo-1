@@ -208,7 +208,8 @@ test('public landing defaults are loaded from bundled static data and use a same
  assert.ok(summary.sections?.some(section=>section.id==='finance-control'&&section.reference.includes('13.')));
 });
 test('explicitly empty saved public sections stay empty instead of restoring bundled defaults',()=>{
- const defaults=loadPublicLandingDefaults();
+ const loadedDefaults=loadPublicLandingDefaults();
+ const defaults={...loadedDefaults,documents:{items:(loadedDefaults.documents as {items:Array<Record<string,unknown>>}).items.filter(item=>item.id!=='personal-data-policy')}};
  const merged=mergePublicLandingSections(defaults,[
   {section:'announcements',content:{items:[]}},
   {section:'infrastructure',content:{items:[]}},
@@ -232,4 +233,24 @@ test('public landing keeps verified payment requisites when stored announcements
  assert.deepEqual((incomplete.announcements as {items:Array<{id:string}>}).items.map(item=>item.id),['notice-1','payment-details']);
  const complete=mergePublicLandingSections(defaults,[{section:'announcements',content:{items:[{id:'payment-details',kind:'payment-details',paymentDetails:[{label:'Р/с',value:'new1'},{label:'Банк',value:'new2'},{label:'К/с',value:'new3'},{label:'БИК',value:'new4'}]}]}}]);
  assert.equal((complete.announcements as {items:Array<{paymentDetails?:Array<{value:string}>}>}).items[0]!.paymentDetails![0]!.value,'new1');
+});
+
+
+test('the public personal-data policy remains visible when the saved document list is empty',()=>{
+ const defaults=loadPublicLandingDefaults();
+ const merged=mergePublicLandingSections(defaults,[{section:'documents',content:{items:[]}}]);
+ const documents=(merged.documents as {items:Array<Record<string,unknown>>}).items;
+ assert.deepEqual(documents.map(item=>item.id),['personal-data-policy']);
+ assert.equal(documents[0]?.isPublic,true);
+ assert.equal(documents[0]?.path,'personal-data-policy.html');
+});
+
+test('the saved public personal-data policy is retained without duplicating the bundled policy',()=>{
+ const defaults=loadPublicLandingDefaults();
+ const saved={id:'personal-data-policy',title:'Политика обработки персональных данных — актуальная версия',fileName:'personal-data-policy.html',path:'personal-data-policy.html',category:'privacy',isPublic:true};
+ const merged=mergePublicLandingSections(defaults,[{section:'documents',content:{items:[saved,{id:'custom-doc',title:'Положение',fileName:'polozhenie.pdf',path:'polozhenie.pdf',category:'other',isPublic:true}]}}]);
+ const documents=(merged.documents as {items:Array<Record<string,unknown>>}).items;
+ assert.equal(documents.filter(item=>item.id==='personal-data-policy').length,1);
+ assert.equal(documents.find(item=>item.id==='personal-data-policy')?.title,saved.title);
+ assert.ok(documents.some(item=>item.id==='custom-doc'));
 });
