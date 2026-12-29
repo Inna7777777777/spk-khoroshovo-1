@@ -32,18 +32,20 @@ jobs:
         run: |
           set -Eeuo pipefail
           domain=spkhoroshovo1.ru
-          echo "DNS_A_RECORDS"
-          getent ahostsv4 "$domain" | awk '{print $1}' | sort -u
-          echo "DNS_WWW_RECORDS"
-          getent ahostsv4 "www.$domain" | awk '{print $1}' | sort -u
-          echo "HTTPS_ENDPOINTS"
-          for url in "https://$domain/" "https://www.$domain/"; do
-            code="$(curl --silent --show-error --location --max-time 20 --output /dev/null --write-out '%{http_code}' "$url")"
-            echo "HTTPS_OK url=$url status=$code"
+          expected_ip=153.51.190.90
+          for host in "$domain" "www.$domain"; do
+            mapfile -t resolved < <(getent ahostsv4 "$host" | awk '{print $1}' | sort -u)
+            (("${#resolved[@]}" > 0)) || { echo "DNS_FAILED host=$host"; exit 1; }
+            printf 'DNS_A_RECORD host=%s ips=%s\\n' "$host" "${resolved[*]}"
+            printf '%s\\n' "${resolved[@]}" | grep -Fxq "$expected_ip" ||
+              { echo "DNS_TARGET_MISMATCH host=$host expected=$expected_ip"; exit 1; }
+            code="$(curl --silent --show-error --location --max-time 20 --output /dev/null --write-out '%{http_code}' "https://$host/")"
+            [[ "$code" =~ ^[23][0-9][0-9]$ ]] ||
+              { echo "HTTPS_FAILED host=$host status=$code"; exit 1; }
+            echo "HTTPS_OK host=$host status=$code"
+            echo | openssl s_client -verify_return_error -verify_hostname "$host" -servername "$host" -connect "$host:443" 2>/dev/null |
+              openssl x509 -noout -subject -issuer -dates
           done
-          echo "TLS_CERTIFICATE"
-          echo | openssl s_client -servername "$domain" -connect "$domain:443" 2>/dev/null |
-            openssl x509 -noout -subject -issuer -dates
 
   vps-read-only:
     name: Read-only VPS and optional database audit
