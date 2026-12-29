@@ -149,6 +149,9 @@ test('authenticated cookie sessions, role-isolated cabinets and logout revocatio
             { type: 'CONFIDENTIALITY', version: '2026-12-v1', source: 'ci' },
           ] },
         } : {}),
+        ...(['CHAIRMAN', 'BOARD'].includes(role) ? {
+          boardTerms: { create: { electedAt: new Date(now.getTime() - 60_000), termEndsAt: validTo, isChairman: role === 'CHAIRMAN' } },
+        } : {}),
       },
       select: { id: true },
     });
@@ -425,6 +428,7 @@ test('forum topics, replies and moderation are authorized and audited', async ()
           { type: 'PDN_POLICY', version: '2026-12-v1', source: 'ci' },
           { type: 'CONFIDENTIALITY', version: '2026-12-v1', source: 'ci' },
         ] },
+        boardTerms: { create: { electedAt: new Date(now.getTime() - 60_000), termEndsAt: new Date(now.getTime() + 86_400_000) } },
       }),
     }, select: { id: true } });
     const login = await app.inject({ method: 'POST', url: '/api/auth/login', payload: { login: `ci-forum-${suffix}@integration.invalid`, password } });
