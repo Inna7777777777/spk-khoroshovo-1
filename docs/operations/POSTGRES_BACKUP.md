@@ -24,6 +24,8 @@
 
 ## Important limits
 
+- The GitHub repository is public. Treat every Actions artifact as publicly downloadable: its database dump is age-encrypted and its recovery identity is passphrase-encrypted, but this protection depends on a strong, unique passphrase of at least 32 characters. Store that passphrase offline and never in the same Drive folder as the archive.
+
 - GitHub Actions artifacts expire after 30 days. They are a transfer mechanism, not the long-term backup.
 - A successful workflow run does not mean a copy has reached the tablet or Google Drive; verify those copies manually.
 - The nightly VPS cron job creates and tests a fresh encrypted local export without using an external S3 service. It is not an off-server copy.
