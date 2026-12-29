@@ -626,7 +626,7 @@ app.post('/api/privacy/staff-acknowledgements', async (request, reply) => {
         }
         await tx.roleAppointment.update({ where: { id: appointment.id }, data: { status: 'APPROVED' } });
         if (appointment.role === 'AUDITOR') {
-          await tx.auditCommissionTerm.updateMany({ where: { endedAt: null, electedAt: { lt: appointment.protocolDate } }, data: { endedAt: appointment.protocolDate } });
+          await tx.auditCommissionTerm.updateMany({ where: { endedAt: null, OR: [{ electedAt: { lt: appointment.protocolDate } }, { electedAt: appointment.protocolDate, protocolRef: { not: appointment.basisDocument } }] }, data: { endedAt: appointment.protocolDate } });
           await tx.auditCommissionTerm.upsert({
             where: { userId_protocolRef_electedAt: { userId: current.userId, protocolRef: appointment.basisDocument, electedAt: appointment.protocolDate } },
             create: { userId: current.userId, protocolRef: appointment.basisDocument, electedAt: appointment.protocolDate, termEndsAt: appointment.validTo },
@@ -900,7 +900,7 @@ app.post('/api/admin/role-appointments/:appointmentId/:decision', async (request
       ...(decision === 'approve' ? { evidenceType: input.evidenceType, evidenceCheckedAt: new Date() } : {}),
     } });
     if (decision === 'approve' && readyForActivation && row.role === 'AUDITOR') {
-      await tx.auditCommissionTerm.updateMany({ where: { endedAt: null, electedAt: { lt: row.protocolDate } }, data: { endedAt: row.protocolDate } });
+      await tx.auditCommissionTerm.updateMany({ where: { endedAt: null, OR: [{ electedAt: { lt: row.protocolDate } }, { electedAt: row.protocolDate, protocolRef: { not: row.basisDocument } }] }, data: { endedAt: row.protocolDate } });
       await tx.auditCommissionTerm.upsert({
         where: { userId_protocolRef_electedAt: { userId: row.userId, protocolRef: row.basisDocument, electedAt: row.protocolDate } },
         create: { userId: row.userId, protocolRef: row.basisDocument, electedAt: row.protocolDate, termEndsAt: row.validTo },
