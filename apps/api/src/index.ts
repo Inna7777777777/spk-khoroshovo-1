@@ -592,7 +592,7 @@ app.post('/api/privacy/staff-acknowledgements', async (request, reply) => {
       const now = new Date();
       const appointments = await tx.roleAppointment.findMany({
         where: { userId: current.userId, status: 'AWAITING_CONFIRMATION', validFrom: { lte: now }, validTo: { gte: now } },
-        select: { id: true, role: true, validFrom: true, validTo: true, reviewedById: true },
+        select: { id: true, role: true, basisDocument: true, protocolDate: true, validFrom: true, validTo: true, reviewedById: true },
         orderBy: [{ role: 'asc' }, { submittedAt: 'asc' }],
       });
       for (const appointment of appointments) {
