@@ -15,7 +15,7 @@ export function isIndexableSeoOrigin(origin: string, requestHost = ''): boolean 
   if (!origin.trim()) return false;
   try {
     const parsed = new URL(origin);
-    const normalizedRequestHost = (requestHost || parsed.hostname).trim().toLowerCase().replace(/:\\d+$/, '').replace(/^\\[|\\]$/g, '');
+    const normalizedRequestHost = (requestHost || parsed.hostname).trim().toLowerCase().replace(/:\d+$/, '');
     return parsed.protocol === 'https:' &&
       !isTemporarySeoHost(parsed.hostname) &&
       !isTemporarySeoHost(normalizedRequestHost) &&
@@ -35,17 +35,11 @@ export function buildRobotsTxt(origin: string, requestHost = ''): string {
     'Allow: /',
     'Disallow: /api/',
     'Disallow: /cabinet',
-    'Disallow: /mfa',
     'Disallow: /app',
-    'Disallow: /app',
+    'Disallow: /admin',
     'Disallow: /login',
     'Disallow: /register',
-    'Disallow: /admin',
     'Disallow: /chat',
-    'Disallow: /forum',
-    'Disallow: /accounting',
-    'Disallow: /meetings',
-    'Disallow: /voting',
     'Disallow: /forum',
     'Disallow: /accounting',
     'Disallow: /meetings',
@@ -53,6 +47,7 @@ export function buildRobotsTxt(origin: string, requestHost = ''): string {
     'Disallow: /profile',
     'Disallow: /private',
     'Disallow: /auth',
+    'Disallow: /mfa',
     'Clean-param: utm_source&utm_medium&utm_campaign&utm_term&utm_content&utm_id&yclid&gclid&fbclid&section&refresh /',
     'Sitemap: ' + sitemapOrigin + '/sitemap.xml',
     '',
@@ -70,7 +65,7 @@ function formatLastmod(value: string | Date): string | null {
 }
 
 export function buildSitemapXml(entries: SitemapEntry[]): string {
-  const urls = entries.filter(entry => /^https?:\/\//i.test(entry.loc)).map(entry => {
+  const urls = entries.filter(entry => /^https:\/\//i.test(entry.loc)).map(entry => {
     const lastmod = entry.lastmod ? formatLastmod(entry.lastmod) : null;
     return '  <url><loc>' + xmlEscape(entry.loc) + '</loc>' +
       (lastmod ? '<lastmod>' + lastmod + '</lastmod>' : '') + '</url>';
