@@ -625,6 +625,14 @@ app.post('/api/privacy/staff-acknowledgements', async (request, reply) => {
           }
         }
         await tx.roleAppointment.update({ where: { id: appointment.id }, data: { status: 'APPROVED' } });
+        if (appointment.role === 'AUDITOR') {
+          await tx.auditCommissionTerm.updateMany({ where: { endedAt: null, electedAt: { lt: appointment.protocolDate } }, data: { endedAt: appointment.protocolDate } });
+          await tx.auditCommissionTerm.upsert({
+            where: { userId_protocolRef_electedAt: { userId: current.userId, protocolRef: appointment.basisDocument, electedAt: appointment.protocolDate } },
+            create: { userId: current.userId, protocolRef: appointment.basisDocument, electedAt: appointment.protocolDate, termEndsAt: appointment.validTo },
+            update: { termEndsAt: appointment.validTo, endedAt: null },
+          });
+        }
         if (appointment.role !== 'ADMIN') {
           await tx.userRole.upsert({
             where: { userId_role: { userId: current.userId, role: appointment.role } },
@@ -891,6 +899,17 @@ app.post('/api/admin/role-appointments/:appointmentId/:decision', async (request
       reviewNote: typeof input.note === 'string' ? input.note.trim().slice(0, 2000) : null,
       ...(decision === 'approve' ? { evidenceType: input.evidenceType, evidenceCheckedAt: new Date() } : {}),
     } });
+    if (decision === 'approve' && readyForActivation && row.role === 'AUDITOR') {
+      await tx.auditCommissionTerm.updateMany({ where: { endedAt: null, electedAt: { lt: row.protocolDate } }, data: { endedAt: row.protocolDate } });
+      await tx.auditCommissionTerm.upsert({
+        where: { userId_protocolRef_electedAt: { userId: row.userId, protocolRef: row.basisDocument, electedAt: row.protocolDate } },
+        create: { userId: row.userId, protocolRef: row.basisDocument, electedAt: row.protocolDate, termEndsAt: row.validTo },
+        update: { termEndsAt: row.validTo, endedAt: null },
+      });
+    }
+    if (decision === 'revoke' && row.role === 'AUDITOR') {
+      await tx.auditCommissionTerm.updateMany({ where: { userId: row.userId, protocolRef: row.basisDocument, electedAt: row.protocolDate, endedAt: null }, data: { endedAt: new Date() } });
+    }
     if (decision === 'approve' && readyForActivation) {
       // ADMIN authority is derived from the approved appointment, not a mutable role row.
       if (row.role !== 'ADMIN') {
