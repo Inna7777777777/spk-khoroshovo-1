@@ -62,3 +62,39 @@ export function evaluateVoteEligibility(
   }
   return { allowed: true, reason: 'ELIGIBLE' };
 }
+
+export interface BoardTermFacts {
+  electedAt: Date;
+  termEndsAt: Date;
+  endedAt: Date | null;
+}
+
+/**
+ * A board appointment is valid only inside its elected term.
+ * The end timestamp is exclusive when an early termination is recorded.
+ */
+export function isBoardTermActive(
+  term: BoardTermFacts | null,
+  at: Date = new Date(),
+): boolean {
+  if (!term) return false;
+  const atMs = at.getTime();
+  const electedAtMs = term.electedAt.getTime();
+  const termEndsAtMs = term.termEndsAt.getTime();
+  const endedAtMs = term.endedAt?.getTime() ?? null;
+
+  if (
+    !Number.isFinite(atMs) ||
+    !Number.isFinite(electedAtMs) ||
+    !Number.isFinite(termEndsAtMs) ||
+    (endedAtMs !== null && !Number.isFinite(endedAtMs))
+  ) {
+    return false;
+  }
+
+  return (
+    electedAtMs <= atMs &&
+    termEndsAtMs >= atMs &&
+    (endedAtMs === null || endedAtMs > atMs)
+  );
+}
