@@ -98,3 +98,14 @@ export function isBoardTermActive(
     (endedAtMs === null || endedAtMs > atMs)
   );
 }
+
+
+export type AuditCommissionTermFacts = BoardTermFacts;
+
+/** The audit commission keeps its elected authority after the planned two-year term until a successor commission is elected. */
+export function isAuditCommissionTermActive(
+  term: AuditCommissionTermFacts | null,
+  at: Date = new Date(),
+): boolean {
+  return isBoardTermActive(term, at);
+}
