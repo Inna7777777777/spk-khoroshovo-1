@@ -90,6 +90,14 @@
       "category": "other",
       "isPublic": true,
       "showTextPreview": false
+    },
+    {
+      "id": "personal-data-policy",
+      "title": "Политика обработки персональных данных СПК «ХОРОШОВО-1»",
+      "fileName": "personal-data-policy.html",
+      "path": "personal-data-policy.html",
+      "category": "privacy",
+      "isPublic": true
     }
   ],
   "accountingGirBoForms": {
