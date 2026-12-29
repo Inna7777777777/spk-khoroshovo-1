@@ -28,6 +28,6 @@
 
 - GitHub Actions artifacts expire after 30 days. They are a transfer mechanism, not the long-term backup.
 - A successful workflow run does not mean a copy has reached the tablet or Google Drive; verify those copies manually.
-- The nightly VPS cron job creates and tests a fresh encrypted local export without using an external S3 service. It is not an off-server copy.
+- `deploy/cron/spk-production-db-backup.cron` is a server-side configuration template for a nightly encrypted local export and isolated restore test. It is not installed or activated by this PR. A server administrator must install it for the dedicated backup account, configure `/etc/spk/production-db-ops.env` with restricted read access for that account, and ensure the account can use Docker and write the log file. Until those server-side steps are completed and verified, no automatic nightly backup is guaranteed. The local export is not an off-server copy.
 - The external S3/Yandex Object Storage upload path is retired. No Yandex bucket, S3 access key, or S3 permission is required for this workflow.
 - Production migrations remain blocked until a fresh encrypted backup and isolated restore test have both succeeded.
