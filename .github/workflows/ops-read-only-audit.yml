@@ -131,7 +131,7 @@ jobs:
               echo "DB_CONTAINER=present"
               psql_ro() {
                 local query="$1"
-                docker exec "$pg_id" sh -lc 'test -n "${POSTGRES_USER:-}" && test -n "${POSTGRES_DB:-}" && exec psql -X -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -At -c "BEGIN TRANSACTION READ ONLY; $1; COMMIT;"' sh "$query"
+                docker exec "$pg_id" sh -lc 'test -n "${POSTGRES_USER:-}" && test -n "${POSTGRES_DB:-}" && exec psql -X -q -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -At -c "BEGIN TRANSACTION READ ONLY; $1; COMMIT;"' sh "$query"
               }
               echo "DB_SCHEMA_METADATA"
               psql_ro "SELECT current_database(), current_user, current_setting('transaction_read_only'), to_regclass(format('%I.%I', 'public', 'RoleAppointment')) IS NOT NULL, to_regclass(format('%I.%I', 'public', 'AuditCommissionTerm')) IS NOT NULL"
