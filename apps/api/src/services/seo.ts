@@ -15,9 +15,11 @@ export function isIndexableSeoOrigin(origin: string, requestHost = ''): boolean 
   if (!origin.trim()) return false;
   try {
     const parsed = new URL(origin);
-    return ['https:', 'http:'].includes(parsed.protocol) &&
+    const normalizedRequestHost = (requestHost || parsed.hostname).trim().toLowerCase().replace(/:\\d+$/, '').replace(/^\\[|\\]$/g, '');
+    return parsed.protocol === 'https:' &&
       !isTemporarySeoHost(parsed.hostname) &&
-      !isTemporarySeoHost(requestHost || parsed.hostname);
+      !isTemporarySeoHost(normalizedRequestHost) &&
+      normalizedRequestHost === parsed.hostname.toLowerCase();
   } catch {
     return false;
   }
@@ -33,11 +35,17 @@ export function buildRobotsTxt(origin: string, requestHost = ''): string {
     'Allow: /',
     'Disallow: /api/',
     'Disallow: /cabinet',
+    'Disallow: /mfa',
+    'Disallow: /app',
     'Disallow: /app',
     'Disallow: /login',
     'Disallow: /register',
     'Disallow: /admin',
     'Disallow: /chat',
+    'Disallow: /forum',
+    'Disallow: /accounting',
+    'Disallow: /meetings',
+    'Disallow: /voting',
     'Disallow: /forum',
     'Disallow: /accounting',
     'Disallow: /meetings',
