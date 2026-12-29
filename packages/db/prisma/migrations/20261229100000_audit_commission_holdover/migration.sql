@@ -23,4 +23,5 @@ SELECT DISTINCT ON ("userId", "basisDocument", "protocolDate")
   "userId", "basisDocument", "protocolDate", "validTo", NULL
 FROM "RoleAppointment"
 WHERE "role" = 'AUDITOR' AND "status" = 'APPROVED'
+  AND "protocolDate" = (SELECT MAX("protocolDate") FROM "RoleAppointment" WHERE "role" = 'AUDITOR' AND "status" = 'APPROVED')
 ORDER BY "userId", "basisDocument", "protocolDate", "submittedAt" DESC;
