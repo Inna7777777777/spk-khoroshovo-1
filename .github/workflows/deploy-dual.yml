@@ -6,7 +6,12 @@ on:
   workflow_dispatch:
     inputs:
       confirm_production_deploy:
-        description: "Разрешить обновление VPS api + web (миграции БД не запускаются)"
+        description: "Разрешить обновление VPS (api + web + Caddy + MediaMTX; без миграций БД)"
+        required: true
+        type: boolean
+        default: false
+      confirm_yandex_deploy:
+        description: "Отдельно разрешить выкладку в Yandex Cloud"
         required: true
         type: boolean
         default: false
@@ -501,7 +506,7 @@ jobs:
     needs: [ci-build, ci-db, migrate]
     # always() permits deployment when migrations are intentionally skipped, but never after failed CI/migrations.
     # Repository/org vars are evaluated at job level; environment-level vars are not available here.
-    if: ${{ always() && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && vars.DEPLOY_YANDEX == 'true' && needs.ci-build.result == 'success' && needs.ci-db.result == 'success' && (needs.migrate.result == 'success' || needs.migrate.result == 'skipped') }}
+    if: ${{ always() && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.confirm_yandex_deploy == true && vars.DEPLOY_YANDEX == 'true' && needs.ci-build.result == 'success' && needs.ci-db.result == 'success' && (needs.migrate.result == 'success' || needs.migrate.result == 'skipped') }}
     runs-on: ubuntu-latest
     environment: yandex
     steps:
