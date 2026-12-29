@@ -353,7 +353,7 @@ model CooperativeMembership {
   userId                   String
   status                   MemberRecordStatus
   isFounder                Boolean             @default(false)
-  entryObligationsCleared  Boolean             @default(true)
+  entryObligationsCleared  Boolean             @default(false)
   joinedAt                 DateTime
   endedAt                  DateTime?
   protocolRef              String?
