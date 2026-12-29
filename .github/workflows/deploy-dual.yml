@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       confirm_production_deploy:
-        description: "Разрешить обновление VPS (api + web + Caddy + MediaMTX; без миграций БД)"
+        description: "Разрешить обновление только VPS API + web; без миграций БД и без перезапуска PostgreSQL, Caddy, LiveKit или MediaMTX"
         required: true
         type: boolean
         default: false
@@ -325,19 +325,13 @@ jobs:
             --env-file "$ENV_FILE" \
             -f "$COMPOSE_FILE" config -q
 
-          # Rebuild API/web, refresh MediaMTX's WebRTC hostname, then recreate Caddy
-          # for the new domain and TLS. PostgreSQL and LiveKit remain untouched.
+          # Rebuild only API and web. Keep PostgreSQL, Caddy, LiveKit and MediaMTX
+          # running untouched; infrastructure changes require a separate approval.
           docker compose -p spk-khoroshovo1 \
             --env-file "$ENV_FILE" \
             -f "$COMPOSE_FILE" \
             up -d --build --no-deps --force-recreate \
             --scale "api=$API_REPLICAS" api web
-          docker compose -p spk-khoroshovo1 --env-file "$ENV_FILE" -f "$COMPOSE_FILE" up -d --no-deps --force-recreate mediamtx
-          mediamtx_id="$(docker compose -p spk-khoroshovo1 --env-file "$ENV_FILE" -f "$COMPOSE_FILE" ps -q mediamtx)"
-          test -n "$mediamtx_id"
-          docker inspect --format '{{range .Config.Env}}{{println .}}{{end}}' "$mediamtx_id" | grep -Fx 'MTX_WEBRTCADDITIONALHOSTS=spkhoroshovo1.ru'
-          docker compose -p spk-khoroshovo1 --env-file "$ENV_FILE" -f "$COMPOSE_FILE" run --rm --no-deps caddy validate --config /etc/caddy/Caddyfile
-          docker compose -p spk-khoroshovo1 --env-file "$ENV_FILE" -f "$COMPOSE_FILE" up -d --no-deps --force-recreate caddy
 
           # Probe both endpoints from inside the newly started API container; no host curl/wget
           # and no dependency on APP_DOMAIN or the public reverse proxy.
