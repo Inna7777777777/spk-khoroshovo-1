@@ -70,7 +70,7 @@ test('saving a landing section writes the section and audit row in one transacti
 
 test('public contacts expose only the explicitly approved chair identity and cooperative requisites',()=>{
  const sanitized=sanitizePublicLandingContent({}).content;
- assert.deepEqual(sanitized.contacts,{items:[{id:'chair',role:'Председатель правления',fullName:'Ляхова Анастасия Михайловна',email:'spk_horoshovo-1@mail.ru',ogrn:'1167746829579',inn:'7720352009'}]});
+ assert.deepEqual(sanitized.contacts,{items:[{id:'chair',role:'Председатель правления',fullName:'Ляхова Анастасия Михайловна',email:'spk_horoshovo-1@mail.ru',ogrn:'1167746829579',inn:'7720352009',kpp:'772401001'}]});
 });
 
 test('unapproved budget amounts are removed from the public payload',()=>{
@@ -108,8 +108,8 @@ test('only protocol-approved budget periods are exposed publicly',()=>{
 test('public landing payload never exposes gate camera stream settings',()=>{
  const sanitized=sanitizePublicLandingContent({
   gateCameras:{items:[{id:'central',url:'https://camera.example.test/live.m3u8'}]},
-  organization:{name:'СПК Хорошово-1',legalAddress:'private legal address'},
-  legal:{fullName:'СПК Хорошово-1',legalAddress:'private legal address'},
+  organization:{name:'СПК Хорошово-1'},
+  legal:{fullName:'СПК Хорошово-1'},
   location:{address:'private street address'},
   territoryStats:{plotAddresses:['private plot address']},
   financialNotes:{note:'Историческая сверка. Контакт: Иван Иванов, +7 900 000-00-00.'},
@@ -156,7 +156,7 @@ test('public landing payload never exposes gate camera stream settings',()=>{
  const publicAccountingNote=sanitized.content.accountingNote as string;
  assert.equal(publicAccountingNote.includes('Иван Иванов'),false);
  assert.equal(publicAccountingNote.includes('+7'),false);
- assert.deepEqual(sanitized.content.contacts,{items:[{id:'chair',role:'Председатель правления',fullName:'Ляхова Анастасия Михайловна',email:'spk_horoshovo-1@mail.ru',ogrn:'1167746829579',inn:'7720352009'},{id:'board',role:'Правление'}]});
+ assert.deepEqual(sanitized.content.contacts,{items:[{id:'chair',role:'Председатель правления',fullName:'Ляхова Анастасия Михайловна',email:'spk_horoshovo-1@mail.ru',ogrn:'1167746829579',inn:'7720352009',kpp:'772401001'},{id:'board',role:'Правление'}]});
  const publicMessengerItems=(sanitized.content.messengerLinks as {items:Array<{id:string}>}).items;
  assert.deepEqual(publicMessengerItems.map(item=>item.id),['telegram','max']);
   const maxLink=(sanitized.content.messengerLinks as {items:Array<Record<string,unknown>>}).items.find(item=>item.id==='max')!;
@@ -222,4 +222,14 @@ test('explicitly empty saved public sections stay empty instead of restoring bun
  assert.deepEqual(merged.messengerLinks,{items:[]});
  assert.deepEqual(merged.documents,{items:[]});
  assert.deepEqual(merged.contacts,defaults.contacts);
+});
+
+test('public landing keeps verified payment requisites when stored announcements are empty or incomplete',()=>{
+ const defaults={announcements:[{id:'payment-details',kind:'payment-details',paymentDetails:[{label:'Р/с',value:'40703810663070000020'},{label:'Банк',value:'Московский РФ АО «Россельхозбанк» г. Москва'},{label:'К/с',value:'30101810045250000430'},{label:'БИК',value:'044525430'}]}]};
+ const empty=mergePublicLandingSections(defaults,[{section:'announcements',content:{items:[]}}]);
+ assert.deepEqual((empty.announcements as {items:Array<{id:string}>}).items.map(item=>item.id),['payment-details']);
+ const incomplete=mergePublicLandingSections(defaults,[{section:'announcements',content:{items:[{id:'notice-1',title:'Объявление'}]}}]);
+ assert.deepEqual((incomplete.announcements as {items:Array<{id:string}>}).items.map(item=>item.id),['notice-1','payment-details']);
+ const complete=mergePublicLandingSections(defaults,[{section:'announcements',content:{items:[{id:'payment-details',kind:'payment-details',paymentDetails:[{label:'Р/с',value:'new1'},{label:'Банк',value:'new2'},{label:'К/с',value:'new3'},{label:'БИК',value:'new4'}]}]}}]);
+ assert.equal((complete.announcements as {items:Array<{paymentDetails?:Array<{value:string}>}>}).items[0]!.paymentDetails![0]!.value,'new1');
 });

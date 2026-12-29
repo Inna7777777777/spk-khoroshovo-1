@@ -18,6 +18,26 @@ export function mergePublicLandingSections(
  const overrides = Object.fromEntries(stored
   .filter(row => LANDING_SECTIONS.includes(row.section as LandingSection))
   .map(row => [row.section, row.content]));
+ // The official payment instructions are a pinned public notice. An empty or
+ // partially edited database section must not silently hide verified bank details.
+ const announcementRow = stored.find(row => row.section === 'announcements');
+ if (announcementRow) {
+  const defaultItems = Array.isArray(defaults.announcements) ? defaults.announcements.filter(obj) : [];
+  const storedValue = announcementRow.content;
+  const storedItems = Array.isArray(storedValue)
+   ? storedValue.filter(obj)
+   : obj(storedValue) && Array.isArray(storedValue.items) ? storedValue.items.filter(obj) : [];
+  const defaultPayment = defaultItems.filter(item => item.id === 'payment-details');
+  const hasCompletePayment = storedItems.some(item =>
+   item.id === 'payment-details' && Array.isArray(item.paymentDetails) && item.paymentDetails.length >= 4);
+  const items = [
+   ...storedItems.filter(item => item.id !== 'payment-details'),
+   ...(hasCompletePayment ? storedItems.filter(item => item.id === 'payment-details') : defaultPayment),
+  ];
+  overrides.announcements = Array.isArray(storedValue)
+   ? items
+   : obj(storedValue) ? { ...storedValue, items } : items;
+ }
  return { ...defaults, ...overrides };
 }
 
@@ -43,7 +63,7 @@ export function loadPublicLandingDefaults(){
   announcements:{items:list('announcements.json')},
   messengerLinks:{items:list('messengers.json')},
   documents:{items:documents},
-  contacts:{items:[{id:'chair',role:'Председатель правления',fullName:'Ляхова Анастасия Михайловна',email:'SPK_HOROSHOVO-1@MAIL.RU',ogrn:'1167746829579',inn:'7720352009'}]},
+  contacts:{items:[{id:'chair',role:'Председатель правления',fullName:'Ляхова Анастасия Михайловна',email:'spk_horoshovo-1@mail.ru',ogrn:'1167746829579',inn:'7720352009',kpp:'772401001'}]},
   charterSummary:readPublicJson<Record<string,unknown>>('charter-summary.json'),
  };
 }
@@ -231,9 +251,9 @@ export function sanitizePublicLandingContent(content:Record<string,unknown>){
   if(!role)return [];
   const candidate=typeof item.email==='string'?item.email.trim().toLowerCase():'';
   const email=approvedPublicEmail&&candidate===approvedPublicEmail&&/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(candidate)?candidate:'';
-  return [{id,role,...(id==='chair'?{fullName:'Ляхова Анастасия Михайловна',ogrn:'1167746829579',inn:'7720352009'}:{}),...(email?{email}:{})}];
+  return [{id,role,...(id==='chair'?{fullName:'Ляхова Анастасия Михайловна',ogrn:'1167746829579',inn:'7720352009',kpp:'772401001'}:{}),...(email?{email}:{})}];
  }):[];
- const officialChair={id:'chair',role:'Председатель правления',fullName:'Ляхова Анастасия Михайловна',email:approvedPublicEmail,ogrn:'1167746829579',inn:'7720352009'};
+ const officialChair={id:'chair',role:'Председатель правления',fullName:'Ляхова Анастасия Михайловна',email:approvedPublicEmail,ogrn:'1167746829579',inn:'7720352009',kpp:'772401001'};
  const officialChairIndex=contactItems.findIndex(item=>item.id==='chair');
  if(officialChairIndex>=0){const chairEmail=contactItems[officialChairIndex]?.email;contactItems[officialChairIndex]={...officialChair,...(chairEmail?{email:chairEmail}:{})};}
  else contactItems.unshift(officialChair);
