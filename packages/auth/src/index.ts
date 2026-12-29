@@ -70,8 +70,9 @@ export interface BoardTermFacts {
 }
 
 /**
- * A board appointment is valid only inside its elected term.
- * The end timestamp is exclusive when an early termination is recorded.
+ * The elected term has a planned two-year end date, but expiry alone does not
+ * terminate authority when the charter provides for holdover until successors
+ * are elected. Authority ends only when an explicit termination is recorded.
  */
 export function isBoardTermActive(
   term: BoardTermFacts | null,
@@ -94,7 +95,6 @@ export function isBoardTermActive(
 
   return (
     electedAtMs <= atMs &&
-    termEndsAtMs >= atMs &&
     (endedAtMs === null || endedAtMs > atMs)
   );
 }
