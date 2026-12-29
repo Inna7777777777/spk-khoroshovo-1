@@ -1,3 +1,4 @@
+import { isAuditCommissionTermActive, isBoardTermActive } from '@spk/auth';
 import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import { ROLE_CODES, type RoleCode } from '@spk/permissions';
@@ -150,10 +151,12 @@ export async function authenticateSession(db: PrismaClient, request: FastifyRequ
       activeRole: true,
       roles: { select: { role: true }, orderBy: { assignedAt: 'asc' } },
       roleAppointments: {
-        where: { status: 'APPROVED', validFrom: { lte: new Date() }, validTo: { gte: new Date() } },
-        select: { role: true },
+        where: { status: 'APPROVED', validFrom: { lte: new Date() } },
+        select: { role: true, validTo: true },
       },
       memberships: { where: { status: 'ACTIVE' }, select: { id: true }, take: 1 },
+      boardTerms: { select: { electedAt: true, termEndsAt: true, endedAt: true } },
+      auditCommissionTerms: { select: { electedAt: true, termEndsAt: true, endedAt: true } },
       staffAcknowledgements: {
         where: { OR: [
           { type: 'PDN_POLICY', version: '2026-12-v1' },
@@ -168,10 +171,15 @@ export async function authenticateSession(db: PrismaClient, request: FastifyRequ
   const appointmentRequired = new Set<RoleCode>(['CHAIRMAN', 'BOARD', 'ACCOUNTANT', 'AUDITOR', ...(reviewedAdminAppointment ? ['ADMIN' as RoleCode] : [])]);
   const acceptedDocuments = new Set(user.staffAcknowledgements.map((item) => item.type));
   const staffDocumentsAccepted = acceptedDocuments.has('PDN_POLICY') && acceptedDocuments.has('CONFIDENTIALITY');
+  const now = new Date();
+  const auditCommissionTermActive = user.auditCommissionTerms.some((term) => isAuditCommissionTermActive(term, now));
   const confirmedRoles = staffDocumentsAccepted
-    ? new Set(user.roleAppointments.map((item) => item.role))
+    ? new Set(user.roleAppointments
+        .filter((item) => item.role === 'AUDITOR' ? auditCommissionTermActive : item.validTo >= now)
+        .map((item) => item.role))
     : new Set<RoleCode>();
   const membershipActive = user.memberships.length > 0;
+  const boardTermActive = user.boardTerms.some((term) => isBoardTermActive(term, new Date()));
   // Role rows are retained as assignment history. Current access is derived from
   // active membership, appointment dates and both current personal acknowledgements.
   const persistedRoles = user.roles.map((item) => item.role);
@@ -179,6 +187,7 @@ export async function authenticateSession(db: PrismaClient, request: FastifyRequ
   const assignedRoles = [...new Set([...persistedRoles, ...appointmentRoles])].filter((role) => {
     if (role === 'GARDENER_MEMBER') return membershipActive;
     if (role === 'USER_NON_MEMBER') return !membershipActive;
+    if (role === 'BOARD' || role === 'CHAIRMAN') return boardTermActive && (!appointmentRequired.has(role) || confirmedRoles.has(role));
     return !appointmentRequired.has(role) || confirmedRoles.has(role);
   });
   if (assignedRoles.length === 0) throw new Error('UNAUTHENTICATED');

@@ -62,3 +62,50 @@ export function evaluateVoteEligibility(
   }
   return { allowed: true, reason: 'ELIGIBLE' };
 }
+
+export interface BoardTermFacts {
+  electedAt: Date;
+  termEndsAt: Date;
+  endedAt: Date | null;
+}
+
+/**
+ * The elected term has a planned two-year end date, but expiry alone does not
+ * terminate authority when the charter provides for holdover until successors
+ * are elected. Authority ends only when an explicit termination is recorded.
+ */
+export function isBoardTermActive(
+  term: BoardTermFacts | null,
+  at: Date = new Date(),
+): boolean {
+  if (!term) return false;
+  const atMs = at.getTime();
+  const electedAtMs = term.electedAt.getTime();
+  const termEndsAtMs = term.termEndsAt.getTime();
+  const endedAtMs = term.endedAt?.getTime() ?? null;
+
+  if (
+    !Number.isFinite(atMs) ||
+    !Number.isFinite(electedAtMs) ||
+    !Number.isFinite(termEndsAtMs) ||
+    (endedAtMs !== null && !Number.isFinite(endedAtMs))
+  ) {
+    return false;
+  }
+
+  return (
+    electedAtMs <= atMs &&
+    (endedAtMs === null || endedAtMs > atMs)
+  );
+}
+
+
+export type AuditCommissionTermFacts = BoardTermFacts;
+
+/** The audit commission keeps its elected authority after the planned two-year term until a successor commission is elected. */
+export function isAuditCommissionTermActive(
+  term: AuditCommissionTermFacts | null,
+  at: Date = new Date(),
+): boolean {
+  return isBoardTermActive(term, at);
+}

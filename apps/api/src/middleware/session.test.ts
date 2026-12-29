@@ -14,7 +14,7 @@ function requestFor(token: string): FastifyRequest {
   } as unknown as FastifyRequest;
 }
 
-function database(options: { missingRevokedSessionTable?: boolean } = {}) {
+function database(options: { missingRevokedSessionTable?: boolean; user?: Record<string, unknown> } = {}) {
   const revoked = new Set<string>();
   const db = {
     revokedSession: {
@@ -31,7 +31,10 @@ function database(options: { missingRevokedSessionTable?: boolean } = {}) {
         roles: [{ role: 'USER_NON_MEMBER' }],
         roleAppointments: [],
         memberships: [],
+        boardTerms: [],
+        auditCommissionTerms: [],
         staffAcknowledgements: [],
+        ...options.user,
       }),
       update: async () => ({}),
     },
@@ -91,5 +94,21 @@ describe('session revocation', () => {
     const { db } = database();
     const token = issueSessionToken('session-user', 'USER_NON_MEMBER', 1);
     await assert.rejects(() => authenticateSession(db, requestFor(token)), /EXPIRED_OR_INVALID_SESSION_CLAIMS/);
+  });
+});
+
+
+describe('audit commission holdover session authority', () => {
+  it('keeps AUDITOR active after RoleAppointment.validTo when the elected commission has not been replaced', async () => {
+    const { db } = database({ user: {
+      activeRole: 'AUDITOR',
+      roles: [{ role: 'AUDITOR' }],
+      roleAppointments: [{ role: 'AUDITOR', validTo: new Date('2028-01-01T00:00:00.000Z') }],
+      auditCommissionTerms: [{ electedAt: new Date('2026-01-01T00:00:00.000Z'), termEndsAt: new Date('2028-01-01T00:00:00.000Z'), endedAt: null }],
+      staffAcknowledgements: [{ type: 'PDN_POLICY' }, { type: 'CONFIDENTIALITY' }],
+    } });
+    const token = issueSessionToken('session-user', 'AUDITOR');
+    const actor = await authenticateSession(db, requestFor(token));
+    assert.equal(actor.roles.includes('AUDITOR'), true);
   });
 });
