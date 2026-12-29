@@ -7,6 +7,7 @@ import { createCaptcha, verifyCaptcha, getCaptchaPublicConfig } from './services
 import { createRegistration, verifyRegistrationContact, listRegistrationRequests, decideRegistration, publicRegistrationErrorCode } from './services/registration.js';
 import { transferUnassignedPlot } from './services/plot-allocation.js';
 import { appendAuditLog } from '@spk/audit';
+import { evaluateVoteEligibility } from '@spk/auth';
 import { PrismaClient, type Prisma } from '@spk/db';
 import { ROLE_CODES, hasPermission, type RoleCode } from '@spk/permissions';
 import type { ChargeCategoryContract } from '@spk/contracts';
@@ -2619,19 +2620,20 @@ app.patch('/api/meetings/:meetingId', async (request) => {
     return meeting;
   });
 });
-async function meetingEligibleVoterIds(meetingId: string, asOf: Date = new Date()): Promise<Set<string>> {
-  const [snapshots, memberships, boardTerms] = await Promise.all([
+async function meetingEligibleVoterIds(meetingId: string, _asOf: Date = new Date()): Promise<Set<string>> {
+  const [snapshots, memberships] = await Promise.all([
     prisma.meetingEligibilitySnapshot.findMany({ where: { meetingId }, select: { userId: true, canVote: true } }),
-    prisma.cooperativeMembership.findMany({ where: { status: 'ACTIVE' }, select: { userId: true, isFounder: true } }),
-    prisma.boardTerm.findMany({ where: { electedAt: { lte: asOf }, termEndsAt: { gte: asOf }, OR: [{ endedAt: null }, { endedAt: { gt: asOf } }] }, select: { userId: true } }),
+    prisma.cooperativeMembership.findMany({
+      where: { status: 'ACTIVE', entryObligationsCleared: true },
+      select: { userId: true },
+    }),
   ]);
-  const activeBoardIds = new Set(boardTerms.map(row => row.userId));
-  const snapshotUserIds = new Set(snapshots.map(row => row.userId));
-  const eligible = new Set(snapshots.filter(row => row.canVote).map(row => row.userId));
-  for (const membership of memberships) {
-    if (snapshotUserIds.has(membership.userId) && (membership.isFounder || activeBoardIds.has(membership.userId))) eligible.add(membership.userId);
-  }
-  return eligible;
+  const eligibleMembershipIds = new Set(memberships.map(row => row.userId));
+  return new Set(
+    snapshots
+      .filter(row => row.canVote === true && eligibleMembershipIds.has(row.userId))
+      .map(row => row.userId),
+  );
 }
 
 app.get('/api/meetings', async (request) => {
@@ -2693,18 +2695,21 @@ app.post('/api/meetings/:meetingId/agenda/:agendaItemId/ballots', async (request
       if (!agenda) throw new Error('AGENDA_ITEM_NOT_FOUND');
       const meeting = await tx.meeting.findUnique({ where: { id: meetingId }, select: { startsAt: true } });
       if (!meeting) throw new Error('MEETING_NOT_FOUND');
-      const [snapshot, membership, activeBoardTerm, existing] = await Promise.all([
+      const [snapshot, membership, existing] = await Promise.all([
         tx.meetingEligibilitySnapshot.findUnique({ where: { meetingId_userId: { meetingId, userId: current.userId } }, select: { canVote: true } }),
-        tx.cooperativeMembership.findFirst({ where: { userId: current.userId, status: 'ACTIVE' }, select: { id: true, isFounder: true, entryObligationsCleared: true } }),
-        tx.boardTerm.findFirst({ where: { userId: current.userId, electedAt: { lte: meeting.startsAt }, termEndsAt: { gte: meeting.startsAt }, OR: [{ endedAt: null }, { endedAt: { gt: meeting.startsAt } }] }, select: { id: true } }),
+        tx.cooperativeMembership.findFirst({ where: { userId: current.userId, status: 'ACTIVE' }, select: { id: true, entryObligationsCleared: true } }),
         tx.ballot.findUnique({ where: { agendaItemId_voterId: { agendaItemId, voterId: current.userId } }, select: { id: true } }),
       ]);
-      if (!snapshot) throw new Error('VOTING_SNAPSHOT_REQUIRED');
-      if (!membership) throw new Error('ACTIVE_MEMBERSHIP_REQUIRED');
-      const shareContributionExempt = membership.isFounder === true || Boolean(activeBoardTerm);
-      if (snapshot.canVote !== true && !shareContributionExempt) throw new Error('VOTING_SNAPSHOT_REQUIRED');
-      if (!membership.entryObligationsCleared && !shareContributionExempt) throw new Error('ENTRY_OBLIGATIONS_NOT_CLEARED');
-      if (existing) throw new Error('ONE_MEMBER_ONE_VOTE');
+      const eligibility = evaluateVoteEligibility(
+        { roles: current.roles },
+        {
+          membershipStatus: membership ? 'ACTIVE' : null,
+          entryObligationsCleared: membership?.entryObligationsCleared === true,
+          snapshotCanVote: snapshot?.canVote === true,
+          alreadyVotedOnItem: Boolean(existing),
+        },
+      );
+      if (!eligibility.allowed) throw new Error(eligibility.reason);
       const ballot = await tx.ballot.create({ data: { agendaItemId, voterId: current.userId, choice: input.choice } });
       await appendAuditLog(tx, { actorId: current.userId, action: 'MEETING_BALLOT_CAST', entity: 'Ballot', entityId: ballot.id, meta: { meetingId, agendaItemId, choice: input.choice }, ip: request.ip });
       const receipt = await createVotingReceipt(tx as unknown as PrismaClient, { ballotId: ballot.id, meetingId, agendaItemId, voterId: current.userId });
