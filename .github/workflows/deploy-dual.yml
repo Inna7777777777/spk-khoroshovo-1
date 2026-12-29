@@ -333,6 +333,9 @@ jobs:
             up -d --build --no-deps --force-recreate \
             --scale "api=$API_REPLICAS" api web
           docker compose -p spk-khoroshovo1 --env-file "$ENV_FILE" -f "$COMPOSE_FILE" up -d --no-deps --force-recreate mediamtx
+          mediamtx_id="$(docker compose -p spk-khoroshovo1 --env-file "$ENV_FILE" -f "$COMPOSE_FILE" ps -q mediamtx)"
+          test -n "$mediamtx_id"
+          docker inspect --format '{{range .Config.Env}}{{println .}}{{end}}' "$mediamtx_id" | grep -Fx 'MTX_WEBRTCADDITIONALHOSTS=spkhoroshovo1.ru'
           docker compose -p spk-khoroshovo1 --env-file "$ENV_FILE" -f "$COMPOSE_FILE" run --rm --no-deps caddy validate --config /etc/caddy/Caddyfile
           docker compose -p spk-khoroshovo1 --env-file "$ENV_FILE" -f "$COMPOSE_FILE" up -d --no-deps --force-recreate caddy
 
@@ -486,6 +489,15 @@ jobs:
           done
           cors_code="$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' --max-time 15 -X OPTIONS "$origin/api/health" -H "Origin: $origin" -H 'Access-Control-Request-Method: GET')"
           test "$cors_code" = "204" || { echo "Canonical CORS preflight expected HTTP 204, got $cors_code"; exit 1; }
+
+          # These endpoints must reach their media upstreams. A 4xx can be normal
+          # without an authenticated session or an active camera publisher; 5xx is not.
+          for path in /livekit/rtc /cameras/webrtc/fire /cameras/hls/fire; do
+            code="$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' --max-time 15 "$origin$path")"
+            [[ "$code" =~ ^[234][0-9][0-9]$ ]] || { echo "$path media upstream returned HTTP $code"; exit 1; }
+            echo "MEDIA_ROUTE_OK $path HTTP $code"
+          done
+
           curl --retry 5 --retry-delay 3 --retry-connrefused -fsS "$origin/data/landing.json" -o "$RUNNER_TEMP/landing.json"
           curl --retry 5 --retry-delay 3 --retry-connrefused -fsS "$origin/docs/ustav-spk-khoroshovo-1.pdf" -o "$RUNNER_TEMP/charter.pdf"
           curl --retry 5 --retry-delay 3 --retry-connrefused -fsS "$origin/api/public/landing" -o "$RUNNER_TEMP/public.json"
