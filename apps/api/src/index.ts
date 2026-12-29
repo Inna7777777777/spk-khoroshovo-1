@@ -2701,7 +2701,7 @@ app.post('/api/meetings/:meetingId/agenda/:agendaItemId/ballots', async (request
         tx.ballot.findUnique({ where: { agendaItemId_voterId: { agendaItemId, voterId: current.userId } }, select: { id: true } }),
       ]);
       const eligibility = evaluateVoteEligibility(
-        { roles: current.roles },
+        { roles: [...current.roles] },
         {
           membershipStatus: membership ? 'ACTIVE' : null,
           entryObligationsCleared: membership?.entryObligationsCleared === true,
