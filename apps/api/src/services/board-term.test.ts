@@ -8,11 +8,17 @@ const term: BoardTermFacts = {
   endedAt: null,
 };
 
-test('board term is active only within its elected dates', () => {
+test('board authority continues after the elected two-year term until successors are elected', () => {
   assert.equal(isBoardTermActive(term, new Date('2025-12-31T23:59:59.999Z')), false);
   assert.equal(isBoardTermActive(term, new Date('2026-01-01T00:00:00.000Z')), true);
   assert.equal(isBoardTermActive(term, new Date('2027-01-01T00:00:00.000Z')), true);
-  assert.equal(isBoardTermActive(term, new Date('2027-01-01T00:00:00.001Z')), false);
+  assert.equal(isBoardTermActive(term, new Date('2028-06-01T12:00:00.000Z')), true);
+});
+
+test('board authority ends when its termination is recorded after successor election', () => {
+  const ended = { ...term, endedAt: new Date('2028-03-01T00:00:00.000Z') };
+  assert.equal(isBoardTermActive(ended, new Date('2028-02-28T23:59:59.999Z')), true);
+  assert.equal(isBoardTermActive(ended, new Date('2028-03-01T00:00:00.000Z')), false);
 });
 
 test('missing, invalid and prematurely ended board terms fail closed', () => {
