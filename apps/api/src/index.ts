@@ -217,16 +217,24 @@ const readyHandler = async (_request: FastifyRequest, reply: FastifyReply) => {
 app.get('/ready', readyHandler);
 app.get('/api/ready', readyHandler);
 
-const configuredAppOrigin = (() => {
-  const configured = (process.env.PUBLIC_SITE_URL ?? process.env.APP_ORIGIN ?? '').trim();
-  if (!configured) return '';
+const normalizeConfiguredWebOrigin = (value: string): string => {
+  const candidate = value.trim();
+  if (!candidate) return '';
   try {
-    const parsed = new URL(configured);
-    if (!['https:', 'http:'].includes(parsed.protocol) || parsed.origin !== configured) return '';
+    const parsed = new URL(candidate);
+    const localDevelopment = ['localhost', '127.0.0.1', '::1'].includes(parsed.hostname);
+    const normalizedCandidate = candidate.endsWith('/') ? candidate.slice(0, -1) : candidate;
+    if ((!localDevelopment && parsed.protocol !== 'https:') || parsed.origin !== normalizedCandidate) return '';
     return parsed.origin;
   } catch { return ''; }
-})();
-const allowedWebOrigins = new Set(configuredAppOrigin ? [configuredAppOrigin] : []);
+};
+const configuredAppOrigin = normalizeConfiguredWebOrigin(process.env.PUBLIC_SITE_URL ?? process.env.APP_ORIGIN ?? '');
+const allowedWebOrigins = new Set(
+  [process.env.CORS_ALLOWED_ORIGINS ?? '', process.env.PUBLIC_SITE_URL ?? '', process.env.APP_ORIGIN ?? '']
+    .flatMap(value => value.split(','))
+    .map(normalizeConfiguredWebOrigin)
+    .filter(Boolean),
+);
 
 const seoIndexingEnabled = () => isSeoIndexingEnabled(process.env.SEO_INDEXING);
 
@@ -278,7 +286,7 @@ app.get('/sitemap.xml', async (request, reply) => {
       const url = new URL(candidate, origin);
       if (url.protocol !== 'https:' || url.origin !== new URL(origin).origin ||
         url.username || url.password ||
-        /^\/(api|cabinet|admin|login|register|chat|private|profile|auth)(\/|$)/i.test(url.pathname)) continue;
+        /^\/(api|cabinet|admin|login|register|chat|forum|accounting|meetings|voting|private|profile|auth|mfa|app)(\/|$)/i.test(url.pathname)) continue;
       const lastmod = typeof document.updatedAt === 'string' || typeof document.updatedAt === 'number'
         ? new Date(document.updatedAt) : documentSection?.updatedAt;
       entries.push({ loc: url.toString(), ...(lastmod && !Number.isNaN(lastmod.getTime()) ? { lastmod } : {}) });

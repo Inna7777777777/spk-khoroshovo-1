@@ -6,7 +6,12 @@ on:
   workflow_dispatch:
     inputs:
       confirm_production_deploy:
-        description: "Разрешить обновление VPS api + web (миграции БД не запускаются)"
+        description: "Разрешить обновление VPS (api + web + Caddy + MediaMTX; без миграций БД)"
+        required: true
+        type: boolean
+        default: false
+      confirm_yandex_deploy:
+        description: "Отдельно разрешить выкладку в Yandex Cloud"
         required: true
         type: boolean
         default: false
@@ -162,17 +167,36 @@ jobs:
           printf '%s\n' "$VPS_KNOWN_HOSTS" > "$HOME/.ssh/known_hosts"
           chmod 600 "$HOME/.ssh/known_hosts"
 
-      - name: Fast-forward main and update only api + web
+      - name: Fast-forward main and update api, web, Caddy and MediaMTX
         if: steps.check.outputs.ready == 'true'
         env:
           VPS_HOST: ${{ secrets.VPS_HOST }}
           VPS_USER: ${{ secrets.VPS_USER }}
           VPS_PORT: ${{ vars.VPS_PORT }}
           API_REPLICAS: ${{ vars.API_REPLICAS || '1' }}
+          APP_DOMAIN: ${{ vars.APP_DOMAIN }}
+          APP_ORIGIN: ${{ vars.APP_ORIGIN }}
+          VPS_PUBLIC_ORIGIN: ${{ vars.VPS_PUBLIC_ORIGIN }}
+          PUBLIC_SITE_URL: ${{ vars.PUBLIC_SITE_URL }}
+          PUBLIC_ORIGIN: ${{ vars.PUBLIC_ORIGIN }}
+          LIVEKIT_URL: ${{ vars.LIVEKIT_URL }}
+          CORS_ALLOWED_ORIGINS: ${{ vars.CORS_ALLOWED_ORIGINS || vars.APP_ORIGIN }}
+          SEO_INDEXING: ${{ vars.SEO_INDEXING }}
+          VITE_ALLOW_INDEX: ${{ vars.VITE_ALLOW_INDEX }}
         shell: bash
         run: |
           set -euo pipefail
           [[ "$API_REPLICAS" =~ ^[1-9][0-9]?$ ]] || { echo "API_REPLICAS must be a positive integer from 1 to 99"; exit 1; }
+          required=(APP_DOMAIN APP_ORIGIN VPS_PUBLIC_ORIGIN PUBLIC_SITE_URL PUBLIC_ORIGIN LIVEKIT_URL CORS_ALLOWED_ORIGINS SEO_INDEXING VITE_ALLOW_INDEX)
+          missing=()
+          for name in "${required[@]}"; do [[ -n "${!name:-}" ]] || missing+=("$name"); done
+          if (( ${#missing[@]} )); then echo "Missing vps Environment variables: ${missing[*]}"; exit 1; fi
+          [[ "$APP_DOMAIN" == "spkhoroshovo1.ru" ]] || { echo "APP_DOMAIN must be spkhoroshovo1.ru"; exit 1; }
+          for name in APP_ORIGIN VPS_PUBLIC_ORIGIN PUBLIC_SITE_URL PUBLIC_ORIGIN CORS_ALLOWED_ORIGINS; do
+            [[ "${!name}" == "https://spkhoroshovo1.ru" ]] || { echo "$name must be https://spkhoroshovo1.ru"; exit 1; }
+          done
+          [[ "$LIVEKIT_URL" == "wss://spkhoroshovo1.ru/livekit" ]] || { echo "LIVEKIT_URL must be wss://spkhoroshovo1.ru/livekit"; exit 1; }
+          [[ "$SEO_INDEXING" == "true" && "$VITE_ALLOW_INDEX" == "true" ]] || { echo "SEO_INDEXING and VITE_ALLOW_INDEX must both be true"; exit 1; }
           timeout --signal=TERM --kill-after=30s 40m ssh -o BatchMode=yes \
               -o ConnectTimeout=15 \
               -o ServerAliveInterval=20 \
@@ -180,11 +204,11 @@ jobs:
               -o StrictHostKeyChecking=yes \
               -o UserKnownHostsFile="$HOME/.ssh/known_hosts" \
               -p "${VPS_PORT:-22}" \
-              "$VPS_USER@$VPS_HOST" "API_REPLICAS='$API_REPLICAS' bash -s" <<'REMOTE'
+              "$VPS_USER@$VPS_HOST" "API_REPLICAS='$API_REPLICAS' APP_DOMAIN='$APP_DOMAIN' APP_ORIGIN='$APP_ORIGIN' VPS_PUBLIC_ORIGIN='$VPS_PUBLIC_ORIGIN' PUBLIC_SITE_URL='$PUBLIC_SITE_URL' PUBLIC_ORIGIN='$PUBLIC_ORIGIN' LIVEKIT_URL='$LIVEKIT_URL' CORS_ALLOWED_ORIGINS='$CORS_ALLOWED_ORIGINS' SEO_INDEXING='$SEO_INDEXING' VITE_ALLOW_INDEX='$VITE_ALLOW_INDEX' bash -s" <<'REMOTE'
           set -euo pipefail
 
           APP_DIR=/opt/spk-khoroshovo-1
-          export API_REPLICAS
+          export API_REPLICAS APP_DOMAIN APP_ORIGIN VPS_PUBLIC_ORIGIN PUBLIC_SITE_URL PUBLIC_ORIGIN LIVEKIT_URL CORS_ALLOWED_ORIGINS SEO_INDEXING VITE_ALLOW_INDEX
           echo "API_REPLICA_TARGET=$API_REPLICAS"
           ENV_FILE="$APP_DIR/.env"
           COMPOSE_FILE="$APP_DIR/deploy/docker-compose.prod.yml"
@@ -199,7 +223,31 @@ jobs:
 
           # Update the checked-out main branch using fast-forward only.
           git -C "$APP_DIR" pull --ff-only origin main
-          # Verify the existing Yandex credentials in the protected VPS .env without printing values.
+
+          # Synchronize approved non-secret domain settings, preserving unrelated VPS secrets.
+          python3 - "$ENV_FILE" <<'PY'
+          import os, sys
+          path = sys.argv[1]
+          keys = ("APP_DOMAIN", "APP_ORIGIN", "VPS_PUBLIC_ORIGIN", "PUBLIC_SITE_URL", "PUBLIC_ORIGIN",
+                  "LIVEKIT_URL", "CORS_ALLOWED_ORIGINS", "SEO_INDEXING", "VITE_ALLOW_INDEX")
+          values = {key: os.environ[key] for key in keys}
+          with open(path, encoding="utf-8") as stream:
+              lines = stream.read().splitlines()
+          seen, output = set(), []
+          for line in lines:
+              stripped = line.strip()
+              if "=" in stripped and not stripped.startswith("#"):
+                  key = stripped.split("=", 1)[0].strip()
+                  if key in values:
+                      output.append(key + "=" + values[key]); seen.add(key); continue
+              output.append(line)
+          for key in keys:
+              if key not in seen: output.append(key + "=" + values[key])
+          with open(path, "w", encoding="utf-8") as stream:
+              stream.write("\n".join(output) + "\n")
+          PY
+
+          # Verify the existing Yandex credentials and canonical domain settings without printing secrets.
           python3 - "$ENV_FILE" <<'PY'
           import json, sys
           values = {}
@@ -218,10 +266,23 @@ jobs:
                   elif value.startswith("'") and value.endswith("'"):
                       value = value[1:-1]
                   values[key.strip()] = value
+          expected = {
+              "APP_DOMAIN": "spkhoroshovo1.ru",
+              "APP_ORIGIN": "https://spkhoroshovo1.ru",
+              "VPS_PUBLIC_ORIGIN": "https://spkhoroshovo1.ru",
+              "PUBLIC_SITE_URL": "https://spkhoroshovo1.ru",
+              "PUBLIC_ORIGIN": "https://spkhoroshovo1.ru",
+              "LIVEKIT_URL": "wss://spkhoroshovo1.ru/livekit",
+              "CORS_ALLOWED_ORIGINS": "https://spkhoroshovo1.ru",
+              "SEO_INDEXING": "true",
+              "VITE_ALLOW_INDEX": "true",
+          }
+          mismatches = [key for key, value in expected.items() if str(values.get(key, "")).strip() != value]
+          if mismatches: raise SystemExit("Canonical domain configuration mismatch: " + ", ".join(mismatches))
+          print("CANONICAL_DOMAIN_CONFIG_OK host=spkhoroshovo1.ru https=true seo_indexing=true cors=true livekit=wss")
           seo_indexing = str(values.get("SEO_INDEXING", "false")).strip().lower()
-          if seo_indexing != "false":
-              raise SystemExit("Production deploy is blocked unless SEO_INDEXING=false")
-          print("SEO_INDEXING=false; indexing remains disabled")
+          if seo_indexing != "true": raise SystemExit("Production deploy requires SEO_INDEXING=true")
+          print("SEO_INDEXING=true; canonical public indexing enabled")
           missing = [key for key in ("YANDEX_API_KEY", "YANDEX_FOLDER_ID") if not str(values.get(key, "")).strip()]
           if missing:
               raise SystemExit("VPS .env is missing required Yandex settings: " + ", ".join(missing))
@@ -264,13 +325,19 @@ jobs:
             --env-file "$ENV_FILE" \
             -f "$COMPOSE_FILE" config -q
 
-          # Rebuild and recreate ONLY api and web. --no-deps is essential:
-          # PostgreSQL, Caddy, LiveKit and MediaMTX remain untouched.
+          # Rebuild API/web, refresh MediaMTX's WebRTC hostname, then recreate Caddy
+          # for the new domain and TLS. PostgreSQL and LiveKit remain untouched.
           docker compose -p spk-khoroshovo1 \
             --env-file "$ENV_FILE" \
             -f "$COMPOSE_FILE" \
             up -d --build --no-deps --force-recreate \
             --scale "api=$API_REPLICAS" api web
+          docker compose -p spk-khoroshovo1 --env-file "$ENV_FILE" -f "$COMPOSE_FILE" up -d --no-deps --force-recreate mediamtx
+          mediamtx_id="$(docker compose -p spk-khoroshovo1 --env-file "$ENV_FILE" -f "$COMPOSE_FILE" ps -q mediamtx)"
+          test -n "$mediamtx_id"
+          docker inspect --format '{{range .Config.Env}}{{println .}}{{end}}' "$mediamtx_id" | grep -Fx 'MTX_WEBRTCADDITIONALHOSTS=spkhoroshovo1.ru'
+          docker compose -p spk-khoroshovo1 --env-file "$ENV_FILE" -f "$COMPOSE_FILE" run --rm --no-deps caddy validate --config /etc/caddy/Caddyfile
+          docker compose -p spk-khoroshovo1 --env-file "$ENV_FILE" -f "$COMPOSE_FILE" up -d --no-deps --force-recreate caddy
 
           # Probe both endpoints from inside the newly started API container; no host curl/wget
           # and no dependency on APP_DOMAIN or the public reverse proxy.
@@ -398,12 +465,39 @@ jobs:
         shell: bash
         env:
           APP_ORIGIN: ${{ vars.APP_ORIGIN }}
+          VPS_PUBLIC_ORIGIN: ${{ vars.VPS_PUBLIC_ORIGIN }}
         run: |
           set -euo pipefail
-          origin="${APP_ORIGIN:-https://153-51-190-90.sslip.io}"
+          origin="${VPS_PUBLIC_ORIGIN:-${APP_ORIGIN:-https://153-51-190-90.sslip.io}}"
           origin="${origin%/}"
           curl --retry 8 --retry-delay 5 --retry-connrefused -fsS "$origin/" -o "$RUNNER_TEMP/home.html"
           grep -q 'id="root"' "$RUNNER_TEMP/home.html"
+          grep -q 'name="robots" content="index, follow' "$RUNNER_TEMP/home.html"
+          grep -q 'rel="canonical" href="https://spkhoroshovo1.ru/' "$RUNNER_TEMP/home.html"
+          grep -q 'property="og:url" content="https://spkhoroshovo1.ru/' "$RUNNER_TEMP/home.html"
+          grep -q 'https://spkhoroshovo1.ru/#organization' "$RUNNER_TEMP/home.html"
+          curl --retry 5 --retry-delay 3 --retry-connrefused -fsS "$origin/robots.txt" -o "$RUNNER_TEMP/robots.txt"
+          grep -q '^Allow: /$' "$RUNNER_TEMP/robots.txt"
+          grep -q '^Disallow: /api/' "$RUNNER_TEMP/robots.txt"
+          grep -q '^Sitemap: https://spkhoroshovo1.ru/sitemap.xml$' "$RUNNER_TEMP/robots.txt"
+          curl --retry 5 --retry-delay 3 --retry-connrefused -fsS "$origin/sitemap.xml" -o "$RUNNER_TEMP/sitemap.xml"
+          grep -q '<loc>https://spkhoroshovo1.ru/</loc>' "$RUNNER_TEMP/sitemap.xml"
+          if grep -q 'sslip.io\|github.io' "$RUNNER_TEMP/sitemap.xml"; then echo "Sitemap contains a non-canonical hostname"; exit 1; fi
+          for alias in "https://www.spkhoroshovo1.ru/" "https://153-51-190-90.sslip.io/"; do
+            code="$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' --max-time 20 "$alias")"
+            test "$code" = "301" || { echo "$alias must return HTTP 301, got $code"; exit 1; }
+          done
+          cors_code="$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' --max-time 15 -X OPTIONS "$origin/api/health" -H "Origin: $origin" -H 'Access-Control-Request-Method: GET')"
+          test "$cors_code" = "204" || { echo "Canonical CORS preflight expected HTTP 204, got $cors_code"; exit 1; }
+
+          # These endpoints must reach their media upstreams. A 4xx can be normal
+          # without an authenticated session or an active camera publisher; 5xx is not.
+          for path in /livekit/rtc /cameras/webrtc/fire /cameras/hls/fire; do
+            code="$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' --max-time 15 "$origin$path")"
+            [[ "$code" =~ ^[234][0-9][0-9]$ ]] || { echo "$path media upstream returned HTTP $code"; exit 1; }
+            echo "MEDIA_ROUTE_OK $path HTTP $code"
+          done
+
           curl --retry 5 --retry-delay 3 --retry-connrefused -fsS "$origin/data/landing.json" -o "$RUNNER_TEMP/landing.json"
           curl --retry 5 --retry-delay 3 --retry-connrefused -fsS "$origin/docs/ustav-spk-khoroshovo-1.pdf" -o "$RUNNER_TEMP/charter.pdf"
           curl --retry 5 --retry-delay 3 --retry-connrefused -fsS "$origin/api/public/landing" -o "$RUNNER_TEMP/public.json"
@@ -424,7 +518,7 @@ jobs:
     needs: [ci-build, ci-db, migrate]
     # always() permits deployment when migrations are intentionally skipped, but never after failed CI/migrations.
     # Repository/org vars are evaluated at job level; environment-level vars are not available here.
-    if: ${{ always() && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && vars.DEPLOY_YANDEX == 'true' && needs.ci-build.result == 'success' && needs.ci-db.result == 'success' && (needs.migrate.result == 'success' || needs.migrate.result == 'skipped') }}
+    if: ${{ always() && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.confirm_yandex_deploy == true && vars.DEPLOY_YANDEX == 'true' && needs.ci-build.result == 'success' && needs.ci-db.result == 'success' && (needs.migrate.result == 'success' || needs.migrate.result == 'skipped') }}
     runs-on: ubuntu-latest
     environment: yandex
     steps:

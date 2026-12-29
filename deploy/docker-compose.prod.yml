@@ -42,6 +42,9 @@ services:
       LIVEKIT_API_KEY: ${LIVEKIT_API_KEY:?Set LIVEKIT_API_KEY in the deployment environment}
       LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET:?Set LIVEKIT_API_SECRET in the deployment environment}
       LIVEKIT_URL: ${LIVEKIT_URL:?Set public LIVEKIT_URL in .env}
+      PUBLIC_SITE_URL: ${PUBLIC_SITE_URL:-${APP_ORIGIN}}
+      PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:-${APP_ORIGIN}}
+      SEO_INDEXING: ${SEO_INDEXING:-false}
       STORAGE_DRIVER: ${STORAGE_DRIVER:-fs}
       STORAGE_ROOT: ${STORAGE_ROOT:-/data/storage}
     volumes:
@@ -73,7 +76,9 @@ services:
       dockerfile: deploy/web.Dockerfile
       args:
         PUBLIC_SITE_URL: ${PUBLIC_SITE_URL:-https://${APP_DOMAIN}}
+        PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:-https://${APP_DOMAIN}}
         SEO_INDEXING: ${SEO_INDEXING:-false}
+        VITE_ALLOW_INDEX: ${VITE_ALLOW_INDEX:-${SEO_INDEXING:-false}}
     restart: unless-stopped
     expose: ["80"]
     healthcheck:
