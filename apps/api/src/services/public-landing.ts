@@ -38,6 +38,29 @@ export function mergePublicLandingSections(
    ? items
    : obj(storedValue) ? { ...storedValue, items } : items;
  }
+ const documentRow = stored.find(row => row.section === 'documents');
+ if (documentRow) {
+  const defaultValue = defaults.documents;
+  const defaultItems = Array.isArray(defaultValue)
+   ? defaultValue.filter(obj)
+   : obj(defaultValue) && Array.isArray(defaultValue.items) ? defaultValue.items.filter(obj) : [];
+  const storedValue = documentRow.content;
+  const storedItems = Array.isArray(storedValue)
+   ? storedValue.filter(obj)
+   : obj(storedValue) && Array.isArray(storedValue.items) ? storedValue.items.filter(obj) : [];
+  // The public personal-data policy is a required public notice. Keep it visible
+  // even when an explicitly saved document section contains no other documents.
+  const defaultPolicy = defaultItems.filter(item => item.id === 'personal-data-policy' && item.isPublic === true);
+  const storedPolicy = storedItems.filter(item =>
+   item.id === 'personal-data-policy' && item.isPublic === true && typeof item.path === 'string' && !!item.path.trim());
+  const items = [
+   ...storedItems.filter(item => item.id !== 'personal-data-policy'),
+   ...(storedPolicy.length ? storedPolicy : defaultPolicy),
+  ];
+  overrides.documents = Array.isArray(storedValue)
+   ? items
+   : obj(storedValue) ? { ...storedValue, items } : { items };
+ }
  return { ...defaults, ...overrides };
 }
 
