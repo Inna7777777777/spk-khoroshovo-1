@@ -14,6 +14,7 @@ if [[ -f "$ENV_FILE" ]]; then
   # encrypted-export flow. No S3/AWS credentials or endpoint configuration is used.
   while IFS= read -r -d '' env_key && IFS= read -r -d '' env_value; do
     printf -v "$env_key" '%s' "$env_value"
+    # shellcheck disable=SC2163 # env_key is restricted to the explicit Python allowlist above.
     export "$env_key"
   done < <(python3 - "$ENV_FILE" <<'PY'
 import re
