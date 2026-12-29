@@ -4,14 +4,14 @@ import { evaluateVoteEligibility, isBoardTermActive, type BoardTermFacts } from 
 
 const term: BoardTermFacts = {
   electedAt: new Date('2026-01-01T00:00:00.000Z'),
-  termEndsAt: new Date('2027-01-01T00:00:00.000Z'),
+  termEndsAt: new Date('2028-01-01T00:00:00.000Z'),
   endedAt: null,
 };
 
 test('board authority continues after the elected two-year term until successors are elected', () => {
   assert.equal(isBoardTermActive(term, new Date('2025-12-31T23:59:59.999Z')), false);
   assert.equal(isBoardTermActive(term, new Date('2026-01-01T00:00:00.000Z')), true);
-  assert.equal(isBoardTermActive(term, new Date('2027-01-01T00:00:00.000Z')), true);
+  assert.equal(isBoardTermActive(term, new Date('2028-01-01T00:00:00.000Z')), true);
   assert.equal(isBoardTermActive(term, new Date('2028-06-01T12:00:00.000Z')), true);
 });
 
