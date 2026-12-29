@@ -246,6 +246,7 @@ model User {
   ownedPlots         Plot[]                      @relation("PlotOwner")
   memberships        CooperativeMembership[]
   boardTerms         BoardTerm[]
+  auditCommissionTerms AuditCommissionTerm[]
   roleAppointments   RoleAppointment[] @relation("RoleAppointmentUser")
   reviewedRoleAppointments RoleAppointment[] @relation("RoleAppointmentReviewer")
   staffAcknowledgements StaffAcknowledgement[]
@@ -371,6 +372,18 @@ model BoardTerm {
   termEndsAt  DateTime
   endedAt     DateTime?
   user        User       @relation(fields: [userId], references: [id], onDelete: Restrict)
+}
+
+model AuditCommissionTerm {
+  id          String   @id @default(cuid())
+  userId      String
+  protocolRef String
+  electedAt   DateTime
+  termEndsAt  DateTime
+  endedAt     DateTime?
+  user        User     @relation(fields: [userId], references: [id], onDelete: Restrict)
+  @@unique([userId, protocolRef, electedAt])
+  @@index([electedAt, endedAt])
 }
 
 model ExemptionRule {
