@@ -1,0 +1,161 @@
+name: Ops Read-Only Audit
+
+on:
+  workflow_dispatch:
+    inputs:
+      scope:
+        description: "Что проверить"
+        required: true
+        type: choice
+        options:
+          - all
+          - db-auditors
+          - ssl-caddy
+          - vps-health
+        default: all
+
+permissions:
+  contents: read
+
+concurrency:
+  group: spk-ops-read-only-audit
+  cancel-in-progress: false
+
+jobs:
+  public-edge:
+    name: Public DNS and TLS checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check DNS and HTTPS certificate
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          domain=spkhoroshovo1.ru
+          expected_ip=153.51.190.90
+          for host in "$domain" "www.$domain"; do
+            mapfile -t resolved < <(getent ahostsv4 "$host" | awk '{print $1}' | sort -u)
+            (("${#resolved[@]}" > 0)) || { echo "DNS_FAILED host=$host"; exit 1; }
+            printf 'DNS_A_RECORD host=%s ips=%s\n' "$host" "${resolved[*]}"
+            printf '%s\n' "${resolved[@]}" | grep -Fxq "$expected_ip" ||
+              { echo "DNS_TARGET_MISMATCH host=$host expected=$expected_ip"; exit 1; }
+            code="$(curl --silent --show-error --location --max-time 20 --output /dev/null --write-out '%{http_code}' "https://$host/")"
+            [[ "$code" =~ ^[23][0-9][0-9]$ ]] ||
+              { echo "HTTPS_FAILED host=$host status=$code"; exit 1; }
+            echo "HTTPS_OK host=$host status=$code"
+            echo | openssl s_client -verify_return_error -verify_hostname "$host" -servername "$host" -connect "$host:443" 2>/dev/null |
+              openssl x509 -noout -subject -issuer -dates
+          done
+
+  vps-read-only:
+    name: Read-only VPS and optional database audit
+    if: ${{ inputs.scope != 'ssl-caddy' }}
+    runs-on: ubuntu-latest
+    environment: vps
+    timeout-minutes: 12
+    steps:
+      - name: Validate SSH configuration
+        shell: bash
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          VPS_KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+        run: |
+          set -Eeuo pipefail
+          for name in VPS_HOST VPS_USER VPS_SSH_KEY VPS_KNOWN_HOSTS; do
+            [[ -n "${!name:-}" ]] || { echo "Missing Environment vps secret: $name"; exit 1; }
+          done
+          echo "SSH_PREFLIGHT_OK"
+
+      - name: Prepare pinned-host SSH
+        shell: bash
+        env:
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          VPS_KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+        run: |
+          set -Eeuo pipefail
+          install -d -m 700 "$HOME/.ssh"
+          printf '%s\n' "$VPS_SSH_KEY" > "$HOME/.ssh/id_ed25519"
+          chmod 600 "$HOME/.ssh/id_ed25519"
+          printf '%s\n' "$VPS_KNOWN_HOSTS" > "$HOME/.ssh/known_hosts"
+          chmod 600 "$HOME/.ssh/known_hosts"
+
+      - name: Collect read-only VPS facts
+        shell: bash
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+          VPS_PORT: ${{ vars.VPS_PORT }}
+          INCLUDE_DB: ${{ inputs.scope == 'all' || inputs.scope == 'db-auditors' }}
+        run: |
+          set -Eeuo pipefail
+          timeout --signal=TERM --kill-after=10s 90s ssh \
+            -o BatchMode=yes \
+            -o ConnectTimeout=15 \
+            -o ServerAliveInterval=15 \
+            -o ServerAliveCountMax=2 \
+            -o StrictHostKeyChecking=yes \
+            -o UserKnownHostsFile="$HOME/.ssh/known_hosts" \
+            -p "${VPS_PORT:-22}" "$VPS_USER@$VPS_HOST" \
+            "INCLUDE_DB='$INCLUDE_DB' bash -s" <<'REMOTE'
+          set -Eeuo pipefail
+          echo "VPS_AUDIT_BEGIN"
+          echo "HOSTNAME=$(hostname)"
+          echo "UTC_TIME=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          echo "DISK_ROOT"
+          df -hP / | tail -n 1
+          echo "DOCKER_CONTAINERS name|image|status"
+          docker ps --format '{{.Names}}|{{.Image}}|{{.Status}}'
+          app=/opt/spk-khoroshovo-1
+          if [[ -d "$app/.git" ]]; then
+            echo "APP_GIT branch=$(git -C "$app" branch --show-current) commit=$(git -C "$app" rev-parse HEAD)"
+            changes="$(git -C "$app" status --porcelain --untracked-files=no | wc -l | tr -d ' ')"
+            echo "APP_GIT_TRACKED_CHANGES=$changes"
+          else
+            echo "APP_GIT_STATUS=directory_or_git_metadata_missing"
+          fi
+          caddy_id="$(docker ps --filter 'name=caddy' --format '{{.ID}}' | head -n 1)"
+          if [[ -n "$caddy_id" ]]; then
+            echo "CADDY_CONTAINER=running"
+            echo "CADDY_RECENT_ERROR_LINES=$(docker logs --since 24h "$caddy_id" 2>&1 | grep -Eic 'error|fatal|panic' || true)"
+            echo "CADDY_CONFIG_FILE_PRESENT=$(test -s "$app/deploy/caddy/Caddyfile" && echo yes || echo no)"
+          else
+            echo "CADDY_CONTAINER=not_running_or_not_named_caddy"
+          fi
+          if [[ "$INCLUDE_DB" == "true" ]]; then
+            pg_id="$(docker ps --format '{{.ID}}|{{.Image}}' | awk -F'|' 'tolower($2) ~ /postgres/ {print $1; exit}')"
+            if [[ -z "$pg_id" ]]; then
+              echo "DB_AUDIT=postgres_container_not_found"
+            else
+              echo "DB_CONTAINER=present"
+              psql_ro() {
+                local query="$1"
+                docker exec "$pg_id" sh -lc 'test -n "${POSTGRES_USER:-}" && test -n "${POSTGRES_DB:-}" && exec psql -X -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -At -c "BEGIN TRANSACTION READ ONLY; $1; COMMIT;"' sh "$query"
+              }
+              echo "DB_SCHEMA_METADATA"
+              psql_ro "SELECT current_database(), current_user, current_setting('transaction_read_only'), to_regclass('public."RoleAppointment"') IS NOT NULL, to_regclass('public."AuditCommissionTerm"') IS NOT NULL"
+              role_columns="$(psql_ro "SELECT COALESCE(string_agg(column_name, ',' ORDER BY ordinal_position), '') FROM information_schema.columns WHERE table_schema='public' AND table_name='RoleAppointment'")"
+              if [[ ",${role_columns}," == *",role,"* && ",${role_columns}," == *",protocolDate,"* ]]; then
+                echo "AUDITOR_APPOINTMENT_AGGREGATES"
+                psql_ro "SELECT count(*) AS auditor_appointment_rows, max(\"protocolDate\") AS latest_protocol_date, count(*) FILTER (WHERE \"protocolDate\" = (SELECT max(\"protocolDate\") FROM public.\"RoleAppointment\" WHERE role::text='AUDITOR')) AS rows_on_latest_protocol_date FROM public.\"RoleAppointment\" WHERE role::text='AUDITOR'"
+              else
+                echo "AUDITOR_APPOINTMENT_AUDIT=required_columns_missing"
+              fi
+              term_exists="$(psql_ro "SELECT to_regclass('public."AuditCommissionTerm"') IS NOT NULL")"
+              if [[ "$term_exists" == "t" ]]; then
+                echo "AUDIT_COMMISSION_TERM_AGGREGATES"
+                psql_ro "SELECT count(*) AS audit_commission_term_rows FROM public.\"AuditCommissionTerm\""
+              else
+                echo "AUDIT_COMMISSION_TERM_TABLE=absent"
+              fi
+            fi
+          else
+            echo "DB_AUDIT=not_requested"
+          fi
+          echo "VPS_AUDIT_END"
+          REMOTE
+
+      - name: Remove temporary SSH material
+        if: always()
+        run: rm -rf "$HOME/.ssh"
