@@ -309,6 +309,47 @@ jobs:
               done
               if [ "$probe_ok" = true ]; then
                 first_api_id="$(printf '%s\n' "$api_ids" | head -n1)"
+                # Safe diagnostics: report only configured hostnames and HTTP status codes.
+                python3 - "$ENV_FILE" <<'PY'
+          import json, sys
+          from urllib.parse import urlparse
+          values = {}
+          with open(sys.argv[1], encoding="utf-8") as f:
+              for line in f:
+                  s = line.strip()
+                  if not s or s.startswith("#") or "=" not in s: continue
+                  k, v = s.split("=", 1); v = v.strip()
+                  if v.startswith('"'):
+                      try: v = json.loads(v)
+                      except json.JSONDecodeError: v = ""
+                  elif v.startswith("'") and v.endswith("'"): v = v[1:-1]
+                  values[k.strip()] = v
+          origin = urlparse(values.get("APP_ORIGIN", ""))
+          domain = values.get("APP_DOMAIN", "").strip()
+          print("VPS_DOMAIN_DIAGNOSTICS APP_DOMAIN=" + (domain or "missing") + " APP_ORIGIN_HOST=" + (origin.hostname or "missing") + " MATCH=" + str(bool(domain and origin.hostname and domain.lower() == origin.hostname.lower())).lower())
+          PY
+                docker exec "$first_api_id" node -e '
+          const http = require("node:http");
+          const https = require("node:https");
+          const origin = new URL(process.env.APP_ORIGIN || "");
+          function probe(label, options, transport) {
+            return new Promise(resolve => {
+              const req = transport.request(options, res => {
+                console.log(label + "_STATUS=" + res.statusCode);
+                res.resume(); res.on("end", resolve);
+              });
+              req.setTimeout(7000, () => req.destroy(new Error("timeout")));
+              req.on("error", e => { console.log(label + "_ERROR=" + e.code || e.message); resolve(); });
+              req.end();
+            });
+          }
+          (async () => {
+            await probe("API_SERVICE", {hostname:"api",port:4000,path:"/api/health",method:"GET"}, http);
+            await probe("CADDY_HTTP", {hostname:"caddy",port:80,path:"/api/health",method:"GET",headers:{Host:origin.host}}, http);
+            await probe("CADDY_HTTPS", {hostname:"caddy",port:443,path:"/api/health",method:"GET",servername:origin.hostname,rejectUnauthorized:false,headers:{Host:origin.host}}, https);
+          })();
+          '
+                docker logs --tail 100 spk-khoroshovo1-caddy-1 2>&1 | grep -Ei 'error|upstream|dial|lookup|503|no upstream' | tail -n 30 || true
                 set +e
                 ws_output="$(docker exec "$first_api_id" node -e '
           const https = require("node:https");
