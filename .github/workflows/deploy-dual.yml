@@ -162,17 +162,36 @@ jobs:
           printf '%s\n' "$VPS_KNOWN_HOSTS" > "$HOME/.ssh/known_hosts"
           chmod 600 "$HOME/.ssh/known_hosts"
 
-      - name: Fast-forward main and update only api + web
+      - name: Fast-forward main and update api, web, Caddy and MediaMTX
         if: steps.check.outputs.ready == 'true'
         env:
           VPS_HOST: ${{ secrets.VPS_HOST }}
           VPS_USER: ${{ secrets.VPS_USER }}
           VPS_PORT: ${{ vars.VPS_PORT }}
           API_REPLICAS: ${{ vars.API_REPLICAS || '1' }}
+          APP_DOMAIN: ${{ vars.APP_DOMAIN }}
+          APP_ORIGIN: ${{ vars.APP_ORIGIN }}
+          VPS_PUBLIC_ORIGIN: ${{ vars.VPS_PUBLIC_ORIGIN }}
+          PUBLIC_SITE_URL: ${{ vars.PUBLIC_SITE_URL }}
+          PUBLIC_ORIGIN: ${{ vars.PUBLIC_ORIGIN }}
+          LIVEKIT_URL: ${{ vars.LIVEKIT_URL }}
+          CORS_ALLOWED_ORIGINS: ${{ vars.CORS_ALLOWED_ORIGINS || vars.APP_ORIGIN }}
+          SEO_INDEXING: ${{ vars.SEO_INDEXING }}
+          VITE_ALLOW_INDEX: ${{ vars.VITE_ALLOW_INDEX }}
         shell: bash
         run: |
           set -euo pipefail
           [[ "$API_REPLICAS" =~ ^[1-9][0-9]?$ ]] || { echo "API_REPLICAS must be a positive integer from 1 to 99"; exit 1; }
+          required=(APP_DOMAIN APP_ORIGIN VPS_PUBLIC_ORIGIN PUBLIC_SITE_URL PUBLIC_ORIGIN LIVEKIT_URL CORS_ALLOWED_ORIGINS SEO_INDEXING VITE_ALLOW_INDEX)
+          missing=()
+          for name in "${required[@]}"; do [[ -n "${!name:-}" ]] || missing+=("$name"); done
+          if (( ${#missing[@]} )); then echo "Missing vps Environment variables: ${missing[*]}"; exit 1; fi
+          [[ "$APP_DOMAIN" == "spkhoroshovo1.ru" ]] || { echo "APP_DOMAIN must be spkhoroshovo1.ru"; exit 1; }
+          for name in APP_ORIGIN VPS_PUBLIC_ORIGIN PUBLIC_SITE_URL PUBLIC_ORIGIN CORS_ALLOWED_ORIGINS; do
+            [[ "${!name}" == "https://spkhoroshovo1.ru" ]] || { echo "$name must be https://spkhoroshovo1.ru"; exit 1; }
+          done
+          [[ "$LIVEKIT_URL" == "wss://spkhoroshovo1.ru/livekit" ]] || { echo "LIVEKIT_URL must be wss://spkhoroshovo1.ru/livekit"; exit 1; }
+          [[ "$SEO_INDEXING" == "true" && "$VITE_ALLOW_INDEX" == "true" ]] || { echo "SEO_INDEXING and VITE_ALLOW_INDEX must both be true"; exit 1; }
           timeout --signal=TERM --kill-after=30s 40m ssh -o BatchMode=yes \
               -o ConnectTimeout=15 \
               -o ServerAliveInterval=20 \
@@ -180,11 +199,11 @@ jobs:
               -o StrictHostKeyChecking=yes \
               -o UserKnownHostsFile="$HOME/.ssh/known_hosts" \
               -p "${VPS_PORT:-22}" \
-              "$VPS_USER@$VPS_HOST" "API_REPLICAS='$API_REPLICAS' bash -s" <<'REMOTE'
+              "$VPS_USER@$VPS_HOST" "API_REPLICAS='$API_REPLICAS' APP_DOMAIN='$APP_DOMAIN' APP_ORIGIN='$APP_ORIGIN' VPS_PUBLIC_ORIGIN='$VPS_PUBLIC_ORIGIN' PUBLIC_SITE_URL='$PUBLIC_SITE_URL' PUBLIC_ORIGIN='$PUBLIC_ORIGIN' LIVEKIT_URL='$LIVEKIT_URL' CORS_ALLOWED_ORIGINS='$CORS_ALLOWED_ORIGINS' SEO_INDEXING='$SEO_INDEXING' VITE_ALLOW_INDEX='$VITE_ALLOW_INDEX' bash -s" <<'REMOTE'
           set -euo pipefail
 
           APP_DIR=/opt/spk-khoroshovo-1
-          export API_REPLICAS
+          export API_REPLICAS APP_DOMAIN APP_ORIGIN VPS_PUBLIC_ORIGIN PUBLIC_SITE_URL PUBLIC_ORIGIN LIVEKIT_URL CORS_ALLOWED_ORIGINS SEO_INDEXING VITE_ALLOW_INDEX
           echo "API_REPLICA_TARGET=$API_REPLICAS"
           ENV_FILE="$APP_DIR/.env"
           COMPOSE_FILE="$APP_DIR/deploy/docker-compose.prod.yml"
@@ -199,7 +218,33 @@ jobs:
 
           # Update the checked-out main branch using fast-forward only.
           git -C "$APP_DIR" pull --ff-only origin main
-          # Verify the existing Yandex credentials in the protected VPS .env without printing values.
+
+          # Synchronize only the explicitly approved, non-secret canonical-domain settings.
+          # Preserve all unrelated VPS secrets and runtime configuration in .env.
+          python3 - "$ENV_FILE" <<'PY'
+          import os, sys
+          path = sys.argv[1]
+          keys = ("APP_DOMAIN", "APP_ORIGIN", "VPS_PUBLIC_ORIGIN", "PUBLIC_SITE_URL", "PUBLIC_ORIGIN",
+                  "LIVEKIT_URL", "CORS_ALLOWED_ORIGINS", "SEO_INDEXING", "VITE_ALLOW_INDEX")
+          values = {key: os.environ[key] for key in keys}
+          with open(path, encoding="utf-8") as stream:
+              lines = stream.read().splitlines()
+          seen = set()
+          output = []
+          for line in lines:
+              stripped = line.strip()
+              if "=" in stripped and not stripped.startswith("#"):
+                  key = stripped.split("=", 1)[0].strip()
+                  if key in values:
+                      output.append(key + "=" + values[key]); seen.add(key); continue
+              output.append(line)
+          for key in keys:
+              if key not in seen: output.append(key + "=" + values[key])
+          with open(path, "w", encoding="utf-8") as stream:
+              stream.write("\n".join(output) + "\n")
+          PY
+
+          # Verify the existing Yandex credentials and the canonical domain settings without printing secrets.
           python3 - "$ENV_FILE" <<'PY'
           import json, sys
           values = {}
@@ -218,10 +263,25 @@ jobs:
                   elif value.startswith("'") and value.endswith("'"):
                       value = value[1:-1]
                   values[key.strip()] = value
+          expected = {
+              "APP_DOMAIN": "spkhoroshovo1.ru",
+              "APP_ORIGIN": "https://spkhoroshovo1.ru",
+              "VPS_PUBLIC_ORIGIN": "https://spkhoroshovo1.ru",
+              "PUBLIC_SITE_URL": "https://spkhoroshovo1.ru",
+              "PUBLIC_ORIGIN": "https://spkhoroshovo1.ru",
+              "LIVEKIT_URL": "wss://spkhoroshovo1.ru/livekit",
+              "CORS_ALLOWED_ORIGINS": "https://spkhoroshovo1.ru",
+              "SEO_INDEXING": "true",
+              "VITE_ALLOW_INDEX": "true",
+          }
+          mismatches = [key for key, value in expected.items() if str(values.get(key, "")).strip() != value]
+          if mismatches:
+              raise SystemExit("Canonical domain configuration mismatch: " + ", ".join(mismatches))
+          print("CANONICAL_DOMAIN_CONFIG_OK host=spkhoroshovo1.ru https=true seo_indexing=true cors=true livekit=wss")
           seo_indexing = str(values.get("SEO_INDEXING", "false")).strip().lower()
-          if seo_indexing != "false":
-              raise SystemExit("Production deploy is blocked unless SEO_INDEXING=false")
-          print("SEO_INDEXING=false; indexing remains disabled")
+          if seo_indexing != "true":
+              raise SystemExit("Production deploy requires SEO_INDEXING=true")
+          print("SEO_INDEXING=true; canonical public indexing enabled")
           missing = [key for key in ("YANDEX_API_KEY", "YANDEX_FOLDER_ID") if not str(values.get(key, "")).strip()]
           if missing:
               raise SystemExit("VPS .env is missing required Yandex settings: " + ", ".join(missing))
@@ -264,13 +324,28 @@ jobs:
             --env-file "$ENV_FILE" \
             -f "$COMPOSE_FILE" config -q
 
-          # Rebuild and recreate ONLY api and web. --no-deps is essential:
-          # PostgreSQL, Caddy, LiveKit and MediaMTX remain untouched.
+          # Rebuild API/web, refresh MediaMTX's WebRTC hostname and then Caddy's
+          # domain/TLS routes. PostgreSQL and LiveKit are deliberately untouched.
           docker compose -p spk-khoroshovo1 \
             --env-file "$ENV_FILE" \
             -f "$COMPOSE_FILE" \
             up -d --build --no-deps --force-recreate \
             --scale "api=$API_REPLICAS" api web
+
+          docker compose -p spk-khoroshovo1 \
+            --env-file "$ENV_FILE" \
+            -f "$COMPOSE_FILE" \
+            up -d --no-deps --force-recreate mediamtx
+
+          docker compose -p spk-khoroshovo1 \
+            --env-file "$ENV_FILE" \
+            -f "$COMPOSE_FILE" \
+            run --rm --no-deps caddy caddy validate --config /etc/caddy/Caddyfile
+
+          docker compose -p spk-khoroshovo1 \
+            --env-file "$ENV_FILE" \
+            -f "$COMPOSE_FILE" \
+            up -d --no-deps --force-recreate caddy
 
           # Probe both endpoints from inside the newly started API container; no host curl/wget
           # and no dependency on APP_DOMAIN or the public reverse proxy.
@@ -398,12 +473,691 @@ jobs:
         shell: bash
         env:
           APP_ORIGIN: ${{ vars.APP_ORIGIN }}
+          VPS_PUBLIC_ORIGIN: ${{ vars.VPS_PUBLIC_ORIGIN }}
         run: |
           set -euo pipefail
-          origin="${APP_ORIGIN:-https://153-51-190-90.sslip.io}"
+          origin="${VPS_PUBLIC_ORIGIN:-${APP_ORIGIN:-https://153-51-190-90.sslip.io}}"
           origin="${origin%/}"
           curl --retry 8 --retry-delay 5 --retry-connrefused -fsS "$origin/" -o "$RUNNER_TEMP/home.html"
           grep -q 'id="root"' "$RUNNER_TEMP/home.html"
+          grep -q 'name="robots" content="index, follow' "$RUNNER_TEMP/home.html"
+          grep -q 'rel="canonical" href="https://spkhoroshovo1.ru/' "$RUNNER_TEMP/home.html"
+          grep -q 'property="og:url" content="https://spkhoroshovo1.ru/' "$RUNNER_TEMP/home.html"
+          grep -q 'https://spkhoroshovo1.ru/#organization' "$RUNNER_TEMP/home.html"
+
+          curl --retry 5 --retry-delay 3 --retry-connrefused -fsS "$origin/robots.txt" -o "$RUNNER_TEMP/robots.txt"
+          grep -q '^Allow: /
+          curl --retry 5 --retry-delay 3 --retry-connrefused -fsS "$origin/data/landing.json" -o "$RUNNER_TEMP/landing.json"
+          curl --retry 5 --retry-delay 3 --retry-connrefused -fsS "$origin/docs/ustav-spk-khoroshovo-1.pdf" -o "$RUNNER_TEMP/charter.pdf"
+          curl --retry 5 --retry-delay 3 --retry-connrefused -fsS "$origin/api/public/landing" -o "$RUNNER_TEMP/public.json"
+          curl --retry 3 --retry-delay 3 --retry-connrefused -fsS "$origin/api/public/privacy/operator" -o "$RUNNER_TEMP/pdn-operator.json"
+          python3 -c 'import json,sys; p=json.load(open(sys.argv[1])); print("PDN_PUBLIC_OPERATOR_CONFIGURED="+str(bool(p.get("configured"))).lower())' "$RUNNER_TEMP/pdn-operator.json"
+          test "$(wc -c < "$RUNNER_TEMP/charter.pdf")" -gt 10000
+          python3 -c 'import json,sys; landing=json.load(open(sys.argv[1],encoding="utf-8")); public=json.load(open(sys.argv[2],encoding="utf-8")); content=public.get("content") or {}; count=lambda v: len(v) if isinstance(v,list) else len(v.get("items",[])) if isinstance(v,dict) else 0; infrastructure=count(content.get("infrastructure")); access=count(content.get("accessPoints")); document_section=content.get("documents") or {}; docs=document_section.get("items",[]) if isinstance(document_section,dict) else document_section if isinstance(document_section,list) else public.get("documents") or []; charter=any(isinstance(d,dict) and str(d.get("path","")).lstrip("/")== "docs/ustav-spk-khoroshovo-1.pdf" and d.get("isPublic") is True and d.get("category")=="charter" for d in docs); plots=public.get("plotStats") or {}; contacts=public.get("contacts") or []; contacts=contacts if isinstance(contacts,list) else (contacts.get("items",[]) if isinstance(contacts,dict) else []); chair=next((c for c in contacts if isinstance(c,dict) and c.get("id")=="chair"),{}); chair_ok=chair.get("fullName")=="Ляхова Анастасия Михайловна" and chair.get("email")=="spk_horoshovo-1@mail.ru" and chair.get("ogrn")=="1167746829579" and chair.get("inn")=="7720352009"; weather=public.get("weather"); serialized=json.dumps(landing,ensure_ascii=False); print("PUBLIC_SITE_DIAGNOSTICS infrastructure="+str(infrastructure)+" access_points="+str(access)+" plots="+str(plots.get("total"))+"/"+str(plots.get("withRights"))+"/"+str(plots.get("withoutRights"))+" records_in_database="+str(plots.get("recordsInDatabase"))+" registry_complete="+str(bool(plots.get("registryComplete"))).lower()+" contacts="+str(len(contacts))+" chair_contact="+str(chair_ok).lower()+" weather="+("available" if isinstance(weather,dict) else "fallback")+" charter="+str(charter).lower()+" github_refs="+str(("github.com" in serialized) or ("raw.githubusercontent.com" in serialized)).lower()); assert infrastructure>0 and access>0 and plots.get("total")==283 and plots.get("withRights")==267 and plots.get("withoutRights")==16 and len(contacts)>0 and chair_ok and charter and "github.com" not in serialized and "raw.githubusercontent.com" not in serialized, "Public landing data is incomplete; see PUBLIC_SITE_DIAGNOSTICS above"; print("PUBLIC_SITE_OK infrastructure="+str(infrastructure)+" access_points="+str(access)+" plots=283/267/16 contacts="+str(len(contacts))+" chair_contact=true charter=present")' "$RUNNER_TEMP/landing.json" "$RUNNER_TEMP/public.json"
+          curl --retry 3 --retry-delay 3 --retry-connrefused -fsS "$origin/api/assistant/status" -o "$RUNNER_TEMP/assistant-status.json"
+          python3 -c 'import json,sys; s=json.load(open(sys.argv[1])); p=s.get("providers") or {}; print("ASSISTANT_CONFIG enabled="+str(bool(s.get("enabled"))).lower()+" primary="+str(p.get("primaryProvider","unknown"))+" yandex="+str(bool(p.get("yandex"))).lower()+" secondary="+str(p.get("secondaryProvider","unknown"))+" secondary_key="+str(bool(p.get("deepseek") or p.get("mistral") or p.get("groq"))).lower()+" ollama="+str(bool(p.get("ollama"))).lower()+" gigachat="+str(bool(p.get("gigachat"))).lower())' "$RUNNER_TEMP/assistant-status.json"
+          if curl --max-time 45 -fsS -H 'Content-Type: application/json' -d '{"message":"Ответь одним словом: проверка."}' "$origin/api/assistant/chat" -o "$RUNNER_TEMP/assistant-smoke.json"; then
+            python3 -c 'import json,sys; p=json.load(open(sys.argv[1])); provider=str(p.get("provider","unknown")); print("ASSISTANT_SMOKE provider="+provider+" result="+("ok" if provider!="unavailable" else "unavailable"))' "$RUNNER_TEMP/assistant-smoke.json"
+          else
+            echo "ASSISTANT_SMOKE result=unavailable_or_timeout"
+          fi
+
+  deploy-yandex:
+    name: Deploy Yandex Cloud (Object Storage + Serverless Containers + API Gateway)
+    needs: [ci-build, ci-db, migrate]
+    # always() permits deployment when migrations are intentionally skipped, but never after failed CI/migrations.
+    # Repository/org vars are evaluated at job level; environment-level vars are not available here.
+    if: ${{ always() && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && vars.DEPLOY_YANDEX == 'true' && needs.ci-build.result == 'success' && needs.ci-db.result == 'success' && (needs.migrate.result == 'success' || needs.migrate.result == 'skipped') }}
+    runs-on: ubuntu-latest
+    environment: yandex
+    steps:
+      - name: Check Yandex deployment configuration
+        id: check
+        shell: bash
+        env:
+          YC_BUCKET: ${{ vars.YC_BUCKET }}
+          YC_FOLDER_ID: ${{ vars.YC_FOLDER_ID }}
+          YC_REGISTRY_ID: ${{ vars.YC_REGISTRY_ID }}
+          YC_CONTAINER_ID: ${{ vars.YC_CONTAINER_ID }}
+          YC_NETWORK_ID: ${{ vars.YC_NETWORK_ID }}
+          YC_RUNTIME_SERVICE_ACCOUNT_ID: ${{ vars.YC_RUNTIME_SERVICE_ACCOUNT_ID }}
+          YC_API_GATEWAY_ID: ${{ vars.YC_API_GATEWAY_ID }}
+          YC_GATEWAY_SERVICE_ACCOUNT_ID: ${{ vars.YC_GATEWAY_SERVICE_ACCOUNT_ID }}
+          YC_S3_ACCESS_KEY_ID: ${{ secrets.YC_S3_ACCESS_KEY_ID }}
+          YC_S3_SECRET_ACCESS_KEY: ${{ secrets.YC_S3_SECRET_ACCESS_KEY }}
+          YC_SERVICE_ACCOUNT_KEY_JSON: ${{ secrets.YC_SERVICE_ACCOUNT_KEY_JSON }}
+          SHARED_DATABASE_URL: ${{ secrets.SHARED_DATABASE_URL }}
+          SHARED_JWT_SECRET: ${{ secrets.SHARED_JWT_SECRET }}
+          LIVEKIT_API_KEY: ${{ secrets.LIVEKIT_API_KEY }}
+          LIVEKIT_API_SECRET: ${{ secrets.LIVEKIT_API_SECRET }}
+          APP_ORIGIN: ${{ vars.APP_ORIGIN }}
+        run: |
+          required=(YC_BUCKET YC_FOLDER_ID YC_REGISTRY_ID YC_CONTAINER_ID YC_NETWORK_ID YC_RUNTIME_SERVICE_ACCOUNT_ID YC_API_GATEWAY_ID YC_GATEWAY_SERVICE_ACCOUNT_ID YC_S3_ACCESS_KEY_ID YC_S3_SECRET_ACCESS_KEY YC_SERVICE_ACCOUNT_KEY_JSON SHARED_DATABASE_URL SHARED_JWT_SECRET LIVEKIT_API_KEY LIVEKIT_API_SECRET APP_ORIGIN)
+          missing=()
+          for name in "${required[@]}"; do [[ -n "${!name:-}" ]] || missing+=("$name"); done
+          if (( ${#missing[@]} )); then
+            echo "Missing Yandex deployment settings: ${missing[*]}"
+            exit 1
+          fi
+          echo "ready=true" >> "$GITHUB_OUTPUT"
+      - name: Check out exact SHA-256 commit
+        if: steps.check.outputs.ready == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          git init --object-format=sha256 .
+          git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          git fetch --depth=1 origin "${GITHUB_SHA}"
+          git checkout --force FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "${GITHUB_SHA}"
+
+      - name: Set up Node.js and pnpm
+        if: steps.check.outputs.ready == 'true'
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          package-manager-cache: false
+
+      - uses: pnpm/action-setup@v6
+        if: steps.check.outputs.ready == 'true'
+        with:
+          version: 9.15.0
+
+      - name: Install dependencies and build web with same-origin API
+        if: steps.check.outputs.ready == 'true'
+        env:
+          VITE_BASE_PATH: /
+          VITE_USE_API: 'true'
+          VITE_DATA_SOURCE: api
+          VITE_API_URL: /api
+        run: |
+          set -euo pipefail
+          pnpm install --no-frozen-lockfile
+          pnpm --filter @spk/web build
+          test -s apps/web/dist/index.html
+
+      - name: Upload static frontend to Yandex Object Storage
+        if: steps.check.outputs.ready == 'true'
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.YC_S3_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.YC_S3_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: ru-central1
+          AWS_EC2_METADATA_DISABLED: 'true'
+          YC_BUCKET: ${{ vars.YC_BUCKET }}
+        run: |
+          set -euo pipefail
+          test -n "$YC_BUCKET" || { echo "vars.YC_BUCKET is required"; exit 1; }
+          test -n "$AWS_ACCESS_KEY_ID" -a -n "$AWS_SECRET_ACCESS_KEY" || { echo "YC S3 access-key secrets are required"; exit 1; }
+          sudo apt-get update -y
+          sudo apt-get install -y awscli
+          aws s3 sync apps/web/dist "s3://$YC_BUCKET/" --endpoint-url https://storage.yandexcloud.net --region ru-central1
+
+      - name: Install Yandex Cloud CLI
+        if: steps.check.outputs.ready == 'true'
+        run: |
+          set -euo pipefail
+          curl -sSL https://storage.yandexcloud.net/yandexcloud-yc/install.sh | bash -s -- -a
+          echo "$HOME/yandex-cloud/bin" >> "$GITHUB_PATH"
+
+      - name: Authenticate Yandex Cloud CLI
+        if: steps.check.outputs.ready == 'true'
+        env:
+          YC_SERVICE_ACCOUNT_KEY_JSON: ${{ secrets.YC_SERVICE_ACCOUNT_KEY_JSON }}
+          YC_FOLDER_ID: ${{ vars.YC_FOLDER_ID }}
+        run: |
+          set -euo pipefail
+          test -n "$YC_SERVICE_ACCOUNT_KEY_JSON" -a -n "$YC_FOLDER_ID" || { echo "YC_SERVICE_ACCOUNT_KEY_JSON and YC_FOLDER_ID are required"; exit 1; }
+          printf '%s' "$YC_SERVICE_ACCOUNT_KEY_JSON" > "$RUNNER_TEMP/yc-key.json"
+          chmod 600 "$RUNNER_TEMP/yc-key.json"
+          yc config profile create github-dual-deploy
+          yc config set service-account-key "$RUNNER_TEMP/yc-key.json"
+          yc config set folder-id "$YC_FOLDER_ID"
+
+      - name: Build and deploy API image to Serverless Containers
+        if: steps.check.outputs.ready == 'true'
+        env:
+          YC_REGISTRY_ID: ${{ vars.YC_REGISTRY_ID }}
+          YC_CONTAINER_ID: ${{ vars.YC_CONTAINER_ID }}
+          YC_FOLDER_ID: ${{ vars.YC_FOLDER_ID }}
+          YC_NETWORK_ID: ${{ vars.YC_NETWORK_ID }}
+          YC_RUNTIME_SERVICE_ACCOUNT_ID: ${{ vars.YC_RUNTIME_SERVICE_ACCOUNT_ID }}
+          SHARED_DATABASE_URL: ${{ secrets.SHARED_DATABASE_URL }}
+          SHARED_JWT_SECRET: ${{ secrets.SHARED_JWT_SECRET }}
+          APP_ORIGIN: ${{ vars.APP_ORIGIN }}
+          LIVEKIT_API_KEY: ${{ secrets.LIVEKIT_API_KEY }}
+          LIVEKIT_API_SECRET: ${{ secrets.LIVEKIT_API_SECRET }}
+          ONEC_ODATA_URL: ${{ vars.ONEC_ODATA_URL }}
+          ONEC_USERNAME: ${{ secrets.ONEC_USERNAME }}
+          ONEC_PASSWORD: ${{ secrets.ONEC_PASSWORD }}
+          KONTUR_API_URL: ${{ vars.KONTUR_API_URL }}
+          KONTUR_API_KEY: ${{ secrets.KONTUR_API_KEY }}
+          KONTUR_ORG_ID: ${{ vars.KONTUR_ORG_ID }}
+          SPK_LAT: ${{ vars.SPK_LAT }}
+          SPK_LON: ${{ vars.SPK_LON }}
+          LIVEKIT_URL: ${{ vars.LIVEKIT_URL }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          for name in YC_REGISTRY_ID YC_CONTAINER_ID YC_FOLDER_ID YC_NETWORK_ID YC_RUNTIME_SERVICE_ACCOUNT_ID SHARED_DATABASE_URL SHARED_JWT_SECRET APP_ORIGIN LIVEKIT_API_KEY LIVEKIT_API_SECRET; do
+            test -n "${!name}" || { echo "$name is required in Environment yandex / repository secrets"; exit 1; }
+          done
+          [[ "$APP_ORIGIN" =~ ^https://[^/]+$ ]] || { echo "yandex APP_ORIGIN must be an HTTPS origin without a path"; exit 1; }
+          [[ "$APP_ORIGIN" != "https://153-51-190-90.sslip.io" ]] || { echo "yandex APP_ORIGIN must use the Yandex site domain, not the VPS domain"; exit 1; }
+          test "${#SHARED_JWT_SECRET}" -ge 32 || { echo "SHARED_JWT_SECRET must be at least 32 characters"; exit 1; }
+
+          # yc's --environment flag is a comma-separated map; use comma-free secret values or Lockbox for values containing commas.
+          for name in SHARED_DATABASE_URL SHARED_JWT_SECRET APP_ORIGIN LIVEKIT_API_KEY LIVEKIT_API_SECRET ONEC_ODATA_URL ONEC_USERNAME ONEC_PASSWORD KONTUR_API_URL KONTUR_API_KEY KONTUR_ORG_ID SPK_LAT SPK_LON; do
+            value="${!name:-}"
+            case "$value" in *,*) echo "$name contains a comma; use a comma-free value or inject it from Lockbox"; exit 1 ;; esac
+          done
+
+          IMAGE="cr.yandex/$YC_REGISTRY_ID/spk-api:$GITHUB_SHA"
+          docker build -f deploy/api.Dockerfile -t "$IMAGE" .
+          yc container registry configure-docker
+          docker push "$IMAGE"
+
+          if [ -z "$LIVEKIT_URL" ]; then
+            LIVEKIT_URL="wss://${APP_ORIGIN#https://}/livekit"
+          fi
+          ENV_MAP="DATABASE_URL=$SHARED_DATABASE_URL,JWT_SECRET=$SHARED_JWT_SECRET,APP_ORIGIN=$APP_ORIGIN,CORS_ALLOWED_ORIGINS=$APP_ORIGIN,PORT=8080,HOST=0.0.0.0,API_PORT=8080,API_HOST=0.0.0.0,LIVEKIT_URL=$LIVEKIT_URL,LIVEKIT_API_KEY=$LIVEKIT_API_KEY,LIVEKIT_API_SECRET=$LIVEKIT_API_SECRET"
+          for name in ONEC_ODATA_URL ONEC_USERNAME ONEC_PASSWORD KONTUR_API_URL KONTUR_API_KEY KONTUR_ORG_ID SPK_LAT SPK_LON; do
+            value="${!name:-}"
+            if [ -n "$value" ]; then
+              ENV_MAP+=",${name}=${value}"
+            fi
+          done
+          yc serverless container revision deploy \
+            --container-id "$YC_CONTAINER_ID" \
+            --image "$IMAGE" \
+            --service-account-id "$YC_RUNTIME_SERVICE_ACCOUNT_ID" \
+            --network-id "$YC_NETWORK_ID" \
+            --memory 1GB --cores 1 --concurrency 4 --execution-timeout 60s \
+            --environment "$ENV_MAP" >/dev/null
+
+      - name: Update API Gateway routes for /api and Object Storage SPA
+        if: steps.check.outputs.ready == 'true'
+        env:
+          YC_API_GATEWAY_ID: ${{ vars.YC_API_GATEWAY_ID }}
+          YC_CONTAINER_ID: ${{ vars.YC_CONTAINER_ID }}
+          YC_BUCKET: ${{ vars.YC_BUCKET }}
+          YC_GATEWAY_SERVICE_ACCOUNT_ID: ${{ vars.YC_GATEWAY_SERVICE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          for name in YC_API_GATEWAY_ID YC_CONTAINER_ID YC_BUCKET YC_GATEWAY_SERVICE_ACCOUNT_ID; do
+            test -n "${!name}" || { echo "$name is required in Environment yandex"; exit 1; }
+          done
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+          template = Path("deploy/yandex-cloud/api-gateway.yaml").read_text()
+          for key in ("YC_CONTAINER_ID", "YC_BUCKET", "YC_GATEWAY_SERVICE_ACCOUNT_ID"):
+              template = template.replace("@@" + key + "@@", os.environ[key])
+          if "@@YC_" in template:
+              raise SystemExit("Unresolved API Gateway template variable")
+          Path(os.environ["RUNNER_TEMP"], "api-gateway.yaml").write_text(template)
+          PY
+          yc serverless api-gateway update --id "$YC_API_GATEWAY_ID" --spec "$RUNNER_TEMP/api-gateway.yaml" >/dev/null
+
+      - name: Verify Yandex HTTPS frontend and API
+        if: steps.check.outputs.ready == 'true'
+        env:
+          APP_ORIGIN: ${{ vars.APP_ORIGIN }}
+        run: |
+          set -euo pipefail
+          for attempt in $(seq 1 30); do
+            if curl -fsS "$APP_ORIGIN/api/health" | grep -q '"database":"connected"'; then
+              curl -fsS "$APP_ORIGIN/" >/dev/null
+              echo "YANDEX_HEALTH_OK=$APP_ORIGIN/api/health"
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "Yandex API Gateway / API / shared database health check failed"
+          exit 1
+
+
+  verify-vps-public:
+    name: Verify deployed VPS public site and data
+    needs: [deploy-vps]
+    environment: vps
+    if: ${{ needs.deploy-vps.result == 'success' && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env:
+      VPS_PUBLIC_ORIGIN: ${{ vars.VPS_PUBLIC_ORIGIN || 'https://153-51-190-90.sslip.io' }}
+      MCP_AUTH_TOKEN: ${{ secrets.MCP_AUTH_TOKEN }}
+    steps:
+      - name: Check public HTTPS routes, landing data and existing images
+        shell: bash
+        run: |
+          set -euo pipefail
+          origin="${VPS_PUBLIC_ORIGIN%/}"
+          [[ "$origin" =~ ^https://[^/]+$ ]] || { echo "VPS_PUBLIC_ORIGIN must be an HTTPS origin without a path"; exit 1; }
+
+          for path in / /api/health /ready /api/public/landing; do
+            code="$(curl --silent --show-error --location --retry 12 --retry-delay 5 --retry-all-errors --output /dev/null --write-out '%{http_code}' "$origin$path")"
+            test "$code" = "200" || { echo "$path returned HTTP $code"; exit 1; }
+            echo "PUBLIC_ROUTE_OK $path HTTP $code"
+          done
+
+          auth_code="$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' --max-time 20 "$origin/api/auth/me")"
+          test "$auth_code" = "401" || { echo "Anonymous /api/auth/me must return HTTP 401, got $auth_code"; exit 1; }
+          echo "AUTH_GUARD_OK anonymous /api/auth/me HTTP 401"
+
+          node --input-type=module <<'NODE'
+          const origin = process.env.VPS_PUBLIC_ORIGIN.replace(/\/$/, '');
+          const health = await fetch(origin + '/api/health', { signal: AbortSignal.timeout(15000) });
+          const healthData = await health.json();
+          if (healthData.database !== 'connected' || healthData.realtime !== 'connected') {
+            throw new Error('/api/health did not report database and realtime bus connected');
+          }
+
+          const response = await fetch(origin + '/api/public/landing', { signal: AbortSignal.timeout(20000) });
+          const landing = await response.json();
+          const stats = landing.plotStats;
+          if (!stats || stats.total !== 283 || stats.withRights !== 267 || stats.withoutRights !== 16) {
+            throw new Error('Unexpected public plot statistics: ' + JSON.stringify(stats));
+          }
+          if (!landing.content || typeof landing.content !== 'object') {
+            throw new Error('Public landing content is missing');
+          }
+          console.log('PUBLIC_API_OK database=connected realtime=connected plots=283/267/16');
+          const chat = await fetch(origin + '/api/assistant/chat', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ provider: 'auto', message: 'Ответь одним коротким словом: готово.' }),
+            signal: AbortSignal.timeout(45000)
+          });
+          if (!chat.ok) throw new Error('AI chat returned HTTP ' + chat.status);
+          const chatData = await chat.json();
+          if (!chatData.answer || !chatData.provider || chatData.provider === 'unavailable') {
+            throw new Error('AI chat did not return a live provider answer');
+          }
+          console.log('AI_CHAT_OK provider=' + chatData.provider);
+          NODE
+
+          # MCP must reject anonymous calls; when its token is configured, verify a real initialize handshake.
+          if [ -n "${MCP_AUTH_TOKEN:-}" ]; then
+            [[ "$MCP_AUTH_TOKEN" != *$'\n'* && "$MCP_AUTH_TOKEN" != *$'\r'* ]] || { echo "MCP_AUTH_TOKEN must not contain line breaks"; exit 1; }
+            mcp_code="$(curl --silent --show-error --output "$RUNNER_TEMP/mcp-response.json" --write-out '%{http_code}' \
+              --max-time 20 "$origin/api/mcp" -X POST \
+              -H "Authorization: Bearer $MCP_AUTH_TOKEN" \
+              -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' \
+              --data '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"spk-deploy-smoke","version":"1.0.0"}}}')"
+            test "$mcp_code" = "200" || { echo "Authenticated /api/mcp initialize returned HTTP $mcp_code"; exit 1; }
+            grep -q '"protocolVersion"' "$RUNNER_TEMP/mcp-response.json" || { echo "MCP initialize response is missing protocolVersion"; exit 1; }
+            echo "MCP_INITIALIZE_OK HTTP 200"
+            rm -f "$RUNNER_TEMP/mcp-response.json"
+          else
+            mcp_code="$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' --max-time 15 "$origin/api/mcp" -X POST -H 'Content-Type: application/json' --data '{}')"
+            test "$mcp_code" = "401" || { echo "Unauthenticated /api/mcp expected HTTP 401, got $mcp_code"; exit 1; }
+            echo "MCP_AUTH_GUARD_OK HTTP 401 (no MCP_AUTH_TOKEN configured in GitHub Secrets)"
+          fi
+
+          websocket_code="$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' --max-time 10 --http1.1 \
+            "$origin/api/realtime" \
+            -H "Origin: $origin" \
+            -H 'Upgrade: websocket' \
+            -H 'Connection: Upgrade' \
+            -H 'Sec-WebSocket-Version: 13' \
+            -H 'Sec-WebSocket-Key: MDEyMzQ1Njc4OWFiY2RlZg==')"
+          test "$websocket_code" = "401" || { echo "Public WebSocket edge expected anonymous HTTP 401, got $websocket_code"; exit 1; }
+          echo "WEBSOCKET_PUBLIC_EDGE_OK anonymous clients rejected by authenticated WebSocket endpoint"
+
+          for path in \
+            /images/logo-khoroshovo-1.png \
+            /images/territory-plan.png \
+            /images/topo-plan.png \
+            /images/Cartina.png \
+            /images/meadow-bright.webp; do
+            code="$(curl --silent --show-error --location --retry 3 --retry-delay 2 --output /dev/null --write-out '%{http_code}' "$origin$path")"
+            test "$code" = "200" || { echo "$path returned HTTP $code"; exit 1; }
+            echo "PUBLIC_IMAGE_OK $path HTTP $code"
+          done
+ "$RUNNER_TEMP/robots.txt"
+          grep -q '^Disallow: /api/' "$RUNNER_TEMP/robots.txt"
+          grep -q '^Sitemap: https://spkhoroshovo1.ru/sitemap.xml
+          curl --retry 5 --retry-delay 3 --retry-connrefused -fsS "$origin/data/landing.json" -o "$RUNNER_TEMP/landing.json"
+          curl --retry 5 --retry-delay 3 --retry-connrefused -fsS "$origin/docs/ustav-spk-khoroshovo-1.pdf" -o "$RUNNER_TEMP/charter.pdf"
+          curl --retry 5 --retry-delay 3 --retry-connrefused -fsS "$origin/api/public/landing" -o "$RUNNER_TEMP/public.json"
+          curl --retry 3 --retry-delay 3 --retry-connrefused -fsS "$origin/api/public/privacy/operator" -o "$RUNNER_TEMP/pdn-operator.json"
+          python3 -c 'import json,sys; p=json.load(open(sys.argv[1])); print("PDN_PUBLIC_OPERATOR_CONFIGURED="+str(bool(p.get("configured"))).lower())' "$RUNNER_TEMP/pdn-operator.json"
+          test "$(wc -c < "$RUNNER_TEMP/charter.pdf")" -gt 10000
+          python3 -c 'import json,sys; landing=json.load(open(sys.argv[1],encoding="utf-8")); public=json.load(open(sys.argv[2],encoding="utf-8")); content=public.get("content") or {}; count=lambda v: len(v) if isinstance(v,list) else len(v.get("items",[])) if isinstance(v,dict) else 0; infrastructure=count(content.get("infrastructure")); access=count(content.get("accessPoints")); document_section=content.get("documents") or {}; docs=document_section.get("items",[]) if isinstance(document_section,dict) else document_section if isinstance(document_section,list) else public.get("documents") or []; charter=any(isinstance(d,dict) and str(d.get("path","")).lstrip("/")== "docs/ustav-spk-khoroshovo-1.pdf" and d.get("isPublic") is True and d.get("category")=="charter" for d in docs); plots=public.get("plotStats") or {}; contacts=public.get("contacts") or []; contacts=contacts if isinstance(contacts,list) else (contacts.get("items",[]) if isinstance(contacts,dict) else []); chair=next((c for c in contacts if isinstance(c,dict) and c.get("id")=="chair"),{}); chair_ok=chair.get("fullName")=="Ляхова Анастасия Михайловна" and chair.get("email")=="spk_horoshovo-1@mail.ru" and chair.get("ogrn")=="1167746829579" and chair.get("inn")=="7720352009"; weather=public.get("weather"); serialized=json.dumps(landing,ensure_ascii=False); print("PUBLIC_SITE_DIAGNOSTICS infrastructure="+str(infrastructure)+" access_points="+str(access)+" plots="+str(plots.get("total"))+"/"+str(plots.get("withRights"))+"/"+str(plots.get("withoutRights"))+" records_in_database="+str(plots.get("recordsInDatabase"))+" registry_complete="+str(bool(plots.get("registryComplete"))).lower()+" contacts="+str(len(contacts))+" chair_contact="+str(chair_ok).lower()+" weather="+("available" if isinstance(weather,dict) else "fallback")+" charter="+str(charter).lower()+" github_refs="+str(("github.com" in serialized) or ("raw.githubusercontent.com" in serialized)).lower()); assert infrastructure>0 and access>0 and plots.get("total")==283 and plots.get("withRights")==267 and plots.get("withoutRights")==16 and len(contacts)>0 and chair_ok and charter and "github.com" not in serialized and "raw.githubusercontent.com" not in serialized, "Public landing data is incomplete; see PUBLIC_SITE_DIAGNOSTICS above"; print("PUBLIC_SITE_OK infrastructure="+str(infrastructure)+" access_points="+str(access)+" plots=283/267/16 contacts="+str(len(contacts))+" chair_contact=true charter=present")' "$RUNNER_TEMP/landing.json" "$RUNNER_TEMP/public.json"
+          curl --retry 3 --retry-delay 3 --retry-connrefused -fsS "$origin/api/assistant/status" -o "$RUNNER_TEMP/assistant-status.json"
+          python3 -c 'import json,sys; s=json.load(open(sys.argv[1])); p=s.get("providers") or {}; print("ASSISTANT_CONFIG enabled="+str(bool(s.get("enabled"))).lower()+" primary="+str(p.get("primaryProvider","unknown"))+" yandex="+str(bool(p.get("yandex"))).lower()+" secondary="+str(p.get("secondaryProvider","unknown"))+" secondary_key="+str(bool(p.get("deepseek") or p.get("mistral") or p.get("groq"))).lower()+" ollama="+str(bool(p.get("ollama"))).lower()+" gigachat="+str(bool(p.get("gigachat"))).lower())' "$RUNNER_TEMP/assistant-status.json"
+          if curl --max-time 45 -fsS -H 'Content-Type: application/json' -d '{"message":"Ответь одним словом: проверка."}' "$origin/api/assistant/chat" -o "$RUNNER_TEMP/assistant-smoke.json"; then
+            python3 -c 'import json,sys; p=json.load(open(sys.argv[1])); provider=str(p.get("provider","unknown")); print("ASSISTANT_SMOKE provider="+provider+" result="+("ok" if provider!="unavailable" else "unavailable"))' "$RUNNER_TEMP/assistant-smoke.json"
+          else
+            echo "ASSISTANT_SMOKE result=unavailable_or_timeout"
+          fi
+
+  deploy-yandex:
+    name: Deploy Yandex Cloud (Object Storage + Serverless Containers + API Gateway)
+    needs: [ci-build, ci-db, migrate]
+    # always() permits deployment when migrations are intentionally skipped, but never after failed CI/migrations.
+    # Repository/org vars are evaluated at job level; environment-level vars are not available here.
+    if: ${{ always() && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && vars.DEPLOY_YANDEX == 'true' && needs.ci-build.result == 'success' && needs.ci-db.result == 'success' && (needs.migrate.result == 'success' || needs.migrate.result == 'skipped') }}
+    runs-on: ubuntu-latest
+    environment: yandex
+    steps:
+      - name: Check Yandex deployment configuration
+        id: check
+        shell: bash
+        env:
+          YC_BUCKET: ${{ vars.YC_BUCKET }}
+          YC_FOLDER_ID: ${{ vars.YC_FOLDER_ID }}
+          YC_REGISTRY_ID: ${{ vars.YC_REGISTRY_ID }}
+          YC_CONTAINER_ID: ${{ vars.YC_CONTAINER_ID }}
+          YC_NETWORK_ID: ${{ vars.YC_NETWORK_ID }}
+          YC_RUNTIME_SERVICE_ACCOUNT_ID: ${{ vars.YC_RUNTIME_SERVICE_ACCOUNT_ID }}
+          YC_API_GATEWAY_ID: ${{ vars.YC_API_GATEWAY_ID }}
+          YC_GATEWAY_SERVICE_ACCOUNT_ID: ${{ vars.YC_GATEWAY_SERVICE_ACCOUNT_ID }}
+          YC_S3_ACCESS_KEY_ID: ${{ secrets.YC_S3_ACCESS_KEY_ID }}
+          YC_S3_SECRET_ACCESS_KEY: ${{ secrets.YC_S3_SECRET_ACCESS_KEY }}
+          YC_SERVICE_ACCOUNT_KEY_JSON: ${{ secrets.YC_SERVICE_ACCOUNT_KEY_JSON }}
+          SHARED_DATABASE_URL: ${{ secrets.SHARED_DATABASE_URL }}
+          SHARED_JWT_SECRET: ${{ secrets.SHARED_JWT_SECRET }}
+          LIVEKIT_API_KEY: ${{ secrets.LIVEKIT_API_KEY }}
+          LIVEKIT_API_SECRET: ${{ secrets.LIVEKIT_API_SECRET }}
+          APP_ORIGIN: ${{ vars.APP_ORIGIN }}
+        run: |
+          required=(YC_BUCKET YC_FOLDER_ID YC_REGISTRY_ID YC_CONTAINER_ID YC_NETWORK_ID YC_RUNTIME_SERVICE_ACCOUNT_ID YC_API_GATEWAY_ID YC_GATEWAY_SERVICE_ACCOUNT_ID YC_S3_ACCESS_KEY_ID YC_S3_SECRET_ACCESS_KEY YC_SERVICE_ACCOUNT_KEY_JSON SHARED_DATABASE_URL SHARED_JWT_SECRET LIVEKIT_API_KEY LIVEKIT_API_SECRET APP_ORIGIN)
+          missing=()
+          for name in "${required[@]}"; do [[ -n "${!name:-}" ]] || missing+=("$name"); done
+          if (( ${#missing[@]} )); then
+            echo "Missing Yandex deployment settings: ${missing[*]}"
+            exit 1
+          fi
+          echo "ready=true" >> "$GITHUB_OUTPUT"
+      - name: Check out exact SHA-256 commit
+        if: steps.check.outputs.ready == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          git init --object-format=sha256 .
+          git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          git fetch --depth=1 origin "${GITHUB_SHA}"
+          git checkout --force FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "${GITHUB_SHA}"
+
+      - name: Set up Node.js and pnpm
+        if: steps.check.outputs.ready == 'true'
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          package-manager-cache: false
+
+      - uses: pnpm/action-setup@v6
+        if: steps.check.outputs.ready == 'true'
+        with:
+          version: 9.15.0
+
+      - name: Install dependencies and build web with same-origin API
+        if: steps.check.outputs.ready == 'true'
+        env:
+          VITE_BASE_PATH: /
+          VITE_USE_API: 'true'
+          VITE_DATA_SOURCE: api
+          VITE_API_URL: /api
+        run: |
+          set -euo pipefail
+          pnpm install --no-frozen-lockfile
+          pnpm --filter @spk/web build
+          test -s apps/web/dist/index.html
+
+      - name: Upload static frontend to Yandex Object Storage
+        if: steps.check.outputs.ready == 'true'
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.YC_S3_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.YC_S3_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: ru-central1
+          AWS_EC2_METADATA_DISABLED: 'true'
+          YC_BUCKET: ${{ vars.YC_BUCKET }}
+        run: |
+          set -euo pipefail
+          test -n "$YC_BUCKET" || { echo "vars.YC_BUCKET is required"; exit 1; }
+          test -n "$AWS_ACCESS_KEY_ID" -a -n "$AWS_SECRET_ACCESS_KEY" || { echo "YC S3 access-key secrets are required"; exit 1; }
+          sudo apt-get update -y
+          sudo apt-get install -y awscli
+          aws s3 sync apps/web/dist "s3://$YC_BUCKET/" --endpoint-url https://storage.yandexcloud.net --region ru-central1
+
+      - name: Install Yandex Cloud CLI
+        if: steps.check.outputs.ready == 'true'
+        run: |
+          set -euo pipefail
+          curl -sSL https://storage.yandexcloud.net/yandexcloud-yc/install.sh | bash -s -- -a
+          echo "$HOME/yandex-cloud/bin" >> "$GITHUB_PATH"
+
+      - name: Authenticate Yandex Cloud CLI
+        if: steps.check.outputs.ready == 'true'
+        env:
+          YC_SERVICE_ACCOUNT_KEY_JSON: ${{ secrets.YC_SERVICE_ACCOUNT_KEY_JSON }}
+          YC_FOLDER_ID: ${{ vars.YC_FOLDER_ID }}
+        run: |
+          set -euo pipefail
+          test -n "$YC_SERVICE_ACCOUNT_KEY_JSON" -a -n "$YC_FOLDER_ID" || { echo "YC_SERVICE_ACCOUNT_KEY_JSON and YC_FOLDER_ID are required"; exit 1; }
+          printf '%s' "$YC_SERVICE_ACCOUNT_KEY_JSON" > "$RUNNER_TEMP/yc-key.json"
+          chmod 600 "$RUNNER_TEMP/yc-key.json"
+          yc config profile create github-dual-deploy
+          yc config set service-account-key "$RUNNER_TEMP/yc-key.json"
+          yc config set folder-id "$YC_FOLDER_ID"
+
+      - name: Build and deploy API image to Serverless Containers
+        if: steps.check.outputs.ready == 'true'
+        env:
+          YC_REGISTRY_ID: ${{ vars.YC_REGISTRY_ID }}
+          YC_CONTAINER_ID: ${{ vars.YC_CONTAINER_ID }}
+          YC_FOLDER_ID: ${{ vars.YC_FOLDER_ID }}
+          YC_NETWORK_ID: ${{ vars.YC_NETWORK_ID }}
+          YC_RUNTIME_SERVICE_ACCOUNT_ID: ${{ vars.YC_RUNTIME_SERVICE_ACCOUNT_ID }}
+          SHARED_DATABASE_URL: ${{ secrets.SHARED_DATABASE_URL }}
+          SHARED_JWT_SECRET: ${{ secrets.SHARED_JWT_SECRET }}
+          APP_ORIGIN: ${{ vars.APP_ORIGIN }}
+          LIVEKIT_API_KEY: ${{ secrets.LIVEKIT_API_KEY }}
+          LIVEKIT_API_SECRET: ${{ secrets.LIVEKIT_API_SECRET }}
+          ONEC_ODATA_URL: ${{ vars.ONEC_ODATA_URL }}
+          ONEC_USERNAME: ${{ secrets.ONEC_USERNAME }}
+          ONEC_PASSWORD: ${{ secrets.ONEC_PASSWORD }}
+          KONTUR_API_URL: ${{ vars.KONTUR_API_URL }}
+          KONTUR_API_KEY: ${{ secrets.KONTUR_API_KEY }}
+          KONTUR_ORG_ID: ${{ vars.KONTUR_ORG_ID }}
+          SPK_LAT: ${{ vars.SPK_LAT }}
+          SPK_LON: ${{ vars.SPK_LON }}
+          LIVEKIT_URL: ${{ vars.LIVEKIT_URL }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          for name in YC_REGISTRY_ID YC_CONTAINER_ID YC_FOLDER_ID YC_NETWORK_ID YC_RUNTIME_SERVICE_ACCOUNT_ID SHARED_DATABASE_URL SHARED_JWT_SECRET APP_ORIGIN LIVEKIT_API_KEY LIVEKIT_API_SECRET; do
+            test -n "${!name}" || { echo "$name is required in Environment yandex / repository secrets"; exit 1; }
+          done
+          [[ "$APP_ORIGIN" =~ ^https://[^/]+$ ]] || { echo "yandex APP_ORIGIN must be an HTTPS origin without a path"; exit 1; }
+          [[ "$APP_ORIGIN" != "https://153-51-190-90.sslip.io" ]] || { echo "yandex APP_ORIGIN must use the Yandex site domain, not the VPS domain"; exit 1; }
+          test "${#SHARED_JWT_SECRET}" -ge 32 || { echo "SHARED_JWT_SECRET must be at least 32 characters"; exit 1; }
+
+          # yc's --environment flag is a comma-separated map; use comma-free secret values or Lockbox for values containing commas.
+          for name in SHARED_DATABASE_URL SHARED_JWT_SECRET APP_ORIGIN LIVEKIT_API_KEY LIVEKIT_API_SECRET ONEC_ODATA_URL ONEC_USERNAME ONEC_PASSWORD KONTUR_API_URL KONTUR_API_KEY KONTUR_ORG_ID SPK_LAT SPK_LON; do
+            value="${!name:-}"
+            case "$value" in *,*) echo "$name contains a comma; use a comma-free value or inject it from Lockbox"; exit 1 ;; esac
+          done
+
+          IMAGE="cr.yandex/$YC_REGISTRY_ID/spk-api:$GITHUB_SHA"
+          docker build -f deploy/api.Dockerfile -t "$IMAGE" .
+          yc container registry configure-docker
+          docker push "$IMAGE"
+
+          if [ -z "$LIVEKIT_URL" ]; then
+            LIVEKIT_URL="wss://${APP_ORIGIN#https://}/livekit"
+          fi
+          ENV_MAP="DATABASE_URL=$SHARED_DATABASE_URL,JWT_SECRET=$SHARED_JWT_SECRET,APP_ORIGIN=$APP_ORIGIN,CORS_ALLOWED_ORIGINS=$APP_ORIGIN,PORT=8080,HOST=0.0.0.0,API_PORT=8080,API_HOST=0.0.0.0,LIVEKIT_URL=$LIVEKIT_URL,LIVEKIT_API_KEY=$LIVEKIT_API_KEY,LIVEKIT_API_SECRET=$LIVEKIT_API_SECRET"
+          for name in ONEC_ODATA_URL ONEC_USERNAME ONEC_PASSWORD KONTUR_API_URL KONTUR_API_KEY KONTUR_ORG_ID SPK_LAT SPK_LON; do
+            value="${!name:-}"
+            if [ -n "$value" ]; then
+              ENV_MAP+=",${name}=${value}"
+            fi
+          done
+          yc serverless container revision deploy \
+            --container-id "$YC_CONTAINER_ID" \
+            --image "$IMAGE" \
+            --service-account-id "$YC_RUNTIME_SERVICE_ACCOUNT_ID" \
+            --network-id "$YC_NETWORK_ID" \
+            --memory 1GB --cores 1 --concurrency 4 --execution-timeout 60s \
+            --environment "$ENV_MAP" >/dev/null
+
+      - name: Update API Gateway routes for /api and Object Storage SPA
+        if: steps.check.outputs.ready == 'true'
+        env:
+          YC_API_GATEWAY_ID: ${{ vars.YC_API_GATEWAY_ID }}
+          YC_CONTAINER_ID: ${{ vars.YC_CONTAINER_ID }}
+          YC_BUCKET: ${{ vars.YC_BUCKET }}
+          YC_GATEWAY_SERVICE_ACCOUNT_ID: ${{ vars.YC_GATEWAY_SERVICE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          for name in YC_API_GATEWAY_ID YC_CONTAINER_ID YC_BUCKET YC_GATEWAY_SERVICE_ACCOUNT_ID; do
+            test -n "${!name}" || { echo "$name is required in Environment yandex"; exit 1; }
+          done
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+          template = Path("deploy/yandex-cloud/api-gateway.yaml").read_text()
+          for key in ("YC_CONTAINER_ID", "YC_BUCKET", "YC_GATEWAY_SERVICE_ACCOUNT_ID"):
+              template = template.replace("@@" + key + "@@", os.environ[key])
+          if "@@YC_" in template:
+              raise SystemExit("Unresolved API Gateway template variable")
+          Path(os.environ["RUNNER_TEMP"], "api-gateway.yaml").write_text(template)
+          PY
+          yc serverless api-gateway update --id "$YC_API_GATEWAY_ID" --spec "$RUNNER_TEMP/api-gateway.yaml" >/dev/null
+
+      - name: Verify Yandex HTTPS frontend and API
+        if: steps.check.outputs.ready == 'true'
+        env:
+          APP_ORIGIN: ${{ vars.APP_ORIGIN }}
+        run: |
+          set -euo pipefail
+          for attempt in $(seq 1 30); do
+            if curl -fsS "$APP_ORIGIN/api/health" | grep -q '"database":"connected"'; then
+              curl -fsS "$APP_ORIGIN/" >/dev/null
+              echo "YANDEX_HEALTH_OK=$APP_ORIGIN/api/health"
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "Yandex API Gateway / API / shared database health check failed"
+          exit 1
+
+
+  verify-vps-public:
+    name: Verify deployed VPS public site and data
+    needs: [deploy-vps]
+    environment: vps
+    if: ${{ needs.deploy-vps.result == 'success' && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env:
+      VPS_PUBLIC_ORIGIN: ${{ vars.VPS_PUBLIC_ORIGIN || 'https://153-51-190-90.sslip.io' }}
+      MCP_AUTH_TOKEN: ${{ secrets.MCP_AUTH_TOKEN }}
+    steps:
+      - name: Check public HTTPS routes, landing data and existing images
+        shell: bash
+        run: |
+          set -euo pipefail
+          origin="${VPS_PUBLIC_ORIGIN%/}"
+          [[ "$origin" =~ ^https://[^/]+$ ]] || { echo "VPS_PUBLIC_ORIGIN must be an HTTPS origin without a path"; exit 1; }
+
+          for path in / /api/health /ready /api/public/landing; do
+            code="$(curl --silent --show-error --location --retry 12 --retry-delay 5 --retry-all-errors --output /dev/null --write-out '%{http_code}' "$origin$path")"
+            test "$code" = "200" || { echo "$path returned HTTP $code"; exit 1; }
+            echo "PUBLIC_ROUTE_OK $path HTTP $code"
+          done
+
+          auth_code="$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' --max-time 20 "$origin/api/auth/me")"
+          test "$auth_code" = "401" || { echo "Anonymous /api/auth/me must return HTTP 401, got $auth_code"; exit 1; }
+          echo "AUTH_GUARD_OK anonymous /api/auth/me HTTP 401"
+
+          node --input-type=module <<'NODE'
+          const origin = process.env.VPS_PUBLIC_ORIGIN.replace(/\/$/, '');
+          const health = await fetch(origin + '/api/health', { signal: AbortSignal.timeout(15000) });
+          const healthData = await health.json();
+          if (healthData.database !== 'connected' || healthData.realtime !== 'connected') {
+            throw new Error('/api/health did not report database and realtime bus connected');
+          }
+
+          const response = await fetch(origin + '/api/public/landing', { signal: AbortSignal.timeout(20000) });
+          const landing = await response.json();
+          const stats = landing.plotStats;
+          if (!stats || stats.total !== 283 || stats.withRights !== 267 || stats.withoutRights !== 16) {
+            throw new Error('Unexpected public plot statistics: ' + JSON.stringify(stats));
+          }
+          if (!landing.content || typeof landing.content !== 'object') {
+            throw new Error('Public landing content is missing');
+          }
+          console.log('PUBLIC_API_OK database=connected realtime=connected plots=283/267/16');
+          const chat = await fetch(origin + '/api/assistant/chat', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ provider: 'auto', message: 'Ответь одним коротким словом: готово.' }),
+            signal: AbortSignal.timeout(45000)
+          });
+          if (!chat.ok) throw new Error('AI chat returned HTTP ' + chat.status);
+          const chatData = await chat.json();
+          if (!chatData.answer || !chatData.provider || chatData.provider === 'unavailable') {
+            throw new Error('AI chat did not return a live provider answer');
+          }
+          console.log('AI_CHAT_OK provider=' + chatData.provider);
+          NODE
+
+          # MCP must reject anonymous calls; when its token is configured, verify a real initialize handshake.
+          if [ -n "${MCP_AUTH_TOKEN:-}" ]; then
+            [[ "$MCP_AUTH_TOKEN" != *$'\n'* && "$MCP_AUTH_TOKEN" != *$'\r'* ]] || { echo "MCP_AUTH_TOKEN must not contain line breaks"; exit 1; }
+            mcp_code="$(curl --silent --show-error --output "$RUNNER_TEMP/mcp-response.json" --write-out '%{http_code}' \
+              --max-time 20 "$origin/api/mcp" -X POST \
+              -H "Authorization: Bearer $MCP_AUTH_TOKEN" \
+              -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' \
+              --data '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"spk-deploy-smoke","version":"1.0.0"}}}')"
+            test "$mcp_code" = "200" || { echo "Authenticated /api/mcp initialize returned HTTP $mcp_code"; exit 1; }
+            grep -q '"protocolVersion"' "$RUNNER_TEMP/mcp-response.json" || { echo "MCP initialize response is missing protocolVersion"; exit 1; }
+            echo "MCP_INITIALIZE_OK HTTP 200"
+            rm -f "$RUNNER_TEMP/mcp-response.json"
+          else
+            mcp_code="$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' --max-time 15 "$origin/api/mcp" -X POST -H 'Content-Type: application/json' --data '{}')"
+            test "$mcp_code" = "401" || { echo "Unauthenticated /api/mcp expected HTTP 401, got $mcp_code"; exit 1; }
+            echo "MCP_AUTH_GUARD_OK HTTP 401 (no MCP_AUTH_TOKEN configured in GitHub Secrets)"
+          fi
+
+          websocket_code="$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' --max-time 10 --http1.1 \
+            "$origin/api/realtime" \
+            -H "Origin: $origin" \
+            -H 'Upgrade: websocket' \
+            -H 'Connection: Upgrade' \
+            -H 'Sec-WebSocket-Version: 13' \
+            -H 'Sec-WebSocket-Key: MDEyMzQ1Njc4OWFiY2RlZg==')"
+          test "$websocket_code" = "401" || { echo "Public WebSocket edge expected anonymous HTTP 401, got $websocket_code"; exit 1; }
+          echo "WEBSOCKET_PUBLIC_EDGE_OK anonymous clients rejected by authenticated WebSocket endpoint"
+
+          for path in \
+            /images/logo-khoroshovo-1.png \
+            /images/territory-plan.png \
+            /images/topo-plan.png \
+            /images/Cartina.png \
+            /images/meadow-bright.webp; do
+            code="$(curl --silent --show-error --location --retry 3 --retry-delay 2 --output /dev/null --write-out '%{http_code}' "$origin$path")"
+            test "$code" = "200" || { echo "$path returned HTTP $code"; exit 1; }
+            echo "PUBLIC_IMAGE_OK $path HTTP $code"
+          done
+ "$RUNNER_TEMP/robots.txt"
+          curl --retry 5 --retry-delay 3 --retry-connrefused -fsS "$origin/sitemap.xml" -o "$RUNNER_TEMP/sitemap.xml"
+          grep -q '<loc>https://spkhoroshovo1.ru/</loc>' "$RUNNER_TEMP/sitemap.xml"
+          if grep -q 'sslip.io\|github.io' "$RUNNER_TEMP/sitemap.xml"; then echo "Sitemap contains a non-canonical hostname"; exit 1; fi
+
+          for alias in "https://www.spkhoroshovo1.ru/" "https://153-51-190-90.sslip.io/"; do
+            code="$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' --max-time 20 "$alias")"
+            test "$code" = "301" || { echo "$alias must return HTTP 301, got $code"; exit 1; }
+          done
+
+          cors_code="$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' --max-time 15 -X OPTIONS "$origin/api/health" -H "Origin: $origin" -H 'Access-Control-Request-Method: GET')"
+          test "$cors_code" = "204" || { echo "Canonical CORS preflight expected HTTP 204, got $cors_code"; exit 1; }
           curl --retry 5 --retry-delay 3 --retry-connrefused -fsS "$origin/data/landing.json" -o "$RUNNER_TEMP/landing.json"
           curl --retry 5 --retry-delay 3 --retry-connrefused -fsS "$origin/docs/ustav-spk-khoroshovo-1.pdf" -o "$RUNNER_TEMP/charter.pdf"
           curl --retry 5 --retry-delay 3 --retry-connrefused -fsS "$origin/api/public/landing" -o "$RUNNER_TEMP/public.json"
