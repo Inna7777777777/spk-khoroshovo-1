@@ -223,7 +223,8 @@ const normalizeConfiguredWebOrigin = (value: string): string => {
   try {
     const parsed = new URL(candidate);
     const localDevelopment = ['localhost', '127.0.0.1', '::1'].includes(parsed.hostname);
-    if ((!localDevelopment && parsed.protocol !== 'https:') || parsed.origin !== candidate.replace(/\\/$/, '')) return '';
+    const normalizedCandidate = candidate.endsWith('/') ? candidate.slice(0, -1) : candidate;
+    if ((!localDevelopment && parsed.protocol !== 'https:') || parsed.origin !== normalizedCandidate) return '';
     return parsed.origin;
   } catch { return ''; }
 };
