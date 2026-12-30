@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import Fastify from 'fastify';
-import { registerIdempotencyHooks } from '../middleware/idempotency.js';
+import { registerIdempotencyHooks } from './idempotency.js';
 import { GARDEN_DRAFT_IDEMPOTENCY_PATHS } from './garden-calendar-drafts.js';
 
 test('garden draft POST replays the stored response and rejects key reuse with a different body', async () => {
