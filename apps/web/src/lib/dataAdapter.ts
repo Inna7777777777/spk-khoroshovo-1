@@ -6,6 +6,7 @@
 import { createCrossTabChange, isCrossTabChange, publishCrossTabChange, CROSS_TAB_CHANGE_KEY } from '../utils/crossTabSync';
 import { createLiveSyncHub } from '../utils/liveSync';
 import { createRealtimePushClient } from '../utils/realtimePush';
+import { DATA_DATABASE_NAME, DATA_DATABASE_VERSION, OFFLINE_STORES, ensureOfflineStores, VersionedOfflineStorage } from './offlineStorage';
 
 export type DataMode = 'static' | 'api';
 type JsonRecord = Record<string, unknown>;
@@ -69,9 +70,9 @@ export type RegistrationAdminItem = { id:string; fullName?:string|null; plotNumb
 type RuntimeConfig = { dataSource?: DataMode; apiUrl?: string; captchaProvider?:CaptchaProvider; captchaSiteKey?:string; esiaOptional?:boolean };
 declare global { interface Window { __SPK_RUNTIME_CONFIG__?: RuntimeConfig } }
 let MODE: DataMode = (typeof window !== 'undefined' ? window.__SPK_RUNTIME_CONFIG__?.dataSource : undefined) ?? (import.meta.env.VITE_DATA_SOURCE === 'api' ? 'api' : import.meta.env.VITE_DATA_SOURCE === 'static' ? 'static' : import.meta.env.VITE_USE_API !== 'false' ? 'api' : 'static');
-const DB_NAME = 'spk-khoroshovo-data-v1';
-const DB_VERSION = 1;
-const STORE = 'overlays';
+const DB_NAME = DATA_DATABASE_NAME;
+const DB_VERSION = DATA_DATABASE_VERSION;
+const STORE = OFFLINE_STORES.overlays;
 const LS_PREFIX = 'spk-data-overlay:';
 let API_ROOT = ((typeof window !== 'undefined' ? window.__SPK_RUNTIME_CONFIG__?.apiUrl : undefined) ?? import.meta.env.VITE_API_URL ?? '/api').replace(/\/$/, '');
 function validApiRoot(value: unknown): value is string {
@@ -146,7 +147,7 @@ function openDb(): Promise<IDBDatabase | null> {
   if (typeof indexedDB === 'undefined') return Promise.resolve(null);
   if (!dbPromise) dbPromise = new Promise(resolve => {
     const request = indexedDB.open(DB_NAME, DB_VERSION);
-    request.onupgradeneeded = () => { if (!request.result.objectStoreNames.contains(STORE)) request.result.createObjectStore(STORE); };
+    request.onupgradeneeded = () => { ensureOfflineStores(request.result); };
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => resolve(null);
     request.onblocked = () => resolve(null);
@@ -225,6 +226,7 @@ function createIdempotencyKey(): string {
 }
 
 export class DataAdapter {
+  readonly offlineStorage = new VersionedOfflineStorage(openDb);
   get mode(): DataMode { return MODE; }
   get isStatic() { return this.mode === 'static'; }
   async request<T>(path: string, init: RequestInit = {}): Promise<T> {
