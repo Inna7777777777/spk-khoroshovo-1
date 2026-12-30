@@ -146,7 +146,8 @@ function isConfigured(provider: 'yandex' | 'deepseek' | 'gigachat' | 'ollama') {
 }
 
 export function assistantProviderStatus() {
-  const primaryProvider = process.env.AI_PRIMARY_PROVIDER === 'deepseek' ? 'deepseek' : 'yandex';
+  const primaryProvider = process.env.AI_PRIMARY_PROVIDER === 'deepseek' ? 'deepseek'
+    : process.env.AI_PRIMARY_PROVIDER === 'ollama' && isConfigured('ollama') ? 'ollama' : 'yandex';
   const secondary = resolveSecondaryAiConfig();
   return {
     yandex: isConfigured('yandex'),
@@ -204,14 +205,14 @@ export async function answerAssistant(input: {
     catch { return { provider: 'unavailable', answer: ASSISTANT_UNAVAILABLE_ANSWER }; }
   }
 
-  const primary: 'yandex' | 'deepseek' = process.env.AI_PRIMARY_PROVIDER === 'deepseek' ? 'deepseek' : 'yandex';
-  const secondary: 'yandex' | 'deepseek' = primary === 'yandex' ? 'deepseek' : 'yandex';
-  const sequence: Array<'yandex' | 'deepseek' | 'ollama' | 'gigachat'> = [
-    primary,
-    secondary,
-    ...(process.env.OLLAMA_ENABLED === 'true' ? ['ollama' as const] : []),
-    ...(isConfigured('gigachat') ? ['gigachat' as const] : []),
-  ];
+  const configuredPrimary = process.env.AI_PRIMARY_PROVIDER;
+  const primary: 'yandex' | 'deepseek' | 'ollama' = configuredPrimary === 'deepseek' ? 'deepseek'
+    : configuredPrimary === 'ollama' && isConfigured('ollama') ? 'ollama' : 'yandex';
+  const sequence: Array<'yandex' | 'deepseek' | 'ollama' | 'gigachat'> = primary === 'ollama'
+    ? ['ollama', 'yandex', 'deepseek', ...(isConfigured('gigachat') ? ['gigachat' as const] : [])]
+    : primary === 'deepseek'
+      ? ['deepseek', 'yandex', ...(isConfigured('ollama') ? ['ollama' as const] : []), ...(isConfigured('gigachat') ? ['gigachat' as const] : [])]
+      : ['yandex', 'deepseek', ...(isConfigured('ollama') ? ['ollama' as const] : []), ...(isConfigured('gigachat') ? ['gigachat' as const] : [])];
   for (const provider of sequence) {
     if (provider !== 'ollama' && provider !== 'gigachat' && !isConfigured(provider)) continue;
     if (provider === 'ollama' && !isConfigured('ollama')) continue;
