@@ -1,6 +1,6 @@
 /**
  * Единый адаптер данных СПК.
- * static: JSON из public/data + локальный overlay (IndexedDB, localStorage fallback).
+ * static: read-only JSON из public/data; любые изменения требуют подключённого API.
  * api: REST /api с HttpOnly JWT-cookie (credentials: include).
  */
 import { createCrossTabChange, isCrossTabChange, publishCrossTabChange, CROSS_TAB_CHANGE_KEY } from '../utils/crossTabSync';
