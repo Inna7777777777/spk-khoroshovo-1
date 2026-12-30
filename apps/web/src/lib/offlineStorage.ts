@@ -123,11 +123,11 @@ export async function putReadCacheRecord(db: IDBDatabase, record: ReadCacheRecor
   });
 }
 
-export async function getReadCacheRecord(db: IDBDatabase, userId: string, mode: DataMode, collection: string, cacheKey: string): Promise<ReadCacheRecord | undefined> {
+export async function getReadCacheRecord<T = unknown>(db: IDBDatabase, userId: string, mode: DataMode, collection: string, cacheKey: string): Promise<ReadCacheRecord<T> | undefined> {
   const key = readCacheKey(userId, mode, collection, cacheKey);
   return new Promise((resolve, reject) => {
     const request = db.transaction(OFFLINE_STORES.readCache, 'readonly').objectStore(OFFLINE_STORES.readCache).get(key);
-    request.onsuccess = () => resolve(request.result as ReadCacheRecord | undefined);
+    request.onsuccess = () => resolve(request.result as ReadCacheRecord<T> | undefined);
     request.onerror = () => reject(request.error ?? new Error('OFFLINE_READ_CACHE_READ_FAILED'));
   });
 }
