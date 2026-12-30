@@ -69,10 +69,6 @@ export type RegistrationAdminItem = { id:string; fullName?:string|null; plotNumb
 type RuntimeConfig = { dataSource?: DataMode; apiUrl?: string; captchaProvider?:CaptchaProvider; captchaSiteKey?:string; esiaOptional?:boolean };
 declare global { interface Window { __SPK_RUNTIME_CONFIG__?: RuntimeConfig } }
 let MODE: DataMode = (typeof window !== 'undefined' ? window.__SPK_RUNTIME_CONFIG__?.dataSource : undefined) ?? (import.meta.env.VITE_DATA_SOURCE === 'api' ? 'api' : import.meta.env.VITE_DATA_SOURCE === 'static' ? 'static' : import.meta.env.VITE_USE_API !== 'false' ? 'api' : 'static');
-const DB_NAME = 'spk-khoroshovo-data-v1';
-const DB_VERSION = 1;
-const STORE = 'overlays';
-const LS_PREFIX = 'spk-data-overlay:';
 let API_ROOT = ((typeof window !== 'undefined' ? window.__SPK_RUNTIME_CONFIG__?.apiUrl : undefined) ?? import.meta.env.VITE_API_URL ?? '/api').replace(/\/$/, '');
 function validApiRoot(value: unknown): value is string {
   if (typeof value !== 'string' || !value.trim()) return false;
@@ -102,7 +98,6 @@ const STATIC_FILES: Record<string, string> = {
   accessPoints: 'access-points.json', messengers: 'messengers.json',
   weatherFallback: 'weather-fallback.json',
 };
-let dbPromise: Promise<IDBDatabase | null> | undefined;
 const liveSync = createLiveSyncHub({
   isActive: () => typeof document === 'undefined' || document.visibilityState === 'visible',
 });
@@ -142,58 +137,19 @@ function ensureDataChannel() {
 }
 
 
-function openDb(): Promise<IDBDatabase | null> {
-  if (typeof indexedDB === 'undefined') return Promise.resolve(null);
-  if (!dbPromise) dbPromise = new Promise(resolve => {
-    const request = indexedDB.open(DB_NAME, DB_VERSION);
-    request.onupgradeneeded = () => { if (!request.result.objectStoreNames.contains(STORE)) request.result.createObjectStore(STORE); };
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => resolve(null);
-    request.onblocked = () => resolve(null);
-  });
-  return dbPromise;
+// Static mode is deliberately read-only. Public JSON files are a display-only
+// fallback; browser storage must never become a substitute for the server.
+async function readOverlay<T>(_key: string): Promise<T | undefined> {
+  return undefined;
 }
-function readLs<T>(key: string): T | undefined {
-  try { const raw = localStorage.getItem(LS_PREFIX + key); return raw === null ? undefined : JSON.parse(raw) as T; } catch { return undefined; }
+async function writeOverlay(_key: string, _value: unknown): Promise<void> {
+  throw new Error('STATIC_MODE_READ_ONLY');
 }
-function writeLs(key: string, value: unknown): boolean {
-  try { localStorage.setItem(LS_PREFIX + key, JSON.stringify(value)); return true; } catch { return false; }
-}
-async function readOverlay<T>(key: string): Promise<T | undefined> {
-  const db = await openDb();
-  if (db) {
-    const value = await new Promise<T | undefined>(resolve => {
-      const request = db.transaction(STORE, 'readonly').objectStore(STORE).get(key);
-      request.onsuccess = () => resolve(request.result as T | undefined);
-      request.onerror = () => resolve(undefined);
-    });
-    if (value !== undefined) return value;
-  }
-  return readLs<T>(key);
-}
-async function writeOverlay(key: string, value: unknown): Promise<void> {
-  const localStored = writeLs(key, value);
-  const db = await openDb();
-  if (!db) { if (!localStored) { const error = new Error('BROWSER_STORAGE_QUOTA_EXCEEDED'); error.name = 'QuotaExceededError'; throw error; } return; }
-  await new Promise<void>((resolve, reject) => {
-    const tx = db.transaction(STORE, 'readwrite');
-    tx.objectStore(STORE).put(value, key);
-    tx.oncomplete = () => resolve();
-    tx.onerror = tx.onabort = () => {
-      if (localStored) resolve();
-      else reject(tx.error ?? Object.assign(new Error('BROWSER_STORAGE_QUOTA_EXCEEDED'), { name: 'QuotaExceededError' }));
-    };
-  });
-}
-async function deleteOverlay(key:string):Promise<void>{
-  try{localStorage.removeItem(LS_PREFIX+key);}catch{/* ignore */}
-  const db=await openDb();
-  if(db)await new Promise<void>(resolve=>{const tx=db.transaction(STORE,'readwrite');tx.objectStore(STORE).delete(key);tx.oncomplete=tx.onerror=tx.onabort=()=>resolve();});
+async function deleteOverlay(_key: string): Promise<void> {
+  // Legacy browser overlays are ignored and cannot affect the static snapshot.
 }
 async function deleteOverlays(): Promise<void> {
-  try { for (let i=localStorage.length-1;i>=0;i--) { const key=localStorage.key(i); if (key?.startsWith(LS_PREFIX)) localStorage.removeItem(key); } } catch { /* ignore */ }
-  const db = await openDb();
-  if (db) await new Promise<void>(resolve => { const tx=db.transaction(STORE,'readwrite');tx.objectStore(STORE).clear();tx.oncomplete=tx.onerror=tx.onabort=()=>resolve(); });
+  // No browser-side mutable data exists in static mode.
 }
 async function fetchBase<T>(collection: string): Promise<T> {
   const file = STATIC_FILES[collection];
@@ -229,7 +185,7 @@ export class DataAdapter {
   get isStatic() { return this.mode === 'static'; }
   async request<T>(path: string, init: RequestInit = {}): Promise<T> {
     const relative = path.startsWith('/api/') ? path.slice(5) : path.replace(/^\//, '');
-    const apiOnlyPath = relative.startsWith('auth/') || relative.startsWith('public/landing') || relative.startsWith('public/guest-chat/messages') || relative.startsWith('weather') || relative.startsWith('appeals') || relative.startsWith('chat/') || relative.startsWith('forum/topics') || relative === 'calls/access' || relative === 'meetings' || relative.startsWith('calendar/events') || relative.startsWith('documents') || relative.startsWith('admin/landing/') || relative === 'portal/gate-cameras' || /^meetings\/[^/]+\/agenda\/[^/]+\/ballots(?:\?|$)/.test(relative);
+    const apiOnlyPath = relative.startsWith('auth/') || relative.startsWith('public/landing') || relative.startsWith('public/guest-chat/messages') || relative.startsWith('weather') || relative.startsWith('appeals') || relative.startsWith('chat/') || relative.startsWith('forum/topics') || relative === 'calls/access' || relative.startsWith('meetings') || relative.startsWith('calendar/events') || relative.startsWith('documents') || relative.startsWith('admin/landing/') || relative === 'portal/gate-cameras' || /^meetings\/[^/]+\/agenda\/[^/]+\/ballots(?:\?|$)/.test(relative);
     if (this.isStatic && !apiOnlyPath) throw new Error('API_OPERATION_UNAVAILABLE_IN_STATIC_MODE');
     const headers = new Headers(init.headers);
     const method = (init.method ?? 'GET').toUpperCase();
