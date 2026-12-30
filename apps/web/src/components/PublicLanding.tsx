@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Alert, Button, Card, Drawer, message, Modal, Progress, Segmented, Skeleton, Slider, Space, Tag, Typography } from 'antd';
+import { Alert, Button, Card, Drawer, Input, message, Modal, Progress, Segmented, Skeleton, Slider, Space, Tag, Typography } from 'antd';
 import { BUDGET_PERIODS, calculateBudgetPeriod, isValidAccessPointCoordinates, type AccessPoint, type BudgetPeriod, type BudgetPeriodId } from '../lib/dataAdapter';
 import { buildPublicCalendarItems } from '../lib/publicCalendarEvents';
 import { mapWeatherPayload, type WeatherData } from '../utils/publicWeather';
@@ -77,6 +77,52 @@ const handlePictureImageError = (event: { currentTarget: HTMLImageElement }) => 
   image.dataset.loadError = 'true';
 };
 const formatUpdatedTime = (value: string) => new Intl.DateTimeFormat('ru-RU', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Moscow' }).format(new Date(value));
+
+type PublicServiceCheck = 'checking' | 'available' | 'unavailable' | 'degraded' | 'unknown' | 'static';
+function PublicServiceStatus({ apiEnabled }: { apiEnabled: boolean }) {
+  const [status, setStatus] = useState<{ api: PublicServiceCheck; database: PublicServiceCheck; realtime: PublicServiceCheck }>({ api: 'checking', database: 'checking', realtime: 'checking' });
+  useEffect(() => {
+    if (!apiEnabled) {
+      setStatus({ api: 'static', database: 'static', realtime: 'static' });
+      return;
+    }
+    let active = true;
+    const refresh = async () => {
+      const controller = new AbortController();
+      const timeout = window.setTimeout(() => controller.abort(), 4_000);
+      try {
+        const [healthResponse, readyResponse] = await Promise.all([
+          fetch(`${API_BASE_URL}/health`, { cache: 'no-store', credentials: 'omit', signal: controller.signal }),
+          fetch(`${API_BASE_URL}/ready`, { cache: 'no-store', credentials: 'omit', signal: controller.signal }),
+        ]);
+        const [health, ready] = await Promise.all([
+          healthResponse.json().catch(() => null) as Promise<{ status?: string } | null>,
+          readyResponse.json().catch(() => null) as Promise<{ database?: string; realtime?: string } | null>,
+        ]);
+        if (!active) return;
+        setStatus({
+          api: healthResponse.ok && health?.status === 'ok' ? 'available' : 'unavailable',
+          database: readyResponse.ok && ready?.database === 'connected' ? 'available' : ready?.database === 'unavailable' ? 'unavailable' : 'unknown',
+          realtime: ready?.realtime === 'connected' ? 'available' : ready?.realtime === 'disconnected' ? 'degraded' : 'unknown',
+        });
+      } catch {
+        if (active) setStatus({ api: 'unavailable', database: 'unknown', realtime: 'unknown' });
+      } finally {
+        window.clearTimeout(timeout);
+      }
+    };
+    void refresh();
+    const interval = window.setInterval(() => void refresh(), 60_000);
+    return () => { active = false; window.clearInterval(interval); };
+  }, [apiEnabled]);
+  const label = (value: PublicServiceCheck) => value === 'available' ? 'работает' : value === 'unavailable' ? 'недоступен' : value === 'degraded' ? 'есть сбой' : value === 'static' ? 'статическая версия' : value === 'unknown' ? 'нет данных' : 'проверка…';
+  const color = (value: PublicServiceCheck) => value === 'available' ? 'success' : value === 'unavailable' ? 'error' : value === 'degraded' ? 'warning' : 'default';
+  return <div className="public-service-status" role="status" aria-live="polite" aria-label="Состояние сервисов портала">
+    <span>Состояние сервисов:</span>
+    <span>Публичный сайт <Tag color={apiEnabled ? color(status.api) : 'default'}>{apiEnabled ? 'API ' + label(status.api) : 'статический режим'}</Tag></span>
+    {apiEnabled && <><span>База данных <Tag color={color(status.database)}>{label(status.database)}</Tag></span><span>Обновления в реальном времени <Tag color={color(status.realtime)}>{label(status.realtime)}</Tag></span></>}
+  </div>;
+}
 const navItems = [
   ['#open-info', 'Новости'], ['#weather', 'Погода'], ['#budget', 'Сметы'], ['#meetings', 'Собрания'], ['#charter', 'Устав'],
   ['#territory', 'Территория'], ['#community', 'Чат и форум'], ['#help', 'Помощь'], ['#calls', 'Звонки'], ['#contacts', 'Контакты'],
@@ -125,11 +171,12 @@ async function fetchStaticJson<T>(file: string): Promise<T | null> {
 }
 
 async function fetchStaticLandingFallback(): Promise<LoadedPublicData> {
-  const [base, infrastructure, accessPoints, announcements, messengers, weatherFallback, charterSummary] = await Promise.all([
+  const [base, infrastructure, accessPoints, announcements, meetings, messengers, weatherFallback, charterSummary] = await Promise.all([
     fetchStaticJson<Record<string, any>>('landing.json'),
     fetchStaticJson<InfrastructureItem[]>('infrastructure.json'),
     fetchStaticJson<AccessPoint[]>('access-points.json'),
     fetchStaticJson<Announcement[]>('announcements.json'),
+    fetchStaticJson<MeetingData[]>('meetings.json'),
     fetchStaticJson<MessengerLink[]>('messengers.json'),
     fetchStaticJson<{ message?: string }>('weather-fallback.json'),
     fetchStaticJson<CharterSummary>('charter-summary.json'),
@@ -170,7 +217,7 @@ async function fetchStaticLandingFallback(): Promise<LoadedPublicData> {
   return {
     content,
     announcements: Array.isArray(announcements) ? announcements : [],
-    meetings: [],
+    meetings: normaliseMeetings(Array.isArray(meetings) ? meetings : []),
     weather: null,
     weatherFallback: typeof weatherFallback?.message === 'string' ? weatherFallback.message : 'Онлайн-прогноз временно недоступен. Проверьте местный прогноз перед поездкой.',
     updatedAt: typeof fallback.snapshotUpdatedAt === 'string' && Number.isFinite(Date.parse(fallback.snapshotUpdatedAt)) ? fallback.snapshotUpdatedAt : '',
@@ -378,6 +425,7 @@ export default function PublicLanding({ onLogin, apiEnabled = true }: { onLogin:
 
   const [selectedPlan, setSelectedPlan] = useState<'territory'|'topo'>('territory');
   const [documentCategory, setDocumentCategory] = useState('all');
+  const [publicSearch, setPublicSearch] = useState('');
   const [selectedPublicEvent, setSelectedPublicEvent] = useState<{id:string;title:string;date:string;category:string;description:string;target:'calendar'|'meetings'|'billing'|'contacts'}|null>(null);
   
   const activeAccessPoint = content?.accessPoints?.[selectedPoint] ?? null;
@@ -504,6 +552,18 @@ export default function PublicLanding({ onLogin, apiEnabled = true }: { onLogin:
   const publicDocuments = (content?.documents ?? []).filter(doc => doc.isPublic !== false);
   const visibleDocuments = documentCategory === 'all' ? publicDocuments : publicDocuments.filter(doc => (doc.category ?? 'other') === documentCategory);
   const documentCategoryLabels: Record<string, string> = { charter: 'Устав и положения', meetings: 'Собрания и протоколы', finance: 'Сметы и финансы', revision: 'Ревизия', infrastructure: 'Инфраструктура', privacy: 'Персональные данные', other: 'Прочее' };
+  const publicSearchResults = useMemo(() => {
+    const needle = publicSearch.trim().toLocaleLowerCase('ru-RU');
+    if (needle.length < 2) return [];
+    const entries = [
+      ...publicDocuments.map(doc => ({ title: doc.title, detail: `${documentCategoryLabels[doc.category ?? 'other'] ?? 'Документ'} · ${doc.fileName}`, href: publicAssetUrl(doc.path) })),
+      ...announcements.map(item => ({ title: item.title, detail: item.body, href: '#open-info' })),
+      ...meetings.map(item => ({ title: item.title, detail: `${item.date} · ${item.detail ?? 'Сведения о собрании'}`, href: '#meetings' })),
+      ...(content?.infrastructure ?? []).map(item => ({ title: item.title, detail: `${item.stateLabel} · ${item.detail}`, href: '#open-info' })),
+      ...(content?.charterSummary?.sections ?? []).map(item => ({ title: item.title, detail: `${item.reference} · ${item.items.join(' ')}`, href: '#charter' })),
+    ];
+    return entries.filter(item => `${item.title} ${item.detail}`.toLocaleLowerCase('ru-RU').includes(needle)).slice(0, 12);
+  }, [publicSearch, publicDocuments, announcements, meetings, content?.infrastructure, content?.charterSummary, documentCategoryLabels]);
 
   const allBudgetPeriods = [
     { id: '2025-2026' as const, label: '2025–2026 гг.' },
@@ -587,8 +647,16 @@ export default function PublicLanding({ onLogin, apiEnabled = true }: { onLogin:
         <Button type="primary" block onClick={() => { setMobileMenuOpen(false); onLogin(); }}>Личный кабинет</Button>
       </nav>
     </Drawer>
+    <section className="public-search-panel spk-section-gold" aria-label="Поиск по открытым материалам">
+      <Input value={publicSearch} onChange={event => setPublicSearch(event.target.value)} allowClear maxLength={120} placeholder="Найти документ, объявление, собрание или раздел Устава…" aria-label="Поиск по публичным материалам" />
+      {publicSearch.trim().length >= 2 && <div className="public-search-results" role="region" aria-live="polite" aria-label="Результаты поиска">
+        {publicSearchResults.length ? publicSearchResults.map((item, index) => <a href={item.href} key={`${item.href}-${item.title}-${index}`}><strong>{item.title}</strong><span>{item.detail}</span></a>) : <p>По запросу ничего не найдено в опубликованных материалах.</p>}
+      </div>}
+      <small>Поиск работает только по загруженным публичным материалам.</small>
+    </section>
+    <PublicServiceStatus apiEnabled={apiEnabled} />
     <div className="public-coop-status" role="status" aria-live="polite">
-      <span><strong>Ближайшее собрание:</strong> {meetings[0]?.title ?? 'не назначено'}</span>
+      <span><strong>Ближайшее собрание:</strong> {upcomingMeetings[0] ? `${upcomingMeetings[0].title} · ${upcomingMeetings[0].date}` : 'не назначено'}</span>
     </div>
     {isScrolled && <Button className="public-back-to-top" onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}>Наверх ↑</Button>}
 
