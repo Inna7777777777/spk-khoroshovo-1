@@ -1,6 +1,6 @@
 import { after, beforeEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { answerAssistant, assistantProviderStatus } from './assistant.js';
+import { answerAssistant, assistantProviderStatus, validateOllamaBaseUrl } from './assistant.js';
 
 const envKeys = [
   'AI_PROVIDER_TIMEOUT_MS', 'OLLAMA_ENABLED', 'OLLAMA_BASE_URL', 'OLLAMA_MODEL',
@@ -59,6 +59,58 @@ describe('SPK unified AI provider adapter', () => {
       'https://api.anthropic.com/v1/messages',
       'https://api.openai.com/v1/chat/completions',
     ]);
+  });
+
+
+  it('accepts only explicitly local Ollama URLs on the Ollama port', () => {
+    const valid = [
+      'http://ollama:11434',
+      'http://localhost:11434/',
+      'https://localhost:11434/v1',
+      'http://127.0.0.1:11434',
+      'http://10.12.0.5:11434',
+      'http://172.20.0.4:11434',
+      'http://192.168.1.20:11434',
+      'http://[::1]:11434',
+      'http://[fd00::10]:11434',
+    ];
+    for (const value of valid) assert.doesNotThrow(() => validateOllamaBaseUrl(value), value);
+    assert.equal(validateOllamaBaseUrl('http://ollama:11434/v1'), 'http://ollama:11434/v1');
+  });
+
+  it('rejects public, metadata, link-local and unapproved DNS hosts', () => {
+    const invalid = [
+      'http://example.com:11434',
+      'https://8.8.8.8:11434',
+      'http://169.254.169.254:11434/latest/meta-data',
+      'http://169.254.10.2:11434',
+      'http://0.0.0.0:11434',
+      'http://224.0.0.1:11434',
+      'http://[fe80::1]:11434',
+      'http://attacker.internal.example:11434',
+    ];
+    for (const value of invalid) assert.throws(() => validateOllamaBaseUrl(value), /ASSISTANT_OLLAMA_URL_INVALID/, value);
+  });
+
+  it('rejects unsupported protocols, userinfo, ports, paths, query and fragments', () => {
+    const invalid = [
+      'ftp://ollama:11434',
+      'file://ollama:11434',
+      'http://user:pass@ollama:11434',
+      'http://ollama:80',
+      'http://ollama:11435',
+      'http://ollama',
+      'http://ollama:11434/admin',
+      'http://ollama:11434/?target=http://169.254.169.254',
+      'http://ollama:11434/#fragment',
+    ];
+    for (const value of invalid) assert.throws(() => validateOllamaBaseUrl(value), /ASSISTANT_OLLAMA_URL_INVALID/, value);
+  });
+
+  it('marks Ollama unavailable when its configured endpoint fails validation', () => {
+    process.env.OLLAMA_ENABLED = 'true';
+    process.env.OLLAMA_BASE_URL = 'http://169.254.169.254:11434';
+    assert.equal(assistantProviderStatus().providers.ollama, false);
   });
 
   it('does not treat a hostname embedded in another URL component as a provider host', () => {
