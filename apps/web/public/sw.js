@@ -1,4 +1,4 @@
-/* Safe app-shell worker. IndexedDB is intentionally outside the Cache API lifecycle. */
+/* Safe app-shell worker. Persistent client-side stores are not part of cache lifecycle. */
 const CACHE_PREFIX = 'spk-khoroshovo-shell-';
 const MANIFEST_URL = new URL('build-manifest.json', self.registration.scope).href;
 const API_PREFIX = '/api/';
