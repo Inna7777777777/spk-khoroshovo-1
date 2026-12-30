@@ -37,7 +37,7 @@ function CaptchaField({value,onChange,onRefresh,loading}:{value:CaptchaState;onC
   const src=challenge.provider==='turnstile'?'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit':'https://smartcaptcha.yandexcloud.net/captcha.js?render=onload';
   const selector=`script[data-spk-captcha="${challenge.provider}"]`;
   let script=document.querySelector<HTMLScriptElement>(selector);
-  const onLoad=()=>{if(providerReady())render();else setWidgetError('Скрипт проверки загружен, но API виджета недоступен.');};
+  const onLoad=()=>{if(script)script.dataset.spkLoaded='true';if(providerReady())render();else setWidgetError('Скрипт проверки загружен, но API виджета недоступен.');};
   const onError=()=>setWidgetError('Не удалось загрузить внешний виджет проверки. Разреши загрузку скриптов и обнови задачу.');
   if(!script){
    script=document.createElement('script');script.src=src;script.async=true;script.defer=true;script.dataset.spkCaptcha=challenge.provider;
