@@ -2746,7 +2746,7 @@ app.post('/api/assistant/chat', async (request, reply) => {
   try { return await answerAssistant(input); }
   catch (error) {
     const code = error instanceof Error ? error.message : 'ASSISTANT_ERROR';
-    const status = code === 'ASSISTANT_PERSONAL_DATA_BLOCKED' ? 422 : code.includes('NOT_CONFIGURED') ? 503 : code === 'ASSISTANT_RATE_LIMITED' ? 429 : 400;
+    const status = code === 'ASSISTANT_SENSITIVE_DATA_LOCAL_ONLY' ? 503 : code.includes('NOT_CONFIGURED') ? 503 : code === 'ASSISTANT_RATE_LIMITED' ? 429 : 400;
     return reply.code(status).send({ error: code });
   }
 });
