@@ -81,7 +81,7 @@ test('user-scoped keys reject missing or blank user ids', () => {
 });
 
 
-import { clearReadCacheForUser, getReadCacheRecord, isReadCacheFresh, isNetworkUnavailable, putReadCacheRecord } from '../lib/offlineStorage.ts';
+import { clearReadCacheForUser, getReadCacheRecord, isReadCacheFresh, isNetworkUnavailable, resolveReadCacheFallback, putReadCacheRecord } from '../lib/offlineStorage.ts';
 
 class MemoryReadCacheDb {
   records = new Map();
@@ -152,4 +152,17 @@ test('NETWORK_UNAVAILABLE is the only transport failure eligible for cache fallb
   assert.equal(isNetworkUnavailable(new TypeError('Failed to fetch')), true);
   assert.equal(isNetworkUnavailable(new Error('HTTP_503')), false);
   assert.equal(isNetworkUnavailable(new Error('ACCESS_DENIED')), false);
+});
+
+test('NETWORK_UNAVAILABLE returns a cached snapshot with explicit stale/offline flags', () => {
+  const record = cacheRecord('user-a');
+  const fallback = resolveReadCacheFallback(record, new Error('NETWORK_UNAVAILABLE'), 2500);
+  assert.deepEqual({ data: fallback.data, stale: fallback.stale, offline: fallback.offline }, {
+    data: record.payload, stale: true, offline: true,
+  });
+});
+test('cache fallback does not mask HTTP or authorization failures', () => {
+  assert.throws(() => resolveReadCacheFallback(cacheRecord('user-a'), new Error('HTTP_503')), /HTTP_503/);
+  assert.throws(() => resolveReadCacheFallback(cacheRecord('user-a'), new Error('ACCESS_DENIED')), /ACCESS_DENIED/);
+  assert.throws(() => resolveReadCacheFallback(undefined, new Error('NETWORK_UNAVAILABLE')), /NETWORK_UNAVAILABLE/);
 });
