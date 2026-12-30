@@ -52,18 +52,7 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
-      # Optional local LLM. Start with: docker compose --profile ai -f deploy/docker-compose.prod.yml up -d ollama
-  # The API reaches Ollama only over the private Compose network; port 11434 is not published publicly.
-  ollama:
-    image: ollama/ollama:latest
-    profiles: ["ai"]
-    restart: unless-stopped
-    volumes:
-      - ollama_data:/root/.ollama
-    expose: ["11434"]
-    networks: [internal]
-
-  livekit:
+      livekit:
         condition: service_started
     expose: ["4000"]
     healthcheck:
@@ -98,6 +87,17 @@ services:
       timeout: 5s
       retries: 3
       start_period: 10s
+    networks: [internal]
+
+  # Optional local LLM. Start with: docker compose --profile ai -f deploy/docker-compose.prod.yml up -d ollama
+  # The API reaches Ollama only over the private Compose network; port 11434 is not published publicly.
+  ollama:
+    image: ollama/ollama:latest
+    profiles: ["ai"]
+    restart: unless-stopped
+    volumes:
+      - ollama_data:/root/.ollama
+    expose: ["11434"]
     networks: [internal]
 
   livekit:
