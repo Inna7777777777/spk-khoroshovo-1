@@ -2339,7 +2339,7 @@ body{background:var(--grad-page);background-attachment:fixed;color:var(--ink)}
   #root .public-brand small { font-size: 10px; white-space: nowrap; }
   #root .public-desktop-nav { flex: 1 1 auto; flex-wrap: nowrap; justify-content: center; gap: 9px; min-width: 0; }
   #root .public-desktop-nav a { font-size: 11px; white-space: nowrap; }
-  #root .public-header-actions { display: flex; flex: 0 0 auto; flex-wrap: nowrap !important; gap: 7px; min-width: 0; }
+  #root .public-header-actions { display: flex; flex: 0 0 auto; flex-wrap: nowrap; gap: 7px; min-width: 0; }
   #root .public-header-actions .ant-btn { padding-inline: 9px; font-size: 11px; white-space: nowrap; }
 }
 #root .portal-login-wrap { min-height: 100dvh; align-content: start; padding: clamp(18px, 5vh, 48px) 20px 28px; }
