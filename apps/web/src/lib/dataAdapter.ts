@@ -185,7 +185,7 @@ export class DataAdapter {
   get isStatic() { return this.mode === 'static'; }
   async request<T>(path: string, init: RequestInit = {}): Promise<T> {
     const relative = path.startsWith('/api/') ? path.slice(5) : path.replace(/^\//, '');
-    const apiOnlyPath = relative.startsWith('auth/') || relative.startsWith('public/landing') || relative.startsWith('public/guest-chat/messages') || relative.startsWith('weather') || relative.startsWith('appeals') || relative.startsWith('chat/') || relative.startsWith('forum/topics') || relative === 'calls/access' || relative === 'meetings' || relative.startsWith('calendar/events') || relative.startsWith('documents') || relative.startsWith('admin/landing/') || relative === 'portal/gate-cameras' || /^meetings\/[^/]+\/agenda\/[^/]+\/ballots(?:\?|$)/.test(relative);
+    const apiOnlyPath = relative.startsWith('auth/') || relative.startsWith('public/landing') || relative.startsWith('public/guest-chat/messages') || relative.startsWith('weather') || relative.startsWith('appeals') || relative.startsWith('chat/') || relative.startsWith('forum/topics') || relative === 'calls/access' || relative.startsWith('meetings') || relative.startsWith('calendar/events') || relative.startsWith('documents') || relative.startsWith('admin/landing/') || relative === 'portal/gate-cameras' || /^meetings\/[^/]+\/agenda\/[^/]+\/ballots(?:\?|$)/.test(relative);
     if (this.isStatic && !apiOnlyPath) throw new Error('API_OPERATION_UNAVAILABLE_IN_STATIC_MODE');
     const headers = new Headers(init.headers);
     const method = (init.method ?? 'GET').toUpperCase();
