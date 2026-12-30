@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, App as AntApp, Button, Card, Checkbox, Form, Input, Select, Space, Tabs, Typography } from 'antd';
 import { api } from '../lib/api';
 import { dataAdapter, isEsiaOptional, type CaptchaChallenge, type RegistrationInput } from '../lib/dataAdapter';
@@ -15,12 +15,14 @@ function useCaptcha(){
 }
 function CaptchaField({value,onChange,onRefresh,loading}:{value:CaptchaState;onChange:(v:CaptchaState)=>void;onRefresh:()=>void;loading:boolean}){
  const challenge=value.challenge;
+ const mountRef=useRef<HTMLDivElement|null>(null);
  const [widgetError,setWidgetError]=useState('');
  useEffect(()=>{
   setWidgetError('');
-  if(!challenge?.siteKey||challenge.provider==='hmac')return;
-  const parent=document.getElementById('spk-captcha-mount');if(!parent)return;
-  const host=document.createElement('div');host.id='spk-captcha-widget';parent.replaceChildren(host);
+  if(!challenge||challenge.provider==='hmac')return;
+  if(!challenge.siteKey){setWidgetError('Сервер не передал открытый ключ CAPTCHA. Обратись к администратору.');return;}
+  const parent=mountRef.current;if(!parent)return;
+  const host=document.createElement('div');host.id='spk-captcha-widget-'+Math.random().toString(36).slice(2);parent.replaceChildren(host);
   const providerReady=()=>challenge.provider==='turnstile'?Boolean((window as any).turnstile):Boolean((window as any).smartCaptcha);
   const render=()=>{
    const w=window as any;
@@ -53,7 +55,7 @@ function CaptchaField({value,onChange,onRefresh,loading}:{value:CaptchaState;onC
   };
  },[challenge?.provider,challenge?.siteKey]);
  return <Card size="small" style={{marginBottom:12,background:'#FBF3E4',borderColor:'#B8832A'}} title="Проверка капчи">
-  {challenge?.provider==='hmac'?<><Text>{challenge.question}</Text><Input value={value.answer} onChange={e=>onChange({...value,answer:e.target.value})} placeholder="Ответ" inputMode="numeric" style={{marginTop:8}}/></>:<><div id="spk-captcha-mount" style={{marginTop:8,minHeight:challenge?.siteKey?65:0}}/><Text type="secondary">{challenge?.provider==='smartcaptcha'?'Проверка Яндекс SmartCaptcha':'Проверка Cloudflare Turnstile'}: заверши проверку в виджете ниже.</Text>{widgetError&&<Alert type="warning" showIcon message={widgetError} style={{marginTop:8}}/>}</>}
+  {challenge?.provider==='hmac'?<><Text>{challenge.question}</Text><Input value={value.answer} onChange={e=>onChange({...value,answer:e.target.value})} placeholder="Ответ" inputMode="numeric" style={{marginTop:8}}/></>:<><div ref={mountRef} className="spk-captcha-mount" style={{marginTop:8,minHeight:challenge?.siteKey?65:0}}/><Text type="secondary">{challenge?.provider==='smartcaptcha'?'Проверка Яндекс SmartCaptcha':'Проверка Cloudflare Turnstile'}: заверши проверку в виджете ниже.</Text>{widgetError&&<Alert type="warning" showIcon message={widgetError} style={{marginTop:8}}/>}</>}
   <Button type="link" size="small" loading={loading} onClick={onRefresh}>Обновить задачу</Button>
  </Card>;
 }
