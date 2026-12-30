@@ -98,3 +98,66 @@ export function upgradeOfflineDatabase(db: UpgradeDatabase, oldVersion: number):
     ensureStore(db, OFFLINE_STORES.syncMeta, { keyPath: ['userId', 'key'] });
   }
 }
+
+
+export type ReadCacheResult<T> = {
+  data: T; stale: boolean; offline: boolean; fetchedAt: number;
+  expiresAt: number | null; serverVersion: string | number | null;
+};
+
+export function isReadCacheFresh(record: ReadCacheRecord, now = Date.now()): boolean {
+  return record.expiresAt === null || record.expiresAt > now;
+}
+
+export async function putReadCacheRecord(db: IDBDatabase, record: ReadCacheRecord): Promise<void> {
+  if (record.visibility !== 'public' || record.mode !== 'api') throw new TypeError('OFFLINE_READ_CACHE_PUBLIC_API_ONLY');
+  readCacheKey(record.userId, record.mode, record.collection, record.cacheKey);
+  if (!Number.isFinite(record.fetchedAt) || (record.expiresAt !== null && !Number.isFinite(record.expiresAt))) {
+    throw new TypeError('OFFLINE_READ_CACHE_INVALID_TIMESTAMP');
+  }
+  await new Promise<void>((resolve, reject) => {
+    const tx = db.transaction(OFFLINE_STORES.readCache, 'readwrite');
+    tx.objectStore(OFFLINE_STORES.readCache).put(record);
+    tx.oncomplete = () => resolve();
+    tx.onerror = tx.onabort = () => reject(tx.error ?? new Error('OFFLINE_READ_CACHE_WRITE_FAILED'));
+  });
+}
+
+export async function getReadCacheRecord<T = unknown>(db: IDBDatabase, userId: string, mode: DataMode, collection: string, cacheKey: string): Promise<ReadCacheRecord<T> | undefined> {
+  const key = readCacheKey(userId, mode, collection, cacheKey);
+  return new Promise((resolve, reject) => {
+    const request = db.transaction(OFFLINE_STORES.readCache, 'readonly').objectStore(OFFLINE_STORES.readCache).get(key);
+    request.onsuccess = () => resolve(request.result as ReadCacheRecord<T> | undefined);
+    request.onerror = () => reject(request.error ?? new Error('OFFLINE_READ_CACHE_READ_FAILED'));
+  });
+}
+
+export async function clearReadCacheForUser(db: IDBDatabase, userId: string): Promise<void> {
+  const scopedUserId = requireUserId(userId);
+  await new Promise<void>((resolve, reject) => {
+    const tx = db.transaction(OFFLINE_STORES.readCache, 'readwrite');
+    const store = tx.objectStore(OFFLINE_STORES.readCache);
+    const request = store.getAll();
+    request.onsuccess = () => {
+      for (const record of request.result as ReadCacheRecord[]) {
+        if (record.userId === scopedUserId) store.delete(readCacheKey(record.userId, record.mode, record.collection, record.cacheKey));
+      }
+    };
+    request.onerror = () => { try { tx.abort(); } catch { /* transaction already ended */ } };
+    tx.oncomplete = () => resolve();
+    tx.onerror = tx.onabort = () => reject(tx.error ?? new Error('OFFLINE_READ_CACHE_CLEAR_FAILED'));
+  });
+}
+
+export function isNetworkUnavailable(error: unknown): boolean {
+  return error instanceof TypeError || (error instanceof Error && error.message === 'NETWORK_UNAVAILABLE');
+}
+
+export function resolveReadCacheFallback<T>(record: ReadCacheRecord<T> | undefined, error: unknown, now = Date.now()): ReadCacheResult<T> {
+  if (!isNetworkUnavailable(error)) throw error;
+  if (!record) throw new Error('NETWORK_UNAVAILABLE');
+  return {
+    data: record.payload, stale: !isReadCacheFresh(record, now), offline: true,
+    fetchedAt: record.fetchedAt, expiresAt: record.expiresAt, serverVersion: record.serverVersion,
+  };
+}

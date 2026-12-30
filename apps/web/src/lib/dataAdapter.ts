@@ -4,7 +4,7 @@
  * api: REST /api с HttpOnly JWT-cookie (credentials: include).
  */
 import { createCrossTabChange, isCrossTabChange, publishCrossTabChange, CROSS_TAB_CHANGE_KEY } from '../utils/crossTabSync';
-import { OFFLINE_DB_NAME, OFFLINE_DB_VERSION, OVERLAY_STORE, upgradeOfflineDatabase } from './offlineStorage';
+import { OFFLINE_DB_NAME, OFFLINE_DB_VERSION, OVERLAY_STORE, upgradeOfflineDatabase, clearReadCacheForUser, getReadCacheRecord, resolveReadCacheFallback, putReadCacheRecord, type ReadCacheResult } from './offlineStorage';
 import { createLiveSyncHub } from '../utils/liveSync';
 import { createRealtimePushClient } from '../utils/realtimePush';
 
@@ -102,6 +102,17 @@ const STATIC_FILES: Record<string, string> = {
   weatherFallback: 'weather-fallback.json',
 };
 let dbPromise: Promise<IDBDatabase | null> | undefined;
+let activeCacheUserId: string | null = null;
+const PUBLIC_READ_CACHE_ALLOWLIST = new Set(['public/landing']);
+const READ_CACHE_SCHEMA_VERSION = 1;
+async function switchCacheUser(userId: string): Promise<void> {
+  if (!userId.trim()) return;
+  if (activeCacheUserId && activeCacheUserId !== userId) {
+    const db = await openDb();
+    if (db) await clearReadCacheForUser(db, activeCacheUserId);
+  }
+  activeCacheUserId = userId;
+}
 const liveSync = createLiveSyncHub({
   isActive: () => typeof document === 'undefined' || document.visibilityState === 'visible',
 });
@@ -264,6 +275,7 @@ export class DataAdapter {
       return undefined as T;
     }
     const payload = await response.json() as T;
+    if ((relative === 'auth/login' || relative === 'auth/me') && payload && typeof payload === 'object' && 'userId' in payload && typeof (payload as {userId?:unknown}).userId === 'string') await switchCacheUser((payload as {userId:string}).userId);
     if (idempotencyFingerprint) pendingIdempotencyKeys.delete(idempotencyFingerprint);
     if (relative === 'auth/login' || relative === 'auth/mfa/verify' || relative === 'auth/me') ensureRealtimePush();
     if (relative === 'auth/logout') stopRealtimePush();
@@ -287,7 +299,7 @@ export class DataAdapter {
   async listCalendarEvents(range?:{from?:string;to?:string}):Promise<CalendarEventRecord[]>{ const query=new URLSearchParams();if(range?.from)query.set('from',range.from);if(range?.to)query.set('to',range.to);const suffix=query.toString();return this.request(`calendar/events${suffix?'?'+suffix:''}`); }
   async createCalendarEvent(input:{title:string;kind:string;startsAt:string;endsAt:string;description?:string|null}):Promise<CalendarEventRecord>{ const result=await this.request<CalendarEventRecord>('calendar/events',{method:'POST',body:JSON.stringify(input)});notifyDataChanged('calendar-events');return result; }
   async login<T = {userId:string;assignedRoles:string[];activeRole:string}|{mfaRequired:true;challengeToken:string;expiresInSeconds:number}>(login:string,password:string,captcha?:{token?:string;answer?:string;response?:string}):Promise<T>{ return this.request<T>('auth/login',{method:'POST',body:JSON.stringify({login,password,captcha})}); }
-  async logout():Promise<void>{ await this.request('auth/logout',{method:'POST',body:'{}'}); }
+  async logout():Promise<void>{ await this.request('auth/logout',{method:'POST',body:'{}'}); const userId = activeCacheUserId; activeCacheUserId = null; if (userId) { const db = await openDb(); if (db) await clearReadCacheForUser(db, userId); } }
   async verifyRegistrationContact(requestId:string,channel:'phone'|'email',code:string):Promise<{verified:boolean;channel:string}>{ return this.request('auth/verify-contact',{method:'POST',body:JSON.stringify({requestId,channel,code})}); }
   async getEsiaStatus():Promise<{status:'configured'|'not_configured';esiaEnabled:boolean}>{ return this.request('auth/esia/status'); }
   async listRegistrationRequests():Promise<RegistrationAdminItem[]>{ return this.request('admin/registration-requests'); }
@@ -368,6 +380,37 @@ export class DataAdapter {
   async saveMusicPlaylist(playlistUrl: string): Promise<void> {
     if (this.isStatic) { await writeOverlay('musicPlaylistLink', playlistUrl); notifyDataChanged('musicPlaylistLink'); return; }
     await this.request('admin/landing/radioSettings', { method:'PATCH', body:JSON.stringify({content:{playlistUrl}}) });
+  }
+  /**
+   * Public GET cache with explicit freshness state. Only the exact public landing
+   * endpoint is eligible; authenticated/private resources are never persisted.
+   * HTTP/auth failures propagate. Only transport loss may return a stale snapshot.
+   */
+  async requestCached<T>(path: string, ttlMs = 5 * 60_000): Promise<ReadCacheResult<T>> {
+    const relative = path.replace(/^\/api\//, '').replace(/^\//, '');
+    const methodPath = relative.split('?')[0] ?? '';
+    if (this.isStatic || !PUBLIC_READ_CACHE_ALLOWLIST.has(methodPath) || relative !== methodPath) throw new Error('OFFLINE_READ_CACHE_ENDPOINT_NOT_ALLOWED');
+    if (!activeCacheUserId) {
+      const data = await this.request<T>(relative);
+      return { data, stale: false, offline: false, fetchedAt: Date.now(), expiresAt: null, serverVersion: null };
+    }
+    const userId = activeCacheUserId;
+    const db = await openDb();
+    const cached = db ? await getReadCacheRecord<T>(db, userId, 'api', methodPath, methodPath) : undefined;
+    try {
+      const response = await fetch(`${API_ROOT}/${relative}`, { method: 'GET', credentials: 'include', headers: { Accept: 'application/json' } });
+      if (!response.ok) throw new Error(`HTTP_${response.status}`);
+      const data = await response.json() as T;
+      const fetchedAt = Date.now(), expiresAt = fetchedAt + Math.max(0, ttlMs);
+      const serverVersion = response.headers.get('ETag');
+      if (db) { try { await putReadCacheRecord(db, { userId, mode: 'api', collection: methodPath, cacheKey: methodPath, payload: data, serverVersion, fetchedAt, expiresAt, visibility: 'public', schemaVersion: READ_CACHE_SCHEMA_VERSION }); } catch { /* Cache failures must not fail a successful server read. */ } }
+      return { data, stale: false, offline: false, fetchedAt, expiresAt, serverVersion };
+    } catch (error) {
+      return resolveReadCacheFallback<T>(cached, error);
+    }
+  }
+  async getPublicLandingCached(ttlMs = 5 * 60_000): Promise<ReadCacheResult<{content:Record<string,any>;[key:string]:any}>> {
+    return this.requestCached('public/landing', ttlMs);
   }
   async getPublicLanding():Promise<{content:Record<string,any>;[key:string]:any}>{return this.request('public/landing');}
   async saveLandingSection(section:string,content:Record<string,unknown>):Promise<{section:string;content:Record<string,unknown>;updatedAt:string}>{const result=await this.request<{section:string;content:Record<string,unknown>;updatedAt:string}>('admin/landing/'+encodeURIComponent(section),{method:'PATCH',body:JSON.stringify({content})});notifyDataChanged(section);notifyDataChanged('public-landing');return result;}
