@@ -2,8 +2,8 @@ import type { PrismaClient } from '@spk/db';
 import type { AuthenticatedActor } from './authorization.js';
 
 export const GARDEN_DRAFT_IDEMPOTENCY_PATHS = [
-  /^\/api\/garden-calendar\/drafts$/,
-  /^\/api\/garden-calendar\/drafts\/[^/]+\/update$/,
+  new RegExp('^/api/garden-calendar/drafts$'),
+  new RegExp('^/api/garden-calendar/drafts/[^/]+/update$'),
 ] as const;
 
 export type GardenCalendarDraftInput = {
