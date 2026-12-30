@@ -159,41 +159,19 @@ function readLs<T>(key: string): T | undefined {
 function writeLs(key: string, value: unknown): boolean {
   try { localStorage.setItem(LS_PREFIX + key, JSON.stringify(value)); return true; } catch { return false; }
 }
-async function readOverlay<T>(key: string): Promise<T | undefined> {
-  const db = await openDb();
-  if (db) {
-    const value = await new Promise<T | undefined>(resolve => {
-      const request = db.transaction(STORE, 'readonly').objectStore(STORE).get(key);
-      request.onsuccess = () => resolve(request.result as T | undefined);
-      request.onerror = () => resolve(undefined);
-    });
-    if (value !== undefined) return value;
-  }
-  return readLs<T>(key);
+// Static mode is deliberately read-only. Public JSON files are a display-only
+// fallback; browser storage must never become a substitute for the server.
+async function readOverlay<T>(_key: string): Promise<T | undefined> {
+  return undefined;
 }
-async function writeOverlay(key: string, value: unknown): Promise<void> {
-  const localStored = writeLs(key, value);
-  const db = await openDb();
-  if (!db) { if (!localStored) { const error = new Error('BROWSER_STORAGE_QUOTA_EXCEEDED'); error.name = 'QuotaExceededError'; throw error; } return; }
-  await new Promise<void>((resolve, reject) => {
-    const tx = db.transaction(STORE, 'readwrite');
-    tx.objectStore(STORE).put(value, key);
-    tx.oncomplete = () => resolve();
-    tx.onerror = tx.onabort = () => {
-      if (localStored) resolve();
-      else reject(tx.error ?? Object.assign(new Error('BROWSER_STORAGE_QUOTA_EXCEEDED'), { name: 'QuotaExceededError' }));
-    };
-  });
+async function writeOverlay(_key: string, _value: unknown): Promise<void> {
+  throw new Error('STATIC_MODE_READ_ONLY');
 }
-async function deleteOverlay(key:string):Promise<void>{
-  try{localStorage.removeItem(LS_PREFIX+key);}catch{/* ignore */}
-  const db=await openDb();
-  if(db)await new Promise<void>(resolve=>{const tx=db.transaction(STORE,'readwrite');tx.objectStore(STORE).delete(key);tx.oncomplete=tx.onerror=tx.onabort=()=>resolve();});
+async function deleteOverlay(_key: string): Promise<void> {
+  // Legacy browser overlays are ignored and cannot affect the static snapshot.
 }
 async function deleteOverlays(): Promise<void> {
-  try { for (let i=localStorage.length-1;i>=0;i--) { const key=localStorage.key(i); if (key?.startsWith(LS_PREFIX)) localStorage.removeItem(key); } } catch { /* ignore */ }
-  const db = await openDb();
-  if (db) await new Promise<void>(resolve => { const tx=db.transaction(STORE,'readwrite');tx.objectStore(STORE).clear();tx.oncomplete=tx.onerror=tx.onabort=()=>resolve(); });
+  // No browser-side mutable data exists in static mode.
 }
 async function fetchBase<T>(collection: string): Promise<T> {
   const file = STATIC_FILES[collection];
