@@ -84,6 +84,14 @@ test('navigation after reload can use the cached safe app shell while offline', 
   assert.equal(await (await responsePromise).text(), '<div id="root"></div>');
 });
 
+test('worker stages a manifest-versioned cache and retires only its own previous versions', async () => {
+  const source = await readFile(new URL('../../public/sw.js', import.meta.url), 'utf8');
+  assert.match(source, /crypto\\.subtle\\.digest\\('SHA-256'/);
+  assert.match(source, /cache\\.addAll\\(assets/);
+  assert.match(source, /key\\.startsWith\\(CACHE_PREFIX\\) && key !== version/);
+  assert.match(source, /CACHE_PREFIX \\+ 'pending'/);
+});
+
 test('worker never opens or deletes IndexedDB stores during version activation', async () => {
   const source = await readFile(new URL('../../public/sw.js', import.meta.url), 'utf8');
   assert.doesNotMatch(source, /indexedDB|IDBDatabase|\.delete\(['"](?:overlays|readCache|outbox|syncMeta)/i);
