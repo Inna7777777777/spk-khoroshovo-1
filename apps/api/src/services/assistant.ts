@@ -184,12 +184,12 @@ export async function answerAssistant(input: {
   const sensitive = [message, ...history.map((item) => item.content), publicContext].some(containsSensitiveAssistantData);
   if (requested !== 'auto' && requested !== 'ollama' && sensitive) throw new Error('ASSISTANT_SENSITIVE_DATA_LOCAL_ONLY');
 
-  const sequence: AssistantProvider[] = requested === 'auto'
+  let sequence: AssistantProvider[] = requested === 'auto'
     ? ['ollama', ...PROVIDER_ORDER]
     : [requested];
   if (sensitive) {
     if (!ollamaConfigured()) throw new Error('ASSISTANT_SENSITIVE_DATA_LOCAL_ONLY');
-    for (const provider of sequence) if (provider !== 'ollama') throw new Error('ASSISTANT_SENSITIVE_DATA_LOCAL_ONLY');
+    sequence = ['ollama'];
   }
   for (const provider of sequence) {
     if (provider === 'ollama' ? !ollamaConfigured() : !configured(provider)) continue;
