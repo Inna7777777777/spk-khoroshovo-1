@@ -78,7 +78,7 @@ export default function IntegrationsPanel({role}:{role:string}) {
       const digest=await crypto.subtle.digest('SHA-256',await selected.arrayBuffer());
       const sha=Array.from(new Uint8Array(digest)).map(v=>v.toString(16).padStart(2,'0')).join('');
       if(local)throw new Error('Статический режим: загрузка квитанций доступна только через серверный API.');
-      await dataAdapter.request('integrations/kontur/receipts',{method:'POST',body:JSON.stringify({fileName:selected.name,mimeType:selected.type,contentBase64:await base64(selected),periodId})});const docs=await dataAdapter.request<any[]>('documents');setDocRegistry(docs.map(doc=>({id:doc.id,documentId:doc.id,title:doc.title,category:doc.category,...(doc.versions?.[0]??{})})));setKonturMessage('PDF-квитанция сохранена в реестре документов; SHA-256 проверен.');
+      await dataAdapter.request('integrations/kontur/receipts',{method:'POST',body:JSON.stringify({fileName:selected.name,mimeType:selected.type,contentBase64:await base64(selected),periodId})});const docs=await dataAdapter.request<any[]>('documents');setDocRegistry(docs.map(doc=>({id:doc.id,documentId:doc.id,title:doc.title,category:doc.category,...(doc.versions?.[0]??{})})));setKonturMessage('PDF-квитанция сохранена в реестре документов; SHA-256: '+sha);
     }catch(error){setKonturMessage(error instanceof Error?error.message:'Не удалось сохранить PDF-квитанцию');}finally{setBusy(false);}
   }
   async function syncOneC(){if(local){setOneCMessage('В локальном режиме OData отключён; файл обрабатывается только в браузере.');return;}setBusy(true);try{const result=await dataAdapter.request<{status:string;message:string}>('integrations/1c/sync',{method:'POST'});setOneCMessage(result.message??('Статус: '+result.status));}catch(error){setOneCMessage(error instanceof Error?error.message:'Синхронизация 1С недоступна');}finally{setBusy(false);}}
@@ -140,6 +140,6 @@ export default function IntegrationsPanel({role}:{role:string}) {
       <List size="small" header="Загруженные документы" dataSource={docRegistry} locale={{emptyText:'Документов пока нет'}} renderItem={doc=><List.Item actions={[<Button key="download" size="small" onClick={()=>void downloadRegistryDocument(doc)}>Скачать</Button>]}><List.Item.Meta title={String(doc.title??doc.fileName??'Документ')} description={String(doc.category??'')+' · '+String(doc.periodId??'')+' · '+String(doc.sizeBytes??'—')+' байт · SHA-256 '+String(doc.sha256??'—')+' · '+String(doc.createdAt??doc.uploadedAt??'')}/></List.Item>}/>
 
     </Card>
-    <Card title="Журнал импорта"><List size="small" dataSource={log} locale={{emptyText:'Импортов пока нет'}} renderItem={entry=><List.Item><List.Item.Meta title={entry.fileName} description={entry.section+' · '+entry.periodId+' · '+(entry.storage==='browser'?'локально':'сервер')+' · '+new Date(entry.uploadedAt).toLocaleString('ru-RU')+' · SHA-256 '+entry.sha256}/></List.Item>}/></Card>
+    <Card title="Журнал импорта"><List size="small" dataSource={log} locale={{emptyText:'Импортов пока нет'}} renderItem={entry=><List.Item><List.Item.Meta title={entry.fileName} description={entry.section+' · '+entry.periodId+' · '+entry.storage+' · '+new Date(entry.uploadedAt).toLocaleString('ru-RU')+' · SHA-256 '+entry.sha256}/></List.Item>}/></Card>
   </Space>;
 }
