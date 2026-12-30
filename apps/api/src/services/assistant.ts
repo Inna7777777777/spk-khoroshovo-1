@@ -114,7 +114,13 @@ export function validateOllamaBaseUrl(value: string): string {
 }
 
 function ollamaConfigured() {
-  if (process.env.OLLAMA_ENABLED !== 'true' || !(process.env.OLLAMA_MODEL || 'llama3.2:3b').trim()) return false;\n  try { validateOllamaBaseUrl(process.env.OLLAMA_BASE_URL || 'http://ollama:11434'); return true; } catch { return false; }
+  if (process.env.OLLAMA_ENABLED !== 'true' || !(process.env.OLLAMA_MODEL || 'llama3.2:3b').trim()) return false;
+  try {
+    validateOllamaBaseUrl(process.env.OLLAMA_BASE_URL || 'http://ollama:11434');
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 async function callYandex(messages: Message[]) {
