@@ -94,7 +94,7 @@ export function validateOllamaBaseUrl(value: string): string {
     throw new Error('ASSISTANT_OLLAMA_URL_INVALID');
   }
 
-  const host = url.hostname.toLowerCase().replace(/^\\[|\\]$/g, '').replace(/\\.$/, '');
+  const host = url.hostname.toLowerCase().replaceAll('[', '').replaceAll(']', '');
   const ipVersion = isIP(host);
   let allowed = ['ollama', 'localhost', 'host.docker.internal'].includes(host);
 
