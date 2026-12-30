@@ -15,23 +15,45 @@ function useCaptcha(){
 }
 function CaptchaField({value,onChange,onRefresh,loading}:{value:CaptchaState;onChange:(v:CaptchaState)=>void;onRefresh:()=>void;loading:boolean}){
  const challenge=value.challenge;
+ const [widgetError,setWidgetError]=useState('');
  useEffect(()=>{
+  setWidgetError('');
   if(!challenge?.siteKey||challenge.provider==='hmac')return;
-  const host=document.createElement('div');host.id='spk-captcha-'+Math.random().toString(36).slice(2);
-  const parent=document.getElementById('spk-captcha-mount');if(!parent)return;parent.replaceChildren(host);
-  const render=()=>{const w=window as any;try{
-   if(challenge.provider==='turnstile'&&w.turnstile)w.turnstile.render(host,{sitekey:challenge.siteKey,callback:(token:string)=>onChange({...value,response:token})});
-   if(challenge.provider==='smartcaptcha'&&w.smartCaptcha)w.smartCaptcha.render(host,{sitekey:challenge.siteKey,callback:(token:string)=>onChange({...value,response:token})});
-  }catch{/* manual token fallback remains available */}};
+  const parent=document.getElementById('spk-captcha-mount');if(!parent)return;
+  const host=document.createElement('div');host.id='spk-captcha-widget';parent.replaceChildren(host);
+  const providerReady=()=>challenge.provider==='turnstile'?Boolean((window as any).turnstile):Boolean((window as any).smartCaptcha);
+  const render=()=>{
+   const w=window as any;
+   try{
+    if(challenge.provider==='turnstile'&&w.turnstile){
+     const id=w.turnstile.render(host,{sitekey:challenge.siteKey,callback:(token:string)=>onChange({...value,response:token}),'expired-callback':()=>onChange({...value,response:''}),'error-callback':()=>setWidgetError('Cloudflare Turnstile не смог завершить проверку. Обнови задачу и попробуй ещё раз.')});
+     host.dataset.widgetId=String(id??'');
+    }else if(challenge.provider==='smartcaptcha'&&w.smartCaptcha){
+     const id=w.smartCaptcha.render(host,{sitekey:challenge.siteKey,callback:(token:string)=>onChange({...value,response:token})});
+     host.dataset.widgetId=String(id??'');
+    }else setWidgetError('Виджет проверки не загрузился. Проверь подключение и обнови задачу.');
+   }catch{setWidgetError('Не удалось отобразить виджет проверки. Обнови задачу или попробуй позже.');}
+  };
   const src=challenge.provider==='turnstile'?'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit':'https://smartcaptcha.yandexcloud.net/captcha.js?render=onload';
-  let script=document.querySelector<HTMLScriptElement>('script[data-spk-captcha]');
-  if(!script){script=document.createElement('script');script.src=src;script.async=true;script.defer=true;script.dataset.spkCaptcha=challenge.provider;document.head.appendChild(script);}
-  if((challenge.provider==='turnstile'&&(window as any).turnstile)||(challenge.provider==='smartcaptcha'&&(window as any).smartCaptcha))render();else script.addEventListener('load',render,{once:true});
-  return()=>{script?.removeEventListener('load',render);parent.replaceChildren();};
+  const selector=`script[data-spk-captcha="${challenge.provider}"]`;
+  let script=document.querySelector<HTMLScriptElement>(selector);
+  const onLoad=()=>{if(providerReady())render();else setWidgetError('Скрипт проверки загружен, но API виджета недоступен.');};
+  const onError=()=>setWidgetError('Не удалось загрузить внешний виджет проверки. Разреши загрузку скриптов и обнови задачу.');
+  if(!script){
+   script=document.createElement('script');script.src=src;script.async=true;script.defer=true;script.dataset.spkCaptcha=challenge.provider;
+   script.addEventListener('load',onLoad,{once:true});script.addEventListener('error',onError,{once:true});document.head.appendChild(script);
+  }else if(providerReady())render();
+  else if(script.dataset.spkLoaded==='true')onError();
+  else {script.addEventListener('load',onLoad,{once:true});script.addEventListener('error',onError,{once:true});}
+  return()=>{
+   script?.removeEventListener('load',onLoad);script?.removeEventListener('error',onError);
+   const widgetId=host.dataset.widgetId;
+   try{if(widgetId&&challenge.provider==='turnstile')(window as any).turnstile?.remove?.(widgetId);}catch{/* widget cleanup is best-effort */}
+   parent.replaceChildren();
+  };
  },[challenge?.provider,challenge?.siteKey]);
-
  return <Card size="small" style={{marginBottom:12,background:'#FBF3E4',borderColor:'#B8832A'}} title="Проверка капчи">
-  {challenge?.provider==='hmac'?<><Text>{challenge.question}</Text><Input value={value.answer} onChange={e=>onChange({...value,answer:e.target.value})} placeholder="Ответ" inputMode="numeric" style={{marginTop:8}}/></>:<><div id="spk-captcha-mount" style={{marginTop:8}}/><Text type="secondary">{challenge?.provider==='smartcaptcha'?'Проверка Яндекс SmartCaptcha':'Проверка Cloudflare Turnstile'}: завершите проверку в виджете ниже. Если внешний виджет не загрузился, обновите задачу или обратитесь к администратору.</Text><Input value={value.response} onChange={e=>onChange({...value,response:e.target.value})} placeholder="Токен проверки (если виджет не заполнил автоматически)" style={{marginTop:8}}/></>}
+  {challenge?.provider==='hmac'?<><Text>{challenge.question}</Text><Input value={value.answer} onChange={e=>onChange({...value,answer:e.target.value})} placeholder="Ответ" inputMode="numeric" style={{marginTop:8}}/></>:<><div id="spk-captcha-mount" style={{marginTop:8,minHeight:challenge?.siteKey?65:0}}/><Text type="secondary">{challenge?.provider==='smartcaptcha'?'Проверка Яндекс SmartCaptcha':'Проверка Cloudflare Turnstile'}: заверши проверку в виджете ниже.</Text>{widgetError&&<Alert type="warning" showIcon message={widgetError} style={{marginTop:8}}/>}</>}
   <Button type="link" size="small" loading={loading} onClick={onRefresh}>Обновить задачу</Button>
  </Card>;
 }
@@ -84,7 +106,7 @@ export default function RegistrationPanel({onLogin,onExit}:{onLogin:(s:Session)=
   <Space direction="vertical" size={4} style={{width:'100%',marginBottom:18}}><Title level={3} style={{margin:'8px 0 0'}}>СПК «ХОРОШОВО-1»</Title><Text type="secondary">Официальный портал кооператива</Text></Space>
   {error&&<Alert type="error" showIcon message={error} style={{marginBottom:12}}/>}{notice&&<Alert type="info" showIcon message={notice} style={{marginBottom:12}}/>}
   <Tabs items={[
-   {key:'login',label:'Вход',children:mfaChallenge?<Form form={mfaForm} layout="vertical" onFinish={submitMfa}><Alert type="info" showIcon message="Дополнительная проверка входа" description="Введи шестизначный код из приложения-аутентификатора или резервный код. Резервный код можно использовать только один раз."/><Form.Item name="code" label="Код подтверждения" rules={[{required:true,message:'Введи код'},{max:32}]}><Input autoComplete="one-time-code" maxLength={32}/></Form.Item><Button type="primary" htmlType="submit" block loading={busy}>Подтвердить и войти</Button><Button block style={{marginTop:8}} onClick={()=>{setMfaChallenge('');mfaForm.resetFields();setError('');setNotice('');}}>Вернуться ко входу</Button></Form>:<Form form={loginForm} layout="vertical" onFinish={submitLogin}><Form.Item name="phone" label="Телефон или e-mail" rules={[{required:true,message:'Укажи телефон или e-mail'}]}><Input autoComplete="username"/></Form.Item><Form.Item name="password" label="Пароль" rules={[{required:true,message:'Укажи пароль'}]}><Input.Password autoComplete="current-password"/></Form.Item><CaptchaField value={loginCaptcha.captcha} onChange={loginCaptcha.setCaptcha} onRefresh={()=>void loginCaptcha.refresh()} loading={loginCaptcha.loading}/><Button type="primary" htmlType="submit" block loading={busy}>Войти</Button>{isEsiaOptional()&&<Button block style={{marginTop:8}} onClick={()=>void startEsia()}>Войти через Госуслуги</Button>}</Form>},
+   {key:'login',label:'Вход',children:mfaChallenge?<Form form={mfaForm} layout="vertical" onFinish={submitMfa}><Alert type="info" showIcon message="Дополнительная проверка входа" description="Введи шестизначный код из приложения-аутентификатора или резервный код. Резервный код можно использовать только один раз."/><Form.Item name="code" label="Код подтверждения" rules={[{required:true,message:'Введи код'},{max:32}]}><Input autoComplete="one-time-code" maxLength={32}/></Form.Item><Button type="primary" htmlType="submit" block loading={busy}>Подтвердить и войти</Button><Button block style={{marginTop:8}} onClick={()=>{setMfaChallenge('');mfaForm.resetFields();setError('');setNotice('');}}>Вернуться ко входу</Button></Form>:<Form form={loginForm} layout="vertical" onFinish={submitLogin}><Form.Item name="phone" label="Телефон или e-mail" rules={[{required:true,message:'Укажи телефон или e-mail'}]}><Input autoComplete="username"/></Form.Item><Form.Item name="password" label="Пароль" rules={[{required:true,message:'Укажи пароль'}]}><Input.Password autoComplete="current-password"/></Form.Item><CaptchaField value={loginCaptcha.captcha} onChange={loginCaptcha.setCaptcha} onRefresh={()=>void loginCaptcha.refresh()} loading={loginCaptcha.loading}/><Button type="primary" htmlType="submit" block loading={busy}>Войти</Button><div className="portal-login-links"><a href="#contacts" onClick={onExit}>Забыли пароль?</a></div>{isEsiaOptional()&&<Button block style={{marginTop:8}} onClick={()=>void startEsia()}>Войти через Госуслуги</Button>}</Form>},
    {key:'register',label:'Регистрация',children:<Form form={registerForm} layout="vertical" onFinish={submitRegistration}>
     <Form.Item name="fullName" label="Фамилия, имя, отчество" rules={[{required:true,min:5,max:160,message:'Укажи ФИО полностью'}]}><Input autoComplete="name" maxLength={160}/></Form.Item>
     <Form.Item name="plotNumber" label="Номер участка" rules={[{required:true,max:32,message:'Укажи номер участка'}]}><Input placeholder="Например, 120"/></Form.Item>
