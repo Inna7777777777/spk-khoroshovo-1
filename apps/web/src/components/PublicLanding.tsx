@@ -427,7 +427,7 @@ export default function PublicLanding({ onLogin, apiEnabled = true }: { onLogin:
           observer.unobserve(entry.target);
         }
       });
-    }, { threshold: 0.12, rootMargin: '0px 0px -35px 0px' });
+    }, { threshold: 0.06, rootMargin: '0px 0px -12px 0px' });
     nodes.forEach(node => observer.observe(node));
     return () => observer.disconnect();
   }, [content]);
@@ -578,7 +578,7 @@ export default function PublicLanding({ onLogin, apiEnabled = true }: { onLogin:
       <Space wrap className="public-header-actions">
         <Button icon={<EyeOutlined />} aria-pressed={contrast || largeText} onClick={() => { setContrast(value => !value); setLargeText(value => !value); }}>{contrast ? 'Обычный вид' : 'Крупно и контрастно'}</Button>
         <MoscowClock href="#meetings"/><Button onClick={() => void refreshData(true)} loading={loading}>Обновить данные</Button>
-        <Button href="#calls">Звонки <ArrowRightOutlined /></Button><Button className="spk-primary-btn" type="primary" onClick={()=>onLogin()}>Личный кабинет <ArrowRightOutlined /></Button>
+        <Button className="spk-primary-btn" type="primary" onClick={()=>onLogin()}>Личный кабинет <ArrowRightOutlined /></Button>
       </Space>
     </header>
     <Drawer title="Навигация СПК" placement="right" open={mobileMenuOpen} onClose={() => setMobileMenuOpen(false)} width={300}>
@@ -694,7 +694,7 @@ export default function PublicLanding({ onLogin, apiEnabled = true }: { onLogin:
             <strong>{row.year}</strong><span>Поступления <b>{formatRub(row.receivedRub)}</b></span>
             <span>Расходы <b>{formatRub(row.spentRub)}</b></span><span>Остаток <b>{formatRub(row.cashEndRub)}</b></span>
           </div>)}</div>
-          <p className="public-source-note">Постатейная и помесячная расшифровка расходов в выгрузках ГИР БО отсутствует. <a href={publicAssetUrl('data/gir-bo-anonymized-2021-2025.txt')} target="_blank" rel="noopener noreferrer">Открыть текст сверки ГИР БО</a>.</p>
+          <p className="public-source-note">Постатейная и помесячная расшифровка расходов в выгрузках ГИР БО отсутствует.</p>
         </div></details>
       </Card>
     </section>
@@ -704,7 +704,7 @@ export default function PublicLanding({ onLogin, apiEnabled = true }: { onLogin:
       <Card className="public-info-card public-charter-card" title={content.charterSummary?.title ?? 'Ключевые положения зарегистрированного Устава'}>
         <Paragraph>{content.charterSummary?.subtitle ?? 'Официальные сведения о регистрации, территории, взносах, правах членов и органах управления.'}</Paragraph>
         {content.charterSummary?.sections?.length ? <div className="public-charter-grid">
-          {content.charterSummary.sections.map(section => <article className="public-charter-section" key={section.id}>
+          {content.charterSummary.sections.filter(section => typeof section.title === 'string' && section.title.trim()).map(section => <article className="public-charter-section" key={section.id}>
             <div><Text className="public-charter-reference">{section.reference}</Text><Title level={4}>{section.title}</Title></div>
             {section.items.length ? <ul>{section.items.map((item,index)=><li key={index}>{item}</li>)}</ul> : <p className="public-empty-state">Краткое описание раздела пока не подготовлено.</p>}
           </article>)}
@@ -769,7 +769,7 @@ export default function PublicLanding({ onLogin, apiEnabled = true }: { onLogin:
         </div>
         <div className="territory-plan-preview">
           <button type="button" className="territory-plan-image-button" onClick={() => { setSelectedPlan('territory'); setPlanZoom(1); setTerritoryPlanOpen(true); }} aria-label="Увеличить план территории">
-            <picture><source type="image/webp" srcSet={publicAssetUrl('images/territory-plan.webp')} /><img src={publicAssetUrl('images/territory-plan.png')} alt="План территории СПК ХОРОШОВО-1" width="1045" height="1280" loading="lazy" decoding="async" /></picture><div className="territory-plan-markers" aria-label="Маркеры точек доступа">{content.accessPoints.map((point, index) => <span key={point.id} role="button" tabIndex={0} onClick={event => { event.stopPropagation(); setSelectedPoint(index); }} onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); event.stopPropagation(); setSelectedPoint(index); } }} className={`territory-plan-marker ${selectedPoint === index ? 'is-active' : ''}`} style={{ left: `${point.xPercent ?? 50}%`, top: `${point.yPercent ?? 50}%` }} aria-label={`Выбрать точку ${index + 1}: ${point.name}`} aria-pressed={selectedPoint === index}>{index + 1}</span>)}</div><span>Открыть крупнее</span>
+            <picture><source type="image/webp" srcSet={publicAssetUrl('images/territory-plan.webp')} /><img src={publicAssetUrl('images/territory-plan.png')} alt="План территории СПК ХОРОШОВО-1" width="1045" height="1280" loading="lazy" decoding="async" /></picture><div className="territory-plan-markers" aria-label="Маркеры точек доступа">{content.accessPoints.map((point, index) => <span key={point.id} role="button" tabIndex={0} onClick={event => { event.stopPropagation(); setSelectedPoint(index); }} onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); event.stopPropagation(); setSelectedPoint(index); } }} className={`territory-plan-marker ${selectedPoint === index ? 'is-active' : ''}`} style={{ left: `${Math.min((point.xPercent ?? 50) + (point.id === 'gate-3' ? 5 : 0), 96)}%`, top: `${Math.min((point.yPercent ?? 50) + (point.id === 'gate-3' ? 5 : 0), 96)}%` }} aria-label={`Выбрать точку ${index + 1}: ${point.name}`} aria-pressed={selectedPoint === index}>{index + 1}</span>)}</div><span>Открыть крупнее</span>
           </button>
           <div className="territory-map-details">{content.accessPoints.length ? content.accessPoints.map((point, index) => <button type="button"
             className={`territory-point ${selectedPoint === index ? 'is-active' : ''}`} key={point.id}
