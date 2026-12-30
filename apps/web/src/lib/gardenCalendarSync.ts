@@ -44,6 +44,15 @@ export function isSafeGardenDraftOutboxRecord(record: OutboxRecord): boolean {
        Number.isInteger(record.baseVersion) && Number(record.baseVersion) > 0));
 }
 
+export async function enqueueGardenDraftCommand(
+  db: IDBDatabase,
+  input: Parameters<typeof createGardenDraftOutboxRecord>[0],
+): Promise<OutboxRecord<GardenDraftPayload>> {
+  const record = createGardenDraftOutboxRecord(input);
+  await putOutboxRecord(db, record);
+  return record;
+}
+
 export function indexedDbOutboxRepository(db: IDBDatabase): OutboxRepository {
   return {
     list: userId => listOutboxRecords(db, userId),

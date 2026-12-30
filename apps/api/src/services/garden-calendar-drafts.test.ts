@@ -16,7 +16,8 @@ function fixture() {
       updateMany: async ({ where, data }: any) => {
         const row = rows.get(where.id);
         if (!row || row.userId !== where.userId || row.version !== where.version) return { count: 0 };
-        Object.assign(row, data, { version: row.version + data.version.increment });
+        const previousVersion = row.version;
+        Object.assign(row, data, { version: previousVersion + data.version.increment });
         return { count: 1 };
       },
     },
