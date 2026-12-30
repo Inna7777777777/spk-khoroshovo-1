@@ -216,6 +216,13 @@ export default function PublicSeo({ privateView = false }: { privateView?: boole
       ? 'index, follow, max-image-preview:large'
       : 'noindex, nofollow');
 
+    if (!indexable && page && isTemporaryHost(window.location.hostname)) {
+      const previewUrl = window.location.origin + (path === '/' ? '/' : path);
+      upsertMeta('og:url', previewUrl, true);
+      upsertMeta('og:image', window.location.origin + '/og-cover.png', true);
+      upsertMeta('twitter:image', window.location.origin + '/og-cover.png');
+    }
+
     if (indexable) {
       const canonical = origin + (path === '/' ? '/' : path);
       upsertCanonical(canonical);
