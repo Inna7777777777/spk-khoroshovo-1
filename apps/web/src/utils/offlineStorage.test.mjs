@@ -81,7 +81,7 @@ test('user-scoped keys reject missing or blank user ids', () => {
 });
 
 
-import { clearReadCacheForUser, getReadCacheRecord, isReadCacheFresh, putReadCacheRecord } from '../lib/offlineStorage.ts';
+import { clearReadCacheForUser, getReadCacheRecord, isReadCacheFresh, isNetworkUnavailable, putReadCacheRecord } from '../lib/offlineStorage.ts';
 
 class MemoryReadCacheDb {
   records = new Map();
@@ -97,7 +97,7 @@ class MemoryReadCacheDb {
       },
       getAll() {
         const request = { result: [], onsuccess: null, onerror: null };
-        queueMicrotask(() => { request.result = [...db.records.values()].map(value => structuredClone(value)); request.onsuccess?.(); });
+        queueMicrotask(() => { request.result = [...db.records.values()].map(value => structuredClone(value)); request.onsuccess?.(); queueMicrotask(() => tx.oncomplete?.()); });
         return request;
       },
       delete(key) { db.records.delete(JSON.stringify(key)); },
@@ -145,4 +145,11 @@ test('private-session and static-mode records are rejected', async () => {
   const db = new MemoryReadCacheDb();
   await assert.rejects(putReadCacheRecord(db, cacheRecord('user-a', { visibility: 'private-session' })), /OFFLINE_READ_CACHE_PUBLIC_API_ONLY/);
   await assert.rejects(putReadCacheRecord(db, cacheRecord('user-a', { mode: 'static' })), /OFFLINE_READ_CACHE_PUBLIC_API_ONLY/);
+});
+
+test('NETWORK_UNAVAILABLE is the only transport failure eligible for cache fallback', () => {
+  assert.equal(isNetworkUnavailable(new Error('NETWORK_UNAVAILABLE')), true);
+  assert.equal(isNetworkUnavailable(new TypeError('Failed to fetch')), true);
+  assert.equal(isNetworkUnavailable(new Error('HTTP_503')), false);
+  assert.equal(isNetworkUnavailable(new Error('ACCESS_DENIED')), false);
 });
