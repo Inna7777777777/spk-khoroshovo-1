@@ -5,7 +5,7 @@ import { answerAssistant, assistantProviderStatus } from './assistant.js';
 const envKeys = [
   'AI_PRIMARY_PROVIDER', 'YANDEX_API_KEY', 'YANDEX_AI_API_KEY', 'YANDEX_FOLDER_ID',
   'YANDEX_MODEL_URI', 'YANDEX_AI_MODEL', 'DEEPSEEK_API_KEY', 'AI_API_KEY',
-  'DEEPSEEK_MODEL', 'DEEPSEEK_BASE_URL', 'AI_MODEL', 'AI_PROVIDER_TIMEOUT_MS', 'OLLAMA_ENABLED',
+  'DEEPSEEK_MODEL', 'DEEPSEEK_BASE_URL', 'AI_MODEL', 'AI_PROVIDER_TIMEOUT_MS', 'OLLAMA_ENABLED', 'OLLAMA_BASE_URL', 'OLLAMA_MODEL',
   'GIGACHAT_AUTH_KEY', 'GIGACHAT_SCOPE',
 ] as const;
 const savedEnv = Object.fromEntries(envKeys.map((key) => [key, process.env[key]]));
@@ -233,4 +233,37 @@ describe('SPK multi-provider assistant', () => {
     assert.equal(result.provider, 'unavailable');
     assert.match(result.answer, /временно недоступен/);
   });
+  it('uses Ollama as the first automatic provider when configured, then falls back to Yandex', async () => {
+    process.env.AI_PRIMARY_PROVIDER = 'ollama';
+    process.env.OLLAMA_ENABLED = 'true';
+    process.env.OLLAMA_BASE_URL = 'http://ollama:11434';
+    process.env.OLLAMA_MODEL = 'qwen2.5:7b';
+    process.env.YANDEX_API_KEY = 'test-yandex-key';
+    process.env.YANDEX_FOLDER_ID = 'folder-test';
+    const calls: string[] = [];
+    globalThis.fetch = (async (input: Parameters<typeof fetch>[0]) => {
+      calls.push(String(input));
+      if (String(input).startsWith('http://ollama:11434/')) {
+        return new Response('Ollama unavailable', { status: 503 });
+      }
+      return new Response(JSON.stringify({ choices: [{ message: { content: 'Ответ Yandex после Ollama' } }] }), { status: 200 });
+    }) as typeof fetch;
+
+    const result = await answerAssistant({ message: 'Как работает личный кабинет?' });
+    assert.equal(result.provider, 'yandex');
+    assert.equal(result.answer, 'Ответ Yandex после Ollama');
+    assert.deepEqual(calls, [
+      'http://ollama:11434/v1/chat/completions',
+      'https://ai.api.cloud.yandex.net/v1/chat/completions',
+    ]);
+  });
+
+  it('reports Ollama as the primary provider only when enabled', () => {
+    process.env.AI_PRIMARY_PROVIDER = 'ollama';
+    process.env.OLLAMA_ENABLED = 'true';
+    assert.equal(assistantProviderStatus().primaryProvider, 'ollama');
+    process.env.OLLAMA_ENABLED = 'false';
+    assert.equal(assistantProviderStatus().primaryProvider, 'yandex');
+  });
+
 });
