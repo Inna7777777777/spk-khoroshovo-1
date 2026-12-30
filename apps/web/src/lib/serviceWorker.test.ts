@@ -28,8 +28,7 @@ async function loadWorker(fetchImpl: typeof fetch, cacheMatch?: (request: Reques
 
 test('service worker does not intercept API or authenticated requests', async () => {
   const listeners = await loadWorker(async () => new Response('network'));
-  const fetchHandler = listeners.get('fetch');
-  assert.ok(fetchHandler);
+  const fetchHandler = listeners.get('fetch')!;
   for (const request of [
     new Request('https://spk.example/api/public/landing'),
     new Request('https://spk.example/api/auth/me', { credentials: 'include' }),
@@ -50,7 +49,7 @@ test('static resources use the manifest allowlist and are network-first', async 
   const assetRequest = new Request('https://spk.example/assets/app.js');
   Object.defineProperty(assetRequest, 'destination', { value: 'script' });
   fetchHandler({ request: assetRequest, respondWith: (value: Promise<Response>) => { responsePromise = value; } });
-  assert.ok(responsePromise);
+  if (!responsePromise) throw new Error('SERVICE_WORKER_DID_NOT_INTERCEPT_ASSET');
   assert.equal(await (await responsePromise).text(), 'asset');
 });
 
@@ -64,7 +63,7 @@ test('navigation after reload can use the cached safe app shell while offline', 
   const navigationRequest = new Request('https://spk.example/calendar');
   Object.defineProperty(navigationRequest, 'mode', { value: 'navigate' });
   fetchHandler({ request: navigationRequest, respondWith: (value: Promise<Response>) => { responsePromise = value; } });
-  assert.ok(responsePromise);
+  if (!responsePromise) throw new Error('SERVICE_WORKER_DID_NOT_INTERCEPT_NAVIGATION');
   assert.equal(await (await responsePromise).text(), '<div id="root"></div>');
 });
 
