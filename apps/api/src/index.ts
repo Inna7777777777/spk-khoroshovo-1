@@ -19,6 +19,7 @@ import { BoundedRateLimiter } from './middleware/request-rate-limit.js';
 import { canReadAllPlots, isPlatformAdmin, permissionsForRoles, requirePermission } from './services/authorization.js';
 import { generatePeriodCharges, accrueVerifiedElectricity, accrueChargePenalty, listCharges } from './services/billing.js';
 import { listCalendarEvents, createCalendarEvent } from './services/calendar.js';
+import { createGardenCalendarDraft, listGardenCalendarDrafts, updateGardenCalendarDraft, GARDEN_DRAFT_IDEMPOTENCY_PATHS } from './services/garden-calendar-drafts.js';
 import { listChannelMessages, createChannelMessage, moderateChannelMessage } from './services/chat.js';
 import { searchPrivateChatContacts, listPrivateConversations, createPrivateConversation, addPrivateConversationMember, removePrivateConversationMember, listPrivateMessages, createPrivateMessage, editPrivateMessage, softDeletePrivateMessage, markPrivateConversationRead, togglePrivateMessageReaction, downloadPrivateMessageAttachment } from './services/private-chat.js';
 import { listForumTopics, createForumReply, toggleForumTopicLike, normalizeForumCategory } from './services/forum.js';
@@ -1360,6 +1361,34 @@ app.post('/api/calendar/events', async (request) => {
   const startsAt = dateValue(input.startsAt); const endsAt = dateValue(input.endsAt);
   if (!startsAt || !endsAt) throw new Error('INVALID_EVENT_DATES');
   return createCalendarEvent(prisma, actor(request), { ...input, startsAt, endsAt });
+});
+
+app.get('/api/garden-calendar/drafts', async (request) => {
+  return listGardenCalendarDrafts(prisma, actor(request));
+});
+app.post('/api/garden-calendar/drafts', async (request, reply) => {
+  const input = body<{ title?: string; date?: string; description?: string | null }>(request);
+  const date = dateValue(input.date);
+  if (!date) return reply.code(400).send({ error: 'INVALID_DRAFT_DATE' });
+  const result = await createGardenCalendarDraft(prisma, actor(request), {
+    title: input.title ?? '', date, description: input.description ?? null,
+  });
+  return reply.code(result.status).send(result.body);
+});
+app.post('/api/garden-calendar/drafts/:draftId/update', async (request, reply) => {
+  const current = actor(request);
+  const { draftId } = request.params as { draftId: string };
+  const input = body<{ title?: string; date?: string; description?: string | null; baseVersion?: number }>(request);
+  const ifMatch = request.headers['if-match'];
+  const headerVersion = typeof ifMatch === 'string' ? Number(ifMatch.replace(/^W\\//, '').replace(/^"|"$/g, '')) : NaN;
+  const baseVersion = Number.isInteger(headerVersion) && headerVersion > 0 ? headerVersion : input.baseVersion;
+  if (!Number.isInteger(baseVersion) || (baseVersion ?? 0) < 1) return reply.code(428).send({ error: 'IF_MATCH_VERSION_REQUIRED' });
+  const date = input.date ? dateValue(input.date) : undefined;
+  if (input.date && !date) return reply.code(400).send({ error: 'INVALID_DRAFT_DATE' });
+  const result = await updateGardenCalendarDraft(prisma, current, draftId, {
+    baseVersion: baseVersion!, title: input.title, date, description: input.description,
+  });
+  return reply.code(result.status).send(result.body);
 });
 
 
