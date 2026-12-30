@@ -66,21 +66,41 @@ self.addEventListener('activate', event => {
     await self.clients.claim();
   })());
 });
+async function currentBuildAssetUrls() {
+  const keys = (await caches.keys()).filter(key => key.startsWith(CACHE_PREFIX) && key !== CACHE_PREFIX + 'pending');
+  for (const key of keys.reverse()) {
+    const cache = await caches.open(key);
+    const response = await cache.match(MANIFEST_URL);
+    if (!response) continue;
+    const manifest = await response.json();
+    const assets = new Set();
+    for (const entry of Object.values(manifest)) {
+      if (!entry || typeof entry !== 'object') continue;
+      for (const candidate of [entry.file, ...(Array.isArray(entry.css) ? entry.css : []), ...(Array.isArray(entry.assets) ? entry.assets : [])]) {
+        const safe = safeAssetPath(candidate);
+        if (safe) assets.add(safe);
+      }
+    }
+    return assets;
+  }
+  return new Set();
+}
 self.addEventListener('fetch', event => {
   const request = event.request;
   if (request.method !== 'GET' || request.cache === 'only-if-cached' && request.mode !== 'same-origin') return;
   const url = new URL(request.url);
   if (!isSameOrigin(url) || isApiRequest(url) || isAuthRequest(request, url)) return;
   const isNavigation = request.mode === 'navigate';
-  const isManifest = url.href === MANIFEST_URL;
-  if (!isNavigation && !isManifest && !request.destination.match(/^(script|style|image|font)$/)) return;
+  if (!isNavigation && !request.destination.match(/^(script|style|image|font)$/)) return;
   event.respondWith((async () => {
+    const allowedAssets = await currentBuildAssetUrls();
+    if (!isNavigation && !allowedAssets.has(url.href)) return fetch(request);
     try {
       const response = await fetch(request);
-      if (response.ok && !response.headers.has('set-cookie') && !response.headers.has('authorization')) {
+      if (response.ok && allowedAssets.has(url.href) && !response.headers.has('set-cookie') && !response.headers.has('authorization')) {
         const keys = (await caches.keys()).filter(key => key.startsWith(CACHE_PREFIX) && key !== CACHE_PREFIX + 'pending');
         const cache = keys.length ? await caches.open(keys[keys.length - 1]) : null;
-        if (cache && !isNavigation && !isManifest) await cache.put(request, response.clone());
+        if (cache && !isNavigation) await cache.put(request, response.clone());
       }
       return response;
     } catch {
