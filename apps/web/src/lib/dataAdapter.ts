@@ -387,7 +387,7 @@ export class DataAdapter {
    * HTTP/auth failures propagate. Only transport loss may return a stale snapshot.
    */
   async requestCached<T>(path: string, ttlMs = 5 * 60_000): Promise<ReadCacheResult<T>> {
-    const relative = path.replace(/^\\/api\\//, '').replace(/^\\//, '');
+    const relative = path.replace(/^\/api\//, '').replace(/^\//, '');
     const methodPath = relative.split('?')[0] ?? '';
     if (this.isStatic || !PUBLIC_READ_CACHE_ALLOWLIST.has(methodPath) || relative !== methodPath) throw new Error('OFFLINE_READ_CACHE_ENDPOINT_NOT_ALLOWED');
     if (!activeCacheUserId) {
