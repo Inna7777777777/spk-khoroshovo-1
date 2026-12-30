@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Alert, Button, Card, Input, List, Select, Space, Tag, Typography, Upload, message } from 'antd';
 import { UploadOutlined, ReloadOutlined } from '@ant-design/icons';
-import { BUDGET_PERIODS, calculateBudgetPeriod, dataAdapter, type BudgetPeriodId } from '../lib/dataAdapter';
+import { BUDGET_PERIODS, dataAdapter, type BudgetPeriodId } from '../lib/dataAdapter';
 import { parseBulkFile, type BulkImportResult } from '../utils/bulkImport';
 
 const { Text } = Typography;
