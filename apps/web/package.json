@@ -8,7 +8,7 @@
     "build": "bash scripts/generate-brand-icons.sh && tsc --noEmit && vite build && node scripts/prerender.mjs && node scripts/verify-map-favicon.mjs && node scripts/verify-public-boundary.mjs && node scripts/verify-design-lock.mjs",
     "lint": "tsc --noEmit",
     "build:client": "bash scripts/generate-brand-icons.sh && tsc --noEmit && vite build && node scripts/verify-design-lock.mjs",
-    "test:unit": "node --experimental-strip-types --test src/utils/*.test.mjs src/utils/*.test.ts",
+    "test:unit": "node --experimental-strip-types --test src/utils/*.test.mjs src/utils/*.test.ts src/lib/*.test.ts",
     "verify:images": "node scripts/verify-images.mjs",
     "verify:design-lock": "node scripts/verify-design-lock.mjs"
   },

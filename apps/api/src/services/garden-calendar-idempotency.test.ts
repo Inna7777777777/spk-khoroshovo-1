@@ -53,5 +53,6 @@ test('idempotency allowlist does not include payments, voting, rights or ownersh
   const allowed = GARDEN_DRAFT_IDEMPOTENCY_PATHS.some(pattern => pattern.test('/api/garden-calendar/drafts'));
   const forbidden = ['/api/payments', '/api/voting/ballots', '/api/plots/rights', '/api/ownership/transfers'];
   assert.equal(allowed, true);
+  assert.equal(GARDEN_DRAFT_IDEMPOTENCY_PATHS.some(pattern => pattern.test('/api/garden-calendar/drafts/draft-1/update')), true);
   for (const path of forbidden) assert.equal(GARDEN_DRAFT_IDEMPOTENCY_PATHS.some(pattern => pattern.test(path)), false);
 });

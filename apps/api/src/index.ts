@@ -420,6 +420,7 @@ const IDEMPOTENT_MUTATION_PATHS = [
   /^\/api\/privacy\/consents\/[^/]+\/withdraw$/,
   /^\/api\/admin\/privacy\/consents\/purposes$/,
   /^\/api\/admin\/privacy\/consents\/purposes\/[^/]+\/activate$/,
+  ...GARDEN_DRAFT_IDEMPOTENCY_PATHS,
 ] as const;
 registerIdempotencyHooks(app, prisma, IDEMPOTENT_MUTATION_PATHS);
 

@@ -45,3 +45,29 @@ test('sync stores a 409 conflict without overwriting either version', async () =
     server: { title: 'Серверная', version: 2 }, detectedAt: 20,
   });
 });
+
+test('successful sync confirms the queued command; transient failures use bounded backoff', async () => {
+  const record = createGardenDraftOutboxRecord({
+    userId: 'u1', commandId: 'cmd-0003', idempotencyKey: 'idem-key-0003',
+    operation: 'create', payload: { title: 'Новая запись', date: '2027-05-02' }, baseVersion: null, now: 10,
+  });
+  const records: any[] = [record];
+  const repository = {
+    list: async (userId: string) => records.filter(item => item.userId === userId),
+    put: async (next: any) => { const i = records.findIndex(item => item.commandId === next.commandId); if (i >= 0) records[i] = next; else records.push(next); },
+  };
+  const success = await syncGardenDraftOutbox(repository, 'u1', async () => new Response(
+    JSON.stringify({ id: 'server-id', version: 1 }), { status: 201, headers: { 'Content-Type': 'application/json' } },
+  ), 20);
+  assert.equal(success.confirmed, 1);
+  assert.equal(records[0].status, 'confirmed');
+
+  const retryRecord = { ...record, commandId: 'cmd-0004', idempotencyKey: 'idem-key-0004' };
+  records.push(retryRecord);
+  const retry = await syncGardenDraftOutbox(repository, 'u1', async () => { throw new TypeError('offline'); }, 30);
+  assert.equal(retry.retryable, 1);
+  const stored = records.find(item => item.commandId === 'cmd-0004');
+  assert.equal(stored.status, 'failed-retryable');
+  assert.equal(stored.attemptCount, 1);
+  assert.equal(stored.nextAttemptAt, 1030);
+});
