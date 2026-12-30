@@ -186,7 +186,7 @@ export async function answerAssistant(input: {
   const sensitive = [message, ...history.map((item) => item.content), publicContext].some(containsSensitiveAssistantData);
   if (requested !== 'auto' && requested !== 'ollama' && sensitive) throw new Error('ASSISTANT_SENSITIVE_DATA_LOCAL_ONLY');
 
-  let sequence: AssistantProvider[] = requested === 'auto'
+  let sequence: Array<'ollama' | CloudProvider> = requested === 'auto'
     ? ['ollama', ...PROVIDER_ORDER]
     : [requested];
   if (sensitive) {
