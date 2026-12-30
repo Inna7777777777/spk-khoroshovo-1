@@ -13,13 +13,13 @@ export default defineConfig(({ mode }) => {
   const base = rawBase === '.' || rawBase === './' ? './' : rawBase.endsWith('/') ? rawBase : rawBase + '/';
   const siteUrl = (process.env.PUBLIC_ORIGIN?.trim() || env.PUBLIC_ORIGIN?.trim() ||
     process.env.PUBLIC_SITE_URL?.trim() || env.PUBLIC_SITE_URL?.trim() ||
-    process.env.APP_ORIGIN?.trim() || env.APP_ORIGIN?.trim() || 'http://localhost:3000').replace(/\\/+$/, '');
+    process.env.APP_ORIGIN?.trim() || env.APP_ORIGIN?.trim() || 'http://localhost:3000').replace(/\/+$/, '');
   const parsedSite = new URL(siteUrl);
   if (parsedSite.protocol !== 'https:' && parsedSite.hostname !== 'localhost') {
     throw new Error('PUBLIC_SITE_URL must use HTTPS outside local development');
   }
   const siteOrigin = parsedSite.origin;
-  const siteBase = parsedSite.pathname.replace(/\\/+$/, '');
+  const siteBase = parsedSite.pathname.replace(/\/+$/, '');
   const indexingRequested = (process.env.VITE_ALLOW_INDEX ?? env.VITE_ALLOW_INDEX ?? 'false').toLowerCase() === 'true';
   const temporaryHost = parsedSite.hostname === 'sslip.io' || parsedSite.hostname.endsWith('.sslip.io') || ['localhost', '127.0.0.1', '0.0.0.0', '::1'].includes(parsedSite.hostname);
   const canonicalProductionOrigin = siteOrigin === 'https://spkhoroshovo1.ru' && siteBase === '';
@@ -45,7 +45,7 @@ export default defineConfig(({ mode }) => {
         },
         async writeBundle() {
           const robots = indexing
-            ? ['User-agent: *','Allow: /','Disallow: /api/','Disallow: /cabinet','Disallow: /app','Disallow: /login','Disallow: /register','Disallow: /chat','Disallow: /forum','Disallow: /accounting','Disallow: /meetings','Disallow: /voting','Disallow: /profile','Disallow: /private','Disallow: /auth','Disallow: /mfa','Disallow: /admin','Sitemap: ' + siteOrigin + siteBase + '/sitemap.xml',''].join('\\n')
+            ? ['User-agent: *','Allow: /','Disallow: /api/','Disallow: /cabinet','Disallow: /app','Disallow: /login','Disallow: /register','Disallow: /chat','Disallow: /forum','Disallow: /accounting','Disallow: /meetings','Disallow: /voting','Disallow: /profile','Disallow: /private','Disallow: /auth','Disallow: /mfa','Disallow: /admin','Sitemap: ' + siteOrigin + siteBase + '/sitemap.xml',''].join('\n')
             : 'User-agent: *\\nDisallow: /\\n';
           await writeFile(resolve(root, 'dist', 'robots.txt'), robots, 'utf8');
           let publicDocuments: Array<Record<string, unknown>> = [];
