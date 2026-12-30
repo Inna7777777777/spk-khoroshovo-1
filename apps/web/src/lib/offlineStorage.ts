@@ -148,3 +148,7 @@ export async function clearReadCacheForUser(db: IDBDatabase, userId: string): Pr
     tx.onerror = tx.onabort = () => reject(tx.error ?? new Error('OFFLINE_READ_CACHE_CLEAR_FAILED'));
   });
 }
+
+export function isNetworkUnavailable(error: unknown): boolean {
+  return error instanceof TypeError || (error instanceof Error && error.message === 'NETWORK_UNAVAILABLE');
+}
