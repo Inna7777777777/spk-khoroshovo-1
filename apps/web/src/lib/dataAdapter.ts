@@ -396,7 +396,7 @@ export class DataAdapter {
     }
     const userId = activeCacheUserId;
     const db = await openDb();
-    const cached = db ? await getReadCacheRecord(db, userId, 'api', methodPath, methodPath) : undefined;
+    const cached = db ? await getReadCacheRecord<T>(db, userId, 'api', methodPath, methodPath) : undefined;
     try {
       const response = await fetch(`${API_ROOT}/${relative}`, { method: 'GET', credentials: 'include', headers: { Accept: 'application/json' } });
       if (!response.ok) throw new Error(`HTTP_${response.status}`);
