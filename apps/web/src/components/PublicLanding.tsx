@@ -655,7 +655,7 @@ export default function PublicLanding({ onLogin, apiEnabled = true }: { onLogin:
     </section>
     <PublicServiceStatus apiEnabled={apiEnabled} />
     <div className="public-coop-status" role="status" aria-live="polite">
-      <span><strong>Ближайшее собрание:</strong> {meetings[0]?.title ?? 'не назначено'}</span>
+      <span><strong>Ближайшее собрание:</strong> {upcomingMeetings[0] ? `${upcomingMeetings[0].title} · ${upcomingMeetings[0].date}` : 'не назначено'}</span>
     </div>
     {isScrolled && <Button className="public-back-to-top" onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}>Наверх ↑</Button>}
 
