@@ -54,24 +54,26 @@ export type SyncMetaRecord<T = unknown> = {
   updatedAt: number;
 };
 
+function requireNonEmpty(value: string, errorCode: string): string {
+  if (typeof value !== 'string' || value.trim().length === 0) throw new TypeError(errorCode);
+  return value.trim();
+}
+
 function requireUserId(userId: string): string {
-  if (typeof userId !== 'string' || userId.trim().length === 0) {
-    throw new TypeError('OFFLINE_STORAGE_USER_ID_REQUIRED');
-  }
-  return userId.trim();
+  return requireNonEmpty(userId, 'OFFLINE_STORAGE_USER_ID_REQUIRED');
 }
 
 /** Stable compound keys prevent records from crossing authenticated users. */
 export function readCacheKey(userId: string, mode: DataMode, collection: string, cacheKey: string): IDBValidKey {
-  return [requireUserId(userId), mode, collection, cacheKey];
+  return [requireUserId(userId), mode, requireNonEmpty(collection, 'OFFLINE_STORAGE_COLLECTION_REQUIRED'), requireNonEmpty(cacheKey, 'OFFLINE_STORAGE_CACHE_KEY_REQUIRED')];
 }
 
 export function outboxKey(userId: string, commandId: string): IDBValidKey {
-  return [requireUserId(userId), commandId];
+  return [requireUserId(userId), requireNonEmpty(commandId, 'OFFLINE_STORAGE_COMMAND_ID_REQUIRED')];
 }
 
 export function syncMetaKey(userId: string, key: string): IDBValidKey {
-  return [requireUserId(userId), key];
+  return [requireUserId(userId), requireNonEmpty(key, 'OFFLINE_STORAGE_META_KEY_REQUIRED')];
 }
 
 type UpgradeDatabase = Pick<IDBDatabase, 'objectStoreNames' | 'createObjectStore'>;
