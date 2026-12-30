@@ -152,3 +152,12 @@ export async function clearReadCacheForUser(db: IDBDatabase, userId: string): Pr
 export function isNetworkUnavailable(error: unknown): boolean {
   return error instanceof TypeError || (error instanceof Error && error.message === 'NETWORK_UNAVAILABLE');
 }
+
+export function resolveReadCacheFallback<T>(record: ReadCacheRecord<T> | undefined, error: unknown, now = Date.now()): ReadCacheResult<T> {
+  if (!isNetworkUnavailable(error)) throw error;
+  if (!record) throw new Error('NETWORK_UNAVAILABLE');
+  return {
+    data: record.payload, stale: !isReadCacheFresh(record, now), offline: true,
+    fetchedAt: record.fetchedAt, expiresAt: record.expiresAt, serverVersion: record.serverVersion,
+  };
+}
