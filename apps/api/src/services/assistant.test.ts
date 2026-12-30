@@ -40,12 +40,12 @@ describe('SPK unified AI provider adapter', () => {
     const calls: string[] = [];
     globalThis.fetch = (async (input: Parameters<typeof fetch>[0]) => {
       calls.push(String(input));
-      const url = String(input);
-      if (url.includes('ollama:11434')) return new Response('offline', { status: 503 });
-      if (url.includes('ai.api.cloud.yandex.net')) return new Response('offline', { status: 503 });
-      if (url.includes('api.deepseek.com')) return new Response('offline', { status: 503 });
-      if (url.includes('generativelanguage.googleapis.com')) return new Response('offline', { status: 503 });
-      if (url.includes('api.anthropic.com')) return new Response('offline', { status: 503 });
+      const hostname = new URL(String(input)).hostname;
+      if (hostname === 'ollama') return new Response('offline', { status: 503 });
+      if (hostname === 'ai.api.cloud.yandex.net') return new Response('offline', { status: 503 });
+      if (hostname === 'api.deepseek.com') return new Response('offline', { status: 503 });
+      if (hostname === 'generativelanguage.googleapis.com') return new Response('offline', { status: 503 });
+      if (hostname === 'api.anthropic.com') return new Response('offline', { status: 503 });
       return success('OpenAI final fallback');
     }) as typeof fetch;
     const result = await answerAssistant({ message: 'Объясни публичные правила кооператива.' });
@@ -59,6 +59,20 @@ describe('SPK unified AI provider adapter', () => {
       'https://api.anthropic.com/v1/messages',
       'https://api.openai.com/v1/chat/completions',
     ]);
+  });
+
+  it('does not treat a hostname embedded in another URL component as a provider host', () => {
+    const deceptiveUrls = [
+      'https://ai.api.cloud.yandex.net.attacker.example/',
+      'https://attacker.example/ai.api.cloud.yandex.net',
+      'https://ai.api.cloud.yandex.net@attacker.example/',
+      'https://attacker.example/?next=https://api.deepseek.com',
+    ];
+    for (const value of deceptiveUrls) {
+      const hostname = new URL(value).hostname;
+      assert.notEqual(hostname, 'ai.api.cloud.yandex.net');
+      assert.notEqual(hostname, 'api.deepseek.com');
+    }
   });
 
   it('does not call unconfigured cloud providers and reports only safe status', () => {
