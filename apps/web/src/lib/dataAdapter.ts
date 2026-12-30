@@ -4,7 +4,7 @@
  * api: REST /api с HttpOnly JWT-cookie (credentials: include).
  */
 import { createCrossTabChange, isCrossTabChange, publishCrossTabChange, CROSS_TAB_CHANGE_KEY } from '../utils/crossTabSync';
-import { OFFLINE_DB_NAME, OFFLINE_DB_VERSION, OVERLAY_STORE, upgradeOfflineDatabase, clearReadCacheForUser, getReadCacheRecord, isReadCacheFresh, putReadCacheRecord, type ReadCacheResult } from './offlineStorage';
+import { OFFLINE_DB_NAME, OFFLINE_DB_VERSION, OVERLAY_STORE, upgradeOfflineDatabase, clearReadCacheForUser, getReadCacheRecord, isReadCacheFresh, isNetworkUnavailable, putReadCacheRecord, type ReadCacheResult } from './offlineStorage';
 import { createLiveSyncHub } from '../utils/liveSync';
 import { createRealtimePushClient } from '../utils/realtimePush';
 
@@ -406,8 +406,7 @@ export class DataAdapter {
       if (db) await putReadCacheRecord(db, { userId, mode: 'api', collection: methodPath, cacheKey: methodPath, payload: data, serverVersion, fetchedAt, expiresAt, visibility: 'public', schemaVersion: READ_CACHE_SCHEMA_VERSION });
       return { data, stale: false, offline: false, fetchedAt, expiresAt, serverVersion };
     } catch (error) {
-      const networkUnavailable = error instanceof TypeError || (error instanceof Error && error.message === 'NETWORK_UNAVAILABLE');
-      if (!networkUnavailable) throw error;
+      if (!isNetworkUnavailable(error)) throw error;
       if (!cached) throw new Error('NETWORK_UNAVAILABLE');
       return { data: cached.payload as T, stale: !isReadCacheFresh(cached), offline: true, fetchedAt: cached.fetchedAt, expiresAt: cached.expiresAt, serverVersion: cached.serverVersion };
     }
