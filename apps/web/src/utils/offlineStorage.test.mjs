@@ -79,3 +79,70 @@ test('user-scoped keys reject missing or blank user ids', () => {
   assert.throws(() => outboxKey('   ', 'cmd-1'), /OFFLINE_STORAGE_USER_ID_REQUIRED/);
   assert.throws(() => syncMetaKey('user-a', ''), /OFFLINE_STORAGE_META_KEY_REQUIRED/);
 });
+
+
+import { clearReadCacheForUser, getReadCacheRecord, isReadCacheFresh, putReadCacheRecord } from '../lib/offlineStorage.ts';
+
+class MemoryReadCacheDb {
+  records = new Map();
+  transaction() {
+    const db = this;
+    const tx = { oncomplete: null, onerror: null, onabort: null, error: null };
+    const store = {
+      put(record) { db.records.set(JSON.stringify([record.userId, record.mode, record.collection, record.cacheKey]), structuredClone(record)); queueMicrotask(() => tx.oncomplete?.()); },
+      get(key) {
+        const request = { result: undefined, onsuccess: null, onerror: null, error: null };
+        queueMicrotask(() => { request.result = db.records.get(JSON.stringify(key)); request.onsuccess?.(); });
+        return request;
+      },
+      getAll() {
+        const request = { result: [], onsuccess: null, onerror: null };
+        queueMicrotask(() => { request.result = [...db.records.values()].map(value => structuredClone(value)); request.onsuccess?.(); });
+        return request;
+      },
+      delete(key) { db.records.delete(JSON.stringify(key)); },
+    };
+    tx.objectStore = () => store;
+    return tx;
+  }
+}
+const cacheRecord = (userId, overrides = {}) => ({
+  userId, mode: 'api', collection: 'public/landing', cacheKey: 'public/landing',
+  payload: { content: { announcements: [] } }, serverVersion: 'etag-1',
+  fetchedAt: 1000, expiresAt: 2000, visibility: 'public', schemaVersion: 1, ...overrides,
+});
+
+test('read cache writes and reads public API snapshots with freshness metadata', async () => {
+  const db = new MemoryReadCacheDb(), record = cacheRecord('user-a');
+  await putReadCacheRecord(db, record);
+  const saved = await getReadCacheRecord(db, 'user-a', 'api', 'public/landing', 'public/landing');
+  assert.deepEqual(saved, record);
+  assert.equal(saved.serverVersion, 'etag-1');
+  assert.equal(saved.fetchedAt, 1000);
+  assert.equal(saved.expiresAt, 2000);
+});
+test('TTL marks expired records stale but keeps them available for offline fallback', () => {
+  const record = cacheRecord('user-a');
+  assert.equal(isReadCacheFresh(record, 1999), true);
+  assert.equal(isReadCacheFresh(record, 2000), false);
+});
+test('read cache is isolated by user id', async () => {
+  const db = new MemoryReadCacheDb();
+  await putReadCacheRecord(db, cacheRecord('user-a', { payload: 'A' }));
+  await putReadCacheRecord(db, cacheRecord('user-b', { payload: 'B' }));
+  assert.equal((await getReadCacheRecord(db, 'user-a', 'api', 'public/landing', 'public/landing')).payload, 'A');
+  assert.equal((await getReadCacheRecord(db, 'user-b', 'api', 'public/landing', 'public/landing')).payload, 'B');
+});
+test('logout cleanup removes only the selected user cache', async () => {
+  const db = new MemoryReadCacheDb();
+  await putReadCacheRecord(db, cacheRecord('user-a'));
+  await putReadCacheRecord(db, cacheRecord('user-b'));
+  await clearReadCacheForUser(db, 'user-a');
+  assert.equal(await getReadCacheRecord(db, 'user-a', 'api', 'public/landing', 'public/landing'), undefined);
+  assert.ok(await getReadCacheRecord(db, 'user-b', 'api', 'public/landing', 'public/landing'));
+});
+test('private-session and static-mode records are rejected', async () => {
+  const db = new MemoryReadCacheDb();
+  await assert.rejects(putReadCacheRecord(db, cacheRecord('user-a', { visibility: 'private-session' })), /OFFLINE_READ_CACHE_PUBLIC_API_ONLY/);
+  await assert.rejects(putReadCacheRecord(db, cacheRecord('user-a', { mode: 'static' })), /OFFLINE_READ_CACHE_PUBLIC_API_ONLY/);
+});
