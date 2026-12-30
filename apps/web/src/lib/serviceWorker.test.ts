@@ -11,11 +11,7 @@ async function loadWorker(fetchImpl: typeof fetch, cacheMatch?: (request: Reques
   const source = await readFile(new URL('../../public/sw.js', import.meta.url), 'utf8');
   const listeners = new Map<string, (event: any) => void>();
   const cache = { match: async (request: Request | string) => cacheMatch?.(request), put: async () => undefined, keys: async () => [] };
-  const cachesApi = {
-    keys: async () => ['spk-khoroshovo-shell-test'],
-    open: async () => cache,
-    delete: async () => true,
-  };
+  const cachesApi = { keys: async () => ['spk-khoroshovo-shell-test'], open: async () => cache, delete: async () => true };
   const scope = {
     self: {
       location: { origin: 'https://spk.example' },
@@ -24,13 +20,7 @@ async function loadWorker(fetchImpl: typeof fetch, cacheMatch?: (request: Reques
       clients: { claim: async () => undefined },
       skipWaiting: async () => undefined,
     },
-    caches: cachesApi,
-    fetch: fetchImpl,
-    URL,
-    Request,
-    Response,
-    TextEncoder,
-    crypto: globalThis.crypto,
+    caches: cachesApi, fetch: fetchImpl, URL, Request, Response, TextEncoder, crypto: globalThis.crypto,
   };
   vm.runInNewContext(source, scope);
   return listeners;
@@ -52,17 +42,14 @@ test('service worker does not intercept API or authenticated requests', async ()
   }
 });
 
-test('static resources are network-first and intercepted for offline fallback', async () => {
+test('static resources use the manifest allowlist and are network-first', async () => {
   const listeners = await loadWorker(async () => new Response('asset'));
   const fetchHandler = listeners.get('fetch');
   assert.ok(fetchHandler);
   let responsePromise: Promise<Response> | undefined;
   const assetRequest = new Request('https://spk.example/assets/app.js');
   Object.defineProperty(assetRequest, 'destination', { value: 'script' });
-  fetchHandler({
-    request: assetRequest,
-    respondWith: (value: Promise<Response>) => { responsePromise = value; },
-  });
+  fetchHandler({ request: assetRequest, respondWith: (value: Promise<Response>) => { responsePromise = value; } });
   assert.ok(responsePromise);
   assert.equal(await (await responsePromise).text(), 'asset');
 });
@@ -76,25 +63,22 @@ test('navigation after reload can use the cached safe app shell while offline', 
   let responsePromise: Promise<Response> | undefined;
   const navigationRequest = new Request('https://spk.example/calendar');
   Object.defineProperty(navigationRequest, 'mode', { value: 'navigate' });
-  fetchHandler({
-    request: navigationRequest,
-    respondWith: (value: Promise<Response>) => { responsePromise = value; },
-  });
+  fetchHandler({ request: navigationRequest, respondWith: (value: Promise<Response>) => { responsePromise = value; } });
   assert.ok(responsePromise);
   assert.equal(await (await responsePromise).text(), '<div id="root"></div>');
 });
 
 test('worker stages a manifest-versioned cache and retires only its own previous versions', async () => {
   const source = await readFile(new URL('../../public/sw.js', import.meta.url), 'utf8');
-  assert.match(source, /crypto\\.subtle\\.digest\\('SHA-256'/);
-  assert.match(source, /cache\\.addAll\\(assets/);
-  assert.match(source, /key\\.startsWith\\(CACHE_PREFIX\\) && key !== version/);
-  assert.match(source, /CACHE_PREFIX \\+ 'pending'/);
+  assert.ok(source.includes("crypto.subtle.digest('SHA-256'"));
+  assert.ok(source.includes('cache.addAll(assets'));
+  assert.ok(source.includes('key.startsWith(CACHE_PREFIX) && key !== version'));
+  assert.ok(source.includes("CACHE_PREFIX + 'pending'"));
 });
 
 test('worker never opens or deletes IndexedDB stores during version activation', async () => {
   const source = await readFile(new URL('../../public/sw.js', import.meta.url), 'utf8');
   assert.doesNotMatch(source, /indexedDB|IDBDatabase|\.delete\(['"](?:overlays|readCache|outbox|syncMeta)/i);
-  assert.match(source, /CACHE_PREFIX/);
-  assert.match(source, /skipWaiting/);
+  assert.ok(source.includes('CACHE_PREFIX'));
+  assert.ok(source.includes('skipWaiting'));
 });
