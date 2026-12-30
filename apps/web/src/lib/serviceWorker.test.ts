@@ -43,28 +43,26 @@ test('service worker does not intercept API or authenticated requests', async ()
 
 test('static resources use the manifest allowlist and are network-first', async () => {
   const listeners = await loadWorker(async () => new Response('asset'));
-  const fetchHandler = listeners.get('fetch');
-  assert.ok(fetchHandler);
+  const fetchHandler = listeners.get('fetch')!;
   let responsePromise: Promise<Response> | undefined;
   const assetRequest = new Request('https://spk.example/assets/app.js');
   Object.defineProperty(assetRequest, 'destination', { value: 'script' });
   fetchHandler({ request: assetRequest, respondWith: (value: Promise<Response>) => { responsePromise = value; } });
-  if (!responsePromise) throw new Error('SERVICE_WORKER_DID_NOT_INTERCEPT_ASSET');
-  assert.equal(await (await responsePromise).text(), 'asset');
+  const result = responsePromise as Promise<Response>;
+  assert.equal(await (await result).text(), 'asset');
 });
 
 test('navigation after reload can use the cached safe app shell while offline', async () => {
   const shell = new Response('<div id="root"></div>', { headers: { 'Content-Type': 'text/html' } });
   const listeners = await loadWorker(async () => { throw new TypeError('offline'); }, request =>
     String(request) === 'https://spk.example/index.html' ? shell : undefined);
-  const fetchHandler = listeners.get('fetch');
-  assert.ok(fetchHandler);
+  const fetchHandler = listeners.get('fetch')!;
   let responsePromise: Promise<Response> | undefined;
   const navigationRequest = new Request('https://spk.example/calendar');
   Object.defineProperty(navigationRequest, 'mode', { value: 'navigate' });
   fetchHandler({ request: navigationRequest, respondWith: (value: Promise<Response>) => { responsePromise = value; } });
-  if (!responsePromise) throw new Error('SERVICE_WORKER_DID_NOT_INTERCEPT_NAVIGATION');
-  assert.equal(await (await responsePromise).text(), '<div id="root"></div>');
+  const result = responsePromise as Promise<Response>;
+  assert.equal(await (await result).text(), '<div id="root"></div>');
 });
 
 test('worker stages a manifest-versioned cache and retires only its own previous versions', async () => {
