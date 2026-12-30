@@ -20,7 +20,7 @@ function safeAssetPath(value) {
 async function readBuildAssets() {
   const response = await fetch(MANIFEST_URL, { cache: 'no-store', credentials: 'omit' });
   if (!response.ok) throw new Error('SPK_BUILD_MANIFEST_UNAVAILABLE');
-  const manifest = await response.json();
+  const manifest = await response.clone().json();
   const assets = new Set([new URL('index.html', self.registration.scope).href]);
   for (const entry of Object.values(manifest)) {
     if (!entry || typeof entry !== 'object') continue;
@@ -29,12 +29,13 @@ async function readBuildAssets() {
       if (safe) assets.add(safe);
     }
   }
-  return [...assets];
+  return { assets: [...assets], manifestResponse: response };
 }
 self.addEventListener('install', event => {
   event.waitUntil((async () => {
-    const assets = await readBuildAssets();
+    const { assets, manifestResponse } = await readBuildAssets();
     const cache = await caches.open(CACHE_PREFIX + 'pending');
+    await cache.put(MANIFEST_URL, manifestResponse);
     await cache.addAll(assets.map(url => new Request(url, { credentials: 'omit' })));
     await self.skipWaiting();
   })());
@@ -43,8 +44,9 @@ self.addEventListener('activate', event => {
   event.waitUntil((async () => {
     const keys = await caches.keys();
     const pending = CACHE_PREFIX + 'pending';
-    const manifestResponse = await fetch(MANIFEST_URL, { cache: 'no-store', credentials: 'omit' });
-    if (!manifestResponse.ok) throw new Error('SPK_BUILD_MANIFEST_UNAVAILABLE');
+    const pendingCache = await caches.open(pending);
+    const manifestResponse = await pendingCache.match(MANIFEST_URL);
+    if (!manifestResponse) throw new Error('SPK_BUILD_MANIFEST_UNAVAILABLE');
     const manifestText = await manifestResponse.text();
     const version = CACHE_PREFIX + await (async () => {
       const bytes = new TextEncoder().encode(manifestText);
