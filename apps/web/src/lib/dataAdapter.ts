@@ -69,10 +69,6 @@ export type RegistrationAdminItem = { id:string; fullName?:string|null; plotNumb
 type RuntimeConfig = { dataSource?: DataMode; apiUrl?: string; captchaProvider?:CaptchaProvider; captchaSiteKey?:string; esiaOptional?:boolean };
 declare global { interface Window { __SPK_RUNTIME_CONFIG__?: RuntimeConfig } }
 let MODE: DataMode = (typeof window !== 'undefined' ? window.__SPK_RUNTIME_CONFIG__?.dataSource : undefined) ?? (import.meta.env.VITE_DATA_SOURCE === 'api' ? 'api' : import.meta.env.VITE_DATA_SOURCE === 'static' ? 'static' : import.meta.env.VITE_USE_API !== 'false' ? 'api' : 'static');
-const DB_NAME = 'spk-khoroshovo-data-v1';
-const DB_VERSION = 1;
-const STORE = 'overlays';
-const LS_PREFIX = 'spk-data-overlay:';
 let API_ROOT = ((typeof window !== 'undefined' ? window.__SPK_RUNTIME_CONFIG__?.apiUrl : undefined) ?? import.meta.env.VITE_API_URL ?? '/api').replace(/\/$/, '');
 function validApiRoot(value: unknown): value is string {
   if (typeof value !== 'string' || !value.trim()) return false;
@@ -102,7 +98,6 @@ const STATIC_FILES: Record<string, string> = {
   accessPoints: 'access-points.json', messengers: 'messengers.json',
   weatherFallback: 'weather-fallback.json',
 };
-let dbPromise: Promise<IDBDatabase | null> | undefined;
 const liveSync = createLiveSyncHub({
   isActive: () => typeof document === 'undefined' || document.visibilityState === 'visible',
 });
@@ -142,23 +137,6 @@ function ensureDataChannel() {
 }
 
 
-function openDb(): Promise<IDBDatabase | null> {
-  if (typeof indexedDB === 'undefined') return Promise.resolve(null);
-  if (!dbPromise) dbPromise = new Promise(resolve => {
-    const request = indexedDB.open(DB_NAME, DB_VERSION);
-    request.onupgradeneeded = () => { if (!request.result.objectStoreNames.contains(STORE)) request.result.createObjectStore(STORE); };
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => resolve(null);
-    request.onblocked = () => resolve(null);
-  });
-  return dbPromise;
-}
-function readLs<T>(key: string): T | undefined {
-  try { const raw = localStorage.getItem(LS_PREFIX + key); return raw === null ? undefined : JSON.parse(raw) as T; } catch { return undefined; }
-}
-function writeLs(key: string, value: unknown): boolean {
-  try { localStorage.setItem(LS_PREFIX + key, JSON.stringify(value)); return true; } catch { return false; }
-}
 // Static mode is deliberately read-only. Public JSON files are a display-only
 // fallback; browser storage must never become a substitute for the server.
 async function readOverlay<T>(_key: string): Promise<T | undefined> {
