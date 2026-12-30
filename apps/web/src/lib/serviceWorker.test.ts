@@ -57,8 +57,10 @@ test('static resources are network-first and intercepted for offline fallback', 
   const fetchHandler = listeners.get('fetch');
   assert.ok(fetchHandler);
   let responsePromise: Promise<Response> | undefined;
+  const assetRequest = new Request('https://spk.example/assets/app.js');
+  Object.defineProperty(assetRequest, 'destination', { value: 'script' });
   fetchHandler({
-    request: new Request('https://spk.example/assets/app.js', { destination: 'script' }),
+    request: assetRequest,
     respondWith: (value: Promise<Response>) => { responsePromise = value; },
   });
   assert.ok(responsePromise);
@@ -72,8 +74,10 @@ test('navigation after reload can use the cached safe app shell while offline', 
   const fetchHandler = listeners.get('fetch');
   assert.ok(fetchHandler);
   let responsePromise: Promise<Response> | undefined;
+  const navigationRequest = new Request('https://spk.example/calendar');
+  Object.defineProperty(navigationRequest, 'mode', { value: 'navigate' });
   fetchHandler({
-    request: new Request('https://spk.example/calendar', { mode: 'navigate' }),
+    request: navigationRequest,
     respondWith: (value: Promise<Response>) => { responsePromise = value; },
   });
   assert.ok(responsePromise);
