@@ -6,7 +6,7 @@ import { parseBulkFile, type BulkImportResult } from '../utils/bulkImport';
 
 const { Text } = Typography;
 type ImportSection = 'membershipBudget' | 'targetBudget';
-type LogEntry = { id:string; fileName:string; section:string; periodId:string; sha256:string; sizeBytes:number; uploadedAt:string; storage:'browser'|'server' };
+type LogEntry = { id:string; fileName:string; section:string; periodId:string; sha256:string; sizeBytes:number; uploadedAt:string; storage:'server' };
 type ModuleStatus = { status:string; enabled?:boolean; missing?:string[]; provider?:string; central?:boolean; fire?:boolean };
 type ChannelDraft = { id:'max'|'whatsapp'|'vk'|'telegram'; label:string; url:string|null; note:string; botUrl?:string|null };
 const CHANNELS:ChannelDraft[]=[
@@ -15,7 +15,6 @@ const CHANNELS:ChannelDraft[]=[
  {id:'vk',label:'ВКонтакте',url:null,note:'Официальная группа',botUrl:null},
  {id:'telegram',label:'Telegram',url:null,note:'Официальный канал / чат',botUrl:null},
 ];
-const LOG_KEY = 'integration-import-log';
 const MIME:Record<string,string> = { csv:'text/csv', json:'application/json', xlsx:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', pdf:'application/pdf' };
 
 async function base64(file:File):Promise<string> {
@@ -44,7 +43,7 @@ export default function IntegrationsPanel({role}:{role:string}) {
     if(local) { setStatus({oneC:{status:'local_only'},kontur:{status:'local_only'}}); return; }
     try { setStatus(await dataAdapter.request<{oneC?:{status:string};kontur?:{status:string};modules?:Record<string,ModuleStatus>}>('integrations/status')); } catch (error) { setKonturMessage(error instanceof Error?error.message:'Не удалось получить статус интеграций'); }
   }
-  useEffect(()=>{ void (async()=>{const saved=await dataAdapter.readSnapshot<LogEntry[]>(LOG_KEY);setLog(saved??[]);if(local){setDocRegistry(await dataAdapter.readSnapshot<Array<Record<string,unknown>>>('integration-document-registry')??[]);}else{try{const docs=await dataAdapter.request<any[]>('documents');setDocRegistry(docs.map(doc=>({id:doc.id,documentId:doc.id,title:doc.title,category:doc.category,...(doc.versions?.[0]??{})})));}catch{/* document list is optional until docs:read is granted */}}if(!local){try{const landing=await dataAdapter.request<{content?:Record<string,any>}>('public/landing');const saved=landing.content?.messengerLinks?.items;if(Array.isArray(saved))setChannels(CHANNELS.map(base=>({...base,...(saved.find((item:ChannelDraft)=>item.id===base.id)??{})})));}catch{/* channel links remain editable with empty defaults */}}await refreshStatus();})(); },[]);
+  useEffect(()=>{if(local){setStatus({oneC:{status:'local_only'},kontur:{status:'local_only'}});return;}let active=true;void(async()=>{try{const docs=await dataAdapter.request<any[]>('documents');if(active)setDocRegistry(docs.map(doc=>({id:doc.id,documentId:doc.id,title:doc.title,category:doc.category,...(doc.versions?.[0]??{})})));}catch{/* document list is optional until docs:read is granted */}try{const landing=await dataAdapter.request<{content?:Record<string,any>}>('public/landing');const saved=landing.content?.messengerLinks?.items;if(active&&Array.isArray(saved))setChannels(CHANNELS.map(base=>({...base,...(saved.find((item:ChannelDraft)=>item.id===base.id)??{})})));}catch{/* channel links remain editable with empty defaults */}await refreshStatus();})();return()=>{active=false;};},[]);
   async function saveChannels(){
     if(local){message.warning('В локальном режиме ссылки не публикуются на сервере.');return;}
     for(const item of channels)for(const value of [item.url,item.botUrl])if(value){try{const url=new URL(value);if(url.protocol!=='https:'||url.username||url.password)throw new Error();}catch{message.error('Для ссылок разрешён только корректный HTTPS URL без логина и пароля.');return;}}
@@ -63,28 +62,12 @@ export default function IntegrationsPanel({role}:{role:string}) {
     try {
       const rows=((preview.sections[section] as {lines?:Array<Record<string,unknown>>}|undefined)?.lines??[]);
       if(!rows.length)throw new Error('В документе не распознаны строки сметы.');
-      if(local) {
-        const meta=BUDGET_PERIODS[periodId];
-        const declaredPlots=Number((preview.sections[section] as {ownerPlots?:number}|undefined)?.ownerPlots);
-        const ownerPlots=Number.isInteger(declaredPlots)&&declaredPlots>0?declaredPlots:meta.ownerPlots;
-        const lines=rows.map((row,index)=>{
-          const month=typeof row.monthRub==='number'?row.monthRub:null;
-          const year=typeof row.yearRub==='number'?row.yearRub:(month===null?null:month*12);
-          const period=typeof row.periodRub==='number'?row.periodRub:(year===null?month===null?null:month*meta.months:year*meta.months/12);
-          return {...row,id:String(row.id??'local-'+index),label:String(row.label??('Статья '+(index+1))),note:String(row.note??row.status??''),planRub:meta.months===17?period:year,spentRub:null};
-        });
-        const calculated=calculateBudgetPeriod(periodId,lines); const total=lines.reduce((sum,row)=>sum+(Number(row.planRub)||0),0);
-        const yearTotal=meta.months===17?total*12/17:total;
-        const period={...calculated,...meta,ownerPlots,lines,yearTotalRub:yearTotal,periodTotalRub:total,monthTotalRub:total/meta.months,perPlotYearRub:yearTotal/ownerPlots,perPlotPeriodRub:total/ownerPlots};
-        await dataAdapter.saveBudgetPeriod(section,period);
-      } else {
-        await dataAdapter.request('integrations/1c/import',{method:'POST',body:JSON.stringify({fileName:file.name,mimeType:file.type,contentBase64:await base64(file),section,periodId,ownerPlots:(preview.sections[section] as {ownerPlots?:number}|undefined)?.ownerPlots??BUDGET_PERIODS[periodId].ownerPlots})});
-      }
-      const entry:LogEntry={id:crypto.randomUUID(),fileName:file.name,section,periodId,sha256:preview.sha256,sizeBytes:file.size,uploadedAt:new Date().toISOString(),storage:local?'browser':'server'};
+      if(local)throw new Error('Статический режим: импорт смет доступен только через серверный API.');
+      await dataAdapter.request('integrations/1c/import',{method:'POST',body:JSON.stringify({fileName:file.name,mimeType:file.type,contentBase64:await base64(file),section,periodId,ownerPlots:(preview.sections[section] as {ownerPlots?:number}|undefined)?.ownerPlots??BUDGET_PERIODS[periodId].ownerPlots})});
+      const entry:LogEntry={id:crypto.randomUUID(),fileName:file.name,section,periodId,sha256:preview.sha256,sizeBytes:file.size,uploadedAt:new Date().toISOString(),storage:'server'};
       const next=[entry,...log].slice(0,100);setLog(next);
-      if(local)await dataAdapter.saveSnapshot(LOG_KEY,next);
       window.dispatchEvent(new CustomEvent('spk-budget-period-changed',{detail:{section,periodId}}));
-      setPreview(null);setFile(null);message.success(local?'Смета сохранена только в этом браузере (IndexedDB/localStorage).':'Смета сохранена на сервере; операция записана в аудит.');
+      setPreview(null);setFile(null);message.success('Смета сохранена на сервере; операция записана в аудит.');
     } catch(error) { message.error(error instanceof Error?error.message:'Импорт не выполнен'); } finally { setBusy(false); }
   }
   async function uploadKonturReceipt(selected?:File) {
@@ -94,8 +77,8 @@ export default function IntegrationsPanel({role}:{role:string}) {
       if(new TextDecoder().decode(await selected.slice(0,5).arrayBuffer())!=='%PDF-')throw new Error('Файл не имеет корректной PDF-сигнатуры.');
       const digest=await crypto.subtle.digest('SHA-256',await selected.arrayBuffer());
       const sha=Array.from(new Uint8Array(digest)).map(v=>v.toString(16).padStart(2,'0')).join('');
-      if(local){const current=await dataAdapter.readSnapshot<LogEntry[]>('kontur-local-receipts')??[];await dataAdapter.saveSnapshot('kontur-local-receipts',[{id:crypto.randomUUID(),fileName:selected.name,sha256:sha,sizeBytes:selected.size,uploadedAt:new Date().toISOString(),storage:'browser',contentBase64:await base64(selected)} as unknown as LogEntry,...current]);const docs=await dataAdapter.readSnapshot<Array<Record<string,unknown>>>('integration-document-registry')??[];const entry={id:crypto.randomUUID(),documentId:crypto.randomUUID(),title:selected.name+' — '+periodId,fileName:selected.name,category:'TAX_REPORT',periodId,sha256:sha,sizeBytes:selected.size,uploadedAt:new Date().toISOString(),storage:'browser',contentBase64:await base64(selected)};const next=[entry,...docs];await dataAdapter.saveSnapshot('integration-document-registry',next);setDocRegistry(next);setKonturMessage('Квитанция сохранена локально. Ничего не отправлено на сервер или в Контур.');}
-      else {await dataAdapter.request('integrations/kontur/receipts',{method:'POST',body:JSON.stringify({fileName:selected.name,mimeType:selected.type,contentBase64:await base64(selected),periodId})});const docs=await dataAdapter.request<any[]>('documents');setDocRegistry(docs.map(doc=>({id:doc.id,documentId:doc.id,title:doc.title,category:doc.category,...(doc.versions?.[0]??{})})));setKonturMessage('PDF-квитанция сохранена в реестре документов; SHA-256 проверен.');}
+      if(local)throw new Error('Статический режим: загрузка квитанций доступна только через серверный API.');
+      await dataAdapter.request('integrations/kontur/receipts',{method:'POST',body:JSON.stringify({fileName:selected.name,mimeType:selected.type,contentBase64:await base64(selected),periodId})});const docs=await dataAdapter.request<any[]>('documents');setDocRegistry(docs.map(doc=>({id:doc.id,documentId:doc.id,title:doc.title,category:doc.category,...(doc.versions?.[0]??{})})));setKonturMessage('PDF-квитанция сохранена в реестре документов; SHA-256 проверен.');}
     }catch(error){setKonturMessage(error instanceof Error?error.message:'Не удалось сохранить PDF-квитанцию');}finally{setBusy(false);}
   }
   async function syncOneC(){if(local){setOneCMessage('В локальном режиме OData отключён; файл обрабатывается только в браузере.');return;}setBusy(true);try{const result=await dataAdapter.request<{status:string;message:string}>('integrations/1c/sync',{method:'POST'});setOneCMessage(result.message??('Статус: '+result.status));}catch(error){setOneCMessage(error instanceof Error?error.message:'Синхронизация 1С недоступна');}finally{setBusy(false);}}
@@ -103,7 +86,7 @@ export default function IntegrationsPanel({role}:{role:string}) {
   async function syncKontur(){if(local){setKonturMessage('В локальном режиме внешняя синхронизация отключена.');return;}setBusy(true);try{const result=await dataAdapter.request<{status:string;message?:string;reports?:unknown[]}>('integrations/kontur/sync',{method:'POST'});setReports(result.reports??[]);setKonturMessage(result.message??('Статус: '+result.status));}catch(error){setKonturMessage(error instanceof Error?error.message:'Синхронизация недоступна');}finally{setBusy(false);}}
   async function downloadRegistryDocument(doc:Record<string,unknown>) {
     try {
-      const item=local?doc as {fileName?:string;mimeType?:string;contentBase64?:string}:await dataAdapter.request<{fileName:string;mimeType:string;contentBase64:string}>('documents/'+encodeURIComponent(String(doc.documentId??doc.id))+'/download');
+      const item=await dataAdapter.request<{fileName:string;mimeType:string;contentBase64:string}>('documents/'+encodeURIComponent(String(doc.documentId??doc.id))+'/download');
       if(!item.contentBase64)throw new Error('Файл недоступен для скачивания в этом режиме.');
       const binary=atob(item.contentBase64);const bytes=new Uint8Array(binary.length);for(let i=0;i<binary.length;i++)bytes[i]=binary.charCodeAt(i);
       const url=URL.createObjectURL(new Blob([bytes],{type:item.mimeType??'application/octet-stream'}));const a=document.createElement('a');a.href=url;a.download=item.fileName??String(doc.fileName??'document');a.click();URL.revokeObjectURL(url);
@@ -113,10 +96,11 @@ export default function IntegrationsPanel({role}:{role:string}) {
     if(!selected)return;const ext=selected.name.split('.').pop()?.toLowerCase()??'';
     if(!MIME[ext]||selected.size>15*1024*1024||selected.type!==MIME[ext]){message.error('Разрешены CSV, JSON, XLSX или PDF до 15 МБ с корректным MIME-типом.');return;}
     setBusy(true);try{if(ext==='pdf'&&new TextDecoder().decode(await selected.slice(0,5).arrayBuffer())!=='%PDF-')throw new Error('Файл не имеет корректной PDF-сигнатуры.');const digest=await crypto.subtle.digest('SHA-256',await selected.arrayBuffer());const sha=Array.from(new Uint8Array(digest)).map(v=>v.toString(16).padStart(2,'0')).join('');
-      if(local){const current=await dataAdapter.readSnapshot<Array<Record<string,unknown>>>('integration-document-registry')??[];const entry={id:crypto.randomUUID(),documentId:crypto.randomUUID(),title:selected.name+' — '+periodId,fileName:selected.name,mimeType:selected.type,sizeBytes:selected.size,sha256:sha,periodId,uploadedAt:new Date().toISOString(),storage:'browser',contentBase64:await base64(selected)};const next=[entry,...current];await dataAdapter.saveSnapshot('integration-document-registry',next);setDocRegistry(next);setDocumentMessage('Документ зарегистрирован локально; файл хранится в браузере.');}
-      else {await dataAdapter.request('integrations/documents/import',{method:'POST',body:JSON.stringify({fileName:selected.name,mimeType:selected.type,contentBase64:await base64(selected),periodId})});const docs=await dataAdapter.request<any[]>('documents');setDocRegistry(docs.map(doc=>({title:doc.title,category:doc.category,...(doc.versions?.[0]??{})})));setDocumentMessage('Документ добавлен в серверный реестр. SHA-256: '+sha);}
+      if(local)throw new Error('Статический режим: регистрация документов доступна только через серверный API.');
+      await dataAdapter.request('integrations/documents/import',{method:'POST',body:JSON.stringify({fileName:selected.name,mimeType:selected.type,contentBase64:await base64(selected),periodId})});const docs=await dataAdapter.request<any[]>('documents');setDocRegistry(docs.map(doc=>({title:doc.title,category:doc.category,...(doc.versions?.[0]??{})})));setDocumentMessage('Документ добавлен в серверный реестр. SHA-256: '+sha);}
     }catch(error){setDocumentMessage(error instanceof Error?error.message:'Не удалось зарегистрировать документ');}finally{setBusy(false);}
   }
+  if(local)return <Alert type="info" showIcon message="Статический режим — только чтение" description="Загрузка смет, квитанций и документов, сохранение журналов и синхронизация с 1С/Контур доступны только через подключённый серверный API. Локальные копии файлов и фиктивные статусы не создаются."/>;
   return <Space direction="vertical" size="middle" style={{width:'100%'}}>
     <Card title="Интеграции: 1С и Контур.Экстерн" extra={<Button icon={<ReloadOutlined/>} onClick={()=>void refreshStatus()}>Обновить статус</Button>}>
       {local?<Alert type="info" showIcon message="Локальное хранение" description="В режиме static разбор и сохранение выполняются в браузере (IndexedDB с fallback на localStorage). На сервер и во внешние сервисы данные не отправляются."/>:
