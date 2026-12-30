@@ -79,7 +79,7 @@ const handlePictureImageError = (event: { currentTarget: HTMLImageElement }) => 
 const formatUpdatedTime = (value: string) => new Intl.DateTimeFormat('ru-RU', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Moscow' }).format(new Date(value));
 const navItems = [
   ['#open-info', 'Новости'], ['#weather', 'Погода'], ['#budget', 'Сметы'], ['#meetings', 'Собрания'], ['#charter', 'Устав'],
-  ['#territory', 'Территория'], ['#community', 'Чат и форум'], ['#help', 'Помощь'], ['#contacts', 'Контакты'],
+  ['#territory', 'Территория'], ['#community', 'Чат и форум'], ['#help', 'Помощь'], ['#calls', 'Звонки'], ['#contacts', 'Контакты'],
 ] as const;
 
 
