@@ -31,10 +31,10 @@
 
 ```bash
 docker compose --profile ai -f deploy/docker-compose.prod.yml up -d ollama
-docker compose --profile ai -f deploy/docker-compose.prod.yml exec ollama ollama pull qwen2.5:7b
+docker compose --profile ai -f deploy/docker-compose.prod.yml exec ollama ollama pull llama3.2:3b
 ```
 
-Для сервера с ограниченной памятью можно использовать более компактную модель `llama3.2:3b`. Подходящую модель и скорость нужно проверить на фактических CPU/RAM/GPU. Ollama не взимает плату за API-токены, но вычислительные ресурсы и хостинг не бесплатны.
+В примере используется `llama3.2:3b`. Если ресурсов достаточно и нужна более сильная русскоязычная модель, можно загрузить `qwen2.5:7b` и установить `OLLAMA_MODEL=qwen2.5:7b`. Подходящую модель и скорость нужно проверить на фактических CPU/RAM/GPU. Ollama не взимает плату за API-токены, но вычислительные ресурсы и хостинг не бесплатны.
 
 ## Защита данных и 152-ФЗ
 
