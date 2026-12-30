@@ -8,6 +8,7 @@ test('garden draft POST replays the stored response and rejects key reuse with a
   const app = Fastify();
   const records = new Map<string, any>();
   let creates = 0;
+  let updates = 0;
   const fakeDb: any = {
     $transaction: async (callback: (tx: any) => unknown) => callback({
       $queryRaw: async () => [{ locked: 1 }],
@@ -35,6 +36,10 @@ test('garden draft POST replays the stored response and rejects key reuse with a
     creates += 1;
     return reply.code(201).send({ id: 'draft-1', title: 'Заметка' });
   });
+  app.post('/api/garden-calendar/drafts/draft-1/update', async (_request, reply) => {
+    updates += 1;
+    return reply.code(200).send({ id: 'draft-1', version: 2 });
+  });
   try {
     const first = await app.inject({ method: 'POST', url: '/api/garden-calendar/drafts', headers: { 'idempotency-key': 'draft-key-0001' }, payload: { title: 'Заметка' } });
     const replay = await app.inject({ method: 'POST', url: '/api/garden-calendar/drafts', headers: { 'idempotency-key': 'draft-key-0001' }, payload: { title: 'Заметка' } });
@@ -43,6 +48,14 @@ test('garden draft POST replays the stored response and rejects key reuse with a
     assert.equal(replay.statusCode, 201);
     assert.deepEqual(replay.json(), first.json());
     assert.equal(changed.statusCode, 409);
+    const updateHeaders = { 'idempotency-key': 'draft-key-0002', 'if-match': '"1"' };
+    const updateFirst = await app.inject({ method: 'POST', url: '/api/garden-calendar/drafts/draft-1/update', headers: updateHeaders, payload: { title: 'Заметка' } });
+    const updateReplay = await app.inject({ method: 'POST', url: '/api/garden-calendar/drafts/draft-1/update', headers: updateHeaders, payload: { title: 'Заметка' } });
+    const changedVersion = await app.inject({ method: 'POST', url: '/api/garden-calendar/drafts/draft-1/update', headers: { ...updateHeaders, 'if-match': '"2"' }, payload: { title: 'Заметка' } });
+    assert.equal(updateFirst.statusCode, 200);
+    assert.deepEqual(updateReplay.json(), updateFirst.json());
+    assert.equal(changedVersion.statusCode, 409);
+    assert.equal(updates, 1);
     assert.equal(creates, 1);
   } finally {
     await app.close();
