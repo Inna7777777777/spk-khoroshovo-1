@@ -2355,3 +2355,11 @@ body{background:var(--grad-page);background-attachment:fixed;color:var(--ink)}
 @media (prefers-reduced-motion: reduce) {
   #root .public-reveal, #root .public-reveal:not(.is-visible) { opacity: 1; transform: none; transition: none; }
 }
+
+
+.spk-offline-status{position:fixed;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));z-index:1300;display:inline-flex;align-items:center;gap:8px;max-width:min(92vw,360px);padding:8px 12px;border:1px solid var(--border);border-radius:999px;background:rgba(255,255,255,.96);color:var(--ink);box-shadow:0 5px 18px rgba(10,61,66,.14);font-size:12px;font-weight:750;line-height:1.25;backdrop-filter:blur(10px)}
+.spk-offline-status-dot{width:8px;height:8px;flex:0 0 8px;border-radius:50%;background:var(--teal-600)}
+.spk-offline-status.is-offline{border-color:var(--ochre-500)}
+.spk-offline-status.is-offline .spk-offline-status-dot,.spk-offline-status.is-pending .spk-offline-status-dot{background:var(--ochre-500)}
+.spk-offline-status.is-conflict{border-color:var(--cta-deep);background:#fff8e8}
+.spk-offline-status.is-conflict .spk-offline-status-dot{background:var(--cta-deep)}

@@ -9,6 +9,7 @@ import '@fontsource/manrope/700.css';
 import '@fontsource/manrope/800.css';
 import './styles.css';
 import { dataAdapter, initializeRuntimeConfig } from './lib/dataAdapter';
+import OfflineStatusIndicator from './components/OfflineStatusIndicator';
 
 async function startApplication() {
 await initializeRuntimeConfig();
@@ -22,6 +23,7 @@ if (!rootElement) throw new Error('SPK_APP_ROOT_NOT_FOUND');
 const cssToken = (name: string, fallback: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback;
 const application = (
   <React.StrictMode>
+    <OfflineStatusIndicator />
     <ConfigProvider locale={ruRU} theme={{
       algorithm: antdTheme.defaultAlgorithm,
       token: {
