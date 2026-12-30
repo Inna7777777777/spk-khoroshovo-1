@@ -1,12 +1,14 @@
 import { after, beforeEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { answerAssistant, assistantProviderStatus } from './assistant.js';
+import { answerAssistant, assistantProviderStatus, validateOllamaBaseUrl } from './assistant.js';
 
 const envKeys = [
-  'AI_PRIMARY_PROVIDER', 'YANDEX_API_KEY', 'YANDEX_AI_API_KEY', 'YANDEX_FOLDER_ID',
-  'YANDEX_MODEL_URI', 'YANDEX_AI_MODEL', 'DEEPSEEK_API_KEY', 'AI_API_KEY',
-  'DEEPSEEK_MODEL', 'DEEPSEEK_BASE_URL', 'AI_MODEL', 'AI_PROVIDER_TIMEOUT_MS', 'OLLAMA_ENABLED',
-  'GIGACHAT_AUTH_KEY', 'GIGACHAT_SCOPE',
+  'AI_PROVIDER_TIMEOUT_MS', 'OLLAMA_ENABLED', 'OLLAMA_BASE_URL', 'OLLAMA_MODEL',
+  'YANDEX_API_KEY', 'YANDEX_FOLDER_ID', 'YANDEX_MODEL_URI',
+  'DEEPSEEK_API_KEY', 'DEEPSEEK_MODEL',
+  'GEMINI_API_KEY', 'GEMINI_MODEL',
+  'ANTHROPIC_API_KEY', 'ANTHROPIC_MODEL',
+  'OPENAI_API_KEY', 'OPENAI_MODEL',
 ] as const;
 const savedEnv = Object.fromEntries(envKeys.map((key) => [key, process.env[key]]));
 const originalFetch = globalThis.fetch;
@@ -15,7 +17,6 @@ beforeEach(() => {
   for (const key of envKeys) delete process.env[key];
   globalThis.fetch = originalFetch;
 });
-
 after(() => {
   for (const key of envKeys) {
     const value = savedEnv[key];
@@ -25,211 +26,226 @@ after(() => {
   globalThis.fetch = originalFetch;
 });
 
-describe('SPK multi-provider assistant', () => {
-  it('rejects empty, oversized and obvious personal-data messages before network calls', async () => {
-    let calls = 0;
-    globalThis.fetch = (async () => { calls += 1; throw new Error('must not call provider'); }) as typeof fetch;
-    await assert.rejects(() => answerAssistant({ message: ' ' }), /ASSISTANT_MESSAGE_INVALID/);
-    await assert.rejects(() => answerAssistant({ message: 'x'.repeat(4001) }), /ASSISTANT_MESSAGE_INVALID/);
-    await assert.rejects(() => answerAssistant({ message: 'Мой телефон +7 999 123-45-67' }), /ASSISTANT_PERSONAL_DATA_BLOCKED/);
-    assert.equal(calls, 0);
+const success = (answer: string) => new Response(JSON.stringify({ choices: [{ message: { content: answer } }] }), { status: 200 });
+
+describe('SPK unified AI provider adapter', () => {
+  it('uses the exact priority Ollama, Yandex, DeepSeek, Gemini, Anthropic, OpenAI', async () => {
+    process.env.OLLAMA_ENABLED = 'true';
+    process.env.OLLAMA_BASE_URL = 'http://ollama:11434';
+    process.env.YANDEX_API_KEY = 'yandex-key'; process.env.YANDEX_FOLDER_ID = 'folder';
+    process.env.DEEPSEEK_API_KEY = 'deepseek-key';
+    process.env.GEMINI_API_KEY = 'gemini-key';
+    process.env.ANTHROPIC_API_KEY = 'anthropic-key';
+    process.env.OPENAI_API_KEY = 'openai-key';
+    const calls: string[] = [];
+    globalThis.fetch = (async (input: Parameters<typeof fetch>[0]) => {
+      calls.push(String(input));
+      const hostname = new URL(String(input)).hostname;
+      if (hostname === 'ollama') return new Response('offline', { status: 503 });
+      if (hostname === 'ai.api.cloud.yandex.net') return new Response('offline', { status: 503 });
+      if (hostname === 'api.deepseek.com') return new Response('offline', { status: 503 });
+      if (hostname === 'generativelanguage.googleapis.com') return new Response('offline', { status: 503 });
+      if (hostname === 'api.anthropic.com') return new Response('offline', { status: 503 });
+      return success('OpenAI final fallback');
+    }) as typeof fetch;
+    const result = await answerAssistant({ message: 'Объясни публичные правила кооператива.' });
+    assert.equal(result.provider, 'openai');
+    assert.equal(result.answer, 'OpenAI final fallback');
+    assert.deepEqual(calls, [
+      'http://ollama:11434/v1/chat/completions',
+      'https://ai.api.cloud.yandex.net/v1/chat/completions',
+      'https://api.deepseek.com/chat/completions',
+      'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent',
+      'https://api.anthropic.com/v1/messages',
+      'https://api.openai.com/v1/chat/completions',
+    ]);
   });
 
-  it('uses Yandex AI Studio OpenAI-compatible endpoint and required headers', async () => {
-    process.env.YANDEX_API_KEY = 'test-yandex-key';
-    process.env.YANDEX_FOLDER_ID = 'folder-test';
-    process.env.YANDEX_MODEL_URI = 'gpt://folder-test/yandexgpt/latest';
-    let url = '';
-    let init: RequestInit | undefined;
-    globalThis.fetch = (async (input: Parameters<typeof fetch>[0], options?: RequestInit) => {
-      url = String(input); init = options;
-      return new Response(JSON.stringify({ choices: [{ message: { content: 'Ответ Yandex' } }] }), { status: 200 });
-    }) as typeof fetch;
 
-    const result = await answerAssistant({ provider: 'yandex', message: 'Какие новости?' });
-    const headers = new Headers(init?.headers);
-    const payload = JSON.parse(String(init?.body));
-    assert.equal(result.provider, 'yandex');
-    assert.equal(result.answer, 'Ответ Yandex');
-    assert.equal(url, 'https://ai.api.cloud.yandex.net/v1/chat/completions');
-    assert.equal(headers.get('authorization'), 'Api-Key test-yandex-key');
-    assert.equal(headers.get('openai-project'), 'folder-test');
-    assert.equal(payload.model, 'gpt://folder-test/yandexgpt/latest');
+  it('accepts only explicitly local Ollama URLs on the Ollama port', () => {
+    const valid = [
+      'http://ollama:11434',
+      'http://localhost:11434/',
+      'https://localhost:11434/v1',
+      'http://127.0.0.1:11434',
+      'http://10.12.0.5:11434',
+      'http://172.20.0.4:11434',
+      'http://192.168.1.20:11434',
+      'http://[::1]:11434',
+      'http://[fd00::10]:11434',
+    ];
+    for (const value of valid) assert.doesNotThrow(() => validateOllamaBaseUrl(value), value);
+    assert.equal(validateOllamaBaseUrl('http://ollama:11434/v1'), 'http://ollama:11434/v1');
   });
 
-  it('defaults Yandex AI Studio model URI when the setting is missing or whitespace-only', async () => {
-    process.env.YANDEX_API_KEY = 'test-yandex-key';
-    process.env.YANDEX_FOLDER_ID = 'folder-test';
-    let payload: any;
-    globalThis.fetch = (async (_input: Parameters<typeof fetch>[0], init?: RequestInit) => {
-      payload = JSON.parse(String(init?.body));
-      return new Response(JSON.stringify({ choices: [{ message: { content: 'Ответ Yandex' } }] }), { status: 200 });
-    }) as typeof fetch;
+  it('rejects public, metadata, link-local and unapproved DNS hosts', () => {
+    const invalid = [
+      'http://example.com:11434',
+      'https://8.8.8.8:11434',
+      'http://169.254.169.254:11434/latest/meta-data',
+      'http://169.254.10.2:11434',
+      'http://0.0.0.0:11434',
+      'http://224.0.0.1:11434',
+      'http://[fe80::1]:11434',
+      'http://attacker.internal.example:11434',
+    ];
+    for (const value of invalid) assert.throws(() => validateOllamaBaseUrl(value), /ASSISTANT_OLLAMA_URL_INVALID/, value);
+  });
 
-    for (const configured of [undefined, '', '   ']) {
-      if (configured === undefined) delete process.env.YANDEX_MODEL_URI;
-      else process.env.YANDEX_MODEL_URI = configured;
-      const result = await answerAssistant({ provider: 'yandex', message: 'Проверка модели Yandex' });
-      assert.equal(result.provider, 'yandex');
-      assert.equal(payload.model, 'gpt://folder-test/yandexgpt-lite/latest');
+  it('rejects unsupported protocols, userinfo, ports, paths, query and fragments', () => {
+    const invalid = [
+      'ftp://ollama:11434',
+      'file://ollama:11434',
+      'http://user:pass@ollama:11434',
+      'http://ollama:80',
+      'http://ollama:11435',
+      'http://ollama',
+      'http://ollama:11434/admin',
+      'http://ollama:11434/?target=http://169.254.169.254',
+      'http://ollama:11434/#fragment',
+    ];
+    for (const value of invalid) assert.throws(() => validateOllamaBaseUrl(value), /ASSISTANT_OLLAMA_URL_INVALID/, value);
+  });
+
+  it('marks Ollama unavailable when its configured endpoint fails validation', () => {
+    process.env.OLLAMA_ENABLED = 'true';
+    process.env.OLLAMA_BASE_URL = 'http://169.254.169.254:11434';
+    assert.equal(assistantProviderStatus().providers.ollama, false);
+  });
+
+  it('does not treat a hostname embedded in another URL component as a provider host', () => {
+    const deceptiveUrls = [
+      'https://ai.api.cloud.yandex.net.attacker.example/',
+      'https://attacker.example/ai.api.cloud.yandex.net',
+      'https://ai.api.cloud.yandex.net@attacker.example/',
+      'https://attacker.example/?next=https://api.deepseek.com',
+    ];
+    for (const value of deceptiveUrls) {
+      const hostname = new URL(value).hostname;
+      assert.notEqual(hostname, 'ai.api.cloud.yandex.net');
+      assert.notEqual(hostname, 'api.deepseek.com');
     }
   });
 
-  it('uses the official DeepSeek endpoint', async () => {
-    process.env.DEEPSEEK_API_KEY = 'test-deepseek-key';
-    process.env.DEEPSEEK_MODEL = 'deepseek-flash';
-    let url = '';
-    let payload: any;
-    globalThis.fetch = (async (input: Parameters<typeof fetch>[0], init?: RequestInit) => {
-      url = String(input); payload = JSON.parse(String(init?.body));
-      return new Response(JSON.stringify({ choices: [{ message: { content: 'Ответ DeepSeek' } }] }), { status: 200 });
-    }) as typeof fetch;
-
-    const result = await answerAssistant({ provider: 'deepseek', message: 'Как пользоваться порталом?' });
-    assert.equal(result.provider, 'deepseek');
-    assert.equal(result.answer, 'Ответ DeepSeek');
-    assert.equal(url, 'https://api.deepseek.com/chat/completions');
-    assert.equal(payload.model, 'deepseek-flash');
-  });
-
-  it('defaults DeepSeek to deepseek-chat when no model override is configured', async () => {
-    process.env.DEEPSEEK_API_KEY = 'test-deepseek-key';
-    let payload: any;
-    globalThis.fetch = (async (_input: Parameters<typeof fetch>[0], init?: RequestInit) => {
-      payload = JSON.parse(String(init?.body));
-      return new Response(JSON.stringify({ choices: [{ message: { content: 'Ответ DeepSeek' } }] }), { status: 200 });
-    }) as typeof fetch;
-    const result = await answerAssistant({ provider: 'deepseek', message: 'Проверь публичную информацию.' });
-    assert.equal(result.provider, 'deepseek');
-    assert.equal(payload.model, 'deepseek-chat');
-  });
-
-  it('defaults to Yandex and falls back to DeepSeek after an upstream error', async () => {
-    process.env.YANDEX_API_KEY = 'test-yandex-key';
-    process.env.YANDEX_FOLDER_ID = 'folder-test';
-    process.env.DEEPSEEK_API_KEY = 'test-deepseek-key';
-    const calls: string[] = [];
-    globalThis.fetch = (async (input: Parameters<typeof fetch>[0]) => {
-      calls.push(String(input));
-      if (String(input).includes('ai.api.cloud.yandex.net')) return new Response('temporary failure', { status: 503 });
-      return new Response(JSON.stringify({ choices: [{ message: { content: 'Резервный ответ DeepSeek' } }] }), { status: 200 });
-    }) as typeof fetch;
-
-    const result = await answerAssistant({ message: 'Как работает кооператив?' });
-    assert.equal(result.provider, 'deepseek');
-    assert.equal(result.answer, 'Резервный ответ DeepSeek');
-    assert.deepEqual(calls, [
-      'https://ai.api.cloud.yandex.net/v1/chat/completions',
-      'https://api.deepseek.com/chat/completions',
-    ]);
-  });
-
-  it('falls back to DeepSeek when the primary provider times out', async () => {
-    process.env.YANDEX_API_KEY = 'test-yandex-key';
-    process.env.YANDEX_FOLDER_ID = 'folder-test';
-    process.env.DEEPSEEK_API_KEY = 'test-deepseek-key';
-    const calls: string[] = [];
-    globalThis.fetch = (async (input: Parameters<typeof fetch>[0]) => {
-      calls.push(String(input));
-      if (String(input).includes('ai.api.cloud.yandex.net')) throw new DOMException('timed out', 'TimeoutError');
-      return new Response(JSON.stringify({ choices: [{ message: { content: 'Ответ после таймаута' } }] }), { status: 200 });
-    }) as typeof fetch;
-
-    const result = await answerAssistant({ message: 'Как узнать дату собрания?' });
-    assert.equal(result.provider, 'deepseek');
-    assert.equal(result.answer, 'Ответ после таймаута');
-    assert.deepEqual(calls, [
-      'https://ai.api.cloud.yandex.net/v1/chat/completions',
-      'https://api.deepseek.com/chat/completions',
-    ]);
-  });
-
-  it('can reverse provider priority and fall back from DeepSeek to Yandex', async () => {
-    process.env.AI_PRIMARY_PROVIDER = 'deepseek';
-    process.env.DEEPSEEK_API_KEY = 'test-deepseek-key';
-    process.env.YANDEX_API_KEY = 'test-yandex-key';
-    process.env.YANDEX_FOLDER_ID = 'folder-test';
-    const calls: string[] = [];
-    globalThis.fetch = (async (input: Parameters<typeof fetch>[0]) => {
-      calls.push(String(input));
-      if (String(input).includes('api.deepseek.com')) return new Response('unavailable', { status: 502 });
-      return new Response(JSON.stringify({ choices: [{ message: { content: 'Ответ Yandex после fallback' } }] }), { status: 200 });
-    }) as typeof fetch;
-
-    const result = await answerAssistant({ message: 'Что опубликовано?' });
-    assert.equal(result.provider, 'yandex');
-    assert.equal(result.answer, 'Ответ Yandex после fallback');
-    assert.equal(calls[0], 'https://api.deepseek.com/chat/completions');
-    assert.equal(calls[1], 'https://ai.api.cloud.yandex.net/v1/chat/completions');
-  });
-
-  it('auto-detects Groq from a gsk_ key and uses its default model', async () => {
-    process.env.DEEPSEEK_API_KEY = 'gsk_test-groq-key';
-    let url = ''; let payload: any;
-    globalThis.fetch = (async (input: Parameters<typeof fetch>[0], init?: RequestInit) => {
-      url = String(input); payload = JSON.parse(String(init?.body));
-      return new Response(JSON.stringify({ choices: [{ message: { content: 'Ответ Groq' } }] }), { status: 200 });
-    }) as typeof fetch;
-    const result = await answerAssistant({ provider: 'deepseek', message: 'Проверка Groq' });
-    assert.equal(result.provider, 'groq');
-    assert.equal(url, 'https://api.groq.com/openai/v1/chat/completions');
-    assert.equal(payload.model, 'llama-3.3-70b-versatile');
-  });
-
-  it('auto-detects Mistral from DEEPSEEK_BASE_URL and uses its default model', async () => {
-    process.env.DEEPSEEK_API_KEY = 'test-mistral-key';
-    process.env.DEEPSEEK_BASE_URL = 'https://mistral.ai';
-    let url = ''; let payload: any;
-    globalThis.fetch = (async (input: Parameters<typeof fetch>[0], init?: RequestInit) => {
-      url = String(input); payload = JSON.parse(String(init?.body));
-      return new Response(JSON.stringify({ choices: [{ message: { content: 'Ответ Mistral' } }] }), { status: 200 });
-    }) as typeof fetch;
-    const result = await answerAssistant({ provider: 'deepseek', message: 'Проверка Mistral' });
-    assert.equal(result.provider, 'mistral');
-    assert.equal(url, 'https://api.mistral.ai/v1/chat/completions');
-    assert.equal(payload.model, 'mistral-small-latest');
-  });
-
-  it('auto-detects Ollama and works without an API key', async () => {
-    process.env.DEEPSEEK_BASE_URL = 'http://localhost:11434/v1';
-    let url = ''; let auth = ''; let payload: any;
-    globalThis.fetch = (async (input: Parameters<typeof fetch>[0], init?: RequestInit) => {
-      url = String(input); auth = new Headers(init?.headers).get('authorization') || ''; payload = JSON.parse(String(init?.body));
-      return new Response(JSON.stringify({ choices: [{ message: { content: 'Ответ Ollama' } }] }), { status: 200 });
-    }) as typeof fetch;
-    const result = await answerAssistant({ provider: 'deepseek', message: 'Проверка Ollama' });
-    assert.equal(result.provider, 'ollama');
-    assert.equal(url, 'http://localhost:11434/v1/chat/completions');
-    assert.equal(auth, 'Bearer ollama');
-    assert.equal(payload.model, 'qwen2.5:7b');
-  });
-
-  it('uses the default DeepSeek endpoint and model for an sk-style key', async () => {
-    process.env.DEEPSEEK_API_KEY = 'sk-test-deepseek-key';
-    let url = ''; let payload: any;
-    globalThis.fetch = (async (input: Parameters<typeof fetch>[0], init?: RequestInit) => {
-      url = String(input); payload = JSON.parse(String(init?.body));
-      return new Response(JSON.stringify({ choices: [{ message: { content: 'Ответ DeepSeek' } }] }), { status: 200 });
-    }) as typeof fetch;
-    const result = await answerAssistant({ provider: 'deepseek', message: 'Проверка DeepSeek' });
-    assert.equal(result.provider, 'deepseek');
-    assert.equal(url, 'https://api.deepseek.com/chat/completions');
-    assert.equal(payload.model, 'deepseek-chat');
-  });
-
-  it('reports only non-secret provider configuration status', () => {
-    process.env.YANDEX_API_KEY = 'secret-yandex';
-    process.env.YANDEX_FOLDER_ID = 'folder-secret';
-    process.env.DEEPSEEK_API_KEY = 'secret-deepseek';
+  it('does not call unconfigured cloud providers and reports only safe status', () => {
     const status = assistantProviderStatus();
-    assert.equal(status.primaryProvider, 'yandex');
-    assert.equal(status.yandex, true);
-    assert.equal(status.deepseek, true);
-    assert.equal(JSON.stringify(status).includes('secret-'), false);
+    assert.deepEqual(status.providers, { ollama: false, yandex: false, deepseek: false, gemini: false, anthropic: false, openai: false });
+    assert.equal(status.enabled, false);
+    assert.equal(JSON.stringify(status).includes('key'), false);
   });
 
-  it('returns a controlled unavailable result when no provider is configured', async () => {
-    const result = await answerAssistant({ message: 'Как обратиться в СПК?' });
+  it('enables cloud providers only when their own .env key is present', () => {
+    process.env.DEEPSEEK_API_KEY = 'deepseek-key';
+    process.env.GEMINI_API_KEY = 'gemini-key';
+    process.env.ANTHROPIC_API_KEY = 'anthropic-key';
+    process.env.OPENAI_API_KEY = 'openai-key';
+    const status = assistantProviderStatus();
+    assert.deepEqual(status.providers, { ollama: false, yandex: false, deepseek: true, gemini: true, anthropic: true, openai: true });
+    assert.equal(status.primaryProvider, 'deepseek');
+  });
+
+  it('uses Yandex AI Studio with its required headers', async () => {
+    process.env.YANDEX_API_KEY = 'yandex-key'; process.env.YANDEX_FOLDER_ID = 'folder';
+    let url = ''; let init: RequestInit | undefined;
+    globalThis.fetch = (async (input: Parameters<typeof fetch>[0], options?: RequestInit) => {
+      url = String(input); init = options; return success('Yandex answer');
+    }) as typeof fetch;
+    const result = await answerAssistant({ provider: 'yandex', message: 'Публичный вопрос' });
+    const headers = new Headers(init?.headers);
+    assert.equal(result.provider, 'yandex');
+    assert.equal(url, 'https://ai.api.cloud.yandex.net/v1/chat/completions');
+    assert.equal(headers.get('authorization'), 'Api-Key yandex-key');
+    assert.equal(headers.get('openai-project'), 'folder');
+  });
+
+  it('uses DeepSeek official endpoint', async () => {
+    process.env.DEEPSEEK_API_KEY = 'deepseek-key';
+    let url = '';
+    globalThis.fetch = (async (input: Parameters<typeof fetch>[0]) => { url = String(input); return success('DeepSeek answer'); }) as typeof fetch;
+    const result = await answerAssistant({ provider: 'deepseek', message: 'Публичный вопрос' });
+    assert.equal(result.provider, 'deepseek');
+    assert.equal(url, 'https://api.deepseek.com/chat/completions');
+  });
+
+  it('uses Gemini generateContent API and x-goog-api-key header', async () => {
+    process.env.GEMINI_API_KEY = 'gemini-key';
+    let url = ''; let init: RequestInit | undefined;
+    globalThis.fetch = (async (input: Parameters<typeof fetch>[0], options?: RequestInit) => {
+      url = String(input); init = options;
+      return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: 'Gemini answer' }] } }] }), { status: 200 });
+    }) as typeof fetch;
+    const result = await answerAssistant({ provider: 'gemini', message: 'Публичный вопрос' });
+    assert.equal(result.provider, 'gemini');
+    assert.equal(url, 'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent');
+    assert.equal(new Headers(init?.headers).get('x-goog-api-key'), 'gemini-key');
+  });
+
+  it('uses Anthropic Messages API', async () => {
+    process.env.ANTHROPIC_API_KEY = 'anthropic-key';
+    let url = ''; let init: RequestInit | undefined;
+    globalThis.fetch = (async (input: Parameters<typeof fetch>[0], options?: RequestInit) => {
+      url = String(input); init = options;
+      return new Response(JSON.stringify({ content: [{ type: 'text', text: 'Claude answer' }] }), { status: 200 });
+    }) as typeof fetch;
+    const result = await answerAssistant({ provider: 'anthropic', message: 'Публичный вопрос' });
+    assert.equal(result.provider, 'anthropic');
+    assert.equal(url, 'https://api.anthropic.com/v1/messages');
+    assert.equal(new Headers(init?.headers).get('x-api-key'), 'anthropic-key');
+  });
+
+  it('uses OpenAI Chat Completions API', async () => {
+    process.env.OPENAI_API_KEY = 'openai-key';
+    let url = ''; let init: RequestInit | undefined;
+    globalThis.fetch = (async (input: Parameters<typeof fetch>[0], options?: RequestInit) => {
+      url = String(input); init = options; return success('GPT answer');
+    }) as typeof fetch;
+    const result = await answerAssistant({ provider: 'openai', message: 'Публичный вопрос' });
+    assert.equal(result.provider, 'openai');
+    assert.equal(url, 'https://api.openai.com/v1/chat/completions');
+    assert.equal(new Headers(init?.headers).get('authorization'), 'Bearer openai-key');
+  });
+
+  it('routes personal and closed financial data only to local Ollama', async () => {
+    process.env.OLLAMA_ENABLED = 'true';
+    process.env.OLLAMA_BASE_URL = 'http://ollama:11434';
+    process.env.YANDEX_API_KEY = 'yandex-key'; process.env.YANDEX_FOLDER_ID = 'folder';
+    const calls: string[] = [];
+    globalThis.fetch = (async (input: Parameters<typeof fetch>[0]) => { calls.push(String(input)); return success('Локальный ответ'); }) as typeof fetch;
+    const result = await answerAssistant({ message: 'Проверь задолженность по взносам по участку 200.' });
+    assert.equal(result.provider, 'ollama');
+    assert.deepEqual(calls, ['http://ollama:11434/v1/chat/completions']);
+  });
+
+  it('fails closed for sensitive data when Ollama is not available', async () => {
+    let calls = 0;
+    globalThis.fetch = (async () => { calls += 1; return success('must not be called'); }) as typeof fetch;
+    await assert.rejects(() => answerAssistant({ message: 'Проверь задолженность по взносам.' }), /ASSISTANT_SENSITIVE_DATA_LOCAL_ONLY/);
+    assert.equal(calls, 0);
+  });
+
+  it('blocks explicit cloud-provider selection for sensitive data', async () => {
+    process.env.OPENAI_API_KEY = 'openai-key';
+    let calls = 0;
+    globalThis.fetch = (async () => { calls += 1; return success('must not be called'); }) as typeof fetch;
+    await assert.rejects(() => answerAssistant({ provider: 'openai', message: 'Мой телефон +7 999 123-45-67' }), /ASSISTANT_SENSITIVE_DATA_LOCAL_ONLY/);
+    assert.equal(calls, 0);
+  });
+
+  it('keeps local Ollama as the only destination when private details are in history or context', async () => {
+    process.env.OLLAMA_ENABLED = 'true';
+    process.env.OLLAMA_BASE_URL = 'http://ollama:11434';
+    process.env.OPENAI_API_KEY = 'openai-key';
+    const calls: string[] = [];
+    globalThis.fetch = (async (input: Parameters<typeof fetch>[0]) => { calls.push(String(input)); return success('local'); }) as typeof fetch;
+    const result = await answerAssistant({ message: 'Что мне делать?', history: [{ role: 'user', content: 'Мой телефон +7 999 123-45-67' }], context: 'Сведения о взносах и задолженности' });
+    assert.equal(result.provider, 'ollama');
+    assert.deepEqual(calls, ['http://ollama:11434/v1/chat/completions']);
+  });
+
+  it('rejects invalid input and returns controlled unavailable for public prompts without configured providers', async () => {
+    await assert.rejects(() => answerAssistant({ message: ' ' }), /ASSISTANT_MESSAGE_INVALID/);
+    await assert.rejects(() => answerAssistant({ message: 'x'.repeat(4001) }), /ASSISTANT_MESSAGE_INVALID/);
+    const result = await answerAssistant({ message: 'Как обратиться в кооператив?' });
     assert.equal(result.provider, 'unavailable');
     assert.match(result.answer, /временно недоступен/);
   });

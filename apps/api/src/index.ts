@@ -2494,9 +2494,9 @@ app.post('/api/public/ai/assistant', async (request, reply) => {
     return { status: result.provider === 'unavailable' ? 'unavailable' : 'ok', ...result };
   } catch (error) {
     const code = error instanceof Error ? error.message : 'ASSISTANT_ERROR';
-    const status = code === 'ASSISTANT_PERSONAL_DATA_BLOCKED' ? 422 : code === 'ASSISTANT_MESSAGE_INVALID' ? 400 : code === 'ASSISTANT_RATE_LIMITED' ? 429 : 503;
-    const message = code === 'ASSISTANT_PERSONAL_DATA_BLOCKED'
-      ? 'Не отправляй в ИИ-помощник телефоны, адреса, email, паспортные и другие персональные данные.'
+    const status = code === 'ASSISTANT_SENSITIVE_DATA_LOCAL_ONLY' ? 503 : code === 'ASSISTANT_MESSAGE_INVALID' ? 400 : code === 'ASSISTANT_RATE_LIMITED' ? 429 : 503;
+    const message = code === 'ASSISTANT_SENSITIVE_DATA_LOCAL_ONLY'
+      ? 'Запрос содержит или может содержать персональные либо закрытые финансовые сведения. Для него разрешена только локальная Ollama; сейчас она недоступна. Удали или обезличь эти сведения либо повтори запрос после включения Ollama.'
       : code === 'ASSISTANT_MESSAGE_INVALID'
         ? 'Проверь текст вопроса и повтори отправку.'
         : code === 'ASSISTANT_RATE_LIMITED'
@@ -2740,13 +2740,13 @@ app.post('/api/meetings/:meetingId/agenda/:agendaItemId/ballots', async (request
   }
 });
 
-app.get('/api/assistant/status', async () => { const providers = assistantProviderStatus(); return { enabled: providers.enabled, providers, privacyMode: 'best-effort-pii-filter', fallback: 'automatic' }; });
+app.get('/api/assistant/status', async () => { const status = assistantProviderStatus(); return { enabled: status.enabled, providers: status.providers, primaryProvider: status.primaryProvider, privacyMode: 'sensitive-data-local-only', fallback: 'fixed-priority' }; });
 app.post('/api/assistant/chat', async (request, reply) => {
-  const input = body<{ provider?: 'auto' | 'yandex' | 'deepseek' | 'mistral' | 'groq' | 'alice' | 'gigachat' | 'ollama'; message?: string; history?: Array<{role:'user'|'assistant';content:string}> }>(request);
+  const input = body<{ provider?: 'auto' | 'ollama' | 'yandex' | 'deepseek' | 'gemini' | 'anthropic' | 'openai'; message?: string; history?: Array<{role:'user'|'assistant';content:string}> }>(request);
   try { return await answerAssistant(input); }
   catch (error) {
     const code = error instanceof Error ? error.message : 'ASSISTANT_ERROR';
-    const status = code === 'ASSISTANT_PERSONAL_DATA_BLOCKED' ? 422 : code.includes('NOT_CONFIGURED') ? 503 : code === 'ASSISTANT_RATE_LIMITED' ? 429 : 400;
+    const status = code === 'ASSISTANT_SENSITIVE_DATA_LOCAL_ONLY' ? 503 : code.includes('NOT_CONFIGURED') ? 503 : code === 'ASSISTANT_RATE_LIMITED' ? 429 : 400;
     return reply.code(status).send({ error: code });
   }
 });
