@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import {
   createGardenDraftOutboxRecord, isSafeGardenDraftOutboxRecord,
   preserveGardenDraftConflict, syncGardenDraftOutbox,
-} from './gardenCalendarSync.js';
+} from './gardenCalendarSync.ts';
 
 test('only garden calendar draft commands are eligible for automatic sync', () => {
   const allowed = createGardenDraftOutboxRecord({

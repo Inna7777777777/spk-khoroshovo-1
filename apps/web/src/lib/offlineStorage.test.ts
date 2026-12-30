@@ -2,7 +2,7 @@
 import test from 'node:test';
 // @ts-expect-error Node assertion module is used only in the unit-test runtime.
 import assert from 'node:assert/strict';
-import { validateOutboxRecord, type OutboxRecord } from './offlineStorage.js';
+import { validateOutboxRecord, type OutboxRecord } from './offlineStorage.ts';
 
 test('new garden draft may be queued without a server version; updates still require one', () => {
   const base: OutboxRecord = {

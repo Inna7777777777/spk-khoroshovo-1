@@ -1,6 +1,6 @@
 import {
   listOutboxRecords, putOutboxRecord, type OutboxRecord,
-} from './offlineStorage.js';
+} from './offlineStorage.ts';
 
 export const GARDEN_DRAFT_COLLECTION = 'garden-calendar-drafts';
 const MAX_ATTEMPTS = 5;
