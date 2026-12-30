@@ -1,3 +1,4 @@
+import { isIP } from 'node:net';
 import { YANDEX_AI_DEFAULTS } from '@spk/config';
 
 export type AssistantProvider = 'auto' | 'ollama' | 'yandex' | 'deepseek' | 'gemini' | 'anthropic' | 'openai';
@@ -71,8 +72,49 @@ function configured(provider: CloudProvider): boolean {
   return Boolean(process.env.OPENAI_API_KEY?.trim());
 }
 
+/**
+ * Accept only explicitly local Ollama endpoints. Arbitrary DNS names and public
+ * IPs are rejected to prevent the configurable endpoint becoming an SSRF primitive.
+ * Private IPv4 and IPv6 ULA literals are permitted; Docker service name "ollama"
+ * is the production default. DNS aliases are deliberately not wildcard-allowed.
+ */
+export function validateOllamaBaseUrl(value: string): string {
+  let url: URL;
+  try {
+    url = new URL(value.trim());
+  } catch {
+    throw new Error('ASSISTANT_OLLAMA_URL_INVALID');
+  }
+
+  if (!['http:', 'https:'].includes(url.protocol)
+    || url.username || url.password
+    || url.search || url.hash
+    || !['', '/', '/v1'].includes(url.pathname)
+    || url.port !== '11434') {
+    throw new Error('ASSISTANT_OLLAMA_URL_INVALID');
+  }
+
+  const host = url.hostname.toLowerCase().replace(/^\\[|\\]$/g, '').replace(/\\.$/, '');
+  const ipVersion = isIP(host);
+  let allowed = ['ollama', 'localhost', 'host.docker.internal'].includes(host);
+
+  if (ipVersion === 4) {
+    const octets = host.split('.').map(Number);
+    const [a, b] = octets;
+    allowed = a === 10
+      || (a === 172 && b >= 16 && b <= 31)
+      || (a === 192 && b === 168)
+      || a === 127;
+  } else if (ipVersion === 6) {
+    allowed = host === '::1' || host.startsWith('fc') || host.startsWith('fd');
+  }
+
+  if (!allowed) throw new Error('ASSISTANT_OLLAMA_URL_INVALID');
+  return url.origin + (url.pathname === '/v1' ? '/v1' : '');
+}
+
 function ollamaConfigured() {
-  return process.env.OLLAMA_ENABLED === 'true' && Boolean((process.env.OLLAMA_BASE_URL || 'http://ollama:11434').trim()) && Boolean((process.env.OLLAMA_MODEL || 'llama3.2:3b').trim());
+  if (process.env.OLLAMA_ENABLED !== 'true' || !(process.env.OLLAMA_MODEL || 'llama3.2:3b').trim()) return false;\n  try { validateOllamaBaseUrl(process.env.OLLAMA_BASE_URL || 'http://ollama:11434'); return true; } catch { return false; }
 }
 
 async function callYandex(messages: Message[]) {
