@@ -10,7 +10,6 @@ type ClaimPreview = { documentType:DocType;recipientStatus:RecipientStatus;docum
 type Recipient = {id:string;fullName:string;phone:string;email?:string|null;recipientStatus:RecipientStatus};
 type HistoryRow = {id:string;documentNumber:string;documentType:DocType;recipientStatus:RecipientStatus;principalRub:string;penaltyRub:string;totalRub:string;channel?:Channel|null;status:string;createdAt:string};
 const labels:Record<string,string>={SENT:'Отправлено',NOT_CONFIGURED:'Канал не настроен',NOT_LINKED:'Нет добровольной привязки канала',FAILED:'Ошибка отправки',PREPARED_FOR_POST:'Подготовлено для печати'};
-const rub=(v:string)=>Number(v.replace(',','.')).toLocaleString('ru-RU',{minimumFractionDigits:2,maximumFractionDigits:2});
 export default function ClaimsPanel({staticMode=false}:{staticMode?:boolean}){
  const [documentType,setDocumentType]=useState<DocType>('PAYMENT_NOTICE');
  const [recipientStatus,setRecipientStatus]=useState<RecipientStatus>('SPK_MEMBER');
