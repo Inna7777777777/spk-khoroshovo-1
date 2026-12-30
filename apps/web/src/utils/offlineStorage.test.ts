@@ -11,7 +11,7 @@ function createFakeDatabase(initialStores: string[] = []) {
   const names = new Set(initialStores);
   const created: Array<{ name: string; options?: IDBObjectStoreParameters; indexes: string[] }> = [];
   const db = {
-    objectStoreNames: { contains: (name: string) => names.has(name) } as DOMStringList,
+    objectStoreNames: { contains: (name: string) => names.has(name) } as unknown as DOMStringList,
     createObjectStore: (name: string, options?: IDBObjectStoreParameters) => {
       names.add(name);
       const entry = { name, options, indexes: [] as string[] };
