@@ -100,7 +100,8 @@ export function validateOllamaBaseUrl(value: string): string {
 
   if (ipVersion === 4) {
     const octets = host.split('.').map(Number);
-    const [a, b] = octets;
+    const a = octets[0] ?? -1;
+    const b = octets[1] ?? -1;
     allowed = a === 10
       || (a === 172 && b >= 16 && b <= 31)
       || (a === 192 && b === 168)
