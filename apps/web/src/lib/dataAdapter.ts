@@ -4,7 +4,7 @@
  * api: REST /api с HttpOnly JWT-cookie (credentials: include).
  */
 import { createCrossTabChange, isCrossTabChange, publishCrossTabChange, CROSS_TAB_CHANGE_KEY } from '../utils/crossTabSync';
-import { OFFLINE_DB_NAME, OFFLINE_DB_VERSION, OVERLAY_STORE, upgradeOfflineDatabase, clearReadCacheForUser, getReadCacheRecord, isReadCacheFresh, isNetworkUnavailable, resolveReadCacheFallback, putReadCacheRecord, type ReadCacheResult } from './offlineStorage';
+import { OFFLINE_DB_NAME, OFFLINE_DB_VERSION, OVERLAY_STORE, upgradeOfflineDatabase, clearReadCacheForUser, getReadCacheRecord, resolveReadCacheFallback, putReadCacheRecord, type ReadCacheResult } from './offlineStorage';
 import { createLiveSyncHub } from '../utils/liveSync';
 import { createRealtimePushClient } from '../utils/realtimePush';
 
@@ -403,7 +403,7 @@ export class DataAdapter {
       const data = await response.json() as T;
       const fetchedAt = Date.now(), expiresAt = fetchedAt + Math.max(0, ttlMs);
       const serverVersion = response.headers.get('ETag');
-      if (db) await putReadCacheRecord(db, { userId, mode: 'api', collection: methodPath, cacheKey: methodPath, payload: data, serverVersion, fetchedAt, expiresAt, visibility: 'public', schemaVersion: READ_CACHE_SCHEMA_VERSION });
+      if (db) { try { await putReadCacheRecord(db, { userId, mode: 'api', collection: methodPath, cacheKey: methodPath, payload: data, serverVersion, fetchedAt, expiresAt, visibility: 'public', schemaVersion: READ_CACHE_SCHEMA_VERSION }); } catch { /* Cache failures must not fail a successful server read. */ } }
       return { data, stale: false, offline: false, fetchedAt, expiresAt, serverVersion };
     } catch (error) {
       return resolveReadCacheFallback<T>(cached, error);
