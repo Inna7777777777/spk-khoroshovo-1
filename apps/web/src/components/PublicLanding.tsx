@@ -125,11 +125,12 @@ async function fetchStaticJson<T>(file: string): Promise<T | null> {
 }
 
 async function fetchStaticLandingFallback(): Promise<LoadedPublicData> {
-  const [base, infrastructure, accessPoints, announcements, messengers, weatherFallback, charterSummary] = await Promise.all([
+  const [base, infrastructure, accessPoints, announcements, meetings, messengers, weatherFallback, charterSummary] = await Promise.all([
     fetchStaticJson<Record<string, any>>('landing.json'),
     fetchStaticJson<InfrastructureItem[]>('infrastructure.json'),
     fetchStaticJson<AccessPoint[]>('access-points.json'),
     fetchStaticJson<Announcement[]>('announcements.json'),
+    fetchStaticJson<MeetingData[]>('meetings.json'),
     fetchStaticJson<MessengerLink[]>('messengers.json'),
     fetchStaticJson<{ message?: string }>('weather-fallback.json'),
     fetchStaticJson<CharterSummary>('charter-summary.json'),
@@ -170,7 +171,7 @@ async function fetchStaticLandingFallback(): Promise<LoadedPublicData> {
   return {
     content,
     announcements: Array.isArray(announcements) ? announcements : [],
-    meetings: [],
+    meetings: normaliseMeetings(Array.isArray(meetings) ? meetings : []),
     weather: null,
     weatherFallback: typeof weatherFallback?.message === 'string' ? weatherFallback.message : 'Онлайн-прогноз временно недоступен. Проверьте местный прогноз перед поездкой.',
     updatedAt: typeof fallback.snapshotUpdatedAt === 'string' && Number.isFinite(Date.parse(fallback.snapshotUpdatedAt)) ? fallback.snapshotUpdatedAt : '',
