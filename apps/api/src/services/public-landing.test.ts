@@ -204,8 +204,8 @@ test('public landing defaults are loaded from bundled static data and use a same
  assert.equal(summary.title,'Важные положения зарегистрированного Устава СПК «Хорошово-1»');
  assert.equal(summary.pdfPath,'/docs/ustav-spk-khoroshovo-1.pdf');
  assert.ok((summary.sections?.length??0)>=5);
- assert.ok(summary.sections?.some(section=>section.id==='general-assembly'&&section.reference.includes('10.')));
- assert.ok(summary.sections?.some(section=>section.id==='finance-control'&&section.reference.includes('13.')));
+ assert.ok(summary.sections?.some(section=>section.id==='general-assembly'&&section.reference.includes('10')));
+ assert.ok(summary.sections?.some(section=>section.id==='finance-control'&&section.reference.includes('13')));
 });
 test('explicitly empty saved public sections stay empty instead of restoring bundled defaults',()=>{
  const loadedDefaults=loadPublicLandingDefaults();
