@@ -179,7 +179,9 @@ export function validateOutboxRecord(record: OutboxRecord): void {
   if (record.entityId !== null && typeof record.entityId !== 'string') {
     throw new TypeError('OFFLINE_OUTBOX_ENTITY_ID_INVALID');
   }
-  if (record.baseVersion === null || record.baseVersion === undefined || record.baseVersion === '') {
+  const isNewGardenDraft = record.collection === 'garden-calendar-drafts' &&
+    record.operation === 'create' && record.entityId === null && record.baseVersion === null;
+  if (!isNewGardenDraft && (record.baseVersion === null || record.baseVersion === undefined || record.baseVersion === '')) {
     throw new TypeError('OFFLINE_OUTBOX_BASE_VERSION_REQUIRED');
   }
   if (![record.createdAt, record.updatedAt].every(Number.isFinite)

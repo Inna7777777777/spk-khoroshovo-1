@@ -24,7 +24,7 @@ export function registerIdempotencyHooks(app: FastifyInstance, prisma: PrismaCli
     const scope = request.method + ' ' + pathname;
     // Query parameters can change mutation semantics even when the path and body are identical.
     // Include them in the fingerprint so a reused key cannot replay a different operation.
-    const requestHash = createHash('sha256').update(JSON.stringify({ body: request.body ?? null, query: request.query ?? null })).digest('hex');
+    const requestHash = createHash('sha256').update(JSON.stringify({ body: request.body ?? null, query: request.query ?? null, ...(typeof request.headers['if-match'] === 'string' ? { ifMatch: request.headers['if-match'] } : {}) })).digest('hex');
     const record = await prisma.$transaction(async tx => {
       await tx.$queryRaw`SELECT 1 AS locked FROM (SELECT pg_advisory_xact_lock(817238, hashtext(${current.userId + ':' + scope + ':' + key}))) AS lock_guard`;
       const existing = await tx.idempotencyRecord.findUnique({ where: { actorId_scope_key: { actorId: current.userId, scope, key } } });
