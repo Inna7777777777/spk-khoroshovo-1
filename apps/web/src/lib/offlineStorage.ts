@@ -161,3 +161,90 @@ export function resolveReadCacheFallback<T>(record: ReadCacheRecord<T> | undefin
     fetchedAt: record.fetchedAt, expiresAt: record.expiresAt, serverVersion: record.serverVersion,
   };
 }
+
+
+/**
+ * Outbox persistence primitives only. Automatic replay is deliberately not
+ * enabled here: a command must not be queued until its API route has an
+ * explicit idempotency + optimistic-concurrency contract and an allowlist.
+ */
+export function validateOutboxRecord(record: OutboxRecord): void {
+  requireUserId(record.userId);
+  requireNonEmpty(record.commandId, 'OFFLINE_OUTBOX_COMMAND_ID_REQUIRED');
+  if (!/^[A-Za-z0-9._:-]{8,128}$/.test(record.idempotencyKey)) {
+    throw new TypeError('OFFLINE_OUTBOX_IDEMPOTENCY_KEY_INVALID');
+  }
+  requireNonEmpty(record.collection, 'OFFLINE_OUTBOX_COLLECTION_REQUIRED');
+  requireNonEmpty(record.operation, 'OFFLINE_OUTBOX_OPERATION_REQUIRED');
+  if (record.entityId !== null && typeof record.entityId !== 'string') {
+    throw new TypeError('OFFLINE_OUTBOX_ENTITY_ID_INVALID');
+  }
+  if (record.baseVersion === null || record.baseVersion === undefined || record.baseVersion === '') {
+    throw new TypeError('OFFLINE_OUTBOX_BASE_VERSION_REQUIRED');
+  }
+  if (![record.createdAt, record.updatedAt].every(Number.isFinite)
+    || !Number.isInteger(record.attemptCount) || record.attemptCount < 0
+    || (record.nextAttemptAt !== null && !Number.isFinite(record.nextAttemptAt))) {
+    throw new TypeError('OFFLINE_OUTBOX_INVALID_METADATA');
+  }
+  if (!['pending', 'sending', 'blocked', 'conflict', 'failed-retryable', 'failed-terminal', 'confirmed'].includes(record.status)) {
+    throw new TypeError('OFFLINE_OUTBOX_INVALID_STATUS');
+  }
+}
+
+export async function putOutboxRecord(db: IDBDatabase, record: OutboxRecord): Promise<void> {
+  validateOutboxRecord(record);
+  await new Promise<void>((resolve, reject) => {
+    const tx = db.transaction(OFFLINE_STORES.outbox, 'readwrite');
+    tx.objectStore(OFFLINE_STORES.outbox).put(record);
+    tx.oncomplete = () => resolve();
+    tx.onerror = tx.onabort = () => reject(tx.error ?? new Error('OFFLINE_OUTBOX_WRITE_FAILED'));
+  });
+}
+
+export async function getOutboxRecord<T = unknown>(db: IDBDatabase, userId: string, commandId: string): Promise<OutboxRecord<T> | undefined> {
+  const key = outboxKey(userId, commandId);
+  return new Promise((resolve, reject) => {
+    const request = db.transaction(OFFLINE_STORES.outbox, 'readonly').objectStore(OFFLINE_STORES.outbox).get(key);
+    request.onsuccess = () => resolve(request.result as OutboxRecord<T> | undefined);
+    request.onerror = () => reject(request.error ?? new Error('OFFLINE_OUTBOX_READ_FAILED'));
+  });
+}
+
+export async function listOutboxRecords<T = unknown>(db: IDBDatabase, userId: string): Promise<OutboxRecord<T>[]> {
+  const scopedUserId = requireUserId(userId);
+  return new Promise((resolve, reject) => {
+    const request = db.transaction(OFFLINE_STORES.outbox, 'readonly').objectStore(OFFLINE_STORES.outbox).getAll();
+    request.onsuccess = () => resolve((request.result as OutboxRecord<T>[])
+      .filter(record => record.userId === scopedUserId)
+      .sort((a, b) => a.createdAt - b.createdAt || a.commandId.localeCompare(b.commandId)));
+    request.onerror = () => reject(request.error ?? new Error('OFFLINE_OUTBOX_LIST_FAILED'));
+  });
+}
+
+export async function deleteOutboxRecord(db: IDBDatabase, userId: string, commandId: string): Promise<void> {
+  const key = outboxKey(userId, commandId);
+  await new Promise<void>((resolve, reject) => {
+    const tx = db.transaction(OFFLINE_STORES.outbox, 'readwrite');
+    tx.objectStore(OFFLINE_STORES.outbox).delete(key);
+    tx.oncomplete = () => resolve();
+    tx.onerror = tx.onabort = () => reject(tx.error ?? new Error('OFFLINE_OUTBOX_DELETE_FAILED'));
+  });
+}
+
+export async function clearOutboxForUser(db: IDBDatabase, userId: string): Promise<void> {
+  const scopedUserId = requireUserId(userId);
+  await new Promise<void>((resolve, reject) => {
+    const tx = db.transaction(OFFLINE_STORES.outbox, 'readwrite');
+    const store = tx.objectStore(OFFLINE_STORES.outbox);
+    const request = store.getAll();
+    request.onsuccess = () => {
+      for (const record of request.result as OutboxRecord[]) {
+        if (record.userId === scopedUserId) store.delete(outboxKey(record.userId, record.commandId));
+      }
+    };
+    request.onerror = () => { try { tx.abort(); } catch { /* transaction already ended */ } };
+    tx.oncomplete = () => resolve();
+    tx.onerror = tx.onabort = () => reject(tx.error ?? new Error('OFFLINE_OUTBOX_CLEAR_FAILED'));
+  });
+}
