@@ -646,7 +646,7 @@ export default function PublicLanding({ onLogin, apiEnabled = true }: { onLogin:
         <Button type="primary" block onClick={() => { setMobileMenuOpen(false); onLogin(); }}>Личный кабинет</Button>
       </nav>
     </Drawer>
-    <section className="public-search-panel" aria-label="Поиск по открытым материалам">
+    <section className="public-search-panel spk-section-gold" aria-label="Поиск по открытым материалам">
       <Input value={publicSearch} onChange={event => setPublicSearch(event.target.value)} allowClear maxLength={120} placeholder="Найти документ, объявление, собрание или раздел Устава…" aria-label="Поиск по публичным материалам" />
       {publicSearch.trim().length >= 2 && <div className="public-search-results" role="region" aria-live="polite" aria-label="Результаты поиска">
         {publicSearchResults.length ? publicSearchResults.map((item, index) => <a href={item.href} key={`${item.href}-${item.title}-${index}`}><strong>{item.title}</strong><span>{item.detail}</span></a>) : <p>По запросу ничего не найдено в опубликованных материалах.</p>}
