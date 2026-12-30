@@ -2329,3 +2329,29 @@ body{background:var(--grad-page);background-attachment:fixed;color:var(--ink)}
   #root .public-topbar{position:relative;top:auto;z-index:1}
   #root .public-landing section[id]{scroll-margin-top:16px}
 }
+
+
+/* Public portal layout refinements: desktop navigation, login, and floating controls. */
+@media (min-width: 1001px) and (max-width: 1400px) {
+  #root .public-topbar { gap: 10px; padding-inline: 22px; }
+  #root .public-brand { flex: 0 0 160px; min-width: 0; }
+  #root .public-brand strong { font-size: 11px; white-space: nowrap; }
+  #root .public-brand small { font-size: 10px; white-space: nowrap; }
+  #root .public-desktop-nav { flex: 1 1 auto; flex-wrap: nowrap; justify-content: center; gap: 9px; min-width: 0; }
+  #root .public-desktop-nav a { font-size: 11px; white-space: nowrap; }
+  #root .public-header-actions { display: flex; flex: 0 0 auto; flex-wrap: nowrap !important; gap: 7px; min-width: 0; }
+  #root .public-header-actions .ant-btn { padding-inline: 9px; font-size: 11px; white-space: nowrap; }
+}
+#root .portal-login-wrap { min-height: 100dvh; align-content: start; padding: clamp(18px, 5vh, 48px) 20px 28px; }
+#root .portal-login-card { margin-block: auto; max-height: none; overflow: visible; }
+#root .portal-login-links { display: flex; justify-content: flex-end; margin-top: 10px; }
+#root .portal-login-links a { font-size: 13px; font-weight: 700; }
+#root .public-back-to-top { top: 96px; right: clamp(12px, 2vw, 24px); bottom: auto; z-index: 900; }
+#root .public-reveal { transition: opacity .24s ease, transform .24s ease; }
+#root .public-reveal:not(.is-visible) { transform: translateY(8px); }
+@media (max-width: 1000px) {
+  #root .public-back-to-top { top: auto; right: 14px; bottom: calc(92px + env(safe-area-inset-bottom)); }
+}
+@media (prefers-reduced-motion: reduce) {
+  #root .public-reveal, #root .public-reveal:not(.is-visible) { opacity: 1; transform: none; transition: none; }
+}
