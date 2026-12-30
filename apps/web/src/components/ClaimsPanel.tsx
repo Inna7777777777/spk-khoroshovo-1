@@ -51,7 +51,6 @@ export default function ClaimsPanel({staticMode=false}:{staticMode?:boolean}){
     const result=await api<ClaimPreview>('claims/send',{method:'POST',body:JSON.stringify({...payload,channel})});
     setPreview(result);await loadHistory();
     setModeNotice('Статус доставки: '+(labels[result.status??'']??result.status??'неизвестен'));
-   }
   }catch(e){setError(e instanceof Error?e.message:'Не удалось подготовить отправку');}
   finally{setBusy(false);}
  }
