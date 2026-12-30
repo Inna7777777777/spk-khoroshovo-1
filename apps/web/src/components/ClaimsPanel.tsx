@@ -34,7 +34,7 @@ export default function ClaimsPanel({staticMode=false}:{staticMode?:boolean}){
  async function loadHistory(){
   try{setHistory(await api<HistoryRow[]>('claims/history'));}catch(e){setError(e instanceof Error?e.message:'Не удалось загрузить историю');}
  }
- useEffect(()=>{void loadHistory();api<Recipient[]>('claims/recipients').then(setRecipients).catch(()=>setRecipients([]));},[]);
+ useEffect(()=>{if(staticMode)return;void loadHistory();api<Recipient[]>('claims/recipients').then(setRecipients).catch(()=>setRecipients([]));},[staticMode]);
  async function createPreview(){
   setBusy(true);setError('');setModeNotice('');
   try{
