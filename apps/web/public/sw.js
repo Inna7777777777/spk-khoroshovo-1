@@ -51,7 +51,7 @@ self.addEventListener('activate', event => {
       const digest = await crypto.subtle.digest('SHA-256', bytes);
       return [...new Uint8Array(digest)].map(value => value.toString(16).padStart(2, '0')).join('').slice(0, 16);
     })();
-    if (await caches.has(pending)) {
+    if (keys.includes(pending)) {
       const staged = await caches.open(pending);
       const finalCache = await caches.open(version);
       for (const request of await staged.keys()) {
