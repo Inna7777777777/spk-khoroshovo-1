@@ -1381,7 +1381,7 @@ app.post('/api/garden-calendar/drafts/:draftId/update', async (request, reply) =
   const { draftId } = request.params as { draftId: string };
   const input = body<{ title?: string; date?: string; description?: string | null; baseVersion?: number }>(request);
   const ifMatch = request.headers['if-match'];
-  const headerVersion = typeof ifMatch === 'string' ? Number(ifMatch.replace(/^W\\//, '').replace(/^"|"$/g, '')) : NaN;
+  const headerVersion = typeof ifMatch === 'string' ? Number(ifMatch.replace(/^W\//, '').replace(/^"|"$/g, '')) : NaN;
   const baseVersion = Number.isInteger(headerVersion) && headerVersion > 0 ? headerVersion : input.baseVersion;
   if (!Number.isInteger(baseVersion) || (baseVersion ?? 0) < 1) return reply.code(428).send({ error: 'IF_MATCH_VERSION_REQUIRED' });
   const date = input.date ? dateValue(input.date) : undefined;
